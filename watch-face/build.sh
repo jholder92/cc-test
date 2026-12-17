@@ -22,11 +22,12 @@ Xvfb :1 -screen 0 1000x1000x24 -fbdir /tmp/fb >/dev/null 2>&1 &
 sleep 2
 simulator >/tmp/sim.log 2>&1 &
 sleep 12
-timeout 60 monkeydo /tmp/check.prg fenix7pro >/tmp/run.log 2>&1 &
+timeout 60 monkeydo /out/WeekRing.prg fenix7pro >/tmp/run.log 2>&1 &
 for i in 1 2 3; do
   sleep 12
   gzip -c /tmp/fb/Xvfb_screen0 > /out/screen$i.xwd.gz
 done
+rm -rf /out/gen /out/internal-mir /out/external-mir /out/*.debug.xml
 echo "-- app output"; cat /tmp/run.log
 echo "-- simulator output"; tail -20 /tmp/sim.log
 ls -la /out

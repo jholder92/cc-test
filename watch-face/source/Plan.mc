@@ -74,7 +74,7 @@ module Plan {
         if (plan == null) {
             plan = WatchUi.loadResource(Rez.JsonData.Plan);
         }
-        return plan["days"];
+        return (plan as Dictionary)["days"];
     }
 
     function dateKey(seconds) {
