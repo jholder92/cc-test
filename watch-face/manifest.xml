@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
-    <iq:application id="7c1e5b0a94d24f3e8a6b2d90f3c17e45" type="watchface" name="@Strings.AppName" entry="WeekRingApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="5.0.0">
+    <iq:application id="fde6012d55624be8ba2c0e4a1d1d8f29" type="watchface" name="@Strings.AppName" entry="WeekRingApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="5.0.0">
         <iq:products>
             <iq:product id="fenix7pro"/>
         </iq:products>

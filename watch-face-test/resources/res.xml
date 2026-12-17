@@ -1,0 +1,4 @@
+<resources>
+    <string id="AppName">Fetch Test</string>
+    <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
+</resources>

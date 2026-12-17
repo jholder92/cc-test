@@ -48,8 +48,6 @@ module Ring {
         var colour = day.colour();
         var ink = Graphics.COLOR_BLACK;
         var text = day.letter;
-        var size = 17.0;
-        var middle = 117.0;
         var isToday = index == today;
 
         if (day.isRun()) {
@@ -62,11 +60,6 @@ module Ring {
         if (isToday) {
             // Today is thicker, and solid whether or not it is done.
             segment(dc, from, to, 100, 128, colour);
-            middle = 114.0;
-            size = 20.0;
-            if (day.isRun()) {
-                text = Plan.distanceText(day.km) + "K";
-            }
         } else if (!day.isRun() || day.isDone()) {
             segment(dc, from, to, 107, 127, colour);
         } else {
@@ -81,7 +74,7 @@ module Ring {
             segment(dc, from + 1.2, to - 1.2, 109.5, 124.5, Graphics.COLOR_BLACK);
             colour = Graphics.COLOR_BLACK;
         }
-        label(dc, glyphs, text, size, (from + to) / 2, middle, ink, colour, isToday && day.isDone());
+        label(dc, glyphs, text, 18.0, (from + to) / 2, 117.0, ink, colour, day.ticked);
     }
 
     // A slice of the ring, as one polygon (Garmin allows 64 points).
@@ -102,14 +95,11 @@ module Ring {
         dc.fillPolygon(points);
     }
 
-    // Lettering turned to follow the ring, the right way up in both halves.
+    // Lettering turned to follow the ring. Every day faces outwards, like the numbers on a dial.
     function label(dc, glyphs, text, size, angle, radius, ink, paper, tick) {
         var a = Math.toRadians(angle);
         var x = CENTRE + radius * Math.sin(a);
         var y = CENTRE - radius * Math.cos(a);
-        if (angle > 90 && angle < 270) {
-            a += Math.PI;
-        }
         var cos = Math.cos(a);
         var sin = Math.sin(a);
 
@@ -120,9 +110,10 @@ module Ring {
         }
         var pen = -width / 2;
         if (tick) {
-            pen += 8;
-            var t = pen - 17;
-            polygon(dc, [t, 0, t + 2.5, -2.5, t + 5, 1, t + 11.5, -8, t + 14.5, -6, t + 5.5, 7], 1.0, 0, 0, x, y, cos, sin, ink);
+            // The label and its tick are centred together.
+            pen -= 8;
+            var t = pen + width + 4;
+            polygon(dc, [t, 0, t + 2.2, -2.2, t + 4.4, 0.9, t + 9.6, -6.6, t + 12, -4.8, t + 4.8, 5.6], 1.0, 0, 0, x, y, cos, sin, ink);
         }
         var base = size * 0.335;
         for (var i = 0; i < chars.size(); i++) {

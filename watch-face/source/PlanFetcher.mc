@@ -4,7 +4,8 @@ import Toybox.Communications;
 import Toybox.Lang;
 import Toybox.System;
 
-// Fetches plan.json through the phone, in the background.
+// Fetches the plan, then the ticked days, through the phone and in the background.
+// If anything goes wrong, the last good copy of that file stays in place.
 (:background)
 class PlanFetcher extends System.ServiceDelegate {
 
@@ -13,30 +14,56 @@ class PlanFetcher extends System.ServiceDelegate {
     }
 
     function onTemporalEvent() as Void {
+        fetch(Config.PLAN_URL, method(:onPlan));
+    }
+
+    private function fetch(url, callback) {
         Communications.makeWebRequest(
-            Config.PLAN_URL,
+            url,
             null,
             {
                 :method => Communications.HTTP_REQUEST_METHOD_GET,
                 :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
             },
-            method(:onPlan)
+            callback
         );
     }
 
     function onPlan(code as Number, data as Dictionary or String or Null) as Void {
-        var fresh = false;
         if (code == 200 && data instanceof Dictionary) {
             if (data.hasKey("days")) {
-                save(data);
-                fresh = true;
+                save("plan", data);
             }
         }
-        // If anything went wrong, the last good plan stays in place.
-        Background.exit(fresh);
+        fetch(Config.TICKS_URL, method(:onTicks));
     }
 
-    private function save(plan) {
-        Application.Storage.setValue("plan", plan);
+    function onTicks(code as Number, data as Dictionary or String or Null) as Void {
+        if (code == 200) {
+            saveTicks(data);
+        }
+        Background.exit(true);
+    }
+
+    // Keeps the dates marked yes, as a quick lookup by date.
+    private function saveTicks(list) {
+        if (!(list instanceof Array)) {
+            return;
+        }
+        var ticks = {};
+        for (var i = 0; i < list.size(); i++) {
+            var entry = list[i];
+            if (entry instanceof Dictionary) {
+                var date = entry["date"];
+                if (date != null && entry["yes"] == true) {
+                    ticks[date] = true;
+                }
+            }
+        }
+        save("ticks", ticks);
+    }
+
+    private function save(name, value) {
+        Application.Storage.setValue(name, value);
     }
 }

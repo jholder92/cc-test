@@ -2,7 +2,7 @@ name: Build watch face
 on:
   push:
     branches: [claude/watch-face]
-    paths: ["watch-face/**", ".github/workflows/watch-face.yml"]
+    paths: ["watch-face/**", "watch-face-test/**", ".github/workflows/watch-face.yml"]
 permissions:
   contents: write
 jobs:
@@ -21,6 +21,11 @@ jobs:
           docker run --rm --network none \
             -v "$PWD/watch-face:/app" -v "$PWD/out:/out" \
             --entrypoint /bin/bash ghcr.io/matco/connectiq-tester:latest /app/build.sh
+      - name: Can the watch software read the files on GitHub?
+        continue-on-error: true
+        run: |
+          for f in manchester-plan.json Date_yes.JSON; do echo "$f"; curl -sSI "https://jholder92.github.io/cc-test/$f" | grep -iE "^(HTTP|content-type|content-length)"; done | tee out/headers.txt
+          docker run --rm -v "$PWD/watch-face-test:/app" -v "$PWD/out:/out" --entrypoint /bin/bash ghcr.io/matco/connectiq-tester:latest /app/run.sh
       - name: Keep the results on their own branch
         run: |
           sudo chown -R "$USER" out

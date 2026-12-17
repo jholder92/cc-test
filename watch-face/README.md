@@ -36,7 +36,7 @@ https://jholder92.github.io/cc-test/manchester-plan.json
 To change a day, open this link, edit the line and commit:
 https://github.com/jholder92/cc-test/edit/claude/github-workout-page-fw0v3n/manchester-plan.json
 
-Use that link rather than browsing to the file: the live page is published from that branch, and the copy on the main branch isn't used. The watch checks about once an hour through your phone. If it can't connect it keeps the last plan it fetched, and before the first fetch it uses the copy built into the watch face.
+Use that link rather than browsing to the file: the live page is published from that branch, and the copy on the main branch isn't used. The watch checks about every half hour through your phone. If it can't connect it keeps the last plan it fetched, and before the first fetch it uses the copy built into the watch face.
 
 Each date has one line: the type, the distance in km, then an optional label.
 
@@ -53,8 +53,9 @@ Each date has one line: the type, the distance in km, then an optional label.
 
 ## How it behaves
 
-- Solid = run. Hollow = still to run. Grey outline = missed. The thick segment is today, with a tick once it's done.
-- A day counts as done at 80% of its planned distance.
+- Solid = run. Hollow = still to run. Grey outline = missed. The thick segment is today.
+- A tick means the date is marked yes in Date_yes.JSON on GitHub, the same file the iPhone widget uses.
+- A day turns solid at 80% of its planned distance, from the watch's own run history.
 - Runs are re-read when you return to the watch face, and at least every 10 minutes.
 - Active calories are an estimate: Garmin's total minus your resting calories so far today, from the height, weight, age and gender in your Garmin profile.
 - Rain means a 50% or higher chance in that hour.

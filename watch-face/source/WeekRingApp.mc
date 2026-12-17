@@ -23,7 +23,7 @@ class WeekRingApp extends Application.AppBase {
         return [new PlanFetcher()];
     }
 
-    // Runs after a background check for a new plan.
+    // Runs after a background check of the files on GitHub.
     function onBackgroundData(data) {
         schedulePlanCheck();
         if (_view != null) {
@@ -32,14 +32,14 @@ class WeekRingApp extends Application.AppBase {
         WatchUi.requestUpdate();
     }
 
-    // Every 5 minutes until the first plan arrives, then once an hour.
+    // Every 5 minutes until the plan and the ticks have arrived, then every half hour.
     private function schedulePlanCheck() {
         if (Config.PLAN_URL.length() == 0) {
             Background.deleteTemporalEvent();
             return;
         }
-        var minutes = 60;
-        if (Application.Storage.getValue("plan") == null) {
+        var minutes = 30;
+        if (Application.Storage.getValue("plan") == null || Application.Storage.getValue("ticks") == null) {
             minutes = 5;
         }
         Background.registerForTemporalEvent(new Time.Duration(minutes * 60));
