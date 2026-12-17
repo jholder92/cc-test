@@ -1,0 +1,9 @@
+<fonts>
+    <font id="TimeFont" filename="time.fnt" antialias="true"/>
+    <font id="SessionFont" filename="session.fnt" antialias="true"/>
+    <font id="MetricFont" filename="metric.fnt" antialias="true"/>
+    <font id="InfoFont" filename="info.fnt" antialias="true"/>
+    <font id="DateFont" filename="date.fnt" antialias="true"/>
+    <font id="SmallFont" filename="small.fnt" antialias="true"/>
+    <font id="IconFont" filename="icons.fnt" antialias="true"/>
+</fonts>

@@ -1,0 +1,4 @@
+<resources>
+    <jsonData id="Plan" filename="plan.json"/>
+    <jsonData id="Glyphs" filename="glyphs.json"/>
+</resources>

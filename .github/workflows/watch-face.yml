@@ -1,0 +1,34 @@
+name: Build watch face
+on:
+  push:
+    branches: [claude/watch-face]
+    paths: ["watch-face/**", ".github/workflows/watch-face.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and photograph, with no internet access
+        id: build
+        continue-on-error: true
+        run: |
+          mkdir -p out
+          docker pull -q ghcr.io/matco/connectiq-tester:latest
+          docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/matco/connectiq-tester:latest
+          docker run --rm --network none \
+            -v "$PWD/watch-face:/app" -v "$PWD/out:/out" \
+            --entrypoint /bin/bash ghcr.io/matco/connectiq-tester:latest /app/build.sh
+      - name: Keep the results on their own branch
+        run: |
+          sudo chown -R "$USER" out
+          echo "${{ github.sha }} ${{ steps.build.outcome }}" > out/status.txt
+          cd out
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Watch face build for ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/watch-face-build
