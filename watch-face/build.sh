@@ -15,6 +15,8 @@ monkeyc -f monkey.jungle -d fenix7pro -o /out/WeekRing.prg -y /tmp/key.der -w -r
 echo "== upload file"
 monkeyc -e -f monkey.jungle -o /out/WeekRing.iq -y /tmp/key.der -w -r -l 0 || exit 1
 
+echo "== watch fonts"
+D=$(ls -d /root/.Garmin/ConnectIQ/Devices/fenix7pro); ls $D | head -30; grep -oiE "\"(name|filename|face|type)\" *: *\"[^\"]*(roboto|bionic|condensed|vector|scal|ttf)[^\"]*\"" $D/*.json | sort | uniq -c | head -40
 echo "== simulator"
 # For the photograph only: a copy with a few sample ticks, since the simulator has fetched nothing
 cp -r /app /tmp/shot

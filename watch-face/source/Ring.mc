@@ -7,6 +7,7 @@ import Toybox.WatchUi;
 module Ring {
     const CENTRE = 130;
     const GAP = 2.5;
+    const TEXT_RADIUS = 117;
 
     function draw(dc, week, today) {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
@@ -14,7 +15,15 @@ module Ring {
         if (dc has :setAntiAlias) {
             dc.setAntiAlias(true);
         }
-        var glyphs = WatchUi.loadResource(Rez.JsonData.Glyphs);
+        // The watch's own curved lettering; the drawn letters are only a fallback.
+        var font = null;
+        if (Graphics has :getVectorFont) {
+            font = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoCondensed", "RobotoCondensedRegular", "RobotoBold", "RobotoRegular"], :size => 17});
+        }
+        var glyphs = null;
+        if (font == null) {
+            glyphs = WatchUi.loadResource(Rez.JsonData.Glyphs);
+        }
 
         // Each run is sized by its distance; rest days get a small fixed slice.
         var total = 0.0;
@@ -39,12 +48,12 @@ module Ring {
         var angle = GAP / 2;
         for (var i = 0; i < 7; i++) {
             var end = angle + sizes[i] * perUnit;
-            drawDay(dc, glyphs, week[i], i, today, angle, end);
+            drawDay(dc, font, glyphs, week[i], i, today, angle, end);
             angle = end + GAP;
         }
     }
 
-    function drawDay(dc, glyphs, day, index, today, from, to) {
+    function drawDay(dc, font, glyphs, day, index, today, from, to) {
         var colour = day.colour();
         var ink = Graphics.COLOR_BLACK;
         var text = day.letter;
@@ -74,7 +83,11 @@ module Ring {
             segment(dc, from + 1.2, to - 1.2, 109.5, 124.5, Graphics.COLOR_BLACK);
             colour = Graphics.COLOR_BLACK;
         }
-        label(dc, glyphs, text, 18.0, (from + to) / 2, 117.0, ink, colour, day.ticked);
+        if (font != null) {
+            curved(dc, font, text, (from + to) / 2, ink, day.ticked);
+        } else {
+            label(dc, glyphs, text, 18.0, (from + to) / 2, 117.0, ink, colour, day.ticked);
+        }
     }
 
     // A slice of the ring, as one polygon (Garmin allows 64 points).
@@ -95,7 +108,41 @@ module Ring {
         dc.fillPolygon(points);
     }
 
-    // Lettering turned to follow the ring. Every day faces outwards, like the numbers on a dial.
+    // Every day faces outwards, like the numbers on a dial. A tick follows the label.
+    function curved(dc, font, text, angle, ink, tick) {
+        var degrees = 180 / Math.PI / TEXT_RADIUS;      // degrees of ring per pixel
+        var width = dc.getTextWidthInPixels(text, font);
+        if (tick) {
+            angle -= 8 * degrees;
+        }
+        var turn = 90 - angle;
+        if (turn < 0) {
+            turn += 360;
+        }
+        dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
+        dc.drawRadialText(CENTRE, CENTRE, font, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER,
+            turn, TEXT_RADIUS, Graphics.RADIAL_TEXT_DIRECTION_CLOCKWISE);
+
+        if (tick) {
+            var a = Math.toRadians(angle + (width / 2 + 10) * degrees);
+            dc.setPenWidth(3);
+            stroke(dc, a, -5, 0, -2, 4);
+            stroke(dc, a, -2, 4, 5, -4);
+            dc.setPenWidth(1);
+        }
+    }
+
+    // A line near the ring's lettering: x runs along the ring, y towards the centre.
+    function stroke(dc, a, x1, y1, x2, y2) {
+        var s = Math.sin(a);
+        var c = Math.cos(a);
+        dc.drawLine(
+            CENTRE + (TEXT_RADIUS - y1) * s + x1 * c, CENTRE - (TEXT_RADIUS - y1) * c + x1 * s,
+            CENTRE + (TEXT_RADIUS - y2) * s + x2 * c, CENTRE - (TEXT_RADIUS - y2) * c + x2 * s
+        );
+    }
+
+    // Fallback: lettering drawn as shapes and turned to follow the ring.
     function label(dc, glyphs, text, size, angle, radius, ink, paper, tick) {
         var a = Math.toRadians(angle);
         var x = CENTRE + radius * Math.sin(a);
