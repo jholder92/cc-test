@@ -113,7 +113,7 @@ module Ring {
         var degrees = 180 / Math.PI / TEXT_RADIUS;      // degrees of ring per pixel
         var width = dc.getTextWidthInPixels(text, font);
         if (tick) {
-            angle -= 8 * degrees;
+            angle -= 9 * degrees;
         }
         var turn = 90 - angle;
         if (turn < 0) {
@@ -124,10 +124,10 @@ module Ring {
             turn, TEXT_RADIUS, Graphics.RADIAL_TEXT_DIRECTION_CLOCKWISE);
 
         if (tick) {
-            var a = Math.toRadians(angle + (width / 2 + 10) * degrees);
+            var a = Math.toRadians(angle + (width / 2 + 13) * degrees);
             dc.setPenWidth(3);
-            stroke(dc, a, -5, 0, -2, 4);
-            stroke(dc, a, -2, 4, 5, -4);
+            stroke(dc, a, -5, -1, -2, 3);
+            stroke(dc, a, -2, 3, 5, -5);
             dc.setPenWidth(1);
         }
     }
