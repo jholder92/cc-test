@@ -12,7 +12,6 @@ class DayPlan {
     var km = 0.0;
     var label = "REST";
     var run = 0.0;          // km actually run
-    var ticked = false;     // in the list of ticked days on GitHub
 
     function initialize(letterText) {
         letter = letterText;
@@ -53,7 +52,6 @@ module Plan {
     function loadWeek() {
         var letters = ["M", "T", "W", "T", "F", "S", "S"];
         var days = loadDays();
-        var ticks = loadTicks();
         var start = weekStart();
         var week = [];
         for (var i = 0; i < 7; i++) {
@@ -64,7 +62,6 @@ module Plan {
             if (entry != null) {
                 parse(day, entry);
             }
-            day.ticked = ticks.hasKey(date);
             week.add(day);
         }
         return week;
@@ -79,14 +76,6 @@ module Plan {
             plan = WatchUi.loadResource(Rez.JsonData.Plan);
         }
         return (plan as Dictionary)["days"];
-    }
-
-    function loadTicks() {
-        var ticks = Application.Storage.getValue("ticks");
-        if (ticks == null) {
-            ticks = {};
-        }
-        return ticks as Dictionary;
     }
 
     function dateKey(seconds) {

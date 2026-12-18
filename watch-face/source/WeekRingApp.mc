@@ -14,6 +14,7 @@ class WeekRingApp extends Application.AppBase {
     }
 
     function getInitialView() {
+        Application.Storage.deleteValue("ticks");     // left over from the version with ticks
         schedulePlanCheck();
         _view = new WeekRingView();
         return [_view];
@@ -32,14 +33,14 @@ class WeekRingApp extends Application.AppBase {
         WatchUi.requestUpdate();
     }
 
-    // Every 5 minutes until the plan and the ticks have arrived, then every half hour.
+    // Every 5 minutes until the plan has arrived, then every half hour.
     private function schedulePlanCheck() {
         if (Config.PLAN_URL.length() == 0) {
             Background.deleteTemporalEvent();
             return;
         }
         var minutes = 30;
-        if (Application.Storage.getValue("plan") == null || Application.Storage.getValue("ticks") == null) {
+        if (Application.Storage.getValue("plan") == null) {
             minutes = 5;
         }
         Background.registerForTemporalEvent(new Time.Duration(minutes * 60));

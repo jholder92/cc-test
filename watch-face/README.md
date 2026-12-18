@@ -54,7 +54,6 @@ Each date has one line: the type, the distance in km, then an optional label.
 ## How it behaves
 
 - Solid = run. Hollow = still to run. Grey outline = missed. The thick segment is today.
-- A tick means the date is marked yes in Date_yes.JSON on GitHub, the same file the iPhone widget uses.
 - A day turns solid at 80% of its planned distance, from the watch's own run history.
 - Runs are re-read when you return to the watch face, and at least every 10 minutes.
 - Active calories are an estimate: Garmin's total minus your resting calories so far today, from the height, weight, age and gender in your Garmin profile.

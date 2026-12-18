@@ -7,8 +7,6 @@ module Config {
     // If it has never loaded, or this is "", the plan built into the watch face is used.
     const PLAN_URL = "https://jholder92.github.io/cc-test/manchester-plan.json";
 
-    // Web address of the list of ticked days: [{"date": "2026-12-17", "yes": true}, ...]
-    const TICKS_URL = "https://jholder92.github.io/cc-test/Date_yes.JSON";
 
     // An hour counts as rainy from this chance of rain upwards (percent).
     const RAIN_PERCENT = 50;

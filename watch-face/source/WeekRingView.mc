@@ -94,7 +94,7 @@ class WeekRingView extends WatchUi.WatchFace {
 
         var key = _today.toString();
         for (var i = 0; i < 7; i++) {
-            key += "/" + _week[i].kind + _week[i].km.toString() + (_week[i].isDone() ? "y" : "n") + (_week[i].ticked ? "t" : "");
+            key += "/" + _week[i].kind + _week[i].km.toString() + (_week[i].isDone() ? "y" : "n");
         }
         if (!key.equals(_ringKey)) {
             Ring.draw(_ring.getDc(), _week, _today);

@@ -18,17 +18,7 @@ monkeyc -e -f monkey.jungle -o /out/WeekRing.iq -y /tmp/key.der -w -r -l 0 || ex
 echo "== watch fonts"
 D=$(ls -d /root/.Garmin/ConnectIQ/Devices/fenix7pro); ls $D | head -30; grep -oiE "\"(name|filename|face|type)\" *: *\"[^\"]*(roboto|bionic|condensed|vector|scal|ttf)[^\"]*\"" $D/*.json | sort | uniq -c | head -40
 echo "== simulator"
-# For the photograph only: a copy with a few sample ticks, since the simulator has fetched nothing
-cp -r /app /tmp/shot
-sed -i 's/ticks = {};/ticks = {"2026-12-15" => true, "2026-12-17" => true, "2026-12-19" => true};/' /tmp/shot/source/Plan.mc
-(cd /tmp/shot && monkeyc -f monkey.jungle -d fenix7pro -o /tmp/shot.prg -y /tmp/key.der -w -r -l 0)
-mkdir -p /tmp/fb
-export DISPLAY=:1
-Xvfb :1 -screen 0 1000x1000x24 -fbdir /tmp/fb >/dev/null 2>&1 &
-sleep 2
-simulator >/tmp/sim.log 2>&1 &
-sleep 12
-timeout 60 monkeydo /tmp/shot.prg fenix7pro >/tmp/run.log 2>&1 &
+monkeydo /out/WeekRing.prg fenix7pro >/tmp/run.log 2>&1 &
 for i in 1 2 3; do
   sleep 12
   gzip -c /tmp/fb/Xvfb_screen0 > /out/screen$i.xwd.gz

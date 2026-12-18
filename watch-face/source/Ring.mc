@@ -84,9 +84,9 @@ module Ring {
             colour = Graphics.COLOR_BLACK;
         }
         if (font != null) {
-            curved(dc, font, text, (from + to) / 2, ink, day.ticked);
+            curved(dc, font, text, (from + to) / 2, ink);
         } else {
-            label(dc, glyphs, text, 18.0, (from + to) / 2, 117.0, ink, colour, day.ticked);
+            label(dc, glyphs, text, 18.0, (from + to) / 2, 117.0, ink, colour);
         }
     }
 
@@ -108,13 +108,8 @@ module Ring {
         dc.fillPolygon(points);
     }
 
-    // Every day faces outwards, like the numbers on a dial. A tick follows the label.
-    function curved(dc, font, text, angle, ink, tick) {
-        var degrees = 180 / Math.PI / TEXT_RADIUS;      // degrees of ring per pixel
-        var width = dc.getTextWidthInPixels(text, font);
-        if (tick) {
-            angle -= 9 * degrees;
-        }
+    // Every day faces outwards, like the numbers on a dial.
+    function curved(dc, font, text, angle, ink) {
         var turn = 90 - angle;
         if (turn < 0) {
             turn += 360;
@@ -122,28 +117,10 @@ module Ring {
         dc.setColor(ink, Graphics.COLOR_TRANSPARENT);
         dc.drawRadialText(CENTRE, CENTRE, font, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER,
             turn, TEXT_RADIUS, Graphics.RADIAL_TEXT_DIRECTION_CLOCKWISE);
-
-        if (tick) {
-            var a = Math.toRadians(angle + (width / 2 + 13) * degrees);
-            dc.setPenWidth(3);
-            stroke(dc, a, -5, -1, -2, 3);
-            stroke(dc, a, -2, 3, 5, -5);
-            dc.setPenWidth(1);
-        }
-    }
-
-    // A line near the ring's lettering: x runs along the ring, y towards the centre.
-    function stroke(dc, a, x1, y1, x2, y2) {
-        var s = Math.sin(a);
-        var c = Math.cos(a);
-        dc.drawLine(
-            CENTRE + (TEXT_RADIUS - y1) * s + x1 * c, CENTRE - (TEXT_RADIUS - y1) * c + x1 * s,
-            CENTRE + (TEXT_RADIUS - y2) * s + x2 * c, CENTRE - (TEXT_RADIUS - y2) * c + x2 * s
-        );
     }
 
     // Fallback: lettering drawn as shapes and turned to follow the ring.
-    function label(dc, glyphs, text, size, angle, radius, ink, paper, tick) {
+    function label(dc, glyphs, text, size, angle, radius, ink, paper) {
         var a = Math.toRadians(angle);
         var x = CENTRE + radius * Math.sin(a);
         var y = CENTRE - radius * Math.cos(a);
@@ -156,12 +133,6 @@ module Ring {
             width += advance(glyphs, chars[i], size);
         }
         var pen = -width / 2;
-        if (tick) {
-            // The label and its tick are centred together.
-            pen -= 8;
-            var t = pen + width + 4;
-            polygon(dc, [t, 0, t + 2.2, -2.2, t + 4.4, 0.9, t + 9.6, -6.6, t + 12, -4.8, t + 4.8, 5.6], 1.0, 0, 0, x, y, cos, sin, ink);
-        }
         var base = size * 0.335;
         for (var i = 0; i < chars.size(); i++) {
             var glyph = glyphs[chars[i].toString()];
