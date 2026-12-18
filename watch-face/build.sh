@@ -18,7 +18,13 @@ monkeyc -e -f monkey.jungle -o /out/WeekRing.iq -y /tmp/key.der -w -r -l 0 || ex
 echo "== watch fonts"
 D=$(ls -d /root/.Garmin/ConnectIQ/Devices/fenix7pro); ls $D | head -30; grep -oiE "\"(name|filename|face|type)\" *: *\"[^\"]*(roboto|bionic|condensed|vector|scal|ttf)[^\"]*\"" $D/*.json | sort | uniq -c | head -40
 echo "== simulator"
-monkeydo /out/WeekRing.prg fenix7pro >/tmp/run.log 2>&1 &
+mkdir -p /tmp/fb
+export DISPLAY=:1
+Xvfb :1 -screen 0 1000x1000x24 -fbdir /tmp/fb >/dev/null 2>&1 &
+sleep 2
+simulator >/tmp/sim.log 2>&1 &
+sleep 12
+timeout 60 monkeydo /out/WeekRing.prg fenix7pro >/tmp/run.log 2>&1 &
 for i in 1 2 3; do
   sleep 12
   gzip -c /tmp/fb/Xvfb_screen0 > /out/screen$i.xwd.gz
