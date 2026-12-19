@@ -1,0 +1,98 @@
+== check (type level 1, for information)
+WARNING: fenix7pro: /app/source/Body.mc:19,12: Statement is not reachable.
+WARNING: fenix7pro: /app/source/Body.mc:35,24: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Plan.mc:61,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:31,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:36,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:51,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:137,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:142,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:144,16: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:147,20: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:148,20: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:151,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:156,8: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:160,8: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:169,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/Ring.mc:170,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/WeekRingView.mc:97,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/WeekRingView.mc:148,8: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/WeekRingView.mc:171,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/WeekRingView.mc:172,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/WeekRingView.mc:188,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/WeekRingView.mc:192,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/WeekRingView.mc:193,12: Cannot determine if container access is using container type.
+WARNING: fenix7pro: /app/source/WeekRingView.mc:194,12: Cannot determine if container access is using container type.
+BUILD SUCCESSFUL
+== watch file
+BUILD SUCCESSFUL
+== upload file
+BUILDING FOR 1 DEVICES
+1 OUT OF 1 DEVICES BUILT
+BUILD SUCCESSFUL
+== watch fonts
+compiler.json
+confirmation_icon__hint_completion.svg
+confirmation_icon__hint_delete.svg
+confirmation_icon__hint_keep.svg
+confirmation_icon__hint_reject.svg
+dtoggle_off.png
+dtoggle_on.png
+fenix7pro.api.debug.xml
+fenix7pro.bin
+fenix7pro.png
+map_pan_down.png
+map_pan_left.png
+map_pan_right.png
+map_pan_up.png
+map_pointer.png
+map_toggle_option_1.png
+map_toggle_option_2.png
+map_toggle_option_3.png
+map_zoom_in.png
+map_zoom_out.png
+menu2_check_off.png
+menu2_check_on.png
+navigation_pointer.png
+personality.mss
+simulator.json
+system_icon_dark__about.svg
+system_icon_dark__cancel.svg
+system_icon_dark__check.svg
+system_icon_dark__discard.svg
+system_icon_dark__hint_button_left_bottom.svg
+      6 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "Bionic_Bold_Number_Only"
+      6 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_BIONIC_BOLD_NUMBER_18"
+     12 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_BIONIC_BOLD_NUMBER_50"
+     12 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_BIONIC_BOLD_NUMBER_57"
+      6 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_BIONIC_BOLD_NUMBER_63"
+      6 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_BIONIC_COND_BOLD_NUMBER_26"
+     12 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_BIONIC_COND_BOLD_NUMBER_30"
+     12 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_BIONIC_COND_BOLD_NUMBER_36"
+      6 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_BIONIC_COND_BOLD_NUMBER_45"
+      2 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_CDPG_ROBOTO_13B"
+      1 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_CDPG_ROBOTO_15B"
+      2 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_CDPG_ROBOTO_18B"
+      2 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_CDPG_ROBOTO_20B"
+      2 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_CDPG_ROBOTO_24B"
+      2 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "FNT_FENIX6_CDPG_ROBOTO_25B"
+      6 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "RobotoCondensed-Bold"
+      6 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"filename": "RobotoCondensed-Regular"
+      6 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"name": "BionicBold"
+      6 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"name": "RobotoCondensedBold"
+      6 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"name": "RobotoCondensedRegular"
+     66 /root/.Garmin/ConnectIQ/Devices/fenix7pro/simulator.json:"type": "system_ttf"
+== simulator
+-- app output
+-- simulator output
+14:02:49: Debug: Adding duplicate image handler for 'JPEG file'
+14:02:49: Debug: SetLayout
+total 764
+drwxr-xr-x 2 1001 1001   4096 Dec 19 14:03 .
+drwxr-xr-x 1 root root   4096 Dec 19 14:02 ..
+-rw-r--r-- 1 root root  25767 Dec 19 14:02 WeekRing.iq
+-rw-r--r-- 1 root root  32892 Dec 19 14:02 WeekRing.prg
+-rw-r--r-- 1 root root   5886 Dec 19 14:03 build.log
+-rw-r--r-- 1 root root 230420 Dec 19 14:03 screen1.xwd.gz
+-rw-r--r-- 1 root root 230420 Dec 19 14:03 screen2.xwd.gz
+-rw-r--r-- 1 root root 230420 Dec 19 14:03 screen3.xwd.gz
