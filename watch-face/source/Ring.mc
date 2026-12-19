@@ -66,11 +66,11 @@ module Ring {
             ink = Graphics.COLOR_WHITE;
         }
 
-        if (isToday) {
-            // Today is thicker, and solid whether or not it is done.
-            segment(dc, from, to, 100, 128, colour);
-        } else if (!day.isRun() || day.isDone()) {
-            segment(dc, from, to, 107, 127, colour);
+        // Today is thicker than the other days.
+        var inner = isToday ? 100 : 107;
+        var outer = isToday ? 128 : 127;
+        if (!day.isRun() || day.isDone()) {
+            segment(dc, from, to, inner, outer, colour);
         } else {
             // Hollow: still to run. A past day that was missed goes grey.
             if (index < today) {
@@ -79,8 +79,9 @@ module Ring {
             } else {
                 ink = colour;
             }
-            segment(dc, from, to, 107, 127, colour);
-            segment(dc, from + 1.2, to - 1.2, 109.5, 124.5, Graphics.COLOR_BLACK);
+            var line = isToday ? 2.5 : 2.0;     // today's outline is a little heavier
+            segment(dc, from, to, inner, outer, colour);
+            segment(dc, from + 0.6 * line, to - 0.6 * line, inner + line, outer - line, Graphics.COLOR_BLACK);
             colour = Graphics.COLOR_BLACK;
         }
         if (font != null) {
