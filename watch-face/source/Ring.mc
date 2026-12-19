@@ -59,7 +59,10 @@ module Ring {
         var text = day.letter;
         var isToday = index == today;
 
-        if (day.isRun()) {
+        if (day.isDone()) {
+            // Once run, the label shows what you actually ran, to the nearest km.
+            text = day.letter + " " + (day.run + 0.5).toNumber().format("%d");
+        } else if (day.isRun()) {
             text = day.letter + " " + Plan.distanceText(day.km);
         } else {
             colour = 0x555555;

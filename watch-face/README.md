@@ -54,7 +54,8 @@ Each date has one line: the type, the distance in km, then an optional label.
 ## How it behaves
 
 - Solid = run. Hollow = still to run. Grey outline = missed. The thick segment is today, and it fills in once you've run.
-- A day turns solid at 80% of its planned distance, from the watch's own run history.
+- A day turns solid at 80% of its planned distance, from the watch's own run history. Its label then shows the distance you actually ran, to the nearest km.
+- The weekly figure in the middle is km run so far / km planned for the week. The planned total comes from the plan only.
 - Runs are re-read when you return to the watch face, and at least every 10 minutes.
 - Active calories are an estimate: Garmin's total minus your resting calories so far today, from the height, weight, age and gender in your Garmin profile.
 - Rain means a 50% or higher chance in that hour.
