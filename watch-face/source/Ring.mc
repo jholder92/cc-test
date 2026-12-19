@@ -79,7 +79,7 @@ module Ring {
             } else {
                 ink = colour;
             }
-            var line = isToday ? 2.5 : 2.0;     // today's outline is a little heavier
+            var line = 2.0;
             segment(dc, from, to, inner, outer, colour);
             segment(dc, from + 0.6 * line, to - 0.6 * line, inner + line, outer - line, Graphics.COLOR_BLACK);
             colour = Graphics.COLOR_BLACK;
