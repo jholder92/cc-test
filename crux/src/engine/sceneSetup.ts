@@ -115,7 +115,17 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       const warm = 1 - elev;
       sun.diffuse = new Color3(1, 0.93 - warm * 0.2, 0.84 - warm * 0.35);
       hemi.intensity = 0.62 + elev * 0.18;
-      const sky = new Color3(0.62, 0.68, 0.74).scale(0.4 + elev * 0.6).add(new Color3(0.25 * warm, 0.12 * warm, 0.05 * warm));
+      let sky = new Color3(0.62, 0.68, 0.74).scale(0.4 + elev * 0.6).add(new Color3(0.25 * warm, 0.12 * warm, 0.05 * warm));
+      // dusk → night: the sun fades, the sky turns deep blue, interiors rely on the LED strips
+      const night = Math.min(1, Math.max(0, (minute - 19.5 * 60) / 100)) + Math.min(1, Math.max(0, (6.9 * 60 - minute) / 60));
+      const k = Math.min(1, night);
+      if (k > 0) {
+        sun.intensity *= 1 - 0.85 * k;
+        sun.diffuse = Color3.Lerp(sun.diffuse, new Color3(0.6, 0.7, 1), k);
+        hemi.intensity = hemi.intensity * (1 - k) + 0.5 * k;
+        sky = Color3.Lerp(sky, new Color3(0.05, 0.07, 0.12), k);
+      }
+      hemi.diffuse = Color3.Lerp(new Color3(1, 0.98, 0.95), new Color3(0.82, 0.86, 1), k);
       scene.clearColor = new Color4(sky.r, sky.g, sky.b, 1);
     },
   };
