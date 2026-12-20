@@ -1,0 +1,253 @@
+import { useMemo, useState } from 'react';
+import type { Ctx } from '../GameScreen';
+import type { StaffRole, Staff } from '../../sim/types';
+import { DAYS } from '../../sim/types';
+import { ROLES, ROLE_BY_ID, STAFF_TRAITS, CLASS_TYPES, CLASS_BY_ID, EVENT_TYPES, EVENT_BY_ID } from '../../content/progression';
+import { WALL_BY_ID, HOLD_SETS } from '../../content/walls';
+import { RESEARCH_BY_ID } from '../../content/research';
+import { BANDS, bandOf } from '../../climbing/grades';
+import { routeFreshness } from '../../climbing/routes';
+import { applicants } from '../../sim/create';
+import { activeMembers } from '../../sim/progress';
+import { settingCost, wallLanes } from '../../sim/setting';
+import * as A from '../../sim/actions';
+import { money, pct, Bar, Slider, initials, rgbCss, Stars } from '../common';
+import { LineChart } from '../charts';
+import { audio } from '../../audio/audio';
+
+const res = (ctx: Ctx, r: A.Result, ok?: string) => { if (!r.ok) { ctx.toast('bad', r.reason ?? 'Not possible'); audio.play('bad'); } else { if (ok) ctx.toast('good', ok); audio.play('click'); } return r.ok; };
+
+// ------------------------------------------------------------------ staff
+export function StaffPanel({ ctx }: { ctx: Ctx }) {
+  const { sim } = ctx;
+  const st = sim.st;
+  const [tab, setTab] = useState<'team' | 'hire'>('team');
+  const [role, setRole] = useState<StaffRole>('reception');
+  const seed = st.day * 97 + ROLES.findIndex((r) => r.id === role) * 13 + 7;
+  const [hired, setHired] = useState<number[]>([]);
+  const pool = useMemo(() => applicants(st, role, 4, seed), [role, seed]);
+  const wages = st.staff.reduce((s, x) => s + x.salary, 0);
+  return <>
+    <div className="tabs"><button className={tab === 'team' ? 'on' : ''} onClick={() => setTab('team')}>Team ({st.staff.length})</button><button className={tab === 'hire' ? 'on' : ''} onClick={() => setTab('hire')}>Hire</button></div>
+    {tab === 'team' && <>
+      <div className="row"><span className="muted">Daily wage bill</span><b>{money(wages)}</b><span className="spacer" /><span className="dim">Coverage:</span>{ROLES.filter((r) => st.staff.some((s) => s.role === r.id)).map((r) => <span key={r.id} className="tag">{r.name} ×{st.staff.filter((s) => s.role === r.id).length}</span>)}</div>
+      <table>
+        <thead><tr><th>Name</th><th>Role</th><th>Skill</th><th>Morale</th><th>Energy</th><th>Shift</th><th>Wage/day</th><th /></tr></thead>
+        <tbody>
+          {st.staff.map((s) => <StaffRow key={s.id} ctx={ctx} s={s} />)}
+        </tbody>
+      </table>
+      {!st.staff.length && <span className="muted">Nobody works here yet. Hire a receptionist first.</span>}
+    </>}
+    {tab === 'hire' && <>
+      <div className="catrow">{ROLES.map((r) => { const locked = r.research && !sim.has(r.research); return <button key={r.id} className={role === r.id ? 'on' : ''} disabled={!!locked} style={locked ? { opacity: 0.4 } : undefined} onClick={() => setRole(r.id)} title={locked ? `Requires ${RESEARCH_BY_ID[r.research!]?.name}` : r.desc}>{r.name}</button>; })}</div>
+      <span className="muted">{ROLE_BY_ID[role].desc} New applicants arrive each day.</span>
+      <div className="grid2">
+        {pool.map((s) => {
+          const done = hired.includes(s.id);
+          return (
+            <div key={s.id} className="card col" style={{ opacity: done ? 0.5 : 1 }}>
+              <div className="row"><div className="avatar" style={{ background: rgbCss(ROLE_BY_ID[s.role].color), width: 32, height: 32, fontSize: 12 }}>{initials(s.name)}</div><div className="col" style={{ gap: 0 }}><b>{s.name}</b><span className="dim">Level {s.level}</span></div><span className="spacer" /><b>{money(s.salary)}/day</b></div>
+              <div className="statline"><span className="muted">Skill</span><Bar v={s.skill} /><span>{pct(s.skill)}</span></div>
+              <div className="statline"><span className="muted">Speed</span><Bar v={s.speed} /><span>{pct(s.speed)}</span></div>
+              <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{s.traits.map((t) => { const d = STAFF_TRAITS.find((x) => x.id === t); return <span key={t} className="tag" title={d?.desc}>{d?.name}</span>; })}</div>
+              <button className="btn small primary" disabled={done} onClick={() => { if (res(ctx, A.hire(sim, { ...s }))) setHired([...hired, s.id]); }}>{done ? 'Hired' : `Hire · fee ${money(s.salary * 3)}`}</button>
+            </div>
+          );
+        })}
+      </div>
+    </>}
+  </>;
+}
+
+function StaffRow({ ctx, s }: { ctx: Ctx; s: Staff }) {
+  const { sim } = ctx;
+  const role = ROLE_BY_ID[s.role];
+  const training = s.trainingUntil && s.trainingUntil > sim.st.day;
+  const a = sim.staffAgent(s.id);
+  return (
+    <tr className="clickable" onClick={() => { if (a) { ctx.select({ kind: 'agent', id: a.id }); ctx.view.followAgent(a.id); } }}>
+      <td><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: rgbCss(role.color), marginRight: 6 }} /><b>{s.name}</b>{s.quitWarning && <span className="tag bad" style={{ marginLeft: 4 }}>unhappy</span>}{training && <span className="tag accent" style={{ marginLeft: 4 }}>training</span>}</td>
+      <td className="muted">{role.name} L{s.level}</td>
+      <td style={{ width: 70 }}><Bar v={s.skill} /></td>
+      <td style={{ width: 70 }}><Bar v={s.morale} /></td>
+      <td style={{ width: 70 }}><Bar v={1 - s.fatigue} /></td>
+      <td onClick={(e) => e.stopPropagation()}><select value={s.shift} onChange={(e) => A.setShift(sim, s.id, e.target.value as Staff['shift'])}><option value="all">Full day</option><option value="early">Early</option><option value="late">Late</option></select></td>
+      <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 3 }}><button className="btn small" onClick={() => A.setSalary(sim, s.id, s.salary - 5)}>−</button><span style={{ minWidth: 38, textAlign: 'center' }}>£{s.salary}</span><button className="btn small" onClick={() => A.setSalary(sim, s.id, s.salary + 5)}>+</button></div></td>
+      <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 3 }}>
+        <button className="btn small" disabled={!!training} title={`Two-day course · ${money(600 + s.level * 250)}`} onClick={() => res(ctx, A.trainStaff(sim, s.id), `${s.name} is off on a training course`)}>Train</button>
+        <button className="btn small danger" onClick={() => { if (confirm(`Let ${s.name} go?`)) res(ctx, A.fire(sim, s.id)); }}>Fire</button>
+      </div></td>
+    </tr>
+  );
+}
+
+// ------------------------------------------------------------------ people
+export function PeoplePanel({ ctx }: { ctx: Ctx }) {
+  const { sim } = ctx;
+  const st = sim.st;
+  const [tab, setTab] = useState<'overview' | 'inside'>('overview');
+  const members = st.people.filter((p) => p.membership !== 'none');
+  const byType: Record<string, number> = {};
+  for (const p of members) byType[p.membership] = (byType[p.membership] ?? 0) + 1;
+  const last7 = st.ledger.slice(-7);
+  const joins = last7.reduce((s, d) => s + d.newMembers, 0), quits = last7.reduce((s, d) => s + d.cancellations, 0);
+  const routes = st.walls.flatMap((w) => w.routes);
+  const climbers = st.people.filter((p) => !p.lapsed && (p.membership !== 'none' || p.visits > 0));
+  const bandPct = BANDS.map((b) => ({ name: b.name, climbers: climbers.filter((p) => bandOf(p.ability) === b.id).length / Math.max(1, climbers.length), routes: routes.filter((r) => bandOf(r.grade) === b.id).length / Math.max(1, routes.length) }));
+  const inside = sim.agents.filter((a) => a.kind === 'customer');
+  return <>
+    <div className="tabs"><button className={tab === 'overview' ? 'on' : ''} onClick={() => setTab('overview')}>Overview</button><button className={tab === 'inside' ? 'on' : ''} onClick={() => setTab('inside')}>In the gym now ({inside.length})</button></div>
+    {tab === 'overview' && <>
+      <div className="kpis">
+        <div className="kpi"><div className="l">Active members</div><div className="v">{activeMembers(st)}</div><div className="d dim">{Object.entries(byType).map(([k, v]) => `${v} ${k}`).join(' · ')}</div></div>
+        <div className="kpi"><div className="l">Joined · 7 days</div><div className="v good">+{joins}</div></div>
+        <div className="kpi"><div className="l">Cancelled · 7 days</div><div className={`v ${quits > joins ? 'bad' : ''}`}>−{quits}</div></div>
+        <div className="kpi"><div className="l">Visits today</div><div className="v">{st.today.visitors}</div><div className="d dim">peak {st.today.peakOccupancy} inside</div></div>
+      </div>
+      <div className="card col"><h4>Members over time</h4><LineChart data={st.history.members.slice(-60)} labels={st.history.members.slice(-60).map((_, i, a) => `D${st.day - a.length + i + 1}`)} name="Members" /></div>
+      <div className="card col">
+        <h4>Climber ability vs routes on your walls</h4>
+        <div className="legend"><span><i style={{ background: 'var(--s1)' }} />Climbers</span><span><i style={{ background: 'var(--s2)' }} />Routes</span></div>
+        {bandPct.map((b) => (
+          <div key={b.name} style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: 8, alignItems: 'center' }} title={`${b.name}: ${pct(b.climbers)} of climbers, ${pct(b.routes)} of routes`}>
+            <span className="muted" style={{ fontSize: 12 }}>{b.name}</span>
+            <div className="col" style={{ gap: 2 }}>
+              <div className="row" style={{ gap: 6 }}><div style={{ height: 7, width: `${b.climbers * 100}%`, background: 'var(--s1)', borderRadius: 4, minWidth: 2 }} /><span className="dim" style={{ fontSize: 11 }}>{pct(b.climbers)}</span></div>
+              <div className="row" style={{ gap: 6 }}><div style={{ height: 7, width: `${b.routes * 100}%`, background: 'var(--s2)', borderRadius: 4, minWidth: 2 }} /><span className="dim" style={{ fontSize: 11 }}>{pct(b.routes)}</span></div>
+            </div>
+          </div>
+        ))}
+        <span className="dim" style={{ fontSize: 11 }}>Match your setting to your crowd: climbers with nothing at their level get bored and leave.</span>
+      </div>
+    </>}
+    {tab === 'inside' && <table>
+      <thead><tr><th>Name</th><th>Type</th><th>Doing</th><th>Mood</th></tr></thead>
+      <tbody>{inside.map((a) => {
+        const p = sim.persons.get(a.personId); const v = a.ai.visit;
+        const sat = v ? Object.values(v.sat as Record<string, number>).reduce((x, y) => x + y, 0) : 0;
+        return <tr key={a.id} className="clickable" onClick={() => { ctx.select({ kind: 'agent', id: a.id }); ctx.view.followAgent(a.id); }}>
+          <td><b>{p?.name}</b></td><td className="muted">{p?.membership !== 'none' ? p?.membership : 'day pass'}</td><td className="muted">{a.ai.task}</td><td style={{ width: 80 }}><Bar v={Math.max(0, Math.min(1, 0.6 + sat * 0.5))} /></td>
+        </tr>;
+      })}</tbody>
+    </table>}
+  </>;
+}
+
+// ------------------------------------------------------------------ routes
+export function RoutesPanel({ ctx }: { ctx: Ctx }) {
+  const { sim } = ctx;
+  const st = sim.st;
+  const pol = st.settingPolicy;
+  const setters = st.staff.filter((s) => s.role === 'setter');
+  const walls = [...st.walls].sort((a, b) => avgFresh(a) - avgFresh(b));
+  function avgFresh(w: typeof st.walls[0]) { return w.routes.length ? w.routes.reduce((s, r) => s + routeFreshness(r, st.day), 0) / w.routes.length : 0; }
+  return <>
+    <div className="grid2">
+      <div className="card col">
+        <h4>Setting policy</h4>
+        <label className="row"><input type="checkbox" checked={pol.auto} onChange={(e) => (pol.auto = e.target.checked)} /> Setters reset walls automatically</label>
+        <Slider label="Reset each wall every" value={pol.cadenceDays} min={7} max={56} step={7} onChange={(v) => (pol.cadenceDays = v)} fmt={(v) => `${v / 7} week${v > 7 ? 's' : ''}`} />
+        <span className="dim" style={{ fontSize: 11 }}>{setters.length ? `${setters.length} setter${setters.length > 1 ? 's' : ''} on the team.` : 'No route setter hired — walls will go stale.'}</span>
+      </div>
+      <div className="card col">
+        <h4>Grade mix</h4>
+        {BANDS.map((b, i) => <Slider key={b.id} label={b.name} value={pol.gradeMix[i] ?? 1} min={0} max={3} step={0.1} onChange={(v) => (pol.gradeMix[i] = v)} fmt={(v) => v.toFixed(1)} />)}
+      </div>
+    </div>
+    <div className="card col">
+      <h4>Hold collection</h4>
+      <div className="grid2">{HOLD_SETS.map((h) => { const locked = h.research && !sim.has(h.research); return (
+        <button key={h.id} className={`item ${st.holdSet === h.id ? 'on' : ''} ${locked ? 'locked' : ''}`} onClick={() => !locked && res(ctx, A.setHoldSet(sim, h.id))}>
+          <div style={{ flex: 1 }}><div className="row"><span className="name">{h.name}</span><span className="spacer" /><span className="price">{money(h.costPerRoute)}/route</span></div><div className="desc">{h.desc}</div>{locked && <span className="tag bad">Research: {RESEARCH_BY_ID[h.research!]?.name}</span>}</div>
+        </button>); })}</div>
+    </div>
+    <table>
+      <thead><tr><th>Wall</th><th>Routes</th><th>Freshness</th><th>Avg rating</th><th>Climbs today</th><th>Reset cost</th><th /></tr></thead>
+      <tbody>{walls.map((w) => {
+        const f = avgFresh(w);
+        const rated = w.routes.filter((r) => r.stats.ratings);
+        const rating = rated.length ? rated.reduce((s, r) => s + r.stats.ratingSum / r.stats.ratings, 0) / rated.length : 0;
+        const queued = st.setterQueue.includes(w.id);
+        const closed = w.closedUntil && w.closedUntil > sim.absMinute();
+        return <tr key={w.id} className="clickable" onClick={() => { ctx.select({ kind: 'wall', id: w.id }); const c = { x: w.x + 2, z: w.z + 2 }; ctx.view.cam.focus(c.x, c.z); }}>
+          <td><b>{WALL_BY_ID[w.type].name}</b> <span className="dim">{w.width} m</span></td>
+          <td>{w.routes.length}</td>
+          <td style={{ width: 90 }}><Bar v={f} /></td>
+          <td>{rating ? <Stars v={rating} size={10} /> : <span className="dim">—</span>}</td>
+          <td>{w.usesToday}</td>
+          <td className="muted">{money(settingCost(st, wallLanes(w).length))}</td>
+          <td onClick={(e) => e.stopPropagation()}>{closed ? <span className="tag warn">resetting</span> : queued ? <button className="btn small" onClick={() => A.cancelReset(sim, w.id)}>Unqueue</button> : <button className="btn small primary" onClick={() => res(ctx, A.queueReset(sim, w.id))}>Reset</button>}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+  </>;
+}
+
+// ------------------------------------------------------------------ programme
+export function ProgrammePanel({ ctx }: { ctx: Ctx }) {
+  const { sim } = ctx;
+  const st = sim.st;
+  const [tab, setTab] = useState<'classes' | 'events'>('classes');
+  const [type, setType] = useState('intro');
+  const [day, setDay] = useState(0);
+  const [hour, setHour] = useState(18);
+  const [evType, setEvType] = useState(EVENT_TYPES[0].id);
+  const [ahead, setAhead] = useState(3);
+  const hours = Array.from({ length: 14 }, (_, i) => 8 + i);
+  const instructors = st.staff.filter((s) => s.role === 'instructor' || s.role === 'coach').length;
+  return <>
+    <div className="tabs"><button className={tab === 'classes' ? 'on' : ''} onClick={() => setTab('classes')}>Weekly classes ({st.classes.length})</button><button className={tab === 'events' ? 'on' : ''} onClick={() => setTab('events')}>Events</button></div>
+    {tab === 'classes' && <>
+      {!instructors && <div className="card warn">You need an instructor (or coach) to run classes.</div>}
+      <div className="card col">
+        <h4>Add a class</h4>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <select value={type} onChange={(e) => setType(e.target.value)}>{CLASS_TYPES.map((c) => <option key={c.id} value={c.id} disabled={!!c.research && !sim.has(c.research)}>{c.name}{c.research && !sim.has(c.research) ? ' (research)' : ''}</option>)}</select>
+          <select value={day} onChange={(e) => setDay(+e.target.value)}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
+          <select value={hour} onChange={(e) => setHour(+e.target.value)}>{hours.map((h) => <option key={h} value={h}>{h}:00</option>)}</select>
+          <button className="btn primary small" onClick={() => res(ctx, A.addClass(sim, type, day, hour))}>Add</button>
+        </div>
+        <span className="dim" style={{ fontSize: 11.5 }}>{CLASS_BY_ID[type].desc} · {CLASS_BY_ID[type].duration} min · up to {CLASS_BY_ID[type].capacity} · {money((st.prices as any)[CLASS_BY_ID[type].priceKey])} each</span>
+      </div>
+      <div className="card" style={{ padding: 6, overflowX: 'auto' }}>
+        <table style={{ fontSize: 11.5 }}>
+          <thead><tr><th />{DAYS.map((d) => <th key={d}>{d}</th>)}</tr></thead>
+          <tbody>{hours.map((h) => <tr key={h}><td className="dim">{h}:00</td>{DAYS.map((_, d) => {
+            const c = st.classes.find((x) => x.day === d && x.hour === h);
+            return <td key={d} style={{ padding: 2 }}>{c ? <span className="tag accent" style={{ cursor: 'pointer' }} title="Click to remove" onClick={() => A.removeClass(sim, c.id)}>{CLASS_BY_ID[c.type].name.split(' ')[0]} ✕</span> : null}</td>;
+          })}</tr>)}</tbody>
+        </table>
+      </div>
+      <span className="dim">{st.stats.classesRun} classes run so far.</span>
+    </>}
+    {tab === 'events' && <>
+      <div className="col">
+        {EVENT_TYPES.map((e) => {
+          const req = A.eventRequirements(sim, e.id);
+          return <button key={e.id} className={`item ${evType === e.id ? 'on' : ''}`} onClick={() => setEvType(e.id)}>
+            <div style={{ flex: 1 }}>
+              <div className="row"><span className="name">{e.name}</span><span className="spacer" /><span className="price">{money(e.cost)}</span></div>
+              <div className="desc">{e.desc}</div>
+              <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}><span className="tag">{e.duration / 60} h</span><span className="tag">~{e.attendance} people</span>{e.ticket > 0 && <span className="tag">£{e.ticket} tickets</span>}{req.missing.map((m) => <span key={m} className="tag bad">{m.startsWith('Research: ') ? 'Research: ' + (RESEARCH_BY_ID[m.slice(10)]?.name ?? m) : m}</span>)}</div>
+            </div>
+          </button>;
+        })}
+      </div>
+      <div className="card row">
+        <span className="muted">Book {EVENT_BY_ID[evType].name} in</span>
+        <select value={ahead} onChange={(e) => setAhead(+e.target.value)}>{[1, 2, 3, 5, 7, 14].map((d) => <option key={d} value={d}>{d} day{d > 1 ? 's' : ''}</option>)}</select>
+        <span className="muted">at</span>
+        <select value={hour} onChange={(e) => setHour(+e.target.value)}>{[10, 12, 14, 17, 18, 19].map((h) => <option key={h} value={h}>{h}:00</option>)}</select>
+        <span className="spacer" />
+        <button className="btn primary small" onClick={() => res(ctx, A.bookEvent(sim, evType, ahead, hour), 'Event booked')}>Book</button>
+      </div>
+      <h4>Calendar</h4>
+      {st.events.slice().reverse().slice(0, 12).map((e) => <div key={e.id} className="row card">
+        <b>{EVENT_BY_ID[e.type].name}</b><span className="dim">{DAYS[e.day % 7]} D{e.day + 1} · {e.hour}:00</span><span className="spacer" />
+        {e.result ? <span className="muted">{e.result.attendance} attended · {money(e.result.revenue)} · rating {e.result.rating.toFixed(1)}</span> : <span className={`tag ${e.status === 'running' ? 'good' : ''}`}>{e.status}</span>}
+      </div>)}
+      {!st.events.length && <span className="muted">No events yet.</span>}
+    </>}
+  </>;
+}

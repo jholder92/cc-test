@@ -57,7 +57,7 @@ export function demandModel(sim: Sim) {
   const mkt = 1 + Math.sqrt(st.marketing.budget / 50) * 0.12 * (sim.has('r_marketing') ? 1.4 : 1) + (st.marketing.campaign && st.marketing.campaign.until > st.day ? 0.35 : 0);
   const comp = 1 - st.competitorPressure * 0.55;
   const variety = clamp(st.walls.length / 3, 0.35, 1.5);
-  const base = 22 * sc.marketDemand / st.difficulty;
+  const base = 34 * sc.marketDemand / st.difficulty;
   const casual = base * repF * priceF * dow * season * mkt * comp * variety * modValue(st, 'demand');
   return { casual, factors: { reputation: repF, price: priceF, weekday: dow, season, marketing: mkt, competition: comp, variety, base } };
 }

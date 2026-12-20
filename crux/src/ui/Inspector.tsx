@@ -1,0 +1,173 @@
+import type { Ctx } from './GameScreen';
+import { OBJ_BY_ID } from '../content/objects';
+import { WALL_BY_ID, HOLD_COLORS, WALL_PALETTES } from '../content/walls';
+import { ROLE_BY_ID, STAFF_TRAITS } from '../content/progression';
+import { gradeLabel, bandName, bandOf, gradeColor } from '../climbing/grades';
+import { routeFreshness } from '../climbing/routes';
+import { perceivedGrade } from '../sim/setting';
+import * as A from '../sim/actions';
+import { money, pct, StatLine, Stars, initials, rgbCss } from './common';
+import { audio } from '../audio/audio';
+
+const MEMBERSHIP: Record<string, string> = { none: 'Day visitor', member: 'Member', premium: 'Premium member', youth: 'Youth member', offpeak: 'Off-peak member' };
+const KIND: Record<string, string> = { regular: 'Regular', casual: 'Casual climber', beginner: 'First-timer', family: 'Family', youth: 'Youth climber', pro: 'Professional athlete', class: 'Class student' };
+
+export function Inspector({ ctx }: { ctx: Ctx }) {
+  const s = ctx.selection!;
+  const close = () => ctx.select(null);
+  let body = null;
+  if (s.kind === 'agent') body = <AgentInspector ctx={ctx} id={s.id} />;
+  else if (s.kind === 'object') body = <ObjectInspector ctx={ctx} id={s.id} />;
+  else body = <WallInspector ctx={ctx} id={s.id} />;
+  if (!body) return null;
+  return (
+    <div className="inspector">
+      <button className="btn small ghost" style={{ position: 'absolute', right: 8, top: 8 }} onClick={close}>✕</button>
+      {body}
+    </div>
+  );
+}
+
+function AgentInspector({ ctx, id }: { ctx: Ctx; id: number }) {
+  const { sim } = ctx;
+  const a = sim.byId.get(id);
+  if (!a) return <div className="ibody" style={{ paddingTop: 14 }}><span className="muted">They have left the gym.</span></div>;
+  const ai = a.ai;
+  const follow = () => { ctx.view.followAgent(id); audio.play('click'); };
+  if (a.kind === 'staff') {
+    const sf = sim.st.staff.find((x) => x.id === a.staffId);
+    if (!sf) return null;
+    const role = ROLE_BY_ID[sf.role];
+    return <>
+      <div className="ihead">
+        <div className="avatar" style={{ background: rgbCss(role.color) }}>{initials(sf.name)}</div>
+        <div className="col" style={{ gap: 2 }}><h3>{sf.name}</h3><span className="muted">{role.name} · Level {sf.level}</span></div>
+      </div>
+      <div className="ibody">
+        <div className="thought" style={{ fontStyle: 'normal' }}>{ai.task || 'Working'}</div>
+        <StatLine label="Skill" v={sf.skill} />
+        <StatLine label="Speed" v={sf.speed} />
+        <StatLine label="Morale" v={sf.morale} />
+        <StatLine label="Energy" v={1 - sf.fatigue} />
+        <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{sf.traits.map((t) => <span key={t} className="tag" title={STAFF_TRAITS.find((x) => x.id === t)?.desc}>{STAFF_TRAITS.find((x) => x.id === t)?.name}</span>)}</div>
+        <div className="row"><span className="muted">{money(sf.salary)}/day · shift: {sf.shift}</span><span className="spacer" /><button className="btn small" onClick={follow}>Follow</button><button className="btn small" onClick={() => ctx.openPanel('staff')}>Manage</button></div>
+      </div>
+    </>;
+  }
+  const p = sim.persons.get(a.personId);
+  const v = ai.visit;
+  if (!p) return <div className="ihead"><h3>Spectator</h3></div>;
+  const sat = v ? Object.values(v.sat as Record<string, number>).reduce((x, y) => x + y, 0) : 0;
+  const mood = Math.max(0, Math.min(1, 0.6 + sat * 0.5));
+  const thoughts: string[] = v?.thoughts ?? p.thoughts ?? [];
+  const climb = a.climb;
+  const route = climb ? sim.routeById(climb.routeId) : null;
+  return <>
+    <div className="ihead">
+      <div className="avatar" style={{ background: p.membership !== 'none' ? 'var(--s1)' : 'var(--s3)' }}>{initials(p.name)}</div>
+      <div className="col" style={{ gap: 2 }}>
+        <h3>{p.name}</h3>
+        <span className="muted">{p.age} · {KIND[p.kind] ?? p.kind} · {MEMBERSHIP[p.membership]}</span>
+      </div>
+    </div>
+    <div className="ibody">
+      <div className="thought" style={{ fontStyle: 'normal' }}>{climb && route ? `Climbing ${route.r.name} (${gradeLabel(route.r.grade, route.r.discipline)}) · ${climb.phase}` : ai.task || 'Exploring'}</div>
+      <div className="kv">
+        <span>Ability</span><span>{gradeLabel(p.ability, 'boulder')} boulder · {gradeLabel(p.ability, 'lead')} rope <span className="dim">({bandName(bandOf(p.ability))})</span></span>
+        <span>Visits</span><span>{p.visits}{p.membership !== 'none' ? ` · ${p.visitsPerWeek.toFixed(1)}/week` : ''}</span>
+        {v && <><span>This visit</span><span>{v.sends} sends · {v.falls} falls · spent {money(v.spent)}</span></>}
+        <span>Prefers</span><span>{[['bouldering', p.prefBoulder], ['ropes', p.prefRope], ['training', p.prefTrain]].sort((x, y) => (y[1] as number) - (x[1] as number)).slice(0, 2).map((x) => x[0]).join(', ')}</span>
+      </div>
+      <StatLine label="Mood" v={mood} />
+      {v && <>
+        <StatLine label="Energy" v={v.energy} color="var(--s1)" />
+        <StatLine label="Thirst" v={v.thirst} color="var(--s2)" />
+        <StatLine label="Toilet" v={v.bladder} color="var(--s2)" />
+      </>}
+      <StatLine label="Loyalty" v={p.loyalty} color="var(--s3)" />
+      {thoughts.slice(-3).reverse().map((t, i) => <div key={i} className="thought">“{t}”</div>)}
+      <div className="row"><span className="spacer" /><button className="btn small" onClick={follow}>Follow</button></div>
+    </div>
+  </>;
+}
+
+function ObjectInspector({ ctx, id }: { ctx: Ctx; id: number }) {
+  const { sim } = ctx;
+  const o = sim.st.objects.find((x) => x.id === id);
+  if (!o) return null;
+  const def = OBJ_BY_ID[o.type];
+  const users = [...sim.reservations.entries()].filter(([k]) => k.startsWith(`o${id}:`)).length;
+  return <>
+    <div className="ihead"><div className="col" style={{ gap: 2 }}><h3>{def.name}</h3><span className="muted">{def.cat}</span></div></div>
+    <div className="ibody">
+      <span className="muted" style={{ lineHeight: 1.4 }}>{def.desc}</span>
+      <StatLine label="Condition" v={o.condition} />
+      <StatLine label="Cleanliness" v={1 - o.dirt} />
+      <div className="kv">
+        <span>In use</span><span>{users} / {Math.max(1, def.spots.filter((s) => s.kind !== 'staff').length)}</span>
+        <span>Uses today</span><span>{o.usesToday} <span className="dim">(lifetime {o.uses})</span></span>
+        {o.revenue > 0 && <><span>Revenue</span><span>{money(o.revenue)}</span></>}
+        <span>Upkeep</span><span>{money(def.upkeep)}/day</span>
+        {o.broken && <><span>Status</span><span className="bad">Broken — needs maintenance</span></>}
+      </div>
+      <div className="row">
+        <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: o.rot, isWall: false, type: o.type })}>Move</button>
+        <span className="spacer" />
+        <button className="btn small danger" onClick={() => { A.removeThing(sim, id); ctx.select(null); audio.play('thud'); }}>Demolish (+{money(def.cost * 0.4)})</button>
+      </div>
+    </div>
+  </>;
+}
+
+function WallInspector({ ctx, id }: { ctx: Ctx; id: number }) {
+  const { sim } = ctx;
+  const w = sim.wall(id);
+  if (!w) return null;
+  const def = WALL_BY_ID[w.type];
+  const queued = sim.st.setterQueue.includes(id);
+  const resetting = w.closedUntil && w.closedUntil > sim.absMinute();
+  const avgFresh = w.routes.length ? w.routes.reduce((s, r) => s + routeFreshness(r, sim.st.day), 0) / w.routes.length : 0;
+  const res = (r: A.Result) => { if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('click'); };
+  return <>
+    <div className="ihead"><div className="col" style={{ gap: 2 }}><h3>{def.name}</h3><span className="muted">{def.group} · {w.width} m wide · {w.routes.length} routes</span></div></div>
+    <div className="ibody">
+      <StatLine label="Condition" v={w.condition} />
+      <StatLine label="Safety" v={w.safety} />
+      <StatLine label="Freshness" v={avgFresh} />
+      <div className="row">
+        {resetting ? <span className="tag warn">Being reset</span> : queued ? <><span className="tag accent">Queued for reset</span><button className="btn small" onClick={() => A.cancelReset(sim, id)}>Cancel</button></> : <button className="btn small primary" onClick={() => res(A.queueReset(sim, id))}>Queue reset</button>}
+        <span className="spacer" />
+        <button className="btn small" onClick={() => res(A.resizeWall(sim, id, w.width - 1))} disabled={w.width <= def.minW}>−</button>
+        <span>{w.width} m</span>
+        <button className="btn small" onClick={() => res(A.resizeWall(sim, id, w.width + 1))} disabled={w.width >= def.maxW}>+</button>
+      </div>
+      <div className="row" style={{ gap: 4 }}>{WALL_PALETTES.map((p) => <button key={p.id} title={p.name} onClick={() => A.setWallColor(sim, id, p.color)} style={{ width: 18, height: 18, borderRadius: 5, background: p.color, border: w.color === p.color ? '2px solid var(--accent)' : '1px solid var(--line-2)', cursor: 'pointer' }} />)}</div>
+      <table style={{ fontSize: 12 }}>
+        <thead><tr><th>Route</th><th>Grade</th><th>Feels</th><th>Sends</th><th>Rating</th><th>Age</th></tr></thead>
+        <tbody>
+          {w.routes.map((r) => {
+            const rating = r.stats.ratings ? r.stats.ratingSum / r.stats.ratings : 0;
+            const feels = perceivedGrade(r);
+            const off = Math.round(feels - r.grade);
+            return (
+              <tr key={r.id} title={`${r.styles.join(', ')} · set by ${r.setterName}`}>
+                <td><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 3, background: HOLD_COLORS[r.color]?.hex, marginRight: 6 }} />{r.name}</td>
+                <td><span className="tag" style={{ background: gradeColor(r.grade) + '33', color: '#eee' }}>{gradeLabel(r.grade, r.discipline)}</span></td>
+                <td className={off ? 'warn' : 'dim'}>{off ? (off > 0 ? 'harder' : 'softer') : 'on grade'}</td>
+                <td>{r.stats.sends}/{r.stats.attempts}</td>
+                <td>{rating ? <Stars v={rating} size={10} /> : <span className="dim">—</span>}</td>
+                <td className="dim">{sim.st.day - r.setDay}d</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="row">
+        <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: w.rot, isWall: true, type: w.type, width: w.width })}>Move ({money(A.wallCost(w.type, w.width) * 0.25)})</button>
+        <span className="spacer" />
+        <button className="btn small danger" onClick={() => { A.removeThing(sim, id); ctx.select(null); audio.play('thud'); }}>Demolish</button>
+      </div>
+      <span className="dim" style={{ fontSize: 11 }}>Safety {pct(w.safety)} · last inspected day {w.lastInspectDay + 1}</span>
+    </div>
+  </>;
+}

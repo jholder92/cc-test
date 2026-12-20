@@ -1,0 +1,365 @@
+// GameView: connects the simulation to the 3D scene. Owns the engine, camera,
+// world renderers, character views (with distance LOD), ropes, selection
+// highlights, build ghosts and input picking.
+import { Color3, Matrix, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Vector3, type AbstractEngine, type InstancedMesh, type AbstractMesh } from '@babylonjs/core';
+import { createEngine } from '../engine/engine';
+import { setupScene, type SceneRig } from '../engine/sceneSetup';
+import { CameraController } from '../engine/camera';
+import { createMaterials, type MatLib } from '../engine/materials';
+import { WallRenderer } from '../world/wallRenderer';
+import { BuildingRenderer } from '../world/building';
+import { PropRenderer } from '../world/props';
+import { CharacterView } from '../character/characterView';
+import { generateAppearance } from '../character/appearance';
+import type { Sim } from '../sim/sim';
+import type { Agent } from '../sim/agentTypes';
+import { OBJ_BY_ID } from '../content/objects';
+import { WALL_BY_ID } from '../content/walls';
+import { wallFootprint, wallFrame, wallPoint, wallNormal, wallBase } from '../climbing/wallFrame';
+import { localToWorldXZ, rotYaw, worldSize } from '../climbing/wallGeometry';
+import { canPlaceObject, canPlaceWall, objWorldRect, wallWorldRect } from '../sim/layout';
+import { DAY_CLOSE } from '../sim/types';
+import { V3 } from '../util/math';
+import { ROLE_BY_ID } from '../content/progression';
+
+export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: number } | { kind: 'wall'; id: number } | null;
+
+export interface Ghost { kind: 'object' | 'wall'; type: string; x: number; z: number; rot: number; width?: number; moveId?: number }
+
+export class GameView {
+  engine!: AbstractEngine;
+  rig!: SceneRig;
+  cam!: CameraController;
+  mats!: MatLib;
+  walls!: WallRenderer;
+  building!: BuildingRenderer;
+  props!: PropRenderer;
+  views = new Map<number, CharacterView>();
+  sim!: Sim;
+  selection: Selection = null;
+  hover: { x: number; z: number } | null = null;
+  ghost: Ghost | null = null;
+  private ghostMesh: AbstractMesh | null = null;
+  private ghostKey = '';
+  private ghostOk!: StandardMaterial;
+  private ghostBad!: StandardMaterial;
+  private layoutSeen = -1;
+  private routeSeen = -1;
+  private ropeSrc!: Mesh;
+  private ropes: InstancedMesh[] = [];
+  private selBox: Mesh | null = null;
+  quality: 'low' | 'medium' | 'high' = 'medium';
+  kind: string = '';
+  fps = 60;
+  onFrame: (() => void) | null = null;
+  private time = 0;
+  private createdThisFrame = 0;
+  overlayMode: 'none' | 'zones' | 'plots' = 'none';
+  /** flat rectangle preview (zone painting, partition edges, plot purchase) */
+  rectPreview: { x0: number; z0: number; x1: number; z1: number; ok: boolean; h?: number } | null = null;
+  private rectMesh: Mesh | null = null;
+  private overlaySeen = '';
+
+  async init(canvas: HTMLCanvasElement, sim: Sim, prefer: 'auto' | 'webgl', quality: 'low' | 'medium' | 'high') {
+    const { engine, kind } = await createEngine(canvas, prefer);
+    this.engine = engine; this.kind = kind;
+    this.rig = setupScene(engine);
+    const scene = this.rig.scene;
+    this.cam = new CameraController(scene, canvas);
+    this.mats = createMaterials(scene);
+    this.walls = new WallRenderer(scene, this.mats, this.rig.shadow);
+    this.building = new BuildingRenderer(scene, this.mats, this.rig.shadow);
+    this.props = new PropRenderer(scene, this.rig.shadow);
+    this.quality = quality;
+    this.rig.setQuality(quality, this.cam.cam);
+    this.ghostOk = new StandardMaterial('ghostOk', scene); this.ghostOk.diffuseColor = new Color3(0.3, 0.9, 0.5); this.ghostOk.emissiveColor = new Color3(0.1, 0.4, 0.2); this.ghostOk.alpha = 0.45;
+    this.ghostBad = new StandardMaterial('ghostBad', scene); this.ghostBad.diffuseColor = new Color3(0.95, 0.3, 0.25); this.ghostBad.emissiveColor = new Color3(0.5, 0.1, 0.1); this.ghostBad.alpha = 0.45;
+    this.ropeSrc = MeshBuilder.CreateCylinder('rope', { height: 1, diameter: 0.022, tessellation: 5 }, scene);
+    this.ropeSrc.material = this.mats.get('rope');
+    this.ropeSrc.isPickable = false;
+    this.ropeSrc.setEnabled(false);
+    this.setSim(sim);
+    window.addEventListener('resize', () => engine.resize());
+  }
+
+  setSim(sim: Sim) {
+    this.sim = sim;
+    for (const v of this.views.values()) v.dispose();
+    this.views.clear();
+    this.layoutSeen = -1; this.routeSeen = -1;
+    const st = sim.st;
+    this.cam.bounds = { minX: 0, maxX: st.lot.w, minZ: 0, maxZ: st.lot.h };
+    let cx = 0, cz = 0, n = 0;
+    for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (st.lot.owned[Math.floor(z / st.lot.plotSize) * Math.floor(st.lot.w / st.lot.plotSize) + Math.floor(x / st.lot.plotSize)]) { cx += x; cz += z; n++; }
+    this.cam.focus(cx / n + 0.5, cz / n + 0.5, Math.sqrt(n) * 1.25 + 10);
+    this.cam.alpha = 1.05; this.cam.beta = 0.88;
+    this.cam.cam.alpha = this.cam.alpha; this.cam.cam.beta = this.cam.beta; this.cam.cam.radius = this.cam.radius;
+    this.cam.cam.target.copyFrom(this.cam.target);
+  }
+
+  setQuality(q: 'low' | 'medium' | 'high') { this.quality = q; this.rig.setQuality(q, this.cam.cam); }
+
+  frame(dt: number) {
+    const sim = this.sim;
+    const st = sim.st;
+    this.time += dt * sim.speed * (sim.paused ? 0 : 1);
+    if (this.layoutSeen !== sim.layoutVersion) {
+      this.layoutSeen = sim.layoutVersion;
+      this.building.rebuild(st);
+      this.props.sync(st.objects);
+      this.walls.markHoldsDirty();
+      this.walls.sync(st.walls);
+      this.overlaySeen = '';
+    }
+    if (this.routeSeen !== sim.routeVersion) { this.routeSeen = sim.routeVersion; this.walls.markHoldsDirty(); this.walls.sync(st.walls); }
+    const ov = this.overlayMode + sim.layoutVersion + (this.ghost || this.rectPreview ? 'g' : '');
+    if (ov !== this.overlaySeen) {
+      this.overlaySeen = ov;
+      this.building.showZones(st, this.overlayMode === 'zones');
+      this.building.showPlots(st, this.overlayMode === 'plots');
+      this.building.showGrid(st, this.overlayMode !== 'none' || !!this.ghost || !!this.rectPreview);
+    }
+    // camera & cutaway
+    this.cam.update(dt);
+    const c = this.cam.cam;
+    this.building.applyCutaway(Math.cos(c.alpha), Math.sin(c.alpha));
+    // time of day
+    const minute = st.minute;
+    this.rig.setTimeOfDay(Math.min(minute, DAY_CLOSE + 60));
+    const night = Math.max(0, Math.min(1, (minute - 18 * 60) / 180));
+    this.building.setNight(night);
+    // characters
+    this.syncCharacters(dt * (sim.paused ? 0 : sim.speed));
+    this.updateRopes();
+    this.updateGhost();
+    this.updateSelection();
+    this.updateRect();
+    this.onFrame?.();
+    this.rig.scene.render();
+    this.fps = this.engine.getFps();
+  }
+
+  private syncCharacters(dt: number) {
+    const sim = this.sim;
+    const camPos = this.cam.cam.position;
+    const world = { wall: (id: number) => sim.wall(id), time: this.time, shadow: this.rig.shadow };
+    this.createdThisFrame = 0;
+    const seen = new Set<number>();
+    for (const a of sim.agents) {
+      seen.add(a.id);
+      let v = this.views.get(a.id);
+      if (!v) {
+        if (this.createdThisFrame >= 3) continue;
+        v = this.makeView(a);
+        this.views.set(a.id, v);
+        this.createdThisFrame++;
+      }
+      const d = Math.hypot(a.x - camPos.x, a.y - camPos.y, a.z - camPos.z);
+      const lod = d > 60 ? 2 : d > 30 ? 1 : 0;
+      v.root.setEnabled(a.visible);
+      if (!a.visible) continue;
+      v.update(dt, a, world, lod);
+      v.setOutline(this.selection?.kind === 'agent' && this.selection.id === a.id);
+    }
+    for (const [id, v] of this.views) if (!seen.has(id)) { v.dispose(); this.views.delete(id); }
+  }
+
+  private makeView(a: Agent) {
+    const sim = this.sim;
+    const ai = a.ai as any;
+    let ap;
+    if (ai.staff) ap = ai.staff.appearance ?? generateAppearance(ai.staff.id * 13 + 5, { staffColor: ROLE_BY_ID[ai.staff.role].color });
+    else {
+      const p = ai.person;
+      ap = generateAppearance(p.appearanceSeed, { female: p.female, age: p.age });
+    }
+    const v = new CharacterView(this.rig.scene, ap, a.id, this.rig.shadow);
+    v.ability = ai.person ? Math.min(1, ai.person.ability / 12) : 0.6;
+    void sim;
+    return v;
+  }
+
+  private ropeTmp = new Vector3();
+  private updateRopes() {
+    const sim = this.sim;
+    let n = 0;
+    const seg = (a: V3, b: V3) => {
+      let m = this.ropes[n];
+      if (!m) { m = this.ropeSrc.createInstance('ropeI' + n); m.isPickable = false; this.ropes.push(m); }
+      m.setEnabled(true);
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      const len = Math.hypot(dx, dy, dz) || 0.001;
+      m.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+      m.scaling.set(1, len, 1);
+      // align +Y with the segment
+      const yaw = Math.atan2(dx, dz);
+      const pitch = Math.acos(Math.max(-1, Math.min(1, dy / len)));
+      m.rotation.set(pitch, yaw, 0);
+      n++;
+    };
+    for (const a of sim.agents) {
+      const c = a.climb;
+      if (!c || !c.roped || a.anim !== 'climb') continue;
+      const v = this.views.get(a.id);
+      const w = sim.wall(c.wallId);
+      const rr = sim.routeById(c.routeId);
+      if (!v || !w || !rr) continue;
+      const f = wallFrame(w);
+      const u = (rr.r.lane[0] + rr.r.lane[1]) / 2;
+      const anchor = wallPoint(f, u, f.length - 0.15).addScaled(wallNormal(f, u, f.length - 0.15), 0.08);
+      const h = v.harnessWorld.lenSq() > 0 ? v.harnessWorld.clone() : wallBase(f, u, new V3(), 0.42).addScaled(new V3(0, 1, 0), 1);
+      if (c.phase === 'approach' || c.phase === 'mount') { h.copy(wallBase(f, u, new V3(), 0.42)); h.y += 0.95; }
+      if (WALL_BY_ID[w.type].discipline === 'lead' && !c.topped && c.phase !== 'lower' && c.phase !== 'land') {
+        // lead: rope runs up through clipped quickdraws only
+        const clipped = rr.r.beta.slice(0, c.step).filter((b) => b.clip !== undefined).length;
+        let last = h;
+        const qds = rr.r.quickdraws.slice(0, clipped).map((s) => wallPoint(f, u + 0.18, s).addScaled(wallNormal(f, u, s), 0.06)).reverse();
+        for (const q of qds) { seg(last, q); last = q; }
+        const b = sim.byId.get(c.belayerId);
+        if (b) { const bv = this.views.get(b.id); if (bv) seg(last, bv.jointWorld(13, new V3())); }
+        continue;
+      }
+      seg(h, anchor);
+      if (c.auto) {
+        const dev = wallPoint(f, u, f.length - 0.4).addScaled(wallNormal(f, u, f.length - 0.4), 0.15);
+        void dev;
+      } else {
+        const b = sim.byId.get(c.belayerId);
+        const bv = b ? this.views.get(b.id) : null;
+        if (bv) seg(anchor, bv.jointWorld(13, new V3()).addScaled(new V3(0, 0, 0), 0));
+      }
+    }
+    for (let i = n; i < this.ropes.length; i++) this.ropes[i].setEnabled(false);
+    void this.ropeTmp;
+  }
+
+  // ------------------------------------------------------------ build ghost
+  private updateGhost() {
+    const g = this.ghost;
+    const key = g ? `${g.kind}|${g.type}|${g.width ?? 0}` : '';
+    if (key !== this.ghostKey) {
+      this.ghostMesh?.dispose(); this.ghostMesh = null;
+      this.ghostKey = key;
+      if (g?.kind === 'object') this.ghostMesh = this.props.ghost(g.type);
+      else if (g?.kind === 'wall') {
+        const fp = wallFootprint(g.type, g.width!);
+        const def = WALL_BY_ID[g.type];
+        const h = Math.max(2.5, Math.min(14, def.profile.reduce((s, p) => s + p.len * Math.cos((p.angle * Math.PI) / 180), 0)));
+        const base = MeshBuilder.CreateBox('gw', { width: g.width!, height: 0.1, depth: fp.d }, this.rig.scene);
+        base.position.set(g.width! / 2, 0.05, fp.d / 2);
+        const wall = MeshBuilder.CreateBox('gw2', { width: g.width!, height: h, depth: Math.max(0.3, fp.baseZ) }, this.rig.scene);
+        wall.position.set(g.width! / 2, h / 2, Math.max(0.3, fp.baseZ) / 2);
+        base.bakeCurrentTransformIntoVertices(); wall.bakeCurrentTransformIntoVertices();
+        this.ghostMesh = Mesh.MergeMeshes([base, wall], true)!;
+      }
+      if (this.ghostMesh) this.ghostMesh.isPickable = false;
+    }
+    if (!g || !this.ghostMesh) return;
+    const st = this.sim.st;
+    let ok: boolean, pl;
+    if (g.kind === 'object') {
+      const def = OBJ_BY_ID[g.type];
+      ok = canPlaceObject(st, g.type, g.x, g.z, g.rot, g.moveId ?? -1).ok;
+      pl = { x: g.x, z: g.z, rot: g.rot, w: def.w, d: def.d };
+    } else {
+      const fp = wallFootprint(g.type, g.width!);
+      ok = canPlaceWall(st, g.type, g.x, g.z, g.rot, g.width!, g.moveId ?? -1).ok;
+      pl = { x: g.x, z: g.z, rot: g.rot, w: g.width!, d: fp.d };
+    }
+    const p = localToWorldXZ(pl, 0, 0);
+    this.ghostMesh.position.set(p.x, 0.02, p.z);
+    this.ghostMesh.rotation.y = rotYaw(g.rot);
+    (this.ghostMesh as Mesh).material = ok ? this.ghostOk : this.ghostBad;
+    void worldSize;
+  }
+
+  private updateRect() {
+    const r = this.rectPreview;
+    if (!r) { this.rectMesh?.setEnabled(false); return; }
+    if (!this.rectMesh) { this.rectMesh = MeshBuilder.CreateBox('rectPrev', { size: 1 }, this.rig.scene); this.rectMesh.isPickable = false; }
+    this.rectMesh.setEnabled(true);
+    this.rectMesh.material = r.ok ? this.ghostOk : this.ghostBad;
+    const h = r.h ?? 0.06;
+    this.rectMesh.scaling.set(Math.max(0.05, r.x1 - r.x0), h, Math.max(0.05, r.z1 - r.z0));
+    this.rectMesh.position.set((r.x0 + r.x1) / 2, h / 2 + 0.02, (r.z0 + r.z1) / 2);
+  }
+
+  private updateSelection() {
+    const s = this.selection;
+    const sim = this.sim;
+    let rect: { x0: number; z0: number; x1: number; z1: number } | null = null;
+    if (s?.kind === 'object') { const o = sim.st.objects.find((x) => x.id === s.id); if (o) rect = objWorldRect(o, OBJ_BY_ID[o.type]); }
+    if (s?.kind === 'wall') { const w = sim.wall(s.id); if (w) rect = wallWorldRect(w); }
+    if (!rect) { if (this.selBox) this.selBox.setEnabled(false); return; }
+    if (!this.selBox) {
+      this.selBox = MeshBuilder.CreateBox('sel', { size: 1 }, this.rig.scene);
+      const m = new StandardMaterial('selMat', this.rig.scene);
+      m.diffuseColor = new Color3(1, 0.6, 0.2); m.emissiveColor = new Color3(0.9, 0.45, 0.1); m.alpha = 0.18;
+      this.selBox.material = m; this.selBox.isPickable = false;
+      this.selBox.enableEdgesRendering(); this.selBox.edgesWidth = 2.5; this.selBox.edgesColor.set(1, 0.6, 0.2, 1);
+    }
+    this.selBox.setEnabled(true);
+    this.selBox.scaling.set(rect.x1 - rect.x0 + 0.1, 0.08, rect.z1 - rect.z0 + 0.1);
+    this.selBox.position.set((rect.x0 + rect.x1) / 2, 0.06, (rect.z0 + rect.z1) / 2);
+  }
+
+  // ------------------------------------------------------------ picking
+  groundAt(sx: number, sy: number): { x: number; z: number } | null {
+    const scene = this.rig.scene;
+    const ray = scene.createPickingRay(sx, sy, Matrix.Identity(), this.cam.cam);
+    if (Math.abs(ray.direction.y) < 1e-4) return null;
+    const t = -ray.origin.y / ray.direction.y;
+    if (t < 0) return null;
+    return { x: ray.origin.x + ray.direction.x * t, z: ray.origin.z + ray.direction.z * t };
+  }
+
+  pick(sx: number, sy: number): Selection {
+    // characters: nearest projected head/torso within a radius
+    const scene = this.rig.scene;
+    const eng = this.engine;
+    const vp = this.cam.cam.viewport.toGlobal(eng.getRenderWidth(), eng.getRenderHeight());
+    const tm = scene.getTransformMatrix();
+    const scaleX = eng.getRenderWidth() / (eng.getRenderingCanvas()!.clientWidth || 1);
+    let best: { id: number; d: number } | null = null;
+    for (const [id, v] of this.views) {
+      if (!v.root.isEnabled()) continue;
+      const p = v.pelvisWorld(new V3());
+      for (const yo of [0, 0.45]) {
+        const sp = Vector3.Project(new Vector3(p.x, p.y + yo, p.z), Matrix.Identity(), tm, vp);
+        if (sp.z < 0 || sp.z > 1) continue;
+        const d = Math.hypot(sp.x / scaleX - sx, sp.y / scaleX - sy);
+        if (d < 26 && (!best || d < best.d)) best = { id, d };
+      }
+    }
+    if (best) return { kind: 'agent', id: best.id };
+    const hit = scene.pick(sx, sy, (m) => !!m.metadata && (m.metadata.kind === 'object' || m.metadata.kind === 'wall'));
+    if (hit?.hit && hit.pickedMesh?.metadata) {
+      const md = hit.pickedMesh.metadata;
+      return { kind: md.kind, id: md.id };
+    }
+    return null;
+  }
+
+  screenPos(x: number, y: number, z: number) {
+    const scene = this.rig.scene;
+    const eng = this.engine;
+    const vp = this.cam.cam.viewport.toGlobal(eng.getRenderWidth(), eng.getRenderHeight());
+    const sp = Vector3.Project(new Vector3(x, y, z), Matrix.Identity(), scene.getTransformMatrix(), vp);
+    const scale = eng.getRenderWidth() / (eng.getRenderingCanvas()!.clientWidth || 1);
+    return { x: sp.x / scale, y: sp.y / scale, visible: sp.z > 0 && sp.z < 1 };
+  }
+
+  followAgent(id: number) {
+    this.cam.follow = () => {
+      const v = this.views.get(id);
+      if (!v) return null;
+      const p = v.pelvisWorld(new V3());
+      return new Vector3(p.x, p.y, p.z);
+    };
+    this.cam.radius = Math.min(this.cam.radius, 9);
+  }
+
+  dispose() { this.engine.stopRenderLoop(); this.rig.scene.dispose(); this.engine.dispose(); }
+}
+
+export { PBRMaterial };

@@ -192,6 +192,18 @@ export function createMaterials(scene: Scene): MatLib {
     for (let i = 0; i < 8; i++) { ctx.save(); ctx.translate((i * S) / 8, 0); ctx.fillRect(0, 0, S / 8, S); ctx.restore(); }
   });
   mk('cladding', { albedo: cladding, rough: 0.45, metal: 0.6, env: 0.7 });
+  const brickP = canvasTex(scene, 'brickP', 512, (ctx, S) => {
+    ctx.fillStyle = '#c9c7c2'; ctx.fillRect(0, 0, S, S);
+    const bh = S / 16, bw = S / 6;
+    for (let r = 0; r < 16; r++) for (let c = -1; c < 7; c++) {
+      const x = c * bw + (r % 2) * bw * 0.5, y = r * bh;
+      const l = 0.94 + hash2(r * 9 + c, 112) * 0.06;
+      ctx.fillStyle = `rgb(${Math.round(236 * l)},${Math.round(234 * l)},${Math.round(229 * l)})`;
+      ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+    }
+  });
+  mk('brickPaint', { albedo: brickP, rough: 0.92, env: 0.35 });
+  mk('glassDark', { color: new Color3(0.08, 0.1, 0.12), rough: 0.1, metal: 0.3, env: 1 });
   mk('plaster', { color: new Color3(0.86, 0.85, 0.82), rough: 0.85, env: 0.4 });
   mk('steel', { color: new Color3(0.16, 0.17, 0.19), rough: 0.4, metal: 0.85, env: 0.9 });
   mk('steelLight', { color: new Color3(0.6, 0.62, 0.65), rough: 0.35, metal: 0.9, env: 0.9 });

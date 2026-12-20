@@ -1,0 +1,167 @@
+// Procedural audio: generative ambient music, gym ambience (crowd murmur,
+// distant hold clacks, chalk taps) and UI / world sound effects. Everything
+// is synthesised with WebAudio, so the game ships no audio files.
+export class AudioEngine {
+  ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private music!: GainNode;
+  private amb!: GainNode;
+  private sfx!: GainNode;
+  private crowd!: GainNode;
+  private crowdFilter!: BiquadFilterNode;
+  private noise!: AudioBuffer;
+  private nextBar = 0;
+  private bar = 0;
+  private timer: number | null = null;
+  volumes = { music: 0.5, sfx: 0.7, ambience: 0.6 };
+  occupancy = 0;
+  paused = false;
+
+  start() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const C = window.AudioContext || (window as any).webkitAudioContext;
+    if (!C) return;
+    const ctx = new C();
+    this.ctx = ctx;
+    this.master = ctx.createGain(); this.master.gain.value = 0.8;
+    const comp = ctx.createDynamicsCompressor();
+    this.master.connect(comp).connect(ctx.destination);
+    this.music = ctx.createGain(); this.music.connect(this.master);
+    this.amb = ctx.createGain(); this.amb.connect(this.master);
+    this.sfx = ctx.createGain(); this.sfx.connect(this.master);
+    this.setVolumes(this.volumes);
+    // noise buffer
+    const len = ctx.sampleRate * 2;
+    this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = this.noise.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < len; i++) { b = b * 0.97 + (Math.random() * 2 - 1) * 0.03; d[i] = b * 6; }
+    // crowd murmur: band-passed brown noise with slow modulation
+    const src = ctx.createBufferSource(); src.buffer = this.noise; src.loop = true;
+    this.crowdFilter = ctx.createBiquadFilter(); this.crowdFilter.type = 'bandpass'; this.crowdFilter.frequency.value = 420; this.crowdFilter.Q.value = 0.7;
+    this.crowd = ctx.createGain(); this.crowd.gain.value = 0;
+    src.connect(this.crowdFilter).connect(this.crowd).connect(this.amb);
+    src.start();
+    // room tone (HVAC hum)
+    const hum = ctx.createBufferSource(); hum.buffer = this.noise; hum.loop = true;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 120;
+    const hg = ctx.createGain(); hg.gain.value = 0.08;
+    hum.connect(lp).connect(hg).connect(this.amb); hum.start();
+    this.nextBar = ctx.currentTime + 0.3;
+    this.timer = window.setInterval(() => this.schedule(), 200);
+  }
+
+  setVolumes(v: { music: number; sfx: number; ambience: number }) {
+    this.volumes = v;
+    if (!this.ctx) return;
+    this.music.gain.setTargetAtTime(v.music * 0.35, this.ctx.currentTime, 0.3);
+    this.sfx.gain.setTargetAtTime(v.sfx * 0.6, this.ctx.currentTime, 0.1);
+    this.amb.gain.setTargetAtTime(v.ambience * 0.7, this.ctx.currentTime, 0.3);
+  }
+
+  setOccupancy(n: number) {
+    this.occupancy = n;
+    if (!this.ctx) return;
+    const g = this.paused ? 0 : Math.min(0.55, Math.sqrt(n) * 0.07);
+    this.crowd.gain.setTargetAtTime(g, this.ctx.currentTime, 0.8);
+    this.crowdFilter.frequency.setTargetAtTime(380 + Math.sin(this.ctx.currentTime * 0.3) * 80, this.ctx.currentTime, 0.5);
+    // random hold clacks / chalk taps scaled by activity
+    if (!this.paused && Math.random() < Math.min(0.5, n * 0.01)) this.clack(0.25 + Math.random() * 0.3);
+  }
+
+  // ---------------------------------------------------------------- music
+  // Generative lo-fi: a 4-chord loop with soft pads, a plucked melody and a
+  // brushed beat. New voicings each cycle keep it from repeating exactly.
+  private progression = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 65]];
+  private schedule() {
+    const ctx = this.ctx!;
+    const beat = 60 / 78;
+    while (this.nextBar < ctx.currentTime + 1.2) {
+      const t0 = this.nextBar;
+      const ch = this.progression[this.bar % 4];
+      for (const n of ch) this.pad(t0, n, beat * 4);
+      this.bass(t0, ch[0] - 12, beat * 1.8); this.bass(t0 + beat * 2.5, ch[0] - 12, beat * 1.2);
+      const scale = [0, 2, 3, 5, 7, 9, 10];
+      for (let i = 0; i < 8; i++) {
+        if (Math.random() < 0.42) {
+          const deg = scale[Math.floor(Math.random() * scale.length)];
+          this.pluck(t0 + i * beat * 0.5 + (Math.random() * 0.02), ch[0] + 12 + deg, 0.12);
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        this.hat(t0 + i * beat + beat * 0.5, 0.05);
+        if (i % 2 === 0) this.kick(t0 + i * beat);
+        else this.snare(t0 + i * beat);
+      }
+      this.nextBar += beat * 4;
+      this.bar++;
+    }
+  }
+  private hz(n: number) { return 440 * Math.pow(2, (n - 69) / 12); }
+  private env(g: GainNode, t: number, a: number, peak: number, dur: number) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
+  private pad(t: number, n: number, dur: number) {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = this.hz(n); o.detune.value = (Math.random() - 0.5) * 12;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+    const g = ctx.createGain(); this.env(g, t, 0.6, 0.05, dur + 0.4);
+    o.connect(f).connect(g).connect(this.music); o.start(t); o.stop(t + dur + 0.5);
+  }
+  private bass(t: number, n: number, dur: number) {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = this.hz(n);
+    const g = ctx.createGain(); this.env(g, t, 0.02, 0.18, dur);
+    o.connect(g).connect(this.music); o.start(t); o.stop(t + dur + 0.1);
+  }
+  private pluck(t: number, n: number, vol: number) {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = this.hz(n);
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(400, t + 0.3);
+    const g = ctx.createGain(); this.env(g, t, 0.005, vol * 0.4, 0.45);
+    o.connect(f).connect(g).connect(this.music); o.start(t); o.stop(t + 0.5);
+  }
+  private noiseHit(t: number, freq: number, type: BiquadFilterType, vol: number, dur: number, dest: GainNode) {
+    const ctx = this.ctx!;
+    const s = ctx.createBufferSource(); s.buffer = this.noise; s.playbackRate.value = 3;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+    const g = ctx.createGain(); this.env(g, t, 0.003, vol, dur);
+    s.connect(f).connect(g).connect(dest); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  }
+  private hat(t: number, v: number) { this.noiseHit(t, 7000, 'highpass', v, 0.06, this.music); }
+  private snare(t: number) { this.noiseHit(t, 1800, 'bandpass', 0.18, 0.18, this.music); }
+  private kick(t: number) {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.15);
+    const g = ctx.createGain(); this.env(g, t, 0.003, 0.35, 0.25);
+    o.connect(g).connect(this.music); o.start(t); o.stop(t + 0.3);
+  }
+
+  // ---------------------------------------------------------------- sfx
+  private clack(v: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + Math.random() * 0.1;
+    this.noiseHit(t, 2500 + Math.random() * 1500, 'bandpass', v * 0.25, 0.05, this.amb);
+  }
+  play(kind: string) {
+    if (!this.ctx || this.paused) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    switch (kind) {
+      case 'click': { const o = ctx.createOscillator(); o.frequency.value = 880; const g = ctx.createGain(); this.env(g, t, 0.002, 0.12, 0.06); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + 0.08); break; }
+      case 'build': this.noiseHit(t, 300, 'lowpass', 0.5, 0.25, this.sfx); this.noiseHit(t + 0.12, 600, 'lowpass', 0.3, 0.2, this.sfx); break;
+      case 'cash': for (const [i, n] of [[0, 84], [1, 88]]) { const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = this.hz(n); const g = ctx.createGain(); this.env(g, t + i * 0.08, 0.005, 0.12, 0.3); o.connect(g).connect(this.sfx); o.start(t + i * 0.08); o.stop(t + i * 0.08 + 0.35); } break;
+      case 'thud': this.noiseHit(t, 160, 'lowpass', 0.4, 0.3, this.sfx); break;
+      case 'cheer': this.noiseHit(t, 1200, 'bandpass', 0.12, 0.6, this.sfx); break;
+      case 'drill': { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 180; const g = ctx.createGain(); this.env(g, t, 0.02, 0.05, 0.5); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + 0.55); break; }
+      case 'good': case 'milestone': for (const [i, n] of [[0, 72], [1, 76], [2, 79], [3, 84]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = this.hz(n); const g = ctx.createGain(); this.env(g, t + i * 0.09, 0.01, 0.12, 0.5); o.connect(g).connect(this.sfx); o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.55); } break;
+      case 'bad': for (const [i, n] of [[0, 64], [1, 60]]) { const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = this.hz(n); const g = ctx.createGain(); this.env(g, t + i * 0.14, 0.01, 0.14, 0.4); o.connect(g).connect(this.sfx); o.start(t + i * 0.14); o.stop(t + i * 0.14 + 0.45); } break;
+      case 'warn': { const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = this.hz(69); const g = ctx.createGain(); this.env(g, t, 0.01, 0.1, 0.3); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + 0.35); break; }
+    }
+  }
+  stop() { if (this.timer) clearInterval(this.timer); this.ctx?.close(); this.ctx = null; }
+}
+
+export const audio = new AudioEngine();
