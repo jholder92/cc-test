@@ -1,0 +1,428 @@
+// The simulation runtime: owns the GameState plus non-persistent agents, runs
+// behaviour coroutines, movement and the day cycle, and exposes player actions.
+import type { GameState, Person, Staff, PlacedObject, ClimbWall, GameMessage } from './types';
+import { DAY_OPEN, DAY_CLOSE } from './types';
+import type { Agent } from './agentTypes';
+import { NavGrid } from './nav';
+import { buildNav, entrancePoints, spotWorld, objectsProviding, objCenter } from './layout';
+import { OBJ_BY_ID } from '../content/objects';
+import { RNG, clamp, dampAngle } from '../util/math';
+import { customerLife, staffLife } from './behaviours';
+import { startDay, endDay, minuteTick, type Arrival } from './daily';
+import type { Route } from '../climbing/routes';
+
+export const MIN_PER_SEC = 1;       // game minutes per simulated second at 1x
+export const MAX_AGENTS = 170;
+
+export type Gen = Generator<void, any, void>;
+
+export interface AgentAI {
+  gen: Gen | null;
+  interrupt: Gen | null;
+  resumed: boolean;
+  role: 'customer' | 'staff';
+  person?: Person;
+  staff?: Staff;
+  visit?: Visit;
+  task: string;           // human readable current activity
+  stuck: number;
+  arrived: boolean;
+  goal: { x: number; z: number } | null;
+  stepping: { fx: number; fz: number; tx: number; tz: number; t: number; dur: number; ty: number; fy: number } | null;
+  lockY: number | null;   // fixed y (seats)
+  group: number[];
+  climbDone?: boolean;
+  busyWith?: number;
+  leaving?: boolean;
+}
+
+export interface Visit {
+  arriveMin: number; budget: number;
+  energy: number; thirst: number; bladder: number; hunger: number;
+  sat: Record<string, number>;
+  climbed: Map<number, number>;   // route id -> attempts
+  sends: number; falls: number; spent: number;
+  group: number;
+  classId?: number;
+  event?: string;
+  pro?: boolean;
+  firstVisit: boolean;
+  paid: boolean;
+  waited: number;
+  thoughts: string[];
+}
+
+export interface DeskRT { staff: number; queue: number[]; serving: number; serveT: number }
+
+export interface ClassRT {
+  slotId: number; type: string; instructor: number; wallId: number; students: number[];
+  phase: 'gather' | 'brief' | 'climb' | 'done'; startMin: number; endMin: number; revenue: number;
+}
+export interface EventRT { bookingId: number; type: string; startMin: number; endMin: number; competitors: number[]; spectators: number[]; scores: Map<number, number> }
+
+export interface SimListener {
+  message?(m: GameMessage): void;
+  layout?(): void;
+  dayEnd?(day: number): void;
+  sound?(kind: string, x: number, z: number): void;
+}
+
+export class Sim {
+  st: GameState;
+  rng: RNG;
+  nav: NavGrid;
+  agents: Agent[] = [];
+  byId = new Map<number, Agent>();
+  persons = new Map<number, Person>();
+  time = 0;
+  dt = 0;
+  speed = 1;
+  paused = false;
+  layoutVersion = 0;
+  routeVersion = 0;
+  private nextAgentId = 1;
+  reservations = new Map<string, number>();
+  routeUse = new Map<number, number>();     // route id -> climber agent id (incl. walking to it)
+  routeQueue = new Map<number, number[]>();
+  desks = new Map<number, DeskRT>();       // obj id -> desk/counter runtime
+  classes: ClassRT[] = [];
+  events: EventRT[] = [];
+  arrivals: Arrival[] = [];
+  listeners: SimListener[] = [];
+  occupancyNow = 0;
+  todayQueueWait = 0;
+  turnedAway = 0;
+  nightFade = 0;
+  private hash = new Map<number, number[]>();
+  private dayEnded = false;
+  constructor(st: GameState) {
+    this.st = st;
+    this.rng = new RNG(1);
+    this.rng.state = st.rngState || st.seed;
+    this.nav = new NavGrid(st.lot.w, st.lot.h);
+    for (const p of st.people) this.persons.set(p.id, p);
+    this.rebuildLayout();
+    if (st.minute >= DAY_OPEN - 20 && st.minute < DAY_CLOSE) {
+      startDay(this, true);
+    }
+  }
+
+  // ---------------------------------------------------------------- layout
+  rebuildLayout() {
+    buildNav(this.st, this.nav);
+    // unblock staff positions that sit inside an object footprint (behind counters)
+    for (const o of this.st.objects) {
+      const def = OBJ_BY_ID[o.type];
+      def.spots.forEach((sp, i) => {
+        if (sp.kind !== 'staff') return;
+        const w = spotWorld(o, i);
+        const cx = Math.floor(w.x / 0.5), cz = Math.floor(w.z / 0.5);
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -2; dx <= 2; dx++) {
+          const x = cx + dx, z = cz + dz;
+          if (x < 0 || z < 0 || x >= this.nav.w || z >= this.nav.h) continue;
+          // only unblock along the counter's back row
+          const wx = (x + 0.5) * 0.5, wz = (z + 0.5) * 0.5;
+          if (Math.abs(wx - w.x) <= 1.1 && Math.abs(wz - w.z) <= 0.3) this.nav.blocked[z * this.nav.w + x] = 0;
+        }
+      });
+    }
+    for (const o of this.st.objects) {
+      const def = OBJ_BY_ID[o.type];
+      if (def.provides.includes('checkin') || def.provides.includes('coffee') || def.provides.includes('buy') || def.provides.includes('checkin_self')) {
+        if (!this.desks.has(o.id)) this.desks.set(o.id, { staff: -1, queue: [], serving: -1, serveT: 0 });
+      }
+    }
+    for (const id of [...this.desks.keys()]) if (!this.st.objects.some((o) => o.id === id)) this.desks.delete(id);
+    this.layoutVersion++;
+    for (const l of this.listeners) l.layout?.();
+  }
+
+  // ---------------------------------------------------------------- messages
+  notify(kind: GameMessage['kind'], title: string, body: string, focus?: { x: number; z: number }) {
+    const m: GameMessage = { id: this.st.nextId++, day: this.st.day, minute: Math.floor(this.st.minute), kind, title, body, focus };
+    this.st.messages.push(m);
+    if (this.st.messages.length > 120) this.st.messages.splice(0, this.st.messages.length - 120);
+    for (const l of this.listeners) l.message?.(m);
+  }
+  sound(kind: string, x: number, z: number) { for (const l of this.listeners) l.sound?.(kind, x, z); }
+
+  // ---------------------------------------------------------------- money
+  income(cat: string, v: number, obj?: PlacedObject) {
+    if (v <= 0) return;
+    this.st.money += v;
+    this.st.today.income[cat] = (this.st.today.income[cat] ?? 0) + v;
+    if (obj) obj.revenue += v;
+  }
+  expense(cat: string, v: number) {
+    if (v <= 0) return;
+    if (this.st.sandbox?.infiniteMoney) { this.st.today.expense[cat] = (this.st.today.expense[cat] ?? 0) + v; return; }
+    this.st.money -= v;
+    this.st.today.expense[cat] = (this.st.today.expense[cat] ?? 0) + v;
+  }
+  canAfford(v: number) { return this.st.sandbox?.infiniteMoney || this.st.money >= v; }
+  count(key: string, n = 1) { this.st.counters[key] = (this.st.counters[key] ?? 0) + n; }
+  has(feature: string) { return !!this.st.sandbox?.allUnlocked || this.st.research.done.includes(feature); }
+
+  // ---------------------------------------------------------------- agents
+  spawnAgent(kind: Agent['kind'], x: number, z: number, ai: Partial<AgentAI>): Agent {
+    const a: Agent = {
+      id: this.nextAgentId++, kind, personId: ai.person?.id ?? -1, staffId: ai.staff?.id ?? -1,
+      x, z, y: 0, yaw: 0, vx: 0, vz: 0, speed: 0, maxSpeed: 1.25 + this.rng.range(-0.15, 0.2), path: [], pathIdx: 0,
+      anim: 'idle', animVar: this.rng.int(0, 7), animT: 0, seatH: 0.45, look: null, climb: null, carry: 'none',
+      shoes: 'street', harness: false, chalk: false, talking: -1, bubble: null, bubbleT: 0, visible: true,
+      ai: { gen: null, interrupt: null, resumed: false, role: kind === 'staff' ? 'staff' : 'customer', task: 'Arriving', stuck: 0, arrived: false, goal: null, stepping: null, lockY: null, group: [], ...ai } as AgentAI,
+    };
+    if (ai.person && ai.person.age < 14) a.maxSpeed *= 0.9;
+    this.agents.push(a);
+    this.byId.set(a.id, a);
+    return a;
+  }
+  removeAgent(a: Agent) {
+    const i = this.agents.indexOf(a);
+    if (i >= 0) this.agents.splice(i, 1);
+    this.byId.delete(a.id);
+    for (const [k, v] of this.reservations) if (v === a.id) this.reservations.delete(k);
+    for (const [k, v] of this.routeUse) if (v === a.id) this.routeUse.delete(k);
+    for (const q of this.routeQueue.values()) { const j = q.indexOf(a.id); if (j >= 0) q.splice(j, 1); }
+    for (const d of this.desks.values()) { const j = d.queue.indexOf(a.id); if (j >= 0) d.queue.splice(j, 1); if (d.staff === a.id) d.staff = -1; if (d.serving === a.id) d.serving = -1; }
+  }
+  ai(a: Agent) { return a.ai as AgentAI; }
+
+  spawnCustomer(p: Person, visit: Visit) {
+    const ep = entrancePoints(this.st);
+    const off = this.rng.range(-1.2, 1.2);
+    const a = this.spawnAgent('customer', ep.outside.x + (ep.normal.z ? off : 0), ep.outside.z + (ep.normal.x ? off : 0), { person: p, visit });
+    a.yaw = Math.atan2(-ep.normal.x, -ep.normal.z);
+    a.chalk = p.kind !== 'beginner' && p.kind !== 'family' && p.ability > 2 && p.membership !== 'none';
+    a.ai.gen = customerLife(this, a);
+    return a;
+  }
+  spawnStaff(s: Staff) {
+    const ep = entrancePoints(this.st);
+    const a = this.spawnAgent('staff', ep.outside.x, ep.outside.z, { staff: s });
+    a.maxSpeed = 1.3 + s.speed * 0.2;
+    a.ai.gen = staffLife(this, a);
+    return a;
+  }
+
+  // ---------------------------------------------------------------- reservations
+  reserve(key: string, id: number) { const c = this.reservations.get(key); if (c !== undefined && c !== id && this.byId.has(c)) return false; this.reservations.set(key, id); return true; }
+  release(key: string, id: number) { if (this.reservations.get(key) === id) this.reservations.delete(key); }
+  spotKey(o: PlacedObject, i: number) { return `o${o.id}:${i}`; }
+
+  /** Nearest free use-spot providing `tag`. */
+  findSpot(tag: string, from: { x: number; z: number }, kinds: string[] = ['stand', 'sit', 'lie'], filter?: (o: PlacedObject) => boolean) {
+    let best: { o: PlacedObject; i: number; d: number } | null = null;
+    for (const o of objectsProviding(this.st, tag)) {
+      if (filter && !filter(o)) continue;
+      const def = OBJ_BY_ID[o.type];
+      for (let i = 0; i < def.spots.length; i++) {
+        if (!kinds.includes(def.spots[i].kind)) continue;
+        const r = this.reservations.get(this.spotKey(o, i));
+        if (r !== undefined && this.byId.has(r)) continue;
+        const w = spotWorld(o, i);
+        const d = Math.hypot(w.x - from.x, w.z - from.z) + o.dirt * 4 + (1 - o.condition) * 3;
+        if (!best || d < best.d) best = { o, i, d };
+      }
+    }
+    return best;
+  }
+  hasService(tag: string) { return objectsProviding(this.st, tag).length > 0; }
+
+  staffOnDuty(role: string) { return this.agents.filter((a) => a.kind === 'staff' && this.ai(a).staff!.role === role && !this.ai(a).leaving && this.ai(a).arrived); }
+
+  wall(id: number) { return this.st.walls.find((w) => w.id === id); }
+  routeById(id: number): { w: ClimbWall; r: Route } | null {
+    for (const w of this.st.walls) { const r = w.routes.find((x) => x.id === id); if (r) return { w, r }; }
+    return null;
+  }
+  wallOpen(w: ClimbWall) { return !(w.closedUntil && w.closedUntil > this.absMinute()); }
+  absMinute() { return this.st.day * 1440 + this.st.minute; }
+
+  // ---------------------------------------------------------------- main loop
+  update(realDt: number) {
+    if (this.paused) return;
+    let total = Math.min(realDt, 0.1) * this.speed;
+    while (total > 1e-6) {
+      const d = Math.min(total, 0.1);
+      total -= d;
+      this.step(d);
+    }
+  }
+
+  private step(dt: number) {
+    this.dt = dt;
+    this.time += dt;
+    const st = this.st;
+    const prevMin = Math.floor(st.minute);
+    st.minute += dt * MIN_PER_SEC;
+    if (Math.floor(st.minute) !== prevMin) minuteTick(this);
+    // arrivals
+    while (this.arrivals.length && this.arrivals[0].minute <= st.minute) {
+      const ar = this.arrivals.shift()!;
+      if (st.minute < DAY_CLOSE - 30) this.admit(ar);
+    }
+    // behaviours
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      const ai = a.ai as AgentAI;
+      a.animT += dt;
+      if (a.climb) a.climb.t += dt;
+      if (a.bubble) { a.bubbleT -= dt; if (a.bubbleT <= 0) a.bubble = null; }
+      const g = ai.interrupt ?? ai.gen;
+      if (g) {
+        let r: IteratorResult<void, any>;
+        try { r = g.next(); } catch (e) {
+          console.error('agent behaviour error', e);
+          if (ai.interrupt) { ai.interrupt = null; ai.resumed = true; continue; }
+          r = { done: true, value: undefined };
+          a.climb = null;
+        }
+        if (r.done) {
+          if (ai.interrupt) { ai.interrupt = null; ai.resumed = true; }
+          else { ai.gen = null; this.removeAgent(a); i--; continue; }
+        }
+      }
+    }
+    this.move(dt);
+    this.serveDesks(dt);
+    this.occupancyNow = this.agents.filter((a) => a.kind === 'customer').length;
+    if (this.occupancyNow > st.today.peakOccupancy) st.today.peakOccupancy = this.occupancyNow;
+    // density for path costs (every ~0.5 s)
+    if (((this.time * 2) | 0) !== (((this.time - dt) * 2) | 0)) this.updateDensity();
+    // end of day
+    if (st.minute >= DAY_CLOSE + 25 || (st.minute >= DAY_CLOSE + 2 && !this.agents.some((a) => a.kind !== 'staff'))) {
+      for (const a of this.agents) this.ai(a).leaving = true;
+    }
+    if (!this.dayEnded && st.minute >= DAY_CLOSE + 8 && (this.agents.length === 0 || st.minute >= DAY_CLOSE + 70)) {
+      for (const a of [...this.agents]) this.removeAgent(a);
+      this.dayEnded = true;
+      endDay(this);
+      for (const l of this.listeners) l.dayEnd?.(st.day - 1);
+      st.minute = DAY_OPEN - 25;
+      this.dayEnded = false;
+      startDay(this, false);
+    }
+  }
+
+  /** Bring an arrival (one person or a group) into the gym. */
+  private admit(ar: Arrival) {
+    const cust = this.agents.length;
+    if (cust + ar.people.length > MAX_AGENTS) { this.turnedAway += ar.people.length; return; }
+    const ids: number[] = [];
+    const ags: Agent[] = [];
+    for (const v of ar.people) {
+      const a = this.spawnCustomer(v.p, v.visit);
+      ids.push(a.id); ags.push(a);
+    }
+    for (const a of ags) this.ai(a).group = ids.filter((i) => i !== a.id);
+  }
+
+  private serveDesks(dt: number) {
+    for (const [oid, d] of this.desks) {
+      if (d.serving >= 0 && !this.byId.has(d.serving)) d.serving = -1;
+      if (d.staff >= 0 && !this.byId.has(d.staff)) d.staff = -1;
+      if (d.serving < 0 && d.queue.length) {
+        const o = this.st.objects.find((x) => x.id === oid);
+        const self = o && OBJ_BY_ID[o.type].provides.includes('checkin_self');
+        const staffed = self || (d.staff >= 0 && this.ai(this.byId.get(d.staff)!).arrived);
+        const head = this.byId.get(d.queue[0]);
+        if (staffed && head && this.ai(head).arrived) { d.serving = d.queue[0]; d.serveT = 0; }
+      }
+      if (d.serving >= 0) {
+        const s = d.staff >= 0 ? this.ai(this.byId.get(d.staff)!).staff : undefined;
+        const k = s ? 0.55 + s.skill * 0.6 + (s.traits.includes('hardworking') ? 0.15 : 0) - s.fatigue * 0.3 : 0.9;
+        d.serveT += dt * k;
+      }
+    }
+  }
+
+  private updateDensity() {
+    const n = this.nav;
+    n.density.fill(0);
+    for (const a of this.agents) {
+      if (a.anim === 'climb') continue;
+      const cx = Math.floor(a.x / 0.5), cz = Math.floor(a.z / 0.5);
+      if (cx >= 0 && cz >= 0 && cx < n.w && cz < n.h) n.density[cz * n.w + cx] += 1;
+    }
+  }
+
+  // ---------------------------------------------------------------- movement
+  private move(dt: number) {
+    const H = this.hash; H.clear();
+    for (const a of this.agents) {
+      if (!a.visible || a.anim === 'climb') continue;
+      const k = (Math.floor(a.x) << 16) ^ Math.floor(a.z);
+      let l = H.get(k); if (!l) H.set(k, (l = [])); l.push(a.id);
+    }
+    for (const a of this.agents) {
+      const ai = a.ai as AgentAI;
+      if (ai.stepping) {
+        const s = ai.stepping;
+        s.t += dt;
+        const k = clamp(s.t / s.dur, 0, 1);
+        const e = k * k * (3 - 2 * k);
+        a.x = s.fx + (s.tx - s.fx) * e; a.z = s.fz + (s.tz - s.fz) * e; a.y = s.fy + (s.ty - s.fy) * e;
+        a.speed = k < 1 ? 0.5 : 0;
+        if (k >= 1) ai.stepping = null;
+        continue;
+      }
+      if (a.path.length && a.pathIdx * 2 < a.path.length) {
+        const tx = a.path[a.pathIdx * 2], tz = a.path[a.pathIdx * 2 + 1];
+        let dx = tx - a.x, dz = tz - a.z;
+        const d = Math.hypot(dx, dz);
+        const last = (a.pathIdx + 1) * 2 >= a.path.length;
+        if (d < (last ? 0.12 : 0.45)) {
+          a.pathIdx++;
+          if (a.pathIdx * 2 >= a.path.length) { a.path = []; a.pathIdx = 0; ai.arrived = true; }
+          continue;
+        }
+        dx /= d; dz /= d;
+        // separation from neighbours
+        let sx = 0, sz = 0;
+        const cx = Math.floor(a.x), cz = Math.floor(a.z);
+        let crowd = 0;
+        for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
+          const l = this.hash.get(((cx + ox) << 16) ^ (cz + oz));
+          if (!l) continue;
+          for (const id of l) {
+            if (id === a.id) continue;
+            const b = this.byId.get(id)!;
+            const ex = a.x - b.x, ez = a.z - b.z;
+            const dd = ex * ex + ez * ez;
+            if (dd < 0.55 * 0.55 && dd > 1e-6) {
+              const r = Math.sqrt(dd);
+              const w = (0.55 - r) / 0.55;
+              // only steer away from people ahead of us
+              if (ex * dx + ez * dz < 0.1) { sx += (ex / r) * w; sz += (ez / r) * w; crowd += w; }
+            }
+          }
+        }
+        let vx = dx + sx * 0.9, vz = dz + sz * 0.9;
+        const vl = Math.hypot(vx, vz) || 1;
+        vx /= vl; vz /= vl;
+        const target = a.maxSpeed * (last ? clamp(d / 0.6, 0.35, 1) : 1) * (1 - clamp(crowd * 0.35, 0, 0.6));
+        a.speed += (target - a.speed) * clamp(dt * 4, 0, 1);
+        const nx = a.x + vx * a.speed * dt, nz = a.z + vz * a.speed * dt;
+        if (this.nav.walkableW(nx, nz) || !this.nav.walkableW(a.x, a.z)) { a.x = nx; a.z = nz; }
+        else if (this.nav.walkableW(nx, a.z)) a.x = nx;
+        else if (this.nav.walkableW(a.x, nz)) a.z = nz;
+        else ai.stuck += dt;
+        a.yaw = dampAngle(a.yaw, Math.atan2(vx, vz), 9, dt);
+        if (a.speed < 0.15) ai.stuck += dt; else ai.stuck = Math.max(0, ai.stuck - dt);
+        if (a.anim !== 'walk') { a.anim = 'walk'; }
+      } else {
+        a.speed += (0 - a.speed) * clamp(dt * 6, 0, 1);
+        if (a.speed < 0.02) a.speed = 0;
+      }
+      if (ai.lockY !== null) a.y = ai.lockY;
+      else if (a.anim !== 'climb') { const fy = this.nav.heightAt(a.x, a.z); a.y += (fy - a.y) * clamp(dt * 10, 0, 1); }
+    }
+  }
+
+  // ---------------------------------------------------------------- queries for UI
+  personOf(a: Agent) { return this.ai(a).person; }
+  staffAgent(staffId: number) { return this.agents.find((a) => a.staffId === staffId); }
+  customersInGym() { return this.agents.filter((a) => a.kind === 'customer'); }
+  objectCenter(o: PlacedObject) { return objCenter(o); }
+}

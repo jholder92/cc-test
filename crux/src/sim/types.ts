@@ -122,7 +122,7 @@ export interface Prices {
 
 export interface ResearchState { done: string[]; active: { id: string; progress: number } | null; queue: string[] }
 
-export interface ContractReq { kind: string; target: number; param?: string; progress: number }
+export interface ContractReq { kind: string; target: number; param?: string; progress: number; base?: number }
 export interface Contract {
   id: number;
   defId: string;
@@ -189,7 +189,7 @@ export interface GameState {
   minute: number;              // minute of day 0..1439
   money: number;
   loan: number;
-  lot: { w: number; h: number; plotSize: number; plotCost: number[]; owned: boolean[]; locked: boolean[]; rentPerM2: number; buildingStyle: string };
+  lot: { w: number; h: number; plotSize: number; plotCost: number[]; owned: boolean[]; locked: boolean[]; rentPerM2: number; buildingStyle: string; entrance: { x: number; z: number; side: 0 | 1 | 2 | 3 } };
   zones: ZoneType[];           // per 1m cell (lot.w * lot.h)
   floors: string[];            // per zone type floor finish id
   objects: PlacedObject[];
@@ -222,7 +222,11 @@ export interface GameState {
   sandbox?: { infiniteMoney: boolean; allUnlocked: boolean; difficulty: number };
   difficulty: number;          // 0.75 easy .. 1.3 hard
   holdSet: string;
-  settingPolicy: { cadenceDays: number; gradeMix: number[] };
+  settingPolicy: { cadenceDays: number; gradeMix: number[]; auto: boolean };
+  floorDirt: number;           // 0..1 general floor/mat cleanliness
+  counters: Record<string, number>;
+  history: { members: number[]; rep: number[]; money: number[] };
+  flags: Record<string, number>;
 }
 
 export const DAY_OPEN = 7 * 60;

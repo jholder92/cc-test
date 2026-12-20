@@ -1,0 +1,56 @@
+// Persistent saves in localStorage (compressed via a compact JSON form of
+// routes) with an autosave slot and manual slots.
+import type { GameState } from './types';
+import { SAVE_VERSION } from './create';
+
+const PREFIX = 'crux.save.';
+export interface SaveMeta { slot: string; gymName: string; scenarioId: string; day: number; money: number; reputation: number; savedAt: number; members: number }
+
+function migrate(st: any): GameState {
+  st.version ??= 1;
+  st.floorDirt ??= 0;
+  st.counters ??= {};
+  st.history ??= { members: [], rep: [], money: [] };
+  st.flags ??= {};
+  st.settingPolicy.auto ??= true;
+  st.version = SAVE_VERSION;
+  return st as GameState;
+}
+
+export function saveGame(st: GameState, slot: string) {
+  const data = JSON.stringify(st, (k, v) => (k.startsWith('_') ? undefined : v));
+  const meta: SaveMeta = { slot, gymName: st.gymName, scenarioId: st.scenarioId, day: st.day, money: Math.round(st.money), reputation: st.reputation, savedAt: Date.now(), members: st.people.filter((p) => p.membership !== 'none').length };
+  try {
+    localStorage.setItem(PREFIX + slot, data);
+    localStorage.setItem(PREFIX + slot + '.meta', JSON.stringify(meta));
+    return true;
+  } catch {
+    // storage full: drop the oldest non-auto slot and retry once
+    const metas = listSaves().filter((m) => m.slot !== slot && m.slot !== 'auto').sort((a, b) => a.savedAt - b.savedAt);
+    if (metas.length) { deleteSave(metas[0].slot); try { localStorage.setItem(PREFIX + slot, data); localStorage.setItem(PREFIX + slot + '.meta', JSON.stringify(meta)); return true; } catch { /* give up */ } }
+    return false;
+  }
+}
+
+export function loadGame(slot: string): GameState | null {
+  const s = localStorage.getItem(PREFIX + slot);
+  if (!s) return null;
+  try { return migrate(JSON.parse(s)); } catch { return null; }
+}
+
+export function listSaves(): SaveMeta[] {
+  const out: SaveMeta[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)!;
+    if (k.startsWith(PREFIX) && k.endsWith('.meta')) { try { out.push(JSON.parse(localStorage.getItem(k)!)); } catch { /* skip */ } }
+  }
+  return out.sort((a, b) => b.savedAt - a.savedAt);
+}
+export function deleteSave(slot: string) { localStorage.removeItem(PREFIX + slot); localStorage.removeItem(PREFIX + slot + '.meta'); }
+
+const PROG = 'crux.progress';
+export function scenarioProgress(): Record<string, number> { try { return JSON.parse(localStorage.getItem(PROG) ?? '{}'); } catch { return {}; } }
+export function recordScenarioStars(id: string, stars: number) {
+  const p = scenarioProgress();
+  if ((p[id] ?? 0) < stars) { p[id] = stars; localStorage.setItem(PROG, JSON.stringify(p)); }
+}

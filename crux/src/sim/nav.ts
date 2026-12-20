@@ -76,7 +76,7 @@ export class NavGrid {
     if (dir === 0) { const nz = z * k - 1; if (nz < 0 || nz >= this.h) return; for (let i = 0; i < k; i++) { const nx = x * k + i; if (nx < this.w) this.bz[nz * this.w + nx] = 1; } }
     else { const nx = x * k - 1; if (nx < 0 || nx >= this.w) return; for (let i = 0; i < k; i++) { const nz = z * k + i; if (nz < this.h) this.bx[nz * this.w + nx] = 1; } }
   }
-  canStep(x: number, z: number, dx: number, dz: number) {
+  canStep(x: number, z: number, dx: number, dz: number): boolean {
     const nx = x + dx, nz = z + dz;
     if (!this.walkable(nx, nz)) return false;
     if (dx === 1 && this.bx[this.idx(x, z)]) return false;
@@ -103,7 +103,9 @@ export class NavGrid {
     if (!s || !t) return null;
     const W = this.w;
     const start = s[1] * W + s[0], goal = t[1] * W + t[0];
-    if (start === goal) return [tx, tz];
+    const tIn = this.walkableW(tx, tz);
+    const fx = tIn ? tx : (t[0] + 0.5) * NAV_RES, fz = tIn ? tz : (t[1] + 0.5) * NAV_RES;
+    if (start === goal) return [fx, fz];
     const cur = ++this.cur;
     const heap = this.heap; heap.reset();
     this.g[start] = 0; this.stamp[start] = cur; this.came[start] = -1;
@@ -146,7 +148,7 @@ export class NavGrid {
         out.push(((c % W) + 0.5) * NAV_RES, (((c / W) | 0) + 0.5) * NAV_RES);
       }
     }
-    out.push(tx, tz);
+    out.push(fx, fz);
     return out;
   }
 

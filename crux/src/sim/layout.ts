@@ -1,0 +1,217 @@
+// Spatial rules of the building: owned plots, occupancy, placement validation,
+// navigation grid construction and world positions of use-spots.
+import type { GameState, PlacedObject, ClimbWall, ZoneType } from './types';
+import { OBJ_BY_ID, type ObjDef, type UseSpot } from '../content/objects';
+import { WALL_BY_ID } from '../content/walls';
+import { localToWorldXZ, rotYaw, worldSize } from '../climbing/wallGeometry';
+import { wallFootprint, wallFrame, wallBase } from '../climbing/wallFrame';
+import { NavGrid } from './nav';
+
+export function plotsW(st: GameState) { return Math.floor(st.lot.w / st.lot.plotSize); }
+export function plotOf(st: GameState, x: number, z: number) {
+  const ps = st.lot.plotSize;
+  return Math.floor(z / ps) * plotsW(st) + Math.floor(x / ps);
+}
+export function inLot(st: GameState, x: number, z: number) { return x >= 0 && z >= 0 && x < st.lot.w && z < st.lot.h; }
+export function isOwned(st: GameState, x: number, z: number) {
+  return inLot(st, x, z) && st.lot.owned[plotOf(st, Math.floor(x), Math.floor(z))];
+}
+export function zoneAt(st: GameState, x: number, z: number): ZoneType {
+  x = Math.floor(x); z = Math.floor(z);
+  if (!inLot(st, x, z)) return 'none';
+  return st.zones[z * st.lot.w + x];
+}
+
+export function objPlacement(o: { x: number; z: number; rot: number }, def: { w: number; d: number }) {
+  return { x: o.x, z: o.z, rot: o.rot, w: def.w, d: def.d };
+}
+export function objWorldRect(o: { x: number; z: number; rot: number }, def: { w: number; d: number }) {
+  const ws = worldSize({ rot: o.rot, w: def.w, d: def.d });
+  return { x0: o.x, z0: o.z, x1: o.x + ws.w, z1: o.z + ws.d };
+}
+export function wallWorldRect(w: { x: number; z: number; rot: number; type: string; width: number }) {
+  const fp = wallFootprint(w.type, w.width);
+  const ws = worldSize({ rot: w.rot, w: w.width, d: fp.d });
+  return { x0: w.x, z0: w.z, x1: w.x + ws.w, z1: w.z + ws.d };
+}
+
+export interface SpotW { x: number; z: number; yaw: number; h: number; kind: UseSpot['kind'] }
+export function spotWorld(o: PlacedObject, i: number): SpotW {
+  const def = OBJ_BY_ID[o.type];
+  const sp = def.spots[i];
+  const p = localToWorldXZ(objPlacement(o, def), sp.x, sp.z);
+  return { x: p.x, z: p.z, yaw: rotYaw(o.rot) + sp.yaw, h: sp.h ?? 0, kind: sp.kind };
+}
+export function objCenter(o: PlacedObject) {
+  const def = OBJ_BY_ID[o.type];
+  const r = objWorldRect(o, def);
+  return { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 };
+}
+
+/** Occupancy per 1 m cell: 0 empty, else id of object/wall. */
+export function buildOccupancy(st: GameState, ignoreId = -1) {
+  const occ = new Int32Array(st.lot.w * st.lot.h);
+  const mark = (r: { x0: number; z0: number; x1: number; z1: number }, id: number) => {
+    for (let z = Math.max(0, r.z0); z < Math.min(st.lot.h, r.z1); z++) for (let x = Math.max(0, r.x0); x < Math.min(st.lot.w, r.x1); x++) occ[z * st.lot.w + x] = id;
+  };
+  for (const o of st.objects) if (o.id !== ignoreId) mark(objWorldRect(o, OBJ_BY_ID[o.type]), o.id);
+  for (const w of st.walls) if (w.id !== ignoreId) mark(wallWorldRect(w), w.id);
+  return occ;
+}
+
+export interface PlaceCheck { ok: boolean; reason?: string }
+
+function rectFree(st: GameState, occ: Int32Array, r: { x0: number; z0: number; x1: number; z1: number }): PlaceCheck {
+  for (let z = r.z0; z < r.z1; z++) for (let x = r.x0; x < r.x1; x++) {
+    if (!isOwned(st, x, z)) return { ok: false, reason: 'Outside your building — buy more land' };
+    if (occ[z * st.lot.w + x]) return { ok: false, reason: 'Space is occupied' };
+  }
+  // keep the entrance clear
+  const e = entranceCells(st);
+  for (const c of e) if (c.x >= r.x0 && c.x < r.x1 && c.z >= r.z0 && c.z < r.z1) return { ok: false, reason: 'Keep the entrance clear' };
+  return { ok: true };
+}
+
+export function canPlaceObject(st: GameState, type: string, x: number, z: number, rot: number, ignoreId = -1): PlaceCheck {
+  const def = OBJ_BY_ID[type];
+  if (!def) return { ok: false, reason: 'Unknown object' };
+  const r = objWorldRect({ x, z, rot }, def);
+  const occ = buildOccupancy(st, ignoreId);
+  const c = rectFree(st, occ, r);
+  if (!c.ok) return c;
+  if (def.zone) {
+    let okZone = false;
+    for (let zz = r.z0; zz < r.z1; zz++) for (let xx = r.x0; xx < r.x1; xx++) if (def.zone.includes(st.zones[zz * st.lot.w + xx])) okZone = true;
+    if (!okZone) return { ok: false, reason: `Must be placed in: ${def.zone.join(' / ')}` };
+  }
+  // use-spots must be inside the building and not blocked
+  for (let i = 0; i < def.spots.length; i++) {
+    const p = localToWorldXZ(objPlacement({ x, z, rot }, def), def.spots[i].x, def.spots[i].z);
+    if (!isOwned(st, p.x, p.z)) return { ok: false, reason: 'Access side is blocked by the outer wall' };
+    const cx = Math.floor(p.x), cz = Math.floor(p.z);
+    const id = occ[cz * st.lot.w + cx];
+    if (id && !(cx >= r.x0 && cx < r.x1 && cz >= r.z0 && cz < r.z1)) {
+      const other = st.objects.find((o) => o.id === id);
+      if (!other || !OBJ_BY_ID[other.type].walkable) return { ok: false, reason: 'Access side is blocked' };
+    }
+  }
+  return { ok: true };
+}
+
+export function canPlaceWall(st: GameState, type: string, x: number, z: number, rot: number, width: number, ignoreId = -1): PlaceCheck {
+  const def = WALL_BY_ID[type];
+  if (!def) return { ok: false, reason: 'Unknown wall' };
+  if (width < def.minW || width > def.maxW) return { ok: false, reason: `Width must be ${def.minW}–${def.maxW} m` };
+  const r = wallWorldRect({ x, z, rot, type, width });
+  const occ = buildOccupancy(st, ignoreId);
+  const c = rectFree(st, occ, r);
+  if (!c.ok) return c;
+  // a strip in front of the fall zone must be reachable
+  let reachable = 0;
+  const total = width;
+  const fp = wallFootprint(type, width);
+  for (let i = 0; i < width; i++) {
+    const p = localToWorldXZ({ x, z, rot, w: width, d: fp.d }, i + 0.5, fp.d + 0.5);
+    if (isOwned(st, p.x, p.z) && !occ[Math.floor(p.z) * st.lot.w + Math.floor(p.x)]) reachable++;
+  }
+  if (reachable < Math.min(2, total)) return { ok: false, reason: 'The fall zone needs open floor in front of it' };
+  return { ok: true };
+}
+
+export function entranceCells(st: GameState) {
+  const e = st.lot.entrance;
+  const along = e.side === 0 || e.side === 2 ? { x: 1, z: 0 } : { x: 0, z: 1 };
+  return [{ x: e.x, z: e.z }, { x: e.x + along.x, z: e.z + along.z }];
+}
+/** Points outside and just inside the main door (world). */
+export function entrancePoints(st: GameState) {
+  const e = st.lot.entrance;
+  const n = [{ x: 0, z: -1 }, { x: 1, z: 0 }, { x: 0, z: 1 }, { x: -1, z: 0 }][e.side];
+  const along = e.side === 0 || e.side === 2 ? { x: 1, z: 0 } : { x: 0, z: 1 };
+  const cx = e.x + 0.5 + along.x * 0.5, cz = e.z + 0.5 + along.z * 0.5;
+  return {
+    inside: { x: cx - n.x * 1.5, z: cz - n.z * 1.5 },
+    door: { x: cx + n.x * 0.5, z: cz + n.z * 0.5 },
+    outside: { x: cx + n.x * 4, z: cz + n.z * 4 },
+    normal: n,
+  };
+}
+
+/** Building outline edges on the 1 m grid: [x, z, dir, isDoor] (dir 0 = edge along x at z). */
+export function exteriorEdges(st: GameState) {
+  const out: { x: number; z: number; dir: 0 | 1; door: boolean; outsideSide: number }[] = [];
+  const W = st.lot.w, H = st.lot.h;
+  const doors = new Set<string>();
+  const e = st.lot.entrance;
+  for (const c of entranceCells(st)) {
+    if (e.side === 0) doors.add(`${c.x},${c.z},0`);
+    else if (e.side === 2) doors.add(`${c.x},${c.z + 1},0`);
+    else if (e.side === 3) doors.add(`${c.x},${c.z},1`);
+    else doors.add(`${c.x + 1},${c.z},1`);
+  }
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    if (!isOwned(st, x, z)) continue;
+    if (!isOwned(st, x, z - 1)) out.push({ x, z, dir: 0, door: doors.has(`${x},${z},0`), outsideSide: -1 });
+    if (!isOwned(st, x, z + 1)) out.push({ x, z: z + 1, dir: 0, door: doors.has(`${x},${z + 1},0`), outsideSide: 1 });
+    if (!isOwned(st, x - 1, z)) out.push({ x, z, dir: 1, door: doors.has(`${x},${z},1`), outsideSide: -1 });
+    if (!isOwned(st, x + 1, z)) out.push({ x: x + 1, z, dir: 1, door: doors.has(`${x + 1},${z},1`), outsideSide: 1 });
+  }
+  return out;
+}
+
+/** Rebuild navigation from the current layout. Outside the building is walkable only near the entrance. */
+export function buildNav(st: GameState, nav: NavGrid) {
+  nav.clear();
+  const W = st.lot.w, H = st.lot.h;
+  const ep = entrancePoints(st);
+  // outdoors: walkable apron in front of the entrance (a path to the street)
+  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
+    if (isOwned(st, x, z)) continue;
+    const dx = x + 0.5 - ep.outside.x, dz = z + 0.5 - ep.outside.z;
+    const near = Math.abs(dx) < 3.6 && Math.abs(dz) < 3.6;
+    if (!near) nav.blockRectW(x, z, x + 1, z + 1);
+  }
+  for (const ed of exteriorEdges(st)) if (!ed.door) nav.blockEdge1m(ed.x, ed.z, ed.dir);
+  for (const p of st.partitions) if (!p.door) nav.blockEdge1m(p.x, p.z, p.dir);
+  for (const o of st.objects) {
+    const def = OBJ_BY_ID[o.type];
+    const r = objWorldRect(o, def);
+    if (def.walkable) { nav.setRectW(nav.cost, r.x0, r.z0, r.x1, r.z1, 0.4); continue; }
+    // shrink slightly so agents can brush past edges
+    nav.blockRectW(r.x0 + 0.05, r.z0 + 0.05, r.x1 - 0.05, r.z1 - 0.05);
+  }
+  for (const w of st.walls) {
+    const f = wallFrame(w);
+    const def = WALL_BY_ID[w.type];
+    const r = wallWorldRect(w);
+    // structure behind the base line is solid
+    const solidDepth = f.baseZ + 0.05;
+    const a = localToWorldXZ(f.pl, 0, 0), b = localToWorldXZ(f.pl, f.pl.w, solidDepth);
+    nav.blockRectW(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z));
+    // padding: higher floor, people avoid crossing it casually
+    const c = localToWorldXZ(f.pl, 0, solidDepth), d = localToWorldXZ(f.pl, f.pl.w, f.pl.d);
+    const rx0 = Math.min(c.x, d.x), rx1 = Math.max(c.x, d.x), rz0 = Math.min(c.z, d.z), rz1 = Math.max(c.z, d.z);
+    nav.setRectW(nav.cost, rx0, rz0, rx1, rz1, def.discipline === 'boulder' || def.discipline === 'training' ? 0.9 : 0.2);
+    nav.setRectW(nav.floorY, rx0, rz0, rx1, rz1, f.matH);
+    void r;
+  }
+  return nav;
+}
+
+/** Standing spot at the base of a route. */
+export function routeBase(w: ClimbWall, laneU: number, outward = 0.42) {
+  return wallBase(wallFrame(w), laneU, undefined, outward);
+}
+
+export function objectsProviding(st: GameState, tag: string) {
+  return st.objects.filter((o) => !o.broken && OBJ_BY_ID[o.type].provides.includes(tag));
+}
+export function countZoneCells(st: GameState, zone: ZoneType) {
+  let n = 0; for (const z of st.zones) if (z === zone) n++; return n;
+}
+export function ownedArea(st: GameState) {
+  let n = 0; const ps = st.lot.plotSize;
+  for (const o of st.lot.owned) if (o) n += ps * ps;
+  return n;
+}
+export type { ObjDef };

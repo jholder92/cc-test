@@ -1,0 +1,329 @@
+// Player commands. Every UI interaction that changes the game goes through here
+// so costs, validation and messaging are consistent.
+import type { Sim } from './sim';
+import type { StaffRole, ZoneType, Staff, Prices, ClassSlot } from './types';
+import { OBJ_BY_ID } from '../content/objects';
+import { WALL_BY_ID, HOLD_SETS } from '../content/walls';
+import { CLASS_BY_ID, EVENT_BY_ID, ROLE_BY_ID } from '../content/progression';
+import { ZONE_BY_ID } from '../content/objects';
+import { canPlaceObject, canPlaceWall, isOwned, plotsW, entranceCells } from './layout';
+import { newObject, newWall } from './create';
+import { setWall, settingCost, wallLanes } from './setting';
+import { clamp } from '../util/math';
+import { RNG } from '../util/math';
+import { wallFootprint } from '../climbing/wallFrame';
+
+export interface Result { ok: boolean; reason?: string }
+const fail = (reason: string): Result => ({ ok: false, reason });
+
+export function unlockedWall(sim: Sim, id: string) {
+  const d = WALL_BY_ID[id];
+  if (!d) return fail('Unknown');
+  if (d.research && !sim.has(d.research)) return fail('Requires research');
+  if (d.stars && sim.st.reputation < d.stars && !sim.st.sandbox?.allUnlocked) return fail(`Requires ${d.stars}★`);
+  return { ok: true };
+}
+export function unlockedObject(sim: Sim, id: string) {
+  const d = OBJ_BY_ID[id];
+  if (!d) return fail('Unknown');
+  if (d.research && !sim.has(d.research)) return fail('Requires research');
+  if (d.stars && sim.st.reputation < d.stars && !sim.st.sandbox?.allUnlocked) return fail(`Requires ${d.stars}★`);
+  return { ok: true };
+}
+export function wallCost(type: string, width: number) { return Math.round(WALL_BY_ID[type].costPerM * width); }
+
+export function buildObject(sim: Sim, type: string, x: number, z: number, rot: number): Result {
+  const u = unlockedObject(sim, type); if (!u.ok) return u;
+  const def = OBJ_BY_ID[type];
+  const c = canPlaceObject(sim.st, type, x, z, rot); if (!c.ok) return c;
+  if (!sim.canAfford(def.cost)) return fail('Not enough money');
+  sim.expense('Construction', def.cost);
+  sim.st.objects.push(newObject(sim.st, type, x, z, rot));
+  sim.rebuildLayout();
+  sim.sound('build', x, z);
+  return { ok: true };
+}
+
+export function buildWall(sim: Sim, type: string, x: number, z: number, rot: number, width: number, color: string): Result {
+  const u = unlockedWall(sim, type); if (!u.ok) return u;
+  const c = canPlaceWall(sim.st, type, x, z, rot, width); if (!c.ok) return c;
+  const cost = wallCost(type, width) + settingCost(sim.st, Math.max(1, Math.floor(width / WALL_BY_ID[type].laneWidth)));
+  if (!sim.canAfford(cost)) return fail('Not enough money');
+  sim.expense('Construction', cost);
+  const w = newWall(sim.st, type, x, z, rot, width, color);
+  sim.st.walls.push(w);
+  const setter = sim.st.staff.find((s) => s.role === 'setter') ?? null;
+  setWall(sim.st, w, setter, new RNG(sim.rng.int(1, 1e9)), sim.st.day);
+  sim.st.stats.routesSet += w.routes.length;
+  sim.count('routesSet', w.routes.length);
+  sim.rebuildLayout();
+  sim.routeVersion++;
+  sim.sound('build', x, z);
+  sim.notify('good', `${WALL_BY_ID[type].name} built`, `${w.routes.length} opening routes are ready to climb.`, { x, z });
+  return { ok: true };
+}
+
+/** Removing refunds 40% of the construction price. */
+export function removeThing(sim: Sim, id: number): Result {
+  const st = sim.st;
+  const o = st.objects.find((x) => x.id === id);
+  if (o) {
+    st.objects.splice(st.objects.indexOf(o), 1);
+    sim.income('Refunds', OBJ_BY_ID[o.type].cost * 0.4);
+    kickUsers(sim, id);
+    sim.rebuildLayout();
+    return { ok: true };
+  }
+  const w = st.walls.find((x) => x.id === id);
+  if (w) {
+    st.walls.splice(st.walls.indexOf(w), 1);
+    sim.income('Refunds', wallCost(w.type, w.width) * 0.4);
+    st.setterQueue = st.setterQueue.filter((x) => x !== id);
+    for (const a of sim.agents) if (a.climb?.wallId === id) { a.climb = null; a.anim = 'idle'; }
+    sim.rebuildLayout();
+    sim.routeVersion++;
+    return { ok: true };
+  }
+  return fail('Nothing to remove');
+}
+
+function kickUsers(sim: Sim, objId: number) {
+  for (const [k, v] of sim.reservations) if (k.startsWith(`o${objId}:`)) { sim.reservations.delete(k); const a = sim.byId.get(v); if (a) { (a.ai as any).lockY = null; } }
+}
+
+export function moveThing(sim: Sim, id: number, x: number, z: number, rot: number): Result {
+  const st = sim.st;
+  const o = st.objects.find((q) => q.id === id);
+  const moveCost = 0;
+  if (o) {
+    const c = canPlaceObject(st, o.type, x, z, rot, id); if (!c.ok) return c;
+    o.x = x; o.z = z; o.rot = rot;
+    kickUsers(sim, id);
+    sim.rebuildLayout();
+    return { ok: true };
+  }
+  const w = st.walls.find((q) => q.id === id);
+  if (w) {
+    const c = canPlaceWall(st, w.type, x, z, rot, w.width, id); if (!c.ok) return c;
+    // moving a wall costs a quarter of its build cost (dismantling and re-erecting)
+    const cost = Math.round(wallCost(w.type, w.width) * 0.25);
+    if (!sim.canAfford(cost)) return fail('Not enough money');
+    sim.expense('Construction', cost);
+    w.x = x; w.z = z; w.rot = rot;
+    for (const a of sim.agents) if (a.climb?.wallId === id) { a.climb = null; a.anim = 'idle'; }
+    sim.rebuildLayout();
+    sim.routeVersion++;
+    return { ok: true };
+  }
+  void moveCost;
+  return fail('Not found');
+}
+
+export function resizeWall(sim: Sim, id: number, width: number): Result {
+  const st = sim.st;
+  const w = st.walls.find((q) => q.id === id); if (!w) return fail('Not found');
+  const c = canPlaceWall(st, w.type, w.x, w.z, w.rot, width, id); if (!c.ok) return c;
+  const delta = width - w.width;
+  const cost = delta > 0 ? wallCost(w.type, delta) : 0;
+  if (!sim.canAfford(cost)) return fail('Not enough money');
+  sim.expense('Construction', cost);
+  if (delta < 0) sim.income('Refunds', wallCost(w.type, -delta) * 0.4);
+  w.width = width;
+  setWall(st, w, st.staff.find((s) => s.role === 'setter') ?? null, new RNG(sim.rng.int(1, 1e9)));
+  sim.rebuildLayout();
+  sim.routeVersion++;
+  return { ok: true };
+}
+
+export function paintZone(sim: Sim, zone: ZoneType, x0: number, z0: number, x1: number, z1: number): Result {
+  const st = sim.st;
+  if (zone !== 'none' && ZONE_BY_ID[zone]?.research && !sim.has(ZONE_BY_ID[zone].research!)) return fail('Requires research');
+  let n = 0;
+  for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) {
+    if (!isOwned(st, x, z)) continue;
+    st.zones[z * st.lot.w + x] = zone; n++;
+  }
+  const cost = n * (zone === 'none' ? 0 : 12);
+  sim.expense('Construction', cost);
+  sim.rebuildLayout();
+  return n ? { ok: true } : fail('Paint inside your building');
+}
+
+/** Toggle a partition on a 1 m edge: none → wall → door → window → none. */
+export function cyclePartition(sim: Sim, x: number, z: number, dir: 0 | 1, mode: 'wall' | 'door' | 'window' | 'remove'): Result {
+  const st = sim.st;
+  const i = st.partitions.findIndex((p) => p.x === x && p.z === z && p.dir === dir);
+  if (mode === 'remove') { if (i >= 0) st.partitions.splice(i, 1); sim.rebuildLayout(); return { ok: true }; }
+  // must be inside the building on both sides
+  const a = dir === 0 ? [x, z - 1] : [x - 1, z];
+  if (!isOwned(st, x, z) || !isOwned(st, a[0], a[1])) return fail('Partitions go inside the building');
+  const cost = mode === 'window' ? 160 : mode === 'door' ? 220 : 90;
+  if (!sim.canAfford(cost)) return fail('Not enough money');
+  sim.expense('Construction', cost);
+  const p = { x, z, dir, door: mode === 'door' || undefined, window: mode === 'window' || undefined };
+  if (i >= 0) st.partitions[i] = p; else st.partitions.push(p);
+  sim.rebuildLayout();
+  return { ok: true };
+}
+
+export function buyPlot(sim: Sim, px: number, pz: number): Result {
+  const st = sim.st;
+  const i = pz * plotsW(st) + px;
+  if (st.lot.owned[i]) return fail('Already owned');
+  if (st.lot.locked[i]) return fail('This plot is not for sale');
+  const pw = plotsW(st), ph = Math.floor(st.lot.h / st.lot.plotSize);
+  const adj = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => { const x = px + dx, z = pz + dz; return x >= 0 && z >= 0 && x < pw && z < ph && st.lot.owned[z * pw + x]; });
+  if (!adj) return fail('Must border your building');
+  // the entrance must stay on the outside wall
+  const cost = st.lot.plotCost[i];
+  if (!sim.canAfford(cost)) return fail('Not enough money');
+  st.lot.owned[i] = true;
+  const ent = entranceCells(st);
+  const e = st.lot.entrance;
+  const n = [[0, -1], [1, 0], [0, 1], [-1, 0]][e.side];
+  if (ent.some((c) => isOwned(st, c.x + n[0], c.z + n[1]))) { st.lot.owned[i] = false; return fail('That would block the main entrance'); }
+  sim.expense('Land', cost);
+  sim.rebuildLayout();
+  sim.notify('good', 'Building expanded', `Plot purchased for £${cost.toLocaleString()}. Rent increases with floor area.`);
+  return { ok: true };
+}
+
+// ------------------------------------------------------------------ staff
+export function hire(sim: Sim, s: Staff): Result {
+  const role = ROLE_BY_ID[s.role];
+  if (role.research && !sim.has(role.research)) return fail('Requires research');
+  const fee = Math.round(s.salary * 3);
+  if (!sim.canAfford(fee)) return fail('Not enough money for the hiring fee');
+  sim.expense('Recruitment', fee);
+  s.id = sim.st.nextId++;
+  s.hiredDay = sim.st.day;
+  sim.st.staff.push(s);
+  if (sim.st.minute < 22 * 60) sim.spawnStaff(s);
+  sim.notify('good', `${s.name} hired`, `Your new ${role.name} starts right away.`);
+  return { ok: true };
+}
+export function fire(sim: Sim, id: number): Result {
+  const st = sim.st;
+  const s = st.staff.find((x) => x.id === id); if (!s) return fail('Not found');
+  st.staff.splice(st.staff.indexOf(s), 1);
+  sim.expense('Severance', s.salary * 5);
+  const a = sim.staffAgent(id);
+  if (a) (a.ai as any).leaving = true;
+  for (const o of st.staff) o.morale = clamp(o.morale - 0.03, 0, 1);
+  return { ok: true };
+}
+export function setSalary(sim: Sim, id: number, salary: number): Result {
+  const s = sim.st.staff.find((x) => x.id === id); if (!s) return fail('Not found');
+  const raise = salary - s.salary;
+  s.morale = clamp(s.morale + clamp(raise / s.salary, -0.5, 0.5) * 0.9, 0, 1);
+  s.salary = Math.round(clamp(salary, 40, 600));
+  return { ok: true };
+}
+export function trainStaff(sim: Sim, id: number): Result {
+  const s = sim.st.staff.find((x) => x.id === id); if (!s) return fail('Not found');
+  if (s.trainingUntil && s.trainingUntil > sim.st.day) return fail('Already training');
+  const cost = Math.round(600 + s.level * 250) * (sim.has('r_hr') ? 0.75 : 1);
+  if (!sim.canAfford(cost)) return fail('Not enough money');
+  sim.expense('Training', cost);
+  s.trainingUntil = sim.st.day + 2;
+  s.morale = clamp(s.morale + 0.08, 0, 1);
+  const a = sim.staffAgent(id); if (a) (a.ai as any).leaving = true;
+  return { ok: true };
+}
+export function setShift(sim: Sim, id: number, shift: Staff['shift']) { const s = sim.st.staff.find((x) => x.id === id); if (s) s.shift = shift; }
+export function setRole(sim: Sim, id: number, role: StaffRole) { void sim; void id; void role; }
+
+// ------------------------------------------------------------------ routes
+export function queueReset(sim: Sim, wallId: number): Result {
+  const st = sim.st;
+  const w = st.walls.find((x) => x.id === wallId); if (!w) return fail('Not found');
+  if (st.setterQueue.includes(wallId)) return fail('Already queued');
+  if (!st.staff.some((s) => s.role === 'setter')) return fail('Hire a route setter first');
+  const cost = settingCost(st, wallLanes(w).length);
+  if (!sim.canAfford(cost)) return fail('Not enough money');
+  sim.expense('Holds & setting', cost);
+  st.setterQueue.push(wallId);
+  return { ok: true };
+}
+export function cancelReset(sim: Sim, wallId: number) { sim.st.setterQueue = sim.st.setterQueue.filter((x) => x !== wallId); }
+export function setHoldSet(sim: Sim, id: string): Result {
+  const h = HOLD_SETS.find((x) => x.id === id); if (!h) return fail('Unknown');
+  if (h.research && !sim.has(h.research)) return fail('Requires research');
+  sim.st.holdSet = id; return { ok: true };
+}
+export function setWallColor(sim: Sim, wallId: number, color: string) { const w = sim.wall(wallId); if (w) { w.color = color; sim.routeVersion++; sim.layoutVersion++; } }
+
+// ------------------------------------------------------------------ prices & business
+export function setPrice(sim: Sim, key: keyof Prices, v: number) { (sim.st.prices as any)[key] = Math.max(0, v); }
+export function setMarketing(sim: Sim, budget: number) { sim.st.marketing.budget = clamp(Math.round(budget), 0, 1500); }
+export function runCampaign(sim: Sim): Result {
+  if (!sim.has('r_marketing')) return fail('Requires Digital Marketing research');
+  const st = sim.st;
+  if (st.marketing.campaign && st.marketing.campaign.until > st.day) return fail('A campaign is already running');
+  const cost = 3000;
+  if (!sim.canAfford(cost)) return fail('Not enough money');
+  sim.expense('Marketing', cost);
+  st.marketing.campaign = { id: 'social', until: st.day + 10 };
+  return { ok: true };
+}
+export function takeLoan(sim: Sim, amount: number): Result {
+  const st = sim.st;
+  const limit = 20000 + st.reputation * 20000;
+  if (st.loan + amount > limit) return fail(`Your credit limit is £${Math.round(limit).toLocaleString()}`);
+  st.loan += amount; st.money += amount;
+  return { ok: true };
+}
+export function repayLoan(sim: Sim, amount: number): Result {
+  const st = sim.st;
+  const a = Math.min(amount, st.loan, Math.max(0, st.money));
+  st.loan -= a; st.money -= a;
+  return { ok: true };
+}
+
+// ------------------------------------------------------------------ classes & events
+export function addClass(sim: Sim, type: string, day: number, hour: number): Result {
+  const def = CLASS_BY_ID[type];
+  if (def.research && !sim.has(def.research)) return fail('Requires research');
+  const st = sim.st;
+  if (st.classes.some((c) => c.day === day && c.hour === hour)) return fail('That slot is taken');
+  const slot: ClassSlot = { id: st.nextId++, type, day, hour, instructorId: null, capacity: def.capacity, enabled: true };
+  st.classes.push(slot);
+  return { ok: true };
+}
+export function removeClass(sim: Sim, id: number) { sim.st.classes = sim.st.classes.filter((c) => c.id !== id); }
+
+export function eventRequirements(sim: Sim, type: string): { ok: boolean; missing: string[] } {
+  const def = EVENT_BY_ID[type];
+  const st = sim.st;
+  const missing: string[] = [];
+  if (def.research && !sim.has(def.research)) missing.push('Research: ' + def.research);
+  if (def.stars && st.reputation < def.stars) missing.push(`${def.stars}★ reputation`);
+  for (const n of def.needs) {
+    const [k, v] = n.split(':');
+    const num = +(v ?? 1);
+    if (k === 'boulder' && st.walls.filter((w) => WALL_BY_ID[w.type].discipline === 'boulder').length < num) missing.push(`${num} bouldering walls`);
+    if (k === 'setter' && st.staff.filter((s) => s.role === 'setter').length < num) missing.push(`${num} route setter${num > 1 ? 's' : ''}`);
+    if (k === 'instructor' && !st.staff.some((s) => s.role === 'instructor')) missing.push('An instructor');
+    if (k === 'comp_boulder' && !st.walls.some((w) => w.type === 'b_comp')) missing.push('Competition Boulder Wall');
+    if (k === 'comp_lead' && !st.walls.some((w) => w.type === 'l_comp')) missing.push('Competition Lead Wall');
+    if (k === 'spectator') {
+      const seats = st.objects.filter((o) => OBJ_BY_ID[o.type].provides.includes('spectate')).reduce((s, o) => s + (OBJ_BY_ID[o.type].capacity ?? 0), 0);
+      if (seats < num) missing.push(`${num} spectator seats`);
+    }
+  }
+  return { ok: !missing.length, missing };
+}
+export function bookEvent(sim: Sim, type: string, daysAhead: number, hour: number): Result {
+  const def = EVENT_BY_ID[type];
+  const req = eventRequirements(sim, type);
+  if (!req.ok) return fail('Missing: ' + req.missing.join(', '));
+  const st = sim.st;
+  const day = st.day + Math.max(1, daysAhead);
+  if (st.events.some((e) => e.day === day && e.status === 'booked')) return fail('Another event is booked that day');
+  if (!sim.canAfford(def.cost)) return fail('Not enough money');
+  sim.expense('Events', def.cost);
+  st.events.push({ id: st.nextId++, type, day, hour, status: 'booked' });
+  return { ok: true };
+}
+
+export function setFootprintPreview(type: string, width: number) { return wallFootprint(type, width); }
