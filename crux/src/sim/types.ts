@@ -1,0 +1,230 @@
+// Core persistent data model. Everything in GameState is plain JSON so that
+// saves are simple and forward-compatible (see save.ts for migrations).
+import type { Route } from '../climbing/routes';
+import type { Appearance } from '../character/appearance';
+
+export type ZoneType =
+  | 'none' | 'lobby' | 'reception' | 'changing' | 'toilets' | 'cafe' | 'retail' | 'training' | 'staff'
+  | 'storage' | 'office' | 'kids' | 'spectator' | 'social' | 'physio';
+
+export interface PlacedObject {
+  id: number;
+  type: string;
+  x: number; z: number; rot: number;   // grid cell of footprint origin, rotation 0..3
+  condition: number;                   // 0..1
+  dirt: number;                        // 0..1
+  builtDay: number;
+  broken?: boolean;
+  uses: number;
+  usesToday: number;
+  revenue: number;
+}
+
+export interface ClimbWall {
+  id: number;
+  type: string;
+  x: number; z: number; rot: number;
+  width: number;                       // metres (integer cells)
+  color: string;                       // panel colour hex
+  condition: number;                   // panels + mats
+  safety: number;                      // inspections (ropes, auto-belays, padding)
+  routes: Route[];
+  builtDay: number;
+  closedUntil?: number;                // absolute minutes while resetting
+  usesToday: number;
+  lastInspectDay: number;
+}
+
+export interface Partition { x: number; z: number; dir: 0 | 1; door?: boolean; window?: boolean }
+
+export type StaffRole = 'reception' | 'manager' | 'setter' | 'instructor' | 'coach' | 'cleaner' | 'maintenance' | 'cafe' | 'retail';
+
+export interface Staff {
+  id: number;
+  name: string;
+  role: StaffRole;
+  skill: number;          // 0..1
+  speed: number;          // 0..1
+  salary: number;         // per day
+  experience: number;     // xp accumulated
+  level: number;          // 1..5
+  morale: number;         // 0..1
+  fatigue: number;        // 0..1
+  hiredDay: number;
+  appearance: Appearance;
+  shift: 'all' | 'early' | 'late';
+  trainingUntil?: number;
+  traits: string[];
+  quitWarning?: boolean;
+}
+
+export type MembershipKind = 'none' | 'member' | 'premium' | 'youth' | 'offpeak';
+
+export interface Person {
+  id: number;
+  name: string;
+  age: number;
+  female: boolean;
+  appearanceSeed: number;
+  ability: number;           // difficulty units
+  potential: number;         // ability ceiling
+  prefBoulder: number; prefRope: number; prefTrain: number; // 0..1 weights
+  social: number;            // 0..1 likes to chat / come with friends
+  patience: number;          // 0..1
+  fitness: number;           // 0..1
+  spend: number;             // 0..1 spending propensity
+  priceSens: number;         // 0..1
+  membership: MembershipKind;
+  memberSince: number;
+  visitsPerWeek: number;
+  loyalty: number;           // 0..1
+  satisfaction: number;      // rolling 0..1
+  lastVisit: number;
+  visits: number;
+  groupId: number;           // friends group id (0 none)
+  kind: 'regular' | 'casual' | 'beginner' | 'family' | 'youth' | 'pro' | 'class';
+  lapsed?: boolean;
+  thoughts: string[];        // recent short thoughts
+  favRoute?: number;
+  sends: number;
+  canLead: boolean;
+  belayCert: boolean;
+}
+
+export interface LedgerDay {
+  day: number;
+  income: Record<string, number>;
+  expense: Record<string, number>;
+  visitors: number;
+  newMembers: number;
+  cancellations: number;
+  members: number;
+  satisfaction: number;
+  reputation: number;
+  peakOccupancy: number;
+}
+
+export interface Prices {
+  dayPass: number;
+  member: number;      // monthly
+  premium: number;     // monthly
+  youth: number;       // monthly
+  offpeak: number;     // monthly
+  shoeHire: number;
+  harnessHire: number;
+  coffee: number;
+  food: number;
+  retailMarkup: number;
+  classIntro: number;
+  classKids: number;
+  classCoaching: number;
+}
+
+export interface ResearchState { done: string[]; active: { id: string; progress: number } | null; queue: string[] }
+
+export interface ContractReq { kind: string; target: number; param?: string; progress: number }
+export interface Contract {
+  id: number;
+  defId: string;
+  org: string;
+  title: string;
+  desc: string;
+  reqs: ContractReq[];
+  reward: { money: number; rep: number; research?: number; unlock?: string };
+  penalty: number;
+  deadlineDays: number;
+  acceptedDay?: number;
+  status: 'offer' | 'active' | 'done' | 'failed' | 'expired';
+  offerExpires: number;
+}
+
+export interface ClassSlot {
+  id: number;
+  type: string;
+  day: number;          // 0..6 weekday
+  hour: number;
+  instructorId: number | null;
+  capacity: number;
+  enabled: boolean;
+}
+
+export interface EventBooking {
+  id: number;
+  type: string;
+  day: number;          // absolute day
+  hour: number;
+  status: 'booked' | 'running' | 'done' | 'cancelled';
+  result?: { attendance: number; revenue: number; rep: number; rating: number };
+  wallId?: number;
+}
+
+export interface GameMessage { id: number; day: number; minute: number; kind: 'info' | 'good' | 'bad' | 'warn' | 'milestone'; title: string; body: string; focus?: { x: number; z: number }; read?: boolean }
+
+export interface Dilemma {
+  id: number;
+  defId: string;
+  title: string;
+  body: string;
+  options: { label: string; effect: string; detail: string }[];
+  expires: number;
+  data?: Record<string, number | string>;
+}
+
+export interface Modifier { id: string; label: string; until: number; demand?: number; energy?: number; rep?: number; wage?: number }
+
+export interface Objective { id: string; label: string; kind: string; target: number; param?: string; done?: boolean; star: number }
+
+export interface Settings {
+  music: number; sfx: number; ambience: number; quality: 'low' | 'medium' | 'high';
+  edgeScroll: boolean; autosave: boolean; showGrid: boolean; renderer: 'auto' | 'webgl';
+}
+
+export interface GameState {
+  version: number;
+  scenarioId: string;
+  gymName: string;
+  seed: number;
+  rngState: number;
+  day: number;                 // day number since start (0-based)
+  minute: number;              // minute of day 0..1439
+  money: number;
+  loan: number;
+  lot: { w: number; h: number; plotSize: number; plotCost: number[]; owned: boolean[]; locked: boolean[]; rentPerM2: number; buildingStyle: string };
+  zones: ZoneType[];           // per 1m cell (lot.w * lot.h)
+  floors: string[];            // per zone type floor finish id
+  objects: PlacedObject[];
+  walls: ClimbWall[];
+  partitions: Partition[];
+  staff: Staff[];
+  people: Person[];
+  ledger: LedgerDay[];
+  today: LedgerDay;
+  prices: Prices;
+  research: ResearchState;
+  contracts: Contract[];
+  milestones: string[];
+  reputation: number;          // 0..5 stars (continuous)
+  repFactors: Record<string, number>;
+  satFactors: Record<string, number>;
+  marketing: { budget: number; campaign?: { id: string; until: number } };
+  classes: ClassSlot[];
+  events: EventBooking[];
+  messages: GameMessage[];
+  dilemmas: Dilemma[];
+  modifiers: Modifier[];
+  objectives: Objective[];
+  scenarioDone: boolean;
+  stats: { totalVisitors: number; maxMembers: number; totalSends: number; compsHosted: number; profitableMonths: number; proVisits: number; routesSet: number; classesRun: number };
+  nextId: number;
+  setterQueue: number[];       // wall ids queued for resetting
+  energyPrice: number;         // multiplier
+  competitorPressure: number;  // 0..1
+  sandbox?: { infiniteMoney: boolean; allUnlocked: boolean; difficulty: number };
+  difficulty: number;          // 0.75 easy .. 1.3 hard
+  holdSet: string;
+  settingPolicy: { cadenceDays: number; gradeMix: number[] };
+}
+
+export const DAY_OPEN = 7 * 60;
+export const DAY_CLOSE = 22 * 60 + 30;
+export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

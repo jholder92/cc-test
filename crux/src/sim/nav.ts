@@ -1,0 +1,175 @@
+// Navigation grid (0.5 m cells) with edge blockers for walls/partitions,
+// A* with octile heuristic and string-pulled paths, plus a crowd density map.
+export const NAV_RES = 0.5;
+
+class Heap {
+  private a: number[] = []; private f: Float32Array;
+  constructor(size: number) { this.f = new Float32Array(size); }
+  reset() { this.a.length = 0; }
+  get size() { return this.a.length; }
+  push(n: number, f: number) {
+    this.f[n] = f; const a = this.a; a.push(n);
+    let i = a.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (this.f[a[p]] <= f) break; a[i] = a[p]; i = p; }
+    a[i] = n;
+  }
+  pop() {
+    const a = this.a; const top = a[0]; const last = a.pop()!;
+    if (a.length) {
+      let i = 0; const f = this.f[last];
+      for (;;) {
+        const l = i * 2 + 1, r = l + 1; let m = i; let mf = f;
+        if (l < a.length && this.f[a[l]] < mf) { m = l; mf = this.f[a[l]]; }
+        if (r < a.length && this.f[a[r]] < mf) { m = r; }
+        if (m === i) break;
+        a[i] = a[m]; i = m;
+      }
+      a[i] = last;
+    }
+    return top;
+  }
+}
+
+export class NavGrid {
+  w: number; h: number;
+  blocked: Uint8Array;      // 1 = solid
+  cost: Float32Array;       // extra traversal cost (e.g. mats, busy cells)
+  floorY: Float32Array;     // standing height (mats)
+  /** blocks between cell (x,z) and (x+1,z) */
+  bx: Uint8Array;
+  /** blocks between cell (x,z) and (x,z+1) */
+  bz: Uint8Array;
+  density: Float32Array;    // agents per nav cell (smoothed)
+  private g: Float32Array; private came: Int32Array; private stamp: Uint32Array; private closed: Uint32Array; private cur = 1;
+  private heap: Heap;
+  version = 0;
+
+  constructor(lotW: number, lotH: number) {
+    this.w = Math.round(lotW / NAV_RES); this.h = Math.round(lotH / NAV_RES);
+    const n = this.w * this.h;
+    this.blocked = new Uint8Array(n); this.cost = new Float32Array(n); this.floorY = new Float32Array(n);
+    this.bx = new Uint8Array(n); this.bz = new Uint8Array(n); this.density = new Float32Array(n);
+    this.g = new Float32Array(n); this.came = new Int32Array(n); this.stamp = new Uint32Array(n); this.closed = new Uint32Array(n);
+    this.heap = new Heap(n);
+  }
+  clear() { this.blocked.fill(0); this.cost.fill(0); this.floorY.fill(0); this.bx.fill(0); this.bz.fill(0); this.version++; }
+  idx(x: number, z: number) { return z * this.w + x; }
+  cellOf(wx: number, wz: number) { return [Math.floor(wx / NAV_RES), Math.floor(wz / NAV_RES)] as const; }
+  inside(x: number, z: number) { return x >= 0 && z >= 0 && x < this.w && z < this.h; }
+  walkable(x: number, z: number) { return this.inside(x, z) && !this.blocked[this.idx(x, z)]; }
+  walkableW(wx: number, wz: number) { const [x, z] = this.cellOf(wx, wz); return this.walkable(x, z); }
+  heightAt(wx: number, wz: number) { const [x, z] = this.cellOf(wx, wz); return this.inside(x, z) ? this.floorY[this.idx(x, z)] : 0; }
+
+  blockRectW(x0: number, z0: number, x1: number, z1: number, v = 1) {
+    const a = Math.max(0, Math.floor(x0 / NAV_RES + 1e-4)), b = Math.min(this.w, Math.ceil(x1 / NAV_RES - 1e-4));
+    const c = Math.max(0, Math.floor(z0 / NAV_RES + 1e-4)), d = Math.min(this.h, Math.ceil(z1 / NAV_RES - 1e-4));
+    for (let z = c; z < d; z++) for (let x = a; x < b; x++) this.blocked[z * this.w + x] = v;
+  }
+  setRectW(arr: Float32Array, x0: number, z0: number, x1: number, z1: number, v: number) {
+    const a = Math.max(0, Math.floor(x0 / NAV_RES + 1e-4)), b = Math.min(this.w, Math.ceil(x1 / NAV_RES - 1e-4));
+    const c = Math.max(0, Math.floor(z0 / NAV_RES + 1e-4)), d = Math.min(this.h, Math.ceil(z1 / NAV_RES - 1e-4));
+    for (let z = c; z < d; z++) for (let x = a; x < b; x++) arr[z * this.w + x] = v;
+  }
+  /** Block a 1 m grid edge. dir 0: edge along x at world z (between z-1 and z); dir 1: edge along z at world x. */
+  blockEdge1m(x: number, z: number, dir: 0 | 1) {
+    const k = 1 / NAV_RES;
+    if (dir === 0) { const nz = z * k - 1; if (nz < 0 || nz >= this.h) return; for (let i = 0; i < k; i++) { const nx = x * k + i; if (nx < this.w) this.bz[nz * this.w + nx] = 1; } }
+    else { const nx = x * k - 1; if (nx < 0 || nx >= this.w) return; for (let i = 0; i < k; i++) { const nz = z * k + i; if (nz < this.h) this.bx[nz * this.w + nx] = 1; } }
+  }
+  canStep(x: number, z: number, dx: number, dz: number) {
+    const nx = x + dx, nz = z + dz;
+    if (!this.walkable(nx, nz)) return false;
+    if (dx === 1 && this.bx[this.idx(x, z)]) return false;
+    if (dx === -1 && this.bx[this.idx(nx, z)]) return false;
+    if (dz === 1 && this.bz[this.idx(x, z)]) return false;
+    if (dz === -1 && this.bz[this.idx(x, nz)]) return false;
+    if (dx && dz) return this.canStep(x, z, dx, 0) && this.canStep(x, z, 0, dz) && this.canStep(x + dx, z, 0, dz) && this.canStep(x, z + dz, dx, 0);
+    return true;
+  }
+
+  nearestWalkable(wx: number, wz: number, maxR = 8): [number, number] | null {
+    const [cx, cz] = this.cellOf(wx, wz);
+    if (this.walkable(cx, cz)) return [cx, cz];
+    for (let r = 1; r <= maxR; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      if (this.walkable(cx + dx, cz + dz)) return [cx + dx, cz + dz];
+    }
+    return null;
+  }
+
+  /** A* path in world coordinates (flattened x,z pairs). Returns null if unreachable. */
+  findPath(sx: number, sz: number, tx: number, tz: number, maxNodes = 30000): number[] | null {
+    const s = this.nearestWalkable(sx, sz, 4), t = this.nearestWalkable(tx, tz, 6);
+    if (!s || !t) return null;
+    const W = this.w;
+    const start = s[1] * W + s[0], goal = t[1] * W + t[0];
+    if (start === goal) return [tx, tz];
+    const cur = ++this.cur;
+    const heap = this.heap; heap.reset();
+    this.g[start] = 0; this.stamp[start] = cur; this.came[start] = -1;
+    const hx = t[0], hz = t[1];
+    const H = (x: number, z: number) => { const dx = Math.abs(x - hx), dz = Math.abs(z - hz); return (dx + dz) + (Math.SQRT2 - 2) * Math.min(dx, dz); };
+    heap.push(start, H(s[0], s[1]));
+    let expanded = 0;
+    while (heap.size) {
+      const n = heap.pop();
+      if (n === goal) break;
+      if (this.closed[n] === cur) continue;
+      this.closed[n] = cur;
+      if (++expanded > maxNodes) return null;
+      const x = n % W, z = (n / W) | 0;
+      const gn = this.g[n];
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        if (!this.canStep(x, z, dx, dz)) continue;
+        const m = n + dz * W + dx;
+        if (this.closed[m] === cur) continue;
+        const step = (dx && dz ? Math.SQRT2 : 1) * (1 + this.cost[m] + this.density[m] * 0.6);
+        const ng = gn + step;
+        if (this.stamp[m] !== cur || ng < this.g[m]) {
+          this.stamp[m] = cur; this.g[m] = ng; this.came[m] = n;
+          heap.push(m, ng + H(x + dx, z + dz));
+        }
+      }
+    }
+    if (this.stamp[goal] !== cur) return null;
+    const cells: number[] = [];
+    for (let n = goal; n !== -1; n = this.came[n]) cells.push(n);
+    cells.reverse();
+    // string pulling
+    const out: number[] = [];
+    let anchor = 0;
+    for (let i = 2; i < cells.length; i++) {
+      if (!this.lineClear(cells[anchor], cells[i])) {
+        anchor = i - 1;
+        const c = cells[anchor];
+        out.push(((c % W) + 0.5) * NAV_RES, (((c / W) | 0) + 0.5) * NAV_RES);
+      }
+    }
+    out.push(tx, tz);
+    return out;
+  }
+
+  /** Grid line-of-sight between two cells (conservative supercover). */
+  lineClear(a: number, b: number) {
+    const W = this.w;
+    let x0 = a % W, z0 = (a / W) | 0;
+    const x1 = b % W, z1 = (b / W) | 0;
+    const dx = Math.abs(x1 - x0), dz = Math.abs(z1 - z0);
+    const sx = x0 < x1 ? 1 : -1, sz = z0 < z1 ? 1 : -1;
+    let err = dx - dz;
+    let guard = 0;
+    while (!(x0 === x1 && z0 === z1) && guard++ < 400) {
+      const e2 = 2 * err;
+      if (e2 > -dz && e2 < dx) {
+        // diagonal step: require both orthogonal moves
+        if (!this.canStep(x0, z0, sx, 0) || !this.canStep(x0, z0, 0, sz)) return false;
+        if (!this.canStep(x0, z0, sx, sz)) return false;
+        err -= dz; err += dx; x0 += sx; z0 += sz;
+      } else if (e2 > -dz) { if (!this.canStep(x0, z0, sx, 0)) return false; err -= dz; x0 += sx; }
+      else { if (!this.canStep(x0, z0, 0, sz)) return false; err += dx; z0 += sz; }
+      if (this.cost[z0 * W + x0] > 0.5) return false;
+    }
+    return true;
+  }
+}

@@ -1,0 +1,193 @@
+import type { StaffRole } from '../sim/types';
+
+// ---------------- Staff ----------------
+export interface RoleDef { id: StaffRole; name: string; baseSalary: number; color: [number, number, number]; desc: string; research?: string }
+export const ROLES: RoleDef[] = [
+  { id: 'reception', name: 'Receptionist', baseSalary: 95, color: [0.95, 0.48, 0.24], desc: 'Checks customers in, sells passes and handles rentals. Too few = queues.' },
+  { id: 'setter', name: 'Route Setter', baseSalary: 135, color: [0.18, 0.47, 0.83], desc: 'Strips and sets routes. Skill determines route quality and grade accuracy.' },
+  { id: 'instructor', name: 'Instructor', baseSalary: 110, color: [0.15, 0.68, 0.38], desc: 'Runs beginner, kids and school sessions. Supervises roped climbing.' },
+  { id: 'coach', name: 'Coach', baseSalary: 160, color: [0.6, 0.32, 0.88], desc: 'Delivers coaching and squad sessions. Improves climbers over time.', research: 'r_coaching' },
+  { id: 'cleaner', name: 'Cleaner', baseSalary: 80, color: [0.34, 0.8, 0.95], desc: 'Keeps floors, toilets and changing rooms clean.' },
+  { id: 'maintenance', name: 'Maintenance Tech', baseSalary: 120, color: [0.95, 0.79, 0.3], desc: 'Repairs facilities, inspects walls and safety equipment.' },
+  { id: 'cafe', name: 'Barista', baseSalary: 85, color: [0.78, 0.4, 0.23], desc: 'Runs the café counter.', research: 'r_cafe' },
+  { id: 'retail', name: 'Retail Assistant', baseSalary: 85, color: [0.15, 0.68, 0.5], desc: 'Runs the shop.', research: 'r_retail' },
+  { id: 'manager', name: 'Duty Manager', baseSalary: 190, color: [0.25, 0.25, 0.3], desc: 'Boosts all staff efficiency and morale, and handles incidents.' },
+];
+export const ROLE_BY_ID: Record<string, RoleDef> = Object.fromEntries(ROLES.map((r) => [r.id, r]));
+
+export const STAFF_TRAITS = [
+  { id: 'hardworking', name: 'Hard-working', desc: '+15% work speed' },
+  { id: 'friendly', name: 'Friendly', desc: 'Customers like interacting with them' },
+  { id: 'creative', name: 'Creative', desc: 'Routes are more varied and popular (setters)' },
+  { id: 'meticulous', name: 'Meticulous', desc: 'Inspections and cleaning are more thorough' },
+  { id: 'ambitious', name: 'Ambitious', desc: 'Levels up faster but wants raises' },
+  { id: 'laidback', name: 'Laid-back', desc: 'Morale drops slowly; works a bit slower' },
+  { id: 'crusher', name: 'Crusher', desc: 'Strong climber: can set and forerun hard routes' },
+];
+
+// ---------------- Classes & events ----------------
+export interface ClassDef { id: string; name: string; priceKey: string; duration: number; capacity: number; role: StaffRole; gradeMax: number; research?: string; ages: 'kids' | 'adult' | 'youth' | 'any'; rep: number; desc: string; wallPref: string[] }
+export const CLASS_TYPES: ClassDef[] = [
+  { id: 'intro', name: 'Intro to Bouldering', priceKey: 'classIntro', duration: 75, capacity: 8, role: 'instructor', gradeMax: 2, ages: 'adult', rep: 0.02, desc: 'Beginners learn falling, footwork and their first problems. Converts visitors into members.', wallPref: ['boulder'] },
+  { id: 'kids', name: "Kids' Club", priceKey: 'classKids', duration: 60, capacity: 10, role: 'instructor', gradeMax: 2, ages: 'kids', rep: 0.02, desc: 'Games and climbing for 6-12 year olds.', wallPref: ['kids', 'boulder'] },
+  { id: 'belay', name: 'Belay Induction', priceKey: 'classIntro', duration: 90, capacity: 6, role: 'instructor', gradeMax: 3, ages: 'adult', rep: 0.02, research: 'r_ropes', desc: 'Teaches top-rope belaying. Graduates can rope climb unsupervised.', wallPref: ['toprope'] },
+  { id: 'technique', name: 'Technique Masterclass', priceKey: 'classCoaching', duration: 90, capacity: 8, role: 'coach', gradeMax: 9, ages: 'adult', rep: 0.04, research: 'r_coaching', desc: 'Footwork, body positioning and reading routes. Improves ability.', wallPref: ['boulder'] },
+  { id: 'youth', name: 'Youth Squad', priceKey: 'classCoaching', duration: 120, capacity: 10, role: 'coach', gradeMax: 12, ages: 'youth', rep: 0.06, research: 'r_youth', desc: 'Competitive training for 11-17s. Builds community and future champions.', wallPref: ['boulder', 'training', 'lead'] },
+  { id: 'lead_course', name: 'Lead Course', priceKey: 'classCoaching', duration: 120, capacity: 6, role: 'instructor', gradeMax: 6, ages: 'adult', rep: 0.03, research: 'r_lead', desc: 'Learn to lead climb. Unlocks lead walls for graduates.', wallPref: ['lead'] },
+  { id: 'adaptive', name: 'Adaptive Climbing', priceKey: 'classIntro', duration: 75, capacity: 6, role: 'instructor', gradeMax: 3, ages: 'any', rep: 0.08, research: 'r_access', desc: 'Inclusive sessions for disabled climbers. Big community reputation.', wallPref: ['boulder', 'toprope'] },
+];
+export const CLASS_BY_ID: Record<string, ClassDef> = Object.fromEntries(CLASS_TYPES.map((c) => [c.id, c]));
+
+export interface EventDef { id: string; name: string; cost: number; ticket: number; duration: number; needs: string[]; research?: string; stars?: number; rep: number; attendance: number; desc: string }
+export const EVENT_TYPES: EventDef[] = [
+  { id: 'social', name: 'Social Climbing Night', cost: 600, ticket: 12, duration: 180, needs: [], research: 'r_events', rep: 0.05, attendance: 40, desc: 'Music, pizza and a fun circuit. Great for loyalty and new faces.' },
+  { id: 'corporate', name: 'Corporate Team Building', cost: 400, ticket: 0, duration: 150, needs: ['instructor'], research: 'r_events', rep: 0.02, attendance: 16, desc: 'A company hires the gym for team-building. Flat fee £2,800.' },
+  { id: 'bloc_local', name: 'Local Bouldering Comp', cost: 2500, ticket: 18, duration: 240, needs: ['boulder:4', 'setter'], research: 'r_events', rep: 0.18, attendance: 70, desc: 'A friendly in-house competition. Needs 4+ boulder walls with routes.' },
+  { id: 'bloc_regional', name: 'Regional Bouldering Championship', cost: 9000, ticket: 25, duration: 300, needs: ['comp_boulder', 'spectator:11', 'setter:2'], research: 'r_compwall', stars: 2.5, rep: 0.45, attendance: 140, desc: 'Federation-sanctioned. Needs a competition boulder wall and spectator seating.' },
+  { id: 'lead_national', name: 'National Lead Championship', cost: 22000, ticket: 35, duration: 360, needs: ['comp_lead', 'spectator:22', 'setter:3'], research: 'r_complead', stars: 3.5, rep: 0.9, attendance: 260, desc: 'The big one. Needs a championship lead wall, large seating and an elite setting team.' },
+];
+export const EVENT_BY_ID: Record<string, EventDef> = Object.fromEntries(EVENT_TYPES.map((e) => [e.id, e]));
+
+// ---------------- Contracts ----------------
+export interface ContractDef {
+  id: string; org: string; title: string; desc: string;
+  reqs: { kind: string; target: number; param?: string }[];
+  reward: { money: number; rep: number; research?: number; unlock?: string };
+  penalty: number; days: number; minStars: number; weight: number; tag: string;
+}
+export const CONTRACTS: ContractDef[] = [
+  { id: 'school_intro', org: 'Riverside Academy', title: 'School Climbing Sessions', desc: 'A local school wants its pupils to try climbing. Run beginner sessions and keep easy routes available.', reqs: [{ kind: 'classes', target: 3, param: 'kids' }, { kind: 'routes_band', target: 6, param: 'beginner' }], reward: { money: 3500, rep: 0.08 }, penalty: 800, days: 14, minStars: 0, weight: 3, tag: 'Community' },
+  { id: 'gear_showcase', org: 'Summit Holds Co.', title: 'Showcase New Holds', desc: 'A hold manufacturer will pay you to feature their range. Set fresh routes and get them climbed.', reqs: [{ kind: 'routes_set', target: 8 }, { kind: 'sends', target: 120 }], reward: { money: 6000, rep: 0.05, unlock: 'holds_discount' }, penalty: 1500, days: 10, minStars: 0.5, weight: 3, tag: 'Industry' },
+  { id: 'council_access', org: 'City Council', title: 'Accessible Climbing Grant', desc: 'Funding for inclusive community facilities. Build accessible routes and run adaptive sessions.', reqs: [{ kind: 'routes_band', target: 10, param: 'beginner' }, { kind: 'satisfaction', target: 0.7 }, { kind: 'visitors', target: 300 }], reward: { money: 12000, rep: 0.12 }, penalty: 0, days: 21, minStars: 1, weight: 2, tag: 'Community' },
+  { id: 'corporate_day', org: 'Northwind Logistics', title: 'Corporate Away Day', desc: 'A logistics firm wants a team-building event. Host a corporate event.', reqs: [{ kind: 'event', target: 1, param: 'corporate' }], reward: { money: 4500, rep: 0.04 }, penalty: 1000, days: 10, minStars: 1, weight: 2, tag: 'Corporate' },
+  { id: 'club_partner', org: 'Peak District Mountaineers', title: 'Club Partnership', desc: 'A climbing club will bring members if you offer roped climbing and harder routes.', reqs: [{ kind: 'walls_disc', target: 1, param: 'toprope' }, { kind: 'routes_band', target: 6, param: 'intermediate' }, { kind: 'members', target: 120 }], reward: { money: 5000, rep: 0.1, research: 6000 }, penalty: 0, days: 28, minStars: 1, weight: 2, tag: 'Club' },
+  { id: 'fed_local_comp', org: 'Regional Climbing Federation', title: 'Host a Local Competition', desc: 'The federation wants a grassroots bouldering competition in your area.', reqs: [{ kind: 'event', target: 1, param: 'bloc_local' }], reward: { money: 7000, rep: 0.15 }, penalty: 2000, days: 21, minStars: 1.5, weight: 2, tag: 'Federation' },
+  { id: 'fed_regional', org: 'Regional Climbing Federation', title: 'Regional Championship', desc: 'Host the regional bouldering championship. A big step for your reputation.', reqs: [{ kind: 'event', target: 1, param: 'bloc_regional' }], reward: { money: 18000, rep: 0.35, unlock: 'fed_partner' }, penalty: 6000, days: 35, minStars: 2.5, weight: 1.5, tag: 'Federation' },
+  { id: 'sponsor_pro', org: 'Granite Apparel', title: 'Attract Pro Climbers', desc: 'A clothing brand will sponsor you if professional climbers train at your gym.', reqs: [{ kind: 'routes_band', target: 6, param: 'elite' }, { kind: 'pro_visits', target: 2 }], reward: { money: 20000, rep: 0.2 }, penalty: 0, days: 35, minStars: 2.5, weight: 1.5, tag: 'Sponsor' },
+  { id: 'youth_dev', org: 'National Youth Climbing', title: 'Youth Development Hub', desc: 'Become a youth development centre: run regular squad sessions.', reqs: [{ kind: 'classes', target: 6, param: 'youth' }, { kind: 'satisfaction', target: 0.72 }], reward: { money: 9000, rep: 0.18 }, penalty: 1500, days: 28, minStars: 2, weight: 1.5, tag: 'Federation' },
+  { id: 'busy_month', org: 'Investors Club', title: 'Growth Target', desc: 'Your investors want to see growth. Reach a membership target.', reqs: [{ kind: 'members', target: 250 }], reward: { money: 15000, rep: 0.05 }, penalty: 0, days: 28, minStars: 1, weight: 2, tag: 'Business' },
+  { id: 'clean_award', org: 'Health & Leisure Awards', title: 'Spotless Facilities', desc: 'Keep cleanliness high to win a facilities award.', reqs: [{ kind: 'cleanliness', target: 0.85 }, { kind: 'days_running', target: 7 }], reward: { money: 3000, rep: 0.12 }, penalty: 0, days: 14, minStars: 0.5, weight: 2, tag: 'Award' },
+  { id: 'cafe_partner', org: 'Bean Ridge Roasters', title: 'Café Partnership', desc: 'A roastery wants to supply your café. Sell enough coffee to qualify.', reqs: [{ kind: 'cafe_sales', target: 250 }], reward: { money: 4000, rep: 0.03, unlock: 'coffee_deal' }, penalty: 0, days: 14, minStars: 0.5, weight: 2, tag: 'Industry' },
+  { id: 'national_lead', org: 'British Climbing Federation', title: 'National Lead Championship', desc: 'Host the national lead championship. The pinnacle of indoor climbing.', reqs: [{ kind: 'event', target: 1, param: 'lead_national' }], reward: { money: 45000, rep: 0.7 }, penalty: 12000, days: 42, minStars: 3.5, weight: 1, tag: 'Federation' },
+  { id: 'setter_cert', org: 'Route Setters Guild', title: 'Setting Excellence', desc: 'Maintain high-quality, fresh routes across the gym.', reqs: [{ kind: 'route_quality', target: 0.7 }, { kind: 'freshness', target: 0.6 }], reward: { money: 5000, rep: 0.1, research: 4000 }, penalty: 0, days: 21, minStars: 1.5, weight: 1.5, tag: 'Industry' },
+];
+export const CONTRACT_BY_ID: Record<string, ContractDef> = Object.fromEntries(CONTRACTS.map((c) => [c.id, c]));
+
+// ---------------- Milestones ----------------
+export interface MilestoneDef { id: string; name: string; desc: string; kind: string; target: number; param?: string; reward: number; icon: string }
+export const MILESTONES: MilestoneDef[] = [
+  { id: 'm_first50', name: 'Open for Business', desc: 'Welcome 50 customers in total.', kind: 'totalVisitors', target: 50, reward: 1000, icon: 'door' },
+  { id: 'm_send100', name: 'Send Train', desc: 'Customers complete 100 routes.', kind: 'totalSends', target: 100, reward: 1500, icon: 'flag' },
+  { id: 'm_members100', name: 'A Real Community', desc: 'Reach 100 active members.', kind: 'members', target: 100, reward: 3000, icon: 'people' },
+  { id: 'm_profit', name: 'In the Black', desc: 'Complete your first profitable month.', kind: 'profitableMonths', target: 1, reward: 2500, icon: 'coin' },
+  { id: 'm_rope', name: 'Rope Up', desc: 'Build your first roped climbing wall.', kind: 'walls_roped', target: 1, reward: 2000, icon: 'rope' },
+  { id: 'm_lead', name: 'Sharp End', desc: 'Build your first lead wall.', kind: 'walls_disc', target: 1, param: 'lead', reward: 4000, icon: 'rope' },
+  { id: 'm_routes50', name: 'Prolific Setters', desc: 'Set 50 routes.', kind: 'routesSet', target: 50, reward: 2000, icon: 'hold' },
+  { id: 'm_comp', name: 'Game On', desc: 'Host your first successful competition.', kind: 'compsHosted', target: 1, reward: 5000, icon: 'trophy' },
+  { id: 'm_pro', name: 'Pro Visit', desc: 'A professional athlete trains at your gym.', kind: 'proVisits', target: 1, reward: 4000, icon: 'star' },
+  { id: 'm_expand', name: 'Growing Up', desc: 'Purchase your first expansion plot.', kind: 'plots', target: 1, reward: 2000, icon: 'expand' },
+  { id: 'm_members500', name: 'Local Institution', desc: 'Reach 500 active members.', kind: 'members', target: 500, reward: 10000, icon: 'people' },
+  { id: 'm_3star', name: 'Regional Destination', desc: 'Reach a 3-star reputation.', kind: 'stars', target: 3, reward: 8000, icon: 'star' },
+  { id: 'm_members1000', name: 'The Thousand Club', desc: 'Reach 1,000 active members.', kind: 'members', target: 1000, reward: 25000, icon: 'people' },
+  { id: 'm_5star', name: 'National Treasure', desc: 'Reach a 5-star reputation.', kind: 'stars', target: 5, reward: 40000, icon: 'crown' },
+];
+
+// ---------------- Scenarios ----------------
+export interface ScenarioDef {
+  id: string; name: string; subtitle: string; desc: string;
+  lot: { w: number; h: number; plot: number; startPlots: [number, number][]; locked?: [number, number][]; plotCost: number; rent: number };
+  money: number; rep: number; members: number; difficulty: number;
+  preset: string;    // starting layout id
+  research: string[];
+  objectives: { label: string; kind: string; target: number; param?: string; star: number }[];
+  marketDemand: number; priceTolerance: number; abilityMix: number; // >1 skews experienced
+  sandbox?: boolean;
+  unlockAfter?: string;
+  style: string;
+}
+
+export const SCENARIOS: ScenarioDef[] = [
+  {
+    id: 'local', name: 'The Local Wall', subtitle: 'Scenario 1', style: 'industrial',
+    desc: 'A small, slightly tired bouldering centre on an industrial estate. Old holds, worn mats, a loyal but shrinking crowd. Modernise it and turn a profit.',
+    lot: { w: 48, h: 32, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2]], plotCost: 14000, rent: 0.55 },
+    money: 42000, rep: 1.2, members: 45, difficulty: 1, preset: 'local', research: [],
+    objectives: [
+      { label: 'Reach 80 active members', kind: 'members', target: 80, star: 1 },
+      { label: 'Reach a 2-star reputation', kind: 'stars', target: 2, star: 2 },
+      { label: 'Have a profitable month', kind: 'profitableMonths', target: 1, star: 3 },
+      { label: 'Reach 200 active members', kind: 'members', target: 200, star: 4 },
+      { label: 'Reach a 3-star reputation', kind: 'stars', target: 3, star: 5 },
+    ],
+    marketDemand: 1, priceTolerance: 1, abilityMix: 1,
+  },
+  {
+    id: 'urban', name: 'Urban Climbing Destination', subtitle: 'Scenario 2', style: 'urban', unlockAfter: 'local',
+    desc: 'A converted warehouse in the city centre. Rent is steep and space is tight, but customers will pay for a premium experience.',
+    lot: { w: 32, h: 32, plot: 8, startPlots: [[1, 1], [2, 1], [1, 2], [2, 2]], locked: [[0, 0], [3, 0], [0, 3], [3, 3]], plotCost: 38000, rent: 1.6 },
+    money: 90000, rep: 1.5, members: 30, difficulty: 1.1, preset: 'urban', research: ['r_cafe'],
+    objectives: [
+      { label: 'Reach 150 active members', kind: 'members', target: 150, star: 1 },
+      { label: 'Build a café and sell 300 drinks', kind: 'cafe_total', target: 300, star: 2 },
+      { label: 'Reach £60k cash', kind: 'money', target: 60000, star: 3 },
+      { label: 'Reach a 3-star reputation', kind: 'stars', target: 3, star: 4 },
+      { label: 'Reach 400 active members', kind: 'members', target: 400, star: 5 },
+    ],
+    marketDemand: 1.5, priceTolerance: 1.45, abilityMix: 1.1,
+  },
+  {
+    id: 'mega', name: 'The Mega Gym', subtitle: 'Scenario 3', style: 'modern', unlockAfter: 'urban',
+    desc: 'A huge out-of-town site with room for everything: bouldering, lead, training, café and retail. Managing complexity is the challenge.',
+    lot: { w: 72, h: 48, plot: 12, startPlots: [[1, 1], [2, 1], [1, 2], [2, 2]], plotCost: 30000, rent: 0.45 },
+    money: 160000, rep: 1.0, members: 0, difficulty: 1.15, preset: 'empty', research: ['r_ropes'],
+    objectives: [
+      { label: 'Build 3 different wall disciplines', kind: 'disciplines', target: 3, star: 1 },
+      { label: 'Reach 300 active members', kind: 'members', target: 300, star: 2 },
+      { label: 'Employ 15 staff', kind: 'staff', target: 15, star: 3 },
+      { label: 'Reach 800 active members', kind: 'members', target: 800, star: 4 },
+      { label: 'Reach a 4-star reputation', kind: 'stars', target: 4, star: 5 },
+    ],
+    marketDemand: 1.25, priceTolerance: 1.05, abilityMix: 1,
+  },
+  {
+    id: 'comp', name: 'Competition Centre', subtitle: 'Scenario 4', style: 'modern', unlockAfter: 'mega',
+    desc: 'Backed by the federation, build a high-performance centre. Attract elite athletes, employ specialist coaches and host major competitions.',
+    lot: { w: 64, h: 40, plot: 8, startPlots: [[2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2]], plotCost: 26000, rent: 0.6 },
+    money: 210000, rep: 2.0, members: 60, difficulty: 1.2, preset: 'comp', research: ['r_ropes', 'r_holds2', 'r_fingerboard'],
+    objectives: [
+      { label: 'Have 8 elite-grade routes', kind: 'routes_band', target: 8, param: 'elite', star: 1 },
+      { label: 'Host a competition', kind: 'compsHosted', target: 1, star: 2 },
+      { label: 'Two professional athlete visits', kind: 'proVisits', target: 2, star: 3 },
+      { label: 'Host 3 competitions', kind: 'compsHosted', target: 3, star: 4 },
+      { label: 'Reach a 4.5-star reputation', kind: 'stars', target: 4.5, star: 5 },
+    ],
+    marketDemand: 0.95, priceTolerance: 1.15, abilityMix: 1.8,
+  },
+  {
+    id: 'community', name: 'Community Project', subtitle: 'Scenario 5', style: 'scandi', unlockAfter: 'local',
+    desc: 'A charity-backed centre in a town without a climbing wall. Tight budget, but grants reward inclusive programmes for beginners, schools and families.',
+    lot: { w: 48, h: 32, plot: 8, startPlots: [[1, 1], [2, 1], [1, 2], [2, 2]], plotCost: 9000, rent: 0.3 },
+    money: 26000, rep: 0.8, members: 10, difficulty: 0.95, preset: 'community', research: [],
+    objectives: [
+      { label: 'Run 10 classes', kind: 'classesRun', target: 10, star: 1 },
+      { label: 'Have 12 beginner routes', kind: 'routes_band', target: 12, param: 'beginner', star: 2 },
+      { label: 'Average satisfaction 75%', kind: 'satisfaction', target: 0.75, star: 3 },
+      { label: 'Reach 150 active members', kind: 'members', target: 150, star: 4 },
+      { label: 'Complete 3 community contracts', kind: 'contracts_tag', target: 3, param: 'Community', star: 5 },
+    ],
+    marketDemand: 0.8, priceTolerance: 0.75, abilityMix: 0.55,
+  },
+  {
+    id: 'sandbox', name: 'Sandbox', subtitle: 'Free Build', style: 'industrial', sandbox: true,
+    desc: 'Build the gym of your dreams with configurable money, unlocks and difficulty.',
+    lot: { w: 64, h: 48, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [1, 2], [2, 2], [3, 2], [4, 2], [1, 3], [2, 3], [3, 3], [4, 3]], plotCost: 10000, rent: 0.4 },
+    money: 500000, rep: 2, members: 40, difficulty: 1, preset: 'local', research: [],
+    objectives: [],
+    marketDemand: 1.2, priceTolerance: 1.1, abilityMix: 1,
+  },
+];
+export const SCENARIO_BY_ID: Record<string, ScenarioDef> = Object.fromEntries(SCENARIOS.map((s) => [s.id, s]));
+
+export const FIRST_NAMES_F = ['Amelia', 'Olivia', 'Isla', 'Ava', 'Mia', 'Freya', 'Lily', 'Grace', 'Sophie', 'Chloe', 'Ella', 'Ruby', 'Zara', 'Priya', 'Aisha', 'Mei', 'Yuki', 'Leah', 'Hannah', 'Nadia', 'Ines', 'Sofia', 'Maya', 'Tara', 'Niamh', 'Eilidh', 'Fatima', 'Jess', 'Kat', 'Lena', 'Rosa', 'Imani', 'Anya', 'Bea', 'Cleo', 'Dani', 'Erin', 'Holly', 'Jade', 'Keira'];
+export const FIRST_NAMES_M = ['Oliver', 'Jack', 'Harry', 'George', 'Noah', 'Leo', 'Oscar', 'Arthur', 'Finn', 'Sam', 'Tom', 'Ben', 'Max', 'Raj', 'Omar', 'Kenji', 'Luca', 'Mateo', 'Kwame', 'Ethan', 'Dan', 'Will', 'Joe', 'Alex', 'Rory', 'Callum', 'Ewan', 'Hamza', 'Ibrahim', 'Jonas', 'Kai', 'Liam', 'Marcus', 'Nico', 'Pablo', 'Reece', 'Seb', 'Theo', 'Yusuf', 'Zane'];
+export const LAST_NAMES = ['Smith', 'Jones', 'Taylor', 'Brown', 'Wilson', 'Evans', 'Thomas', 'Roberts', 'Walker', 'Wright', 'Patel', 'Khan', 'Singh', 'Chen', 'Nguyen', 'Murphy', "O'Brien", 'Campbell', 'Stewart', 'Hughes', 'Green', 'Hall', 'Wood', 'Clarke', 'Okafor', 'Mensah', 'Novak', 'Rossi', 'Garcia', 'Silva', 'Kowalski', 'Andersen', 'Moreau', 'Tanaka', 'Sato', 'Ahmed', 'Hussain', 'Baker', 'Price', 'Fraser'];

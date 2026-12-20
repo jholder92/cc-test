@@ -1,0 +1,94 @@
+import type { ZoneType } from '../sim/types';
+
+export type ObjCategory = 'Reception' | 'Changing' | 'Hygiene' | 'Café' | 'Retail' | 'Seating' | 'Training' | 'Staff' | 'Kids' | 'Events' | 'Decor' | 'Safety';
+
+/** A use-spot is where an agent stands/sits to use an object, in local footprint coords. */
+export interface UseSpot { x: number; z: number; yaw: number; kind: 'stand' | 'sit' | 'staff' | 'lie'; h?: number }
+
+export interface ObjDef {
+  id: string;
+  name: string;
+  cat: ObjCategory;
+  w: number; d: number;            // footprint in cells (1 m)
+  cost: number;
+  upkeep: number;                  // per day
+  zone?: ZoneType[];               // allowed zones (undefined = anywhere indoors)
+  research?: string;
+  stars?: number;
+  walkable?: boolean;
+  spots: UseSpot[];
+  provides: string[];              // service tags
+  capacity?: number;
+  comfort?: number;                // contributes to facility quality
+  appeal?: number;                 // decor / reputation
+  desc: string;
+  staffRole?: string;              // needs this staff role on duty to function
+  energy?: number;                 // daily energy units
+  water?: number;
+  height?: number;
+}
+
+const s = (x: number, z: number, yaw: number, kind: UseSpot['kind'] = 'stand', h?: number): UseSpot => ({ x, z, yaw, kind, h });
+// yaw convention: 0 faces local +z (front)
+
+export const OBJECTS: ObjDef[] = [
+  // Reception
+  { id: 'desk', name: 'Reception Desk', cat: 'Reception', w: 3, d: 2, cost: 2400, upkeep: 4, zone: ['reception', 'lobby'], spots: [s(1.5, 2.35, Math.PI), s(1.5, 0.45, 0, 'staff')], provides: ['checkin'], capacity: 1, staffRole: 'reception', appeal: 0.3, desc: 'Customers check in and buy passes here. Needs a receptionist; more desks reduce queues.', energy: 2 },
+  { id: 'kiosk', name: 'Self Check-in Kiosk', cat: 'Reception', w: 1, d: 1, cost: 3200, upkeep: 3, zone: ['reception', 'lobby'], research: 'r_booking', spots: [s(0.5, 1.4, Math.PI)], provides: ['checkin_self'], capacity: 1, desc: 'Members tap in without staff. Halves queue times at peak.', energy: 1 },
+  { id: 'shoe_rack', name: 'Rental Shoe Rack', cat: 'Reception', w: 2, d: 1, cost: 1300, upkeep: 2, spots: [s(1, 1.4, Math.PI)], provides: ['shoehire'], desc: 'Rental climbing shoes and harnesses. Casual visitors need this to climb.' },
+  { id: 'plant', name: 'Large Plant', cat: 'Decor', w: 1, d: 1, cost: 180, upkeep: 0.3, spots: [], provides: [], appeal: 0.25, desc: 'Greenery makes the space feel welcoming.' },
+  { id: 'mural', name: 'Climbing Mural', cat: 'Decor', w: 3, d: 1, cost: 900, upkeep: 0, spots: [], provides: [], appeal: 0.6, desc: 'Large artwork panel celebrating climbing culture.', research: 'r_brand' },
+  { id: 'trophy', name: 'Trophy Cabinet', cat: 'Decor', w: 2, d: 1, cost: 1400, upkeep: 0, spots: [s(1, 1.5, Math.PI)], provides: ['view'], appeal: 0.5, stars: 2, desc: 'Displays your competition history. Boosts prestige.' },
+  // Changing
+  { id: 'bench', name: 'Changing Bench', cat: 'Changing', w: 2, d: 1, cost: 320, upkeep: 0.4, spots: [s(0.5, 0.55, 0, 'sit', 0.45), s(1.5, 0.55, 0, 'sit', 0.45)], provides: ['change', 'seat'], capacity: 2, comfort: 0.3, desc: 'Somewhere to sit and swap into climbing shoes.' },
+  { id: 'lockers', name: 'Lockers', cat: 'Changing', w: 2, d: 1, cost: 900, upkeep: 0.6, zone: ['changing', 'lobby', 'reception'], spots: [s(0.5, 1.3, Math.PI), s(1.5, 1.3, Math.PI)], provides: ['locker'], capacity: 2, comfort: 0.4, desc: 'Secure storage. Customers dislike leaving belongings in the open.' },
+  { id: 'shower', name: 'Shower Cubicle', cat: 'Hygiene', w: 1, d: 2, cost: 1900, upkeep: 2, zone: ['changing', 'toilets'], research: 'r_showers', spots: [s(0.5, 0.8, Math.PI)], provides: ['shower'], capacity: 1, comfort: 0.8, desc: 'Post-session showers. Strongly valued by members and commuters.', energy: 4, water: 6 },
+  { id: 'toilet', name: 'Toilet Cubicle', cat: 'Hygiene', w: 1, d: 2, cost: 1100, upkeep: 1, zone: ['toilets'], spots: [s(0.5, 0.75, Math.PI)], provides: ['toilet'], capacity: 1, comfort: 0.4, desc: 'Essential. Too few cause queues and complaints.', water: 3 },
+  { id: 'sink', name: 'Wash Basins', cat: 'Hygiene', w: 2, d: 1, cost: 700, upkeep: 0.6, zone: ['toilets', 'changing'], spots: [s(0.5, 1.3, Math.PI), s(1.5, 1.3, Math.PI)], provides: ['wash'], comfort: 0.3, desc: 'Hand washing for toilets and changing rooms.', water: 1 },
+  { id: 'fountain', name: 'Water Fountain', cat: 'Hygiene', w: 1, d: 1, cost: 450, upkeep: 0.3, spots: [s(0.5, 1.2, Math.PI)], provides: ['water'], comfort: 0.3, desc: 'Free water refills. Climbers get thirsty.', water: 1 },
+  // Café
+  { id: 'cafe_counter', name: 'Café Counter', cat: 'Café', w: 4, d: 2, cost: 4800, upkeep: 6, zone: ['cafe'], research: 'r_cafe', spots: [s(1.2, 2.4, Math.PI), s(2.8, 2.4, Math.PI), s(2, 0.45, 0, 'staff')], provides: ['coffee', 'food'], capacity: 2, staffRole: 'cafe', appeal: 0.4, desc: 'Coffee, smoothies and snacks. Needs café staff. Big secondary revenue.', energy: 8 },
+  { id: 'vending', name: 'Vending Machine', cat: 'Café', w: 1, d: 1, cost: 1500, upkeep: 1, spots: [s(0.5, 1.3, Math.PI)], provides: ['snack'], capacity: 1, desc: 'Drinks and snacks without staff. Lower margin than a café.', energy: 2 },
+  { id: 'table', name: 'Café Table', cat: 'Café', w: 2, d: 2, cost: 520, upkeep: 0.4, zone: ['cafe', 'social', 'lobby', 'spectator'], spots: [s(1, 0.15, 0, 'sit', 0.46), s(1, 1.85, Math.PI, 'sit', 0.46), s(0.15, 1, Math.PI / 2, 'sit', 0.46), s(1.85, 1, -Math.PI / 2, 'sit', 0.46)], provides: ['eat', 'seat', 'social'], capacity: 4, comfort: 0.5, desc: 'Four seats around a table for eating and socialising.' },
+  { id: 'sofa', name: 'Lounge Sofa', cat: 'Seating', w: 3, d: 1, cost: 1100, upkeep: 0.5, spots: [s(0.6, 0.45, 0, 'sit', 0.42), s(1.5, 0.45, 0, 'sit', 0.42), s(2.4, 0.45, 0, 'sit', 0.42)], provides: ['seat', 'social'], capacity: 3, comfort: 0.8, appeal: 0.2, desc: 'Comfortable social seating. Great near the bouldering for spectating friends.' },
+  { id: 'bleacher', name: 'Spectator Stand', cat: 'Events', w: 4, d: 3, cost: 3600, upkeep: 1, research: 'r_events', spots: [s(0.6, 0.6, 0, 'sit', 0.45), s(1.6, 0.6, 0, 'sit', 0.45), s(2.6, 0.6, 0, 'sit', 0.45), s(3.5, 0.6, 0, 'sit', 0.45), s(0.6, 1.5, 0, 'sit', 0.9), s(1.6, 1.5, 0, 'sit', 0.9), s(2.6, 1.5, 0, 'sit', 0.9), s(3.5, 1.5, 0, 'sit', 0.9), s(0.8, 2.4, 0, 'sit', 1.35), s(2, 2.4, 0, 'sit', 1.35), s(3.2, 2.4, 0, 'sit', 1.35)], provides: ['spectate', 'seat'], capacity: 11, desc: 'Tiered seating for competitions and events.' },
+  // Retail
+  { id: 'shop_shelf', name: 'Gear Display', cat: 'Retail', w: 2, d: 1, cost: 1600, upkeep: 0.5, zone: ['retail'], research: 'r_retail', spots: [s(1, 1.4, Math.PI)], provides: ['browse'], capacity: 2, appeal: 0.2, desc: 'Shoes, chalk and harnesses on display. Needs a shop counter nearby.' },
+  { id: 'shop_counter', name: 'Shop Counter', cat: 'Retail', w: 2, d: 1, cost: 1900, upkeep: 1, zone: ['retail'], research: 'r_retail', spots: [s(1, 1.4, Math.PI), s(1, -0.4, 0, 'staff')], provides: ['buy'], capacity: 1, staffRole: 'retail', desc: 'Sells climbing gear. Needs a retail assistant.', energy: 1 },
+  // Training
+  { id: 'fingerboard', name: 'Fingerboard Station', cat: 'Training', w: 2, d: 2, cost: 650, upkeep: 0.4, research: 'r_fingerboard', spots: [s(1, 1.0, Math.PI)], provides: ['hang'], capacity: 1, desc: 'Hangboard for finger strength. Advanced climbers love it.' },
+  { id: 'pullup', name: 'Pull-up Rig', cat: 'Training', w: 3, d: 2, cost: 1400, upkeep: 0.6, research: 'r_strength', spots: [s(0.75, 1, Math.PI), s(2.25, 1, Math.PI)], provides: ['hang', 'strength'], capacity: 2, desc: 'Bars and rings for strength work.' },
+  { id: 'weights', name: 'Weights Area', cat: 'Training', w: 3, d: 2, cost: 2600, upkeep: 1, research: 'r_strength', spots: [s(0.8, 1, 0), s(2.2, 1, 0)], provides: ['strength'], capacity: 2, desc: 'Dumbbells, kettlebells and a bench for conditioning.' },
+  { id: 'stretch_mat', name: 'Stretching Mats', cat: 'Training', w: 2, d: 2, cost: 240, upkeep: 0.2, walkable: true, spots: [s(0.5, 1, 0, 'stand'), s(1.5, 1, 0, 'stand')], provides: ['warmup'], capacity: 2, desc: 'A dedicated warm-up space. Reduces injuries and congestion on the walls.' },
+  { id: 'recovery', name: 'Recovery Pod', cat: 'Training', w: 2, d: 2, cost: 5200, upkeep: 2, research: 'r_recovery', spots: [s(1, 1, 0, 'sit', 0.42)], provides: ['recover'], capacity: 1, comfort: 1, appeal: 0.4, desc: 'Massage chair and compression boots. Premium members love it.', energy: 3 },
+  // Staff & operations
+  { id: 'staff_table', name: 'Staff Room Table', cat: 'Staff', w: 2, d: 2, cost: 600, upkeep: 0.3, zone: ['staff'], spots: [s(1, 0.15, 0, 'sit', 0.46), s(1, 1.85, Math.PI, 'sit', 0.46)], provides: ['staffrest'], capacity: 2, desc: 'Staff need somewhere to take breaks. Improves morale.' },
+  { id: 'office_desk', name: 'Office Desk', cat: 'Staff', w: 2, d: 2, cost: 1200, upkeep: 1, zone: ['office'], spots: [s(1, 0.4, 0, 'sit', 0.46)], provides: ['research', 'admin'], capacity: 1, desc: 'Each office desk speeds up research and unlocks business analytics.', energy: 1 },
+  { id: 'hold_rack', name: 'Hold Storage Rack', cat: 'Staff', w: 2, d: 1, cost: 800, upkeep: 0.2, zone: ['storage'], spots: [s(1, 1.3, Math.PI)], provides: ['holds'], desc: 'Route setters work faster with organised hold storage.' },
+  { id: 'washer', name: 'Hold Washing Machine', cat: 'Staff', w: 2, d: 2, cost: 3200, upkeep: 1.5, zone: ['storage'], research: 'r_holdwash', spots: [s(1, 2.3, Math.PI)], provides: ['holdwash'], desc: 'Washed holds stay grippy: routes wear out 35% slower.', energy: 3, water: 3 },
+  { id: 'first_aid', name: 'First Aid Station', cat: 'Safety', w: 1, d: 1, cost: 400, upkeep: 0.3, spots: [s(0.5, 1.3, Math.PI)], provides: ['firstaid'], desc: 'Required for safety ratings and roped climbing insurance discounts.' },
+  { id: 'rope_store', name: 'Rope & Harness Store', cat: 'Safety', w: 2, d: 1, cost: 1500, upkeep: 0.8, research: 'r_ropes', spots: [s(1, 1.3, Math.PI)], provides: ['harness', 'ropecare'], desc: 'Harness hire and rope maintenance. Needed for roped climbing.' },
+  // Kids
+  { id: 'softplay', name: 'Soft Play Area', cat: 'Kids', w: 3, d: 3, cost: 2800, upkeep: 1.2, zone: ['kids'], research: 'r_kids', walkable: true, spots: [s(1, 1.5, 0), s(2, 1.5, 0)], provides: ['kidsplay'], capacity: 4, appeal: 0.3, desc: 'Padded play structures for younger children. Attracts families.' },
+];
+
+export const OBJ_BY_ID: Record<string, ObjDef> = Object.fromEntries(OBJECTS.map((o) => [o.id, o]));
+
+export interface ZoneDef { id: ZoneType; name: string; color: string; floor: string; desc: string; research?: string }
+export const ZONES: ZoneDef[] = [
+  { id: 'lobby', name: 'Lobby', color: '#c9b79c', floor: 'concrete', desc: 'Entrance and circulation space.' },
+  { id: 'reception', name: 'Reception', color: '#e2a33b', floor: 'wood', desc: 'Check-in and rentals.' },
+  { id: 'changing', name: 'Changing Room', color: '#6c8ebf', floor: 'tile', desc: 'Benches, lockers and showers.' },
+  { id: 'toilets', name: 'Toilets', color: '#56ccf2', floor: 'tile', desc: 'Toilet cubicles and basins.' },
+  { id: 'cafe', name: 'Café', color: '#c7653b', floor: 'wood', desc: 'Food and drink service.', research: 'r_cafe' },
+  { id: 'social', name: 'Social Lounge', color: '#9b51e0', floor: 'wood', desc: 'Relaxing between sessions.' },
+  { id: 'retail', name: 'Shop', color: '#27ae60', floor: 'wood', desc: 'Sell climbing gear.', research: 'r_retail' },
+  { id: 'training', name: 'Training Area', color: '#eb5757', floor: 'rubber', desc: 'Strength and conditioning.' },
+  { id: 'kids', name: "Kids' Zone", color: '#f2c94c', floor: 'rubber', desc: 'Family-friendly area.' },
+  { id: 'spectator', name: 'Spectator Area', color: '#828282', floor: 'concrete', desc: 'Viewing space for events.' },
+  { id: 'staff', name: 'Staff Room', color: '#8d6e63', floor: 'tile', desc: 'Breaks for employees.' },
+  { id: 'office', name: 'Office', color: '#4f4f4f', floor: 'carpet', desc: 'Administration and research.' },
+  { id: 'storage', name: 'Storage', color: '#5d6d7e', floor: 'concrete', desc: 'Holds, tools and supplies.' },
+  { id: 'physio', name: 'Physio Room', color: '#2f6f73', floor: 'wood', desc: 'Recovery and treatment.', research: 'r_recovery' },
+];
+export const ZONE_BY_ID: Record<string, ZoneDef> = Object.fromEntries(ZONES.map((z) => [z.id, z]));

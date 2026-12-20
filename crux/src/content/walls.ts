@@ -1,0 +1,176 @@
+import type { ProfileSeg } from '../climbing/wallGeometry';
+import type { Discipline } from '../climbing/grades';
+
+export interface WallTypeDef {
+  id: string;
+  name: string;
+  discipline: Discipline;
+  group: 'Bouldering' | 'Roped' | 'Training' | 'Kids';
+  profile: ProfileSeg[];
+  fold?: number;
+  minW: number; maxW: number; defW: number;
+  fallZone: number;           // metres of matting / belay space in front
+  costPerM: number;           // construction cost per metre width
+  upkeepPerM: number;         // daily maintenance cost per metre
+  laneWidth: number;          // metres per route
+  appeal: number;             // general attractiveness 0..2
+  gradeRange: [number, number]; // natural difficulty range of routes on this geometry
+  research?: string;          // required research id
+  stars?: number;             // reputation stars needed
+  style: 'free' | 'board' | 'rungs' | 'spray';
+  desc: string;
+  autoBelay?: boolean;
+  comp?: boolean;
+}
+
+const v = (len: number, angle = 0): ProfileSeg => ({ len, angle });
+
+export const WALL_TYPES: WallTypeDef[] = [
+  {
+    id: 'b_vertical', name: 'Vertical Boulder Wall', discipline: 'boulder', group: 'Bouldering',
+    profile: [v(4.3, 0)], minW: 3, maxW: 16, defW: 6, fallZone: 2.5, costPerM: 1800, upkeepPerM: 2.2, laneWidth: 1.5,
+    appeal: 0.8, gradeRange: [0, 9], style: 'free',
+    desc: 'A straight-up vertical panel. Friendly for beginners and great for technical footwork problems.',
+  },
+  {
+    id: 'b_slab', name: 'Slab Wall', discipline: 'boulder', group: 'Bouldering',
+    profile: [v(4.6, -18)], minW: 3, maxW: 12, defW: 5, fallZone: 2.5, costPerM: 1900, upkeepPerM: 2.2, laneWidth: 1.6,
+    appeal: 0.9, gradeRange: [0, 10], style: 'free',
+    desc: 'A less-than-vertical slab. Rewards balance, trust in feet and precise weight shifts.',
+  },
+  {
+    id: 'b_overhang', name: 'Overhang (25°)', discipline: 'boulder', group: 'Bouldering',
+    profile: [v(0.9, 0), v(3.8, 25)], minW: 3, maxW: 14, defW: 6, fallZone: 3, costPerM: 2600, upkeepPerM: 2.8, laneWidth: 1.5,
+    appeal: 1.15, gradeRange: [1, 13], style: 'free',
+    desc: 'A moderate overhang. Powerful pulling, body tension and big moves between good holds.',
+  },
+  {
+    id: 'b_steep', name: 'Steep Cave (45°)', discipline: 'boulder', group: 'Bouldering',
+    profile: [v(0.8, 0), v(3.9, 45)], minW: 3, maxW: 12, defW: 5, fallZone: 3.5, costPerM: 3400, upkeepPerM: 3.4, laneWidth: 1.6,
+    appeal: 1.3, gradeRange: [3, 16], research: 'r_steep', style: 'free',
+    desc: 'A steep cave for strong climbers. Heel hooks, toe hooks and athletic movement.',
+  },
+  {
+    id: 'b_roof', name: 'Roof Section', discipline: 'boulder', group: 'Bouldering',
+    profile: [v(1.0, 0), v(1.4, 30), v(2.2, 82), v(1.0, 35)], minW: 3, maxW: 10, defW: 4, fallZone: 4, costPerM: 4200, upkeepPerM: 4,
+    laneWidth: 1.7, appeal: 1.5, gradeRange: [5, 17], research: 'r_roof', style: 'free',
+    desc: 'A near-horizontal roof. Climbers hang upside down, cutting feet and pulling over the lip.',
+  },
+  {
+    id: 'b_arete', name: 'Arête Feature', discipline: 'boulder', group: 'Bouldering',
+    profile: [v(4.4, 5)], fold: 0.9, minW: 3, maxW: 6, defW: 4, fallZone: 2.5, costPerM: 2900, upkeepPerM: 2.6, laneWidth: 2,
+    appeal: 1.2, gradeRange: [1, 12], research: 'r_features', style: 'free',
+    desc: 'A sharp protruding prow. Slapping, squeezing and balancy movement around the edge.',
+  },
+  {
+    id: 'b_dihedral', name: 'Corner / Dihedral', discipline: 'boulder', group: 'Bouldering',
+    profile: [v(4.4, 0)], fold: -0.9, minW: 3, maxW: 6, defW: 4, fallZone: 2.5, costPerM: 2700, upkeepPerM: 2.6, laneWidth: 2,
+    appeal: 1.05, gradeRange: [0, 11], research: 'r_features', style: 'free',
+    desc: 'An open-book corner for bridging, stemming and creative use of both planes.',
+  },
+  {
+    id: 'b_comp', name: 'Competition Boulder Wall', discipline: 'boulder', group: 'Bouldering',
+    profile: [v(1.0, 0), v(1.8, 15), v(2.0, 35)], minW: 8, maxW: 18, defW: 10, fallZone: 4, costPerM: 5200, upkeepPerM: 5,
+    laneWidth: 2.4, appeal: 1.7, gradeRange: [3, 17], research: 'r_compwall', stars: 2, style: 'free', comp: true,
+    desc: 'Multi-angle, volume-heavy wall built to IFSC-style spec. Required for bouldering competitions.',
+  },
+  {
+    id: 'k_kids', name: 'Kids Wall', discipline: 'kids', group: 'Kids',
+    profile: [v(2.6, 0)], minW: 3, maxW: 8, defW: 4, fallZone: 2, costPerM: 1100, upkeepPerM: 1.4, laneWidth: 1.3,
+    appeal: 0.6, gradeRange: [0, 2], style: 'free',
+    desc: 'Low, colourful wall with big friendly holds. Essential for children and family visits.',
+  },
+  {
+    id: 'r_vertical', name: 'Top-Rope Wall', discipline: 'toprope', group: 'Roped',
+    profile: [v(11, 0)], minW: 4, maxW: 16, defW: 6, fallZone: 3, costPerM: 5200, upkeepPerM: 4.5, laneWidth: 2.2,
+    appeal: 1.1, gradeRange: [0, 10], research: 'r_ropes', style: 'free',
+    desc: 'An 11 m vertical wall with fixed top anchors. Climbers need a belay partner and harness.',
+  },
+  {
+    id: 'r_slab', name: 'Top-Rope Slab', discipline: 'toprope', group: 'Roped',
+    profile: [v(11.5, -8)], minW: 4, maxW: 12, defW: 6, fallZone: 3, costPerM: 5000, upkeepPerM: 4.2, laneWidth: 2.2,
+    appeal: 1.0, gradeRange: [0, 9], research: 'r_ropes', style: 'free',
+    desc: 'A tall slab for steady, technical climbing. Popular with learners and older climbers.',
+  },
+  {
+    id: 'r_auto', name: 'Auto-Belay Wall', discipline: 'autobelay', group: 'Roped',
+    profile: [v(9, 0)], minW: 3, maxW: 10, defW: 4.5, fallZone: 3, costPerM: 6200, upkeepPerM: 6, laneWidth: 2.2, autoBelay: true,
+    appeal: 1.05, gradeRange: [0, 7], research: 'r_autobelay', style: 'free',
+    desc: 'Self-retracting belay devices let people rope-climb alone. Needs regular safety inspections.',
+  },
+  {
+    id: 'l_lead', name: 'Lead Wall (Overhanging)', discipline: 'lead', group: 'Roped',
+    profile: [v(3.5, 0), v(6, 15), v(4, 28)], minW: 5, maxW: 16, defW: 7.5, fallZone: 3.5, costPerM: 7800, upkeepPerM: 6.5, laneWidth: 2.5,
+    appeal: 1.35, gradeRange: [3, 15], research: 'r_lead', style: 'free',
+    desc: 'Steepening 13 m lead wall with quickdraws. Attracts serious sport climbers.',
+  },
+  {
+    id: 'l_comp', name: 'Competition Lead Wall', discipline: 'lead', group: 'Roped',
+    profile: [v(3, 0), v(5, 12), v(4, 30), v(3.5, 12)], minW: 8, maxW: 18, defW: 10, fallZone: 4, costPerM: 11500, upkeepPerM: 9, laneWidth: 2.6,
+    appeal: 1.8, gradeRange: [5, 17], research: 'r_complead', stars: 3, style: 'free', comp: true,
+    desc: 'A 15 m championship wall. Required to host lead competitions and national events.',
+  },
+  {
+    id: 't_spray', name: 'Spray Wall', discipline: 'training', group: 'Training',
+    profile: [v(0.4, 0), v(3.8, 40)], minW: 3, maxW: 8, defW: 4, fallZone: 2.5, costPerM: 3000, upkeepPerM: 2.5, laneWidth: 1.4,
+    appeal: 0.9, gradeRange: [4, 15], research: 'r_spray', style: 'spray',
+    desc: 'Densely covered 40° wall where climbers invent their own problems. Loved by strong regulars.',
+  },
+  {
+    id: 't_board', name: 'Moon-Style System Board', discipline: 'training', group: 'Training',
+    profile: [v(0.35, 0), v(3.2, 40)], minW: 2.5, maxW: 4, defW: 2.5, fallZone: 2.5, costPerM: 4800, upkeepPerM: 2, laneWidth: 2.5,
+    appeal: 1.2, gradeRange: [5, 16], research: 'r_boards', style: 'board',
+    desc: 'Standardised grid of holds on a 40° board. Climbers worldwide share problems — big appeal to elites.',
+  },
+  {
+    id: 't_kilter', name: 'Adjustable LED Board', discipline: 'training', group: 'Training',
+    profile: [v(0.35, 0), v(3.6, 35)], minW: 3, maxW: 4, defW: 3.5, fallZone: 2.5, costPerM: 7200, upkeepPerM: 3, laneWidth: 3.5,
+    appeal: 1.45, gradeRange: [3, 16], research: 'r_ledboard', style: 'board',
+    desc: 'App-connected angle-adjustable board with LED-lit problems for every level.',
+  },
+  {
+    id: 't_campus', name: 'Campus Board', discipline: 'training', group: 'Training',
+    profile: [v(0.6, 0), v(2.6, 15)], minW: 1.5, maxW: 3, defW: 1.5, fallZone: 2, costPerM: 1600, upkeepPerM: 0.8, laneWidth: 1.5,
+    appeal: 0.7, gradeRange: [7, 15], research: 'r_campus', style: 'rungs',
+    desc: 'Wooden rungs on a slight overhang for explosive finger strength. Feet stay off.',
+  },
+];
+
+export const WALL_BY_ID: Record<string, WallTypeDef> = Object.fromEntries(WALL_TYPES.map((w) => [w.id, w]));
+
+/** Panel colours (climbing walls are usually painted plywood). */
+export const WALL_PALETTES = [
+  { id: 'grey', name: 'Concrete Grey', color: '#8b9096' },
+  { id: 'white', name: 'Chalk White', color: '#e4e2dc' },
+  { id: 'charcoal', name: 'Charcoal', color: '#3b3f46' },
+  { id: 'teal', name: 'Deep Teal', color: '#2f6f73' },
+  { id: 'sand', name: 'Sandstone', color: '#c9b08c' },
+  { id: 'navy', name: 'Navy', color: '#2b3a55' },
+  { id: 'plywood', name: 'Raw Plywood', color: '#c8a57a' },
+  { id: 'coral', name: 'Coral', color: '#d9725b' },
+];
+
+export const HOLD_COLORS = [
+  { id: 'red', name: 'Red', hex: '#d93a3a' },
+  { id: 'orange', name: 'Orange', hex: '#f07c2a' },
+  { id: 'yellow', name: 'Yellow', hex: '#f3cf3a' },
+  { id: 'green', name: 'Green', hex: '#3fae4f' },
+  { id: 'blue', name: 'Blue', hex: '#2f78d4' },
+  { id: 'purple', name: 'Purple', hex: '#8a4fd0' },
+  { id: 'pink', name: 'Pink', hex: '#ec6fae' },
+  { id: 'black', name: 'Black', hex: '#202124' },
+  { id: 'white', name: 'White', hex: '#f1f0ec' },
+  { id: 'teal', name: 'Teal', hex: '#22b3a6' },
+  { id: 'lime', name: 'Lime', hex: '#a6d23a' },
+];
+
+export type HoldShape = 'jug' | 'crimp' | 'sloper' | 'pinch' | 'pocket' | 'edge' | 'foot' | 'rung' | 'volume';
+export const HOLD_SHAPES: HoldShape[] = ['jug', 'crimp', 'sloper', 'pinch', 'pocket', 'edge', 'foot', 'rung', 'volume'];
+
+export interface HoldSetDef { id: string; name: string; shapes: HoldShape[]; quality: number; research?: string; costPerRoute: number; desc: string }
+export const HOLD_SETS: HoldSetDef[] = [
+  { id: 'basic', name: 'Basic Resin Set', shapes: ['jug', 'crimp', 'edge', 'foot', 'pocket'], quality: 0.0, costPerRoute: 60, desc: 'Standard polyurethane holds.' },
+  { id: 'dual', name: 'Dual-Tex Collection', shapes: ['jug', 'crimp', 'sloper', 'pinch', 'edge', 'foot', 'pocket'], quality: 0.08, research: 'r_holds2', costPerRoute: 95, desc: 'Modern dual-texture holds: slopers and pinches open up new movement.' },
+  { id: 'macro', name: 'Macro & Volume Pack', shapes: ['jug', 'crimp', 'sloper', 'pinch', 'edge', 'foot', 'volume'], quality: 0.14, research: 'r_volumes', costPerRoute: 150, desc: 'Big wooden volumes and macros for competition-style setting.' },
+  { id: 'comp', name: 'Competition Collection', shapes: ['jug', 'crimp', 'sloper', 'pinch', 'edge', 'foot', 'volume', 'pocket'], quality: 0.22, research: 'r_compsetting', costPerRoute: 230, desc: 'World-cup grade shapes. Highest route quality and appeal.' },
+];

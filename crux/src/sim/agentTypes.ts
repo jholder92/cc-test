@@ -1,0 +1,61 @@
+// Runtime (non-persistent) agent state shared between the simulation and the
+// renderer. The simulation writes, the character views read.
+
+export type AnimKind =
+  | 'idle' | 'walk' | 'sit' | 'talk' | 'phone' | 'stretch' | 'shoes' | 'harness' | 'drink' | 'desk' | 'deskStaff'
+  | 'climb' | 'belay' | 'matsit' | 'hang' | 'clean' | 'instruct' | 'cheer' | 'spectate' | 'barista' | 'strength'
+  | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover';
+
+export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land';
+
+export interface ClimbSession {
+  wallId: number;
+  routeId: number;
+  step: number;          // beta steps completed
+  phase: ClimbPhase;
+  t: number;             // seconds in phase
+  dur: number;           // planned phase duration
+  failAt: number;        // step index at which the climber will fall (-1 = none)
+  attempt: number;
+  effort: number;        // 0..1 how hard this feels right now
+  belayerId: number;     // agent id or -1
+  roped: boolean;
+  auto: boolean;
+  lowerS: number;        // current s position while lowering/hanging
+  reverse?: boolean;     // moving downward (down-climb)
+  topped?: boolean;
+  /** populated by the view on release so the sim and other views can use it */
+  releaseY?: number;
+  flash?: boolean;
+  setter?: boolean;      // route setter working on the wall
+}
+
+export interface Agent {
+  id: number;
+  kind: 'customer' | 'staff' | 'spectator';
+  personId: number;      // for customers
+  staffId: number;       // for staff
+  x: number; z: number; y: number; yaw: number;
+  vx: number; vz: number;
+  speed: number;         // current speed m/s
+  maxSpeed: number;
+  path: number[];        // flattened world xz waypoints
+  pathIdx: number;
+  anim: AnimKind;
+  animVar: number;
+  animT: number;         // seconds in current anim (render time)
+  seatH: number;
+  look: { x: number; y: number; z: number } | null;
+  climb: ClimbSession | null;
+  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard';
+  shoes: 'street' | 'climb';
+  harness: boolean;
+  chalk: boolean;
+  talking: number;       // agent id of conversation partner or -1
+  bubble: string | null; // floating thought icon key
+  bubbleT: number;
+  visible: boolean;
+  selected?: boolean;
+  /** simulation-private behaviour state */
+  ai: any;
+}

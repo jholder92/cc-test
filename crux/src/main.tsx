@@ -1,0 +1,11 @@
+import './ui/styles.css';
+
+const params = new URLSearchParams(location.search);
+if (params.has('bench')) {
+  const c = document.createElement('canvas');
+  c.style.cssText = 'width:100vw;height:100vh;display:block';
+  document.body.appendChild(c);
+  import('./bench').then((m) => m.runBench(c));
+} else {
+  import('./ui/App').then((m) => m.mount(document.getElementById('root')!));
+}
