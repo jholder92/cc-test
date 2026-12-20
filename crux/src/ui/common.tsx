@@ -54,7 +54,7 @@ export const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24">{IC
 const SKEY = 'crux.settings';
 export const defaultSettings: Settings = { music: 0.45, sfx: 0.7, ambience: 0.6, quality: 'medium', edgeScroll: false, autosave: true, showGrid: false, renderer: 'auto' };
 export function loadSettings(): Settings { try { return { ...defaultSettings, ...JSON.parse(localStorage.getItem(SKEY) ?? '{}') }; } catch { return { ...defaultSettings }; } }
-export function saveSettings(s: Settings) { localStorage.setItem(SKEY, JSON.stringify(s)); }
+export function saveSettings(s: Settings) { try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch { /* storage unavailable */ } }
 
 export function Slider({ label, value, min, max, step = 1, onChange, fmt }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; fmt?: (v: number) => string }) {
   return (

@@ -33,24 +33,27 @@ export function saveGame(st: GameState, slot: string) {
 }
 
 export function loadGame(slot: string): GameState | null {
-  const s = localStorage.getItem(PREFIX + slot);
-  if (!s) return null;
-  try { return migrate(JSON.parse(s)); } catch { return null; }
+  try {
+    const s = localStorage.getItem(PREFIX + slot);
+    return s ? migrate(JSON.parse(s)) : null;
+  } catch { return null; }
 }
 
 export function listSaves(): SaveMeta[] {
   const out: SaveMeta[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i)!;
-    if (k.startsWith(PREFIX) && k.endsWith('.meta')) { try { out.push(JSON.parse(localStorage.getItem(k)!)); } catch { /* skip */ } }
-  }
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      if (k.startsWith(PREFIX) && k.endsWith('.meta')) { try { out.push(JSON.parse(localStorage.getItem(k)!)); } catch { /* skip */ } }
+    }
+  } catch { /* storage unavailable */ }
   return out.sort((a, b) => b.savedAt - a.savedAt);
 }
-export function deleteSave(slot: string) { localStorage.removeItem(PREFIX + slot); localStorage.removeItem(PREFIX + slot + '.meta'); }
+export function deleteSave(slot: string) { try { localStorage.removeItem(PREFIX + slot); localStorage.removeItem(PREFIX + slot + '.meta'); } catch { /* storage unavailable */ } }
 
 const PROG = 'crux.progress';
 export function scenarioProgress(): Record<string, number> { try { return JSON.parse(localStorage.getItem(PROG) ?? '{}'); } catch { return {}; } }
 export function recordScenarioStars(id: string, stars: number) {
   const p = scenarioProgress();
-  if ((p[id] ?? 0) < stars) { p[id] = stars; localStorage.setItem(PROG, JSON.stringify(p)); }
+  if ((p[id] ?? 0) < stars) { p[id] = stars; try { localStorage.setItem(PROG, JSON.stringify(p)); } catch { /* storage unavailable */ } }
 }

@@ -65,6 +65,7 @@ function StaffRow({ ctx, s }: { ctx: Ctx; s: Staff }) {
   const role = ROLE_BY_ID[s.role];
   const training = s.trainingUntil && s.trainingUntil > sim.st.day;
   const a = sim.staffAgent(s.id);
+  const [confirmFire, setConfirmFire] = useState(false);
   return (
     <tr className="clickable" onClick={() => { if (a) { ctx.select({ kind: 'agent', id: a.id }); ctx.view.followAgent(a.id); } }}>
       <td><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: rgbCss(role.color), marginRight: 6 }} /><b>{s.name}</b>{s.quitWarning && <span className="tag bad" style={{ marginLeft: 4 }}>unhappy</span>}{training && <span className="tag accent" style={{ marginLeft: 4 }}>training</span>}</td>
@@ -76,7 +77,7 @@ function StaffRow({ ctx, s }: { ctx: Ctx; s: Staff }) {
       <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 3 }}><button className="btn small" onClick={() => A.setSalary(sim, s.id, s.salary - 5)}>−</button><span style={{ minWidth: 38, textAlign: 'center' }}>£{s.salary}</span><button className="btn small" onClick={() => A.setSalary(sim, s.id, s.salary + 5)}>+</button></div></td>
       <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 3 }}>
         <button className="btn small" disabled={!!training} title={`Two-day course · ${money(600 + s.level * 250)}`} onClick={() => res(ctx, A.trainStaff(sim, s.id), `${s.name} is off on a training course`)}>Train</button>
-        <button className="btn small danger" onClick={() => { if (confirm(`Let ${s.name} go?`)) res(ctx, A.fire(sim, s.id)); }}>Fire</button>
+        <button className="btn small danger" onBlur={() => setConfirmFire(false)} onClick={() => { if (confirmFire) res(ctx, A.fire(sim, s.id)); else setConfirmFire(true); }}>{confirmFire ? 'Confirm' : 'Fire'}</button>
       </div></td>
     </tr>
   );
