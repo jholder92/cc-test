@@ -1,7 +1,7 @@
 // GameView: connects the simulation to the 3D scene. Owns the engine, camera,
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
-import { Color3, Matrix, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, TransformNode, Vector3, type AbstractEngine, type AbstractMesh } from '@babylonjs/core';
+import { Color3, Matrix, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, TransformNode, Vector3, type AbstractEngine } from '@babylonjs/core';
 import { Contact } from '../engine/contact';
 import { createEngine } from '../engine/engine';
 import { setupScene, type SceneRig } from '../engine/sceneSetup';
@@ -9,6 +9,7 @@ import { CameraController, DOLLY } from '../engine/camera';
 import { createMaterials, type MatLib } from '../engine/materials';
 import { Ropes } from '../world/ropes';
 import { Effects } from '../world/fx';
+import { EventDressing } from '../world/eventDressing';
 import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
 import { PropRenderer } from '../world/props';
@@ -19,7 +20,8 @@ import { GROUND_PHASES, type Agent } from '../sim/agentTypes';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { wallFootprint } from '../climbing/wallFrame';
-import { localToWorldXZ, rotYaw, worldSize } from '../climbing/wallGeometry';
+import { localToWorldXZ, rotYaw } from '../climbing/wallGeometry';
+import type { Plan } from '../sim/planning';
 import { canPlaceObject, canPlaceWall, objWorldRect, wallWorldRect } from '../sim/layout';
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
@@ -45,8 +47,8 @@ export class GameView {
   selection: Selection = null;
   hover: { x: number; z: number } | null = null;
   ghost: Ghost | null = null;
-  private ghostMesh: AbstractMesh | null = null;
-  private ghostKey = '';
+  /** a whole plan being positioned: blueprint, wall run or row */
+  plan: Plan | null = null;
   private ghostOk!: StandardMaterial;
   private ghostBad!: StandardMaterial;
   private layoutSeen = -1;
@@ -54,6 +56,7 @@ export class GameView {
   private stockSeen = -1;
   ropes!: Ropes;
   fx!: Effects;
+  private dressing!: EventDressing;
   private fxSeen = new Map<number, string>();
   private partySeen = new WeakMap<object, number>();
   /** soft contact shadow under every grounded person (one thin-instanced draw) */
@@ -92,6 +95,8 @@ export class GameView {
     this.ghostBad = new StandardMaterial('ghostBad', scene); this.ghostBad.diffuseColor = new Color3(0.95, 0.3, 0.25); this.ghostBad.emissiveColor = new Color3(0.5, 0.1, 0.1); this.ghostBad.alpha = 0.45;
     this.ropes = new Ropes(scene, this.rig.shadow);
     this.fx = new Effects(scene);
+    this.dressing = new EventDressing(scene, this.mats, this.rig.shadow);
+    this.walls.onBuilt = (w) => { const r = wallWorldRect(w); for (let i = 0; i < 7; i++) this.fx.puff(r.x0 + ((i + 0.5) / 7) * (r.x1 - r.x0), 0.2, r.z0 + ((i * 3 % 7 + 0.5) / 7) * (r.z1 - r.z0), 12, 1, 0.5); };
     this.props.onBuilt = (x, z, w, d) => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.fx.puff(x + i * w * 0.45, 0.1, z + j * d * 0.45, 9, 0.5, 0.3); };
     this.setSim(sim);
     window.addEventListener('resize', () => engine.resize());
@@ -101,7 +106,8 @@ export class GameView {
     this.sim = sim;
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
-    this.layoutSeen = -1; this.routeSeen = -1; this.litSeen = ''; this.props.reset();
+    this.dressing?.dispose();
+    this.layoutSeen = -1; this.routeSeen = -1; this.litSeen = ''; this.props.reset(); this.walls.reset();
     const st = sim.st;
     this.cam.bounds = { minX: 0, maxX: st.lot.w, minZ: 0, maxZ: st.lot.h };
     let x0 = st.lot.w, x1 = 0, z0 = st.lot.h, z1 = 0;
@@ -132,13 +138,14 @@ export class GameView {
     }
     if (this.stockSeen !== sim.stockVersion) { this.stockSeen = sim.stockVersion; this.props.restock(st.objects); }
     this.props.step(Math.min(dt, 0.05));
+    this.walls.step(Math.min(dt, 0.05));
     if (this.routeSeen !== sim.routeVersion) { this.routeSeen = sim.routeVersion; this.walls.markHoldsDirty(); this.walls.sync(st.walls); }
-    const ov = this.overlayMode + sim.layoutVersion + (this.ghost || this.rectPreview ? 'g' : '');
+    const ov = this.overlayMode + sim.layoutVersion + (this.ghost || this.plan || this.rectPreview ? 'g' : '');
     if (ov !== this.overlaySeen) {
       this.overlaySeen = ov;
       this.building.showZones(st, this.overlayMode === 'zones');
       this.building.showPlots(st, this.overlayMode === 'plots');
-      this.building.showGrid(st, this.overlayMode !== 'none' || !!this.ghost || !!this.rectPreview);
+      this.building.showGrid(st, this.overlayMode !== 'none' || !!this.ghost || !!this.plan || !!this.rectPreview);
     }
     // camera & cutaway
     this.cam.update(dt);
@@ -159,6 +166,7 @@ export class GameView {
     const step = dt * (sim.paused ? 0 : sim.speed);
     this.updateRopes(step);
     this.updateEffects(step);
+    this.dressing.update(sim, step, (id) => { const v = this.views.get(id); return v && v.root.isEnabled() ? v.pelvisWorld(new V3()) : null; });
     this.updateGhost();
     this.updateSelection();
     this.updateRect();
@@ -272,44 +280,41 @@ export class GameView {
     }
   }
 
-  // ------------------------------------------------------------ build ghost
+  // ------------------------------------------------------------ build preview
+  /** translucent stand-in for one item */
+  private ghostFor(kind: 'object' | 'wall', type: string, width: number): Mesh {
+    if (kind === 'object') return this.props.ghost(type) as Mesh;
+    const fp = wallFootprint(type, width), def = WALL_BY_ID[type], scene = this.rig.scene;
+    const base = MeshBuilder.CreateBox('gw', { width, height: 0.1, depth: fp.d }, scene);
+    base.position.set(width / 2, 0.05, fp.d / 2); base.bakeCurrentTransformIntoVertices();
+    // the climbing surface in profile, so it's clear which way it leans
+    const at = [new Vector3(0, 0, fp.baseZ)]; let y = 0, z = fp.baseZ;
+    for (const q of def.profile) { const a = (q.angle * Math.PI) / 180; y += Math.cos(a) * q.len; z += Math.sin(a) * q.len; at.push(new Vector3(0, y, z)); }
+    const face = MeshBuilder.CreateRibbon('gw2', { pathArray: [at, at.map((v) => new Vector3(width, v.y, v.z))], sideOrientation: Mesh.DOUBLESIDE }, scene);
+    const rear = MeshBuilder.CreateBox('gw3', { width, height: y, depth: 0.08 }, scene);
+    rear.position.set(width / 2, y / 2, 0.1); rear.bakeCurrentTransformIntoVertices();
+    return Mesh.MergeMeshes([base, face, rear], true)!;
+  }
+
+  private ghosts: { key: string; mesh: Mesh }[] = [];
   private updateGhost() {
-    const g = this.ghost;
-    const key = g ? `${g.kind}|${g.type}|${g.width ?? 0}` : '';
-    if (key !== this.ghostKey) {
-      this.ghostMesh?.dispose(); this.ghostMesh = null;
-      this.ghostKey = key;
-      if (g?.kind === 'object') this.ghostMesh = this.props.ghost(g.type);
-      else if (g?.kind === 'wall') {
-        const fp = wallFootprint(g.type, g.width!);
-        const def = WALL_BY_ID[g.type];
-        const h = Math.max(2.5, Math.min(14, def.profile.reduce((s, p) => s + p.len * Math.cos((p.angle * Math.PI) / 180), 0)));
-        const base = MeshBuilder.CreateBox('gw', { width: g.width!, height: 0.1, depth: fp.d }, this.rig.scene);
-        base.position.set(g.width! / 2, 0.05, fp.d / 2);
-        const wall = MeshBuilder.CreateBox('gw2', { width: g.width!, height: h, depth: Math.max(0.3, fp.baseZ) }, this.rig.scene);
-        wall.position.set(g.width! / 2, h / 2, Math.max(0.3, fp.baseZ) / 2);
-        base.bakeCurrentTransformIntoVertices(); wall.bakeCurrentTransformIntoVertices();
-        this.ghostMesh = Mesh.MergeMeshes([base, wall], true)!;
-      }
-      if (this.ghostMesh) this.ghostMesh.isPickable = false;
+    const st = this.sim.st, g = this.ghost;
+    let items: { kind: 'object' | 'wall'; type: string; x: number; z: number; rot: number; width?: number; ok: boolean }[] = this.plan?.items ?? [];
+    if (g) items = [{ ...g, ok: (g.kind === 'object' ? canPlaceObject(st, g.type, g.x, g.z, g.rot, g.moveId ?? -1) : canPlaceWall(st, g.type, g.x, g.z, g.rot, g.width!, g.moveId ?? -1)).ok }];
+    for (let i = 0; i < Math.max(items.length, this.ghosts.length); i++) {
+      const it = items[i], have = this.ghosts[i];
+      const key = it ? `${it.kind}|${it.type}|${it.width ?? 0}` : '';
+      if (have && have.key !== key) { have.mesh.dispose(); }
+      if (!it) continue;
+      if (!have || have.key !== key) { const m = this.ghostFor(it.kind, it.type, it.width ?? 0); m.isPickable = false; this.ghosts[i] = { key, mesh: m }; }
+      const def = it.kind === 'object' ? OBJ_BY_ID[it.type] : { w: it.width!, d: wallFootprint(it.type, it.width!).d };
+      const p = localToWorldXZ({ x: it.x, z: it.z, rot: it.rot, w: def.w, d: def.d }, 0, 0), m = this.ghosts[i].mesh;
+      m.position.set(p.x, 0.02, p.z);
+      m.rotation.y = rotYaw(it.rot);
+      m.material = it.ok ? this.ghostOk : this.ghostBad;
     }
-    if (!g || !this.ghostMesh) return;
-    const st = this.sim.st;
-    let ok: boolean, pl;
-    if (g.kind === 'object') {
-      const def = OBJ_BY_ID[g.type];
-      ok = canPlaceObject(st, g.type, g.x, g.z, g.rot, g.moveId ?? -1).ok;
-      pl = { x: g.x, z: g.z, rot: g.rot, w: def.w, d: def.d };
-    } else {
-      const fp = wallFootprint(g.type, g.width!);
-      ok = canPlaceWall(st, g.type, g.x, g.z, g.rot, g.width!, g.moveId ?? -1).ok;
-      pl = { x: g.x, z: g.z, rot: g.rot, w: g.width!, d: fp.d };
-    }
-    const p = localToWorldXZ(pl, 0, 0);
-    this.ghostMesh.position.set(p.x, 0.02, p.z);
-    this.ghostMesh.rotation.y = rotYaw(g.rot);
-    (this.ghostMesh as Mesh).material = ok ? this.ghostOk : this.ghostBad;
-    void worldSize;
+    this.ghosts.length = items.length;
+    if (this.plan) { const r = this.plan.rect; this.rectPreview = { ...r, ok: this.plan.ok }; }
   }
 
   private updateRect() {
@@ -319,6 +324,7 @@ export class GameView {
     this.rectMesh.setEnabled(true);
     this.rectMesh.material = r.ok ? this.ghostOk : this.ghostBad;
     const h = r.h ?? 0.06;
+    this.rectMesh.visibility = this.plan ? 0.55 : 1;
     this.rectMesh.scaling.set(Math.max(0.05, r.x1 - r.x0), h, Math.max(0.05, r.z1 - r.z0));
     this.rectMesh.position.set((r.x0 + r.x1) / 2, h / 2 + 0.02, (r.z0 + r.z1) / 2);
   }

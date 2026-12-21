@@ -26,18 +26,19 @@ export class Effects {
     p.minLifeTime = 3; p.maxLifeTime = 5.5; p.minSize = 0.05; p.maxSize = 0.1; p.gravity = new Vector3(0, -1.5, 0); p.emitRate = 0; p.manualEmitCount = 0;
     p.minAngularSpeed = -9; p.maxAngularSpeed = 9; p.minInitialRotation = 0; p.maxInitialRotation = 6; p.minScaleY = 0.4; p.addDragGradient(0, 0.05); p.addDragGradient(1, 0.72);
     p.startPositionFunction = (_w, q) => { q.set(this.spot.x + (Math.random() - 0.5) * this.spread, this.spot.y + Math.random() * 0.3, this.spot.z + (Math.random() - 0.5) * this.spread); };
-    p.startDirectionFunction = (_w, v, q) => { const c4 = PARTY[Math.floor(Math.random() * PARTY.length)]; q.color.copyFrom(c4); q.colorStep.set(0, 0, 0, -0.05); v.set((Math.random() - 0.5) * 5, 3 + Math.random() * 5.5, (Math.random() - 0.5) * 5); };
+    p.startDirectionFunction = (_w, v, q) => { void q; v.set((Math.random() - 0.5) * 5, 3 + Math.random() * 5.5, (Math.random() - 0.5) * 5); };
     p.start();
   }
   /** particle systems place new particles when they animate, so one burst is let out per frame */
-  private queue: { k: 0 | 1; x: number; y: number; z: number; n: number; spread: number; rise: number }[] = [];
+  private queue: { k: 0 | 1; x: number; y: number; z: number; n: number; spread: number; rise: number; c?: Color4 }[] = [];
   puff(x: number, y: number, z: number, n = 8, spread = 0.08, rise = 0.25) { if (this.queue.length < 40) this.queue.push({ k: 0, x, y, z, n, spread, rise }); }
-  confetti(x: number, y: number, z: number, n = 260) { this.queue.push({ k: 1, x, y, z, n, spread: 0.6, rise: 0 }); }
+  confetti(x: number, y: number, z: number, n = 260) { for (const c of PARTY) this.queue.push({ k: 1, x, y, z, n: Math.ceil(n / PARTY.length), spread: 0.6, rise: 0, c }); }
   step(speed: number) {
     this.dust.updateSpeed = this.paper.updateSpeed = Math.max(0, Math.min(0.06, 0.0167 * speed));
     const q = this.queue.shift();
     if (!q) return;
     this.spot.set(q.x, q.y, q.z); this.spread = q.spread; this.rise = q.rise;
+    if (q.c) { this.paper.color1.copyFrom(q.c); this.paper.color2.copyFrom(q.c); this.paper.colorDead.copyFrom(q.c); }
     (q.k ? this.paper : this.dust).manualEmitCount = q.n;
   }
 }

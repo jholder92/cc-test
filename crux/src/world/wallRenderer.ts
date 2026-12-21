@@ -3,7 +3,7 @@ import { Contact } from '../engine/contact';
 // sides, padding, anchors, quickdraws, idle ropes and all route holds (thin
 // instances, coloured per route).
 import { Color3, DynamicTexture, PBRMaterial, Matrix, Mesh, MeshBuilder, Quaternion, Scene, TransformNode, Vector3, VertexData, type ShadowGenerator } from '@babylonjs/core';
-import { V3, RNG } from '../util/math';
+import { V3, RNG, easeOutBack } from '../util/math';
 import { wallWorldRect } from '../sim/layout';
 import { HOLD_COLORS, HOLD_SHAPES, type HoldShape } from '../content/walls';
 import type { ClimbWall } from '../sim/types';
@@ -84,12 +84,35 @@ export class WallRenderer {
       const v = this.vis.get(w.id);
       if (v && v.key === key) continue;
       if (v) v.root.dispose();
-      this.vis.set(w.id, this.build(w, f, key));
+      const made = this.build(w, f, key);
+      this.vis.set(w.id, made);
       this.holdsDirty = true;
+      // brand-new walls go up from the floor; the holds follow once the panels are in
+      const up = this.rising.get(w.id);
+      if (v && up) { up.root = made.root; made.root.scaling.y = 0.02; }
+      if (!v && !this.first) { this.rising.set(w.id, { root: made.root, t: -0.18 * this.rising.size }); made.root.scaling.y = 0.02; this.onBuilt?.(w); }
     }
     for (const [id, v] of this.vis) if (!seen.has(id)) { v.root.dispose(); this.vis.delete(id); this.holdsDirty = true; }
-    if (this.holdsDirty) { this.rebuildHolds(walls); this.holdsDirty = false; }
+    if (this.holdsDirty) { this.rebuildHolds(walls.filter((w) => !this.rising.has(w.id))); this.holdsDirty = false; }
+    this.first = false;
     void ghostId;
+  }
+
+  private first = true;
+  private rising = new Map<number, { root: TransformNode; t: number }>();
+  onBuilt: ((w: ClimbWall) => void) | null = null;
+  reset() { this.first = true; }
+  /** raise new walls; true when the holds need adding */
+  step(dt: number) {
+    let done = false;
+    for (const [id, r] of this.rising) {
+      if (r.root.isDisposed()) { this.rising.delete(id); continue; }
+      r.t += dt;
+      const k = Math.max(0, Math.min(1, r.t / 0.95));
+      r.root.scaling.y = Math.max(0.02, easeOutBack(k) * 0.35 + k * k * (3 - 2 * k) * 0.65);
+      if (k >= 1) { r.root.scaling.y = 1; this.rising.delete(id); done = true; }
+    }
+    if (done) { this.holdsDirty = true; this.sync(this.all); }
   }
 
   pickMesh(id: number) { return this.vis.get(id)?.pick; }

@@ -12,6 +12,7 @@ import { setWall, settingCost, wallLanes } from './setting';
 import { clamp } from '../util/math';
 import { RNG } from '../util/math';
 import { wallFootprint } from '../climbing/wallFrame';
+import { remember } from './undo';
 
 export interface Result { ok: boolean; reason?: string }
 const fail = (reason: string): Result => ({ ok: false, reason });
@@ -69,15 +70,19 @@ export function removeThing(sim: Sim, id: number): Result {
   const o = st.objects.find((x) => x.id === id);
   if (o) {
     st.objects.splice(st.objects.indexOf(o), 1);
-    sim.income('Refunds', OBJ_BY_ID[o.type].cost * 0.4);
+    const back = OBJ_BY_ID[o.type].cost * 0.4;
+    sim.income('Refunds', back);
     kickUsers(sim, id);
+    remember(sim, `Removed ${OBJ_BY_ID[o.type].name}`, () => { st.objects.push(o); sim.income('Refunds', -back); });
     sim.rebuildLayout();
     return { ok: true };
   }
   const w = st.walls.find((x) => x.id === id);
   if (w) {
     st.walls.splice(st.walls.indexOf(w), 1);
-    sim.income('Refunds', wallCost(w.type, w.width) * 0.4);
+    const back = wallCost(w.type, w.width) * 0.4;
+    sim.income('Refunds', back);
+    remember(sim, `Removed ${WALL_BY_ID[w.type].name}`, () => { st.walls.push(w); sim.income('Refunds', -back); });
     st.setterQueue = st.setterQueue.filter((x) => x !== id);
     for (const a of sim.agents) if (a.climb?.wallId === id) { a.climb = null; a.anim = 'idle'; }
     sim.rebuildLayout();
@@ -97,6 +102,8 @@ export function moveThing(sim: Sim, id: number, x: number, z: number, rot: numbe
   const moveCost = 0;
   if (o) {
     const c = canPlaceObject(st, o.type, x, z, rot, id); if (!c.ok) return c;
+    const was = { x: o.x, z: o.z, rot: o.rot };
+    remember(sim, `Moved ${OBJ_BY_ID[o.type].name}`, () => { Object.assign(o, was); kickUsers(sim, id); });
     o.x = x; o.z = z; o.rot = rot;
     kickUsers(sim, id);
     sim.rebuildLayout();
@@ -109,6 +116,8 @@ export function moveThing(sim: Sim, id: number, x: number, z: number, rot: numbe
     const cost = Math.round(wallCost(w.type, w.width) * 0.25);
     if (!sim.canAfford(cost)) return fail('Not enough money');
     sim.expense('Construction', cost);
+    const was = { x: w.x, z: w.z, rot: w.rot };
+    remember(sim, `Moved ${WALL_BY_ID[w.type].name}`, () => { Object.assign(w, was); sim.expense('Construction', -cost); for (const a of sim.agents) if (a.climb?.wallId === id) { a.climb = null; a.anim = 'idle'; } });
     w.x = x; w.z = z; w.rot = rot;
     for (const a of sim.agents) if (a.climb?.wallId === id) { a.climb = null; a.anim = 'idle'; }
     sim.rebuildLayout();
@@ -138,6 +147,7 @@ export function resizeWall(sim: Sim, id: number, width: number): Result {
 export function paintZone(sim: Sim, zone: ZoneType, x0: number, z0: number, x1: number, z1: number): Result {
   const st = sim.st;
   if (zone !== 'none' && ZONE_BY_ID[zone]?.research && !sim.has(ZONE_BY_ID[zone].research!)) return fail('Requires research');
+  const was = [...st.zones];
   let n = 0;
   for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) {
     if (!isOwned(st, x, z)) continue;
@@ -145,6 +155,7 @@ export function paintZone(sim: Sim, zone: ZoneType, x0: number, z0: number, x1: 
   }
   const cost = n * (zone === 'none' ? 0 : 12);
   sim.expense('Construction', cost);
+  if (n) remember(sim, 'Painted a room', () => { st.zones.splice(0, st.zones.length, ...was); sim.expense('Construction', -cost); });
   sim.rebuildLayout();
   return n ? { ok: true } : fail('Paint inside your building');
 }
@@ -161,6 +172,8 @@ export function cyclePartition(sim: Sim, x: number, z: number, dir: 0 | 1, mode:
   if (!sim.canAfford(cost)) return fail('Not enough money');
   sim.expense('Construction', cost);
   const p = { x, z, dir, door: mode === 'door' || undefined, window: mode === 'window' || undefined };
+  const was = [...st.partitions];
+  remember(sim, 'Partition', () => { st.partitions = was; sim.expense('Construction', -cost); });
   if (i >= 0) st.partitions[i] = p; else st.partitions.push(p);
   sim.rebuildLayout();
   return { ok: true };

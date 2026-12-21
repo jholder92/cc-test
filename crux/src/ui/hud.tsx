@@ -4,8 +4,9 @@ import { DAYS } from '../sim/types';
 import type { Ctx } from './GameScreen';
 import { Icon, Stars, clock, money, moneyK } from './common';
 import { activeMembers, metric, resolveDilemma } from '../sim/progress';
-import { SCENARIOS } from '../content/progression';
+import { EVENT_BY_ID, SCENARIOS } from '../content/progression';
 import { gymCapacity } from '../sim/daily';
+import { canUndo } from '../sim/undo';
 import { audio } from '../audio/audio';
 
 export type PanelId = 'finance' | 'staff' | 'people' | 'research' | 'contracts' | 'routes' | 'rep' | 'programme' | 'goals' | 'messages' | 'settings' | 'save';
@@ -73,6 +74,37 @@ export function CashBar({ ctx }: { ctx: Ctx }) {
   );
 }
 
+const STEPS: Record<string, [string, string][]> = {
+  guest: [['doors', 'Doors'], ['welcome', 'Welcome'], ['talk', 'Talk'], ['demo', 'Demo'], ['photos', 'Photos'], ['open', 'Climb']],
+  comp: [['doors', 'Warm-up'], ['qualifying', 'Qualifying'], ['final', 'Final'], ['podium', 'Podium']],
+  speed: [['doors', 'Warm-up'], ['race', 'Knockout'], ['podium', 'Podium']],
+  party: [['open', 'Party']],
+};
+/** What's on tonight: a live strip while an event runs, a countdown before it. */
+export function EventHud({ ctx }: { ctx: Ctx }) {
+  const { sim, view } = ctx, st = sim.st;
+  const e = sim.events[0];
+  if (!e) {
+    const next = st.events.filter((q) => q.status === 'booked' && q.day === st.day && q.hour * 60 > st.minute).sort((a, b) => a.hour - b.hour)[0];
+    if (!next) return null;
+    return <div className="eventhud small"><span className="dotlive off" />Today at {next.hour}:00 · <b>{EVENT_BY_ID[next.type].name}</b></div>;
+  }
+  const steps = STEPS[e.format], at = steps.findIndex(([k]) => k === e.phase);
+  const name = (id: number) => (sim.byId.get(id)?.ai as any)?.person?.name as string | undefined;
+  const board = e.format === 'comp' && (e.phase === 'qualifying' || e.phase === 'final')
+    ? [...e.scores.entries()].filter(([id, v]) => v > 0 && name(id)).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([id, v]) => ({ id, name: name(id)!, v: `${Math.round(v)}` }))
+    : e.podium.map((p, i) => ({ id: p.id, name: p.name, v: ['1st', '2nd', '3rd'][i] }));
+  const watch = () => { audio.play('click'); if (sim.byId.has(e.star) && e.phase !== 'talk') view.followAgent(e.star); else if (e.venue) { view.cam.follow = null; view.cam.focus(e.venue.x - e.venue.nx, e.venue.z - e.venue.nz); } };
+  return (
+    <div className="eventhud">
+      <div className="row"><span className="dotlive" /><b>{e.name}</b><span className="spacer" />{e.venue && <button className="btn small primary" onClick={watch}>Watch</button>}</div>
+      <div className="steps">{steps.map(([k, l], i) => <span key={k} className={i < at ? 'past' : i === at ? 'now' : ''}>{l}</span>)}</div>
+      <div className="now">{e.now || e.label}</div>
+      {board.length > 0 && <ol>{board.map((b, i) => <li key={b.id} className={b.id === e.star ? 'hot' : ''} onClick={() => sim.byId.has(b.id) && view.followAgent(b.id)}><span>{i + 1}</span>{b.name}<i>{b.v}</i></li>)}</ol>}
+    </div>
+  );
+}
+
 /** Scenario objectives, top right. */
 export function Objectives({ ctx }: { ctx: Ctx }) {
   const st = ctx.sim.st;
@@ -117,6 +149,7 @@ export function RadialMenu({ ctx, drawer, setDrawer, panel, setPanel }: {
   const edit = [
     { label: 'Rooms', icon: 'zone', on: drawer === 'zones', fn: toggleD('zones', 'zones'), title: 'Paint zones, partitions, doors' },
     { label: 'Expand', icon: 'expand', on: t === 'expand', fn: go(() => { setDrawer(null); ctx.setTool(t === 'expand' ? { kind: 'select' } : { kind: 'expand' }); }), title: 'Buy neighbouring plots' },
+    { label: 'Undo', icon: 'undo', on: false, fn: go(ctx.undo), title: canUndo(ctx.sim) ? `Undo: ${canUndo(ctx.sim)} (Ctrl+Z)` : 'Nothing to undo yet' },
     { label: 'Remove', icon: 'remove', on: t === 'remove', fn: go(() => { setDrawer(null); ctx.setTool(t === 'remove' ? { kind: 'select' } : { kind: 'remove' }); }), title: 'Demolish (40% refund)' },
   ];
   // quarter dial: hub at (36,-36) from the corner, sectors out to R
@@ -218,15 +251,17 @@ export function ToolHint({ ctx }: { ctx: Ctx }) {
   const k = (s: string) => <kbd>{s}</kbd>;
   let body;
   switch (t.kind) {
-    case 'object': body = <>Click to place · {k('R')} rotate · {k('Esc')} done</>; break;
-    case 'wall': body = <>Click to build · {k('R')} rotate · {k('[')}{k(']')} width <b>{t.width} m</b> · {k('Esc')} cancel</>; break;
+    case 'object': body = <>Click to place, or <b>drag for a row</b> · {k('R')} rotate · {k('Ctrl')}{k('Z')} undo · {k('Esc')} done</>; break;
+    case 'wall': body = <><b>Drag to draw a wall</b> as long as you like, or click for {t.width} m · {k('R')} turn · {k('[')}{k(']')} width · {k('Ctrl')}{k('Z')} undo · {k('Esc')} done</>; break;
+    case 'blueprint': body = <>Click to build the whole {t.bp.group === 'Climbing' ? 'bay' : 'room'} · {k('R')} rotate · {k('Ctrl')}{k('Z')} undo · {k('Esc')} done</>; break;
+    case 'capture': body = <>Drag a box round part of your gym to save it as a blueprint · {k('Esc')} cancel</>; break;
     case 'move': body = <>Click to drop · {k('R')} rotate · {k('Esc')} cancel</>; break;
     case 'zone': body = <>Drag to paint <b>{t.zone === 'none' ? 'eraser' : t.zone}</b> · {k('Esc')} done</>; break;
     case 'partition': body = <>Click a grid edge to place a <b>{t.mode}</b> · {k('Esc')} done</>; break;
     case 'expand': body = <>Click a highlighted plot next to your building · {k('Esc')} done</>; break;
     case 'remove': body = <>Click to demolish · refunds 40% · {k('Esc')} done</>; break;
   }
-  return <div className="toolhint">{body}</div>;
+  return <div className="toolhint"><span>{body}</span></div>;
 }
 
 /** On-screen camera controls: rotate, tilt, zoom, recentre. */

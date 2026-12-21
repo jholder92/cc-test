@@ -6,13 +6,16 @@ import { Sim } from '../sim/sim';
 import { GameView, type Selection } from '../game/view';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
-import { canPlaceObject, canPlaceWall, objWorldRect, wallWorldRect, isOwned, plotsW } from '../sim/layout';
+import { canPlaceObject, canPlaceWall, objWorldRect, isOwned, plotsW } from '../sim/layout';
 import { wallFootprint } from '../climbing/wallFrame';
 import * as A from '../sim/actions';
+import { captureBlueprint, commitPlan, facingFor, myBlueprints, planBlueprint, planRow, planRun, planWall, saveBlueprints, type Plan } from '../sim/planning';
+import { undo } from '../sim/undo';
+import type { Blueprint } from '../content/blueprints';
 import { saveGame, recordScenarioStars } from '../sim/save';
 import { audio } from '../audio/audio';
 import { V3 } from '../util/math';
-import { TopBar, CashBar, Objectives, RadialMenu, MenuBar, Toasts, DilemmaModal, ToolHint, CameraPad, type PanelId } from './hud';
+import { TopBar, CashBar, EventHud, Objectives, RadialMenu, MenuBar, Toasts, DilemmaModal, ToolHint, CameraPad, type PanelId } from './hud';
 import { BuildDrawer } from './BuildDrawer';
 import { Inspector } from './Inspector';
 import { Panel } from './panels/Panel';
@@ -20,8 +23,10 @@ import { money } from './common';
 
 export type Tool =
   | { kind: 'select' }
-  | { kind: 'object'; type: string; rot: number }
-  | { kind: 'wall'; type: string; rot: number; width: number; color: string }
+  | { kind: 'object'; type: string; rot: number; auto?: boolean }
+  | { kind: 'wall'; type: string; rot: number; width: number; color: string; auto?: boolean }
+  | { kind: 'blueprint'; bp: Blueprint; rot: number; auto?: boolean }
+  | { kind: 'capture' }
   | { kind: 'zone'; zone: ZoneType }
   | { kind: 'partition'; mode: 'wall' | 'door' | 'window' | 'remove' }
   | { kind: 'expand' }
@@ -37,6 +42,8 @@ export interface Ctx {
   selection: Selection;
   openPanel: (p: PanelId | null, tab?: string) => void;
   toast: (kind: GameMessage['kind'], title: string, body?: string) => void;
+  undo: () => void;
+  duplicate: () => void;
   settings: Settings;
   setSettings: (s: Settings) => void;
   exit: () => void;
@@ -64,6 +71,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
   const [toasts, setToasts] = useState<(GameMessage & { t: number })[]>([]);
   const [banner, setBanner] = useState<string | null>(null);
   const dragRef = useRef<{ x: number; z: number } | null>(null);
+  const planRef = useRef<{ plan: Plan; label: string; rot: number } | null>(null);
   const settingsRef = useRef(settings); settingsRef.current = settings;
 
   const toast = useCallback((kind: GameMessage['kind'], title: string, body = '') => {
@@ -140,14 +148,15 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       const a = sim.byId.get(id);
       if (!a || !v.root.isEnabled()) continue;
       const isSel = sel?.kind === 'agent' && sel.id === id;
-      if (!isSel && !(a.bubble && close)) continue;
+      const named = !!a.guest || !!a.star || sim.events.some((e) => e.star === id && ['final', 'race', 'podium'].includes(e.phase));
+      if (!isSel && !named && !(a.bubble && close)) continue;
       v.pelvisWorld(p);
-      const sp = view.screenPos(p.x, p.y + 1.05, p.z);
+      const sp = view.screenPos(p.x, p.y + (a.star ? 1.35 : 1.05), p.z);
       if (!sp.visible) continue;
       const el = get();
-      if (isSel) {
+      if (isSel || named) {
         const name = a.kind === 'staff' ? sim.st.staff.find((s) => s.id === a.staffId)?.name : sim.persons.get(a.personId)?.name;
-        el.className = 'label3d';
+        el.className = a.guest ? 'label3d guest' : named && !isSel ? 'label3d star' : 'label3d';
         el.textContent = `${a.bubble ? BUBBLES[a.bubble] + ' ' : ''}${name ?? ''}`;
       } else { el.className = 'bubble3d'; el.textContent = BUBBLES[a.bubble!] ?? '💭'; }
       el.style.left = `${sp.x}px`; el.style.top = `${sp.y}px`;
@@ -160,7 +169,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
   const setTool = useCallback((t: Tool) => {
     setToolS(t);
     const view = viewRef.current; if (!view) return;
-    view.ghost = null; view.rectPreview = null;
+    view.ghost = null; view.plan = null; view.rectPreview = null; planRef.current = null; dragRef.current = null;
     view.overlayMode = t.kind === 'zone' ? 'zones' : t.kind === 'expand' ? 'plots' : 'none';
     if (tipRef.current) tipRef.current.style.display = 'none';
   }, []);
@@ -191,19 +200,26 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     const t = toolRef.current;
     if (!g) return;
     const st = sim.st;
-    if (t.kind === 'object') {
-      const def = OBJ_BY_ID[t.type];
-      const o = originFor(g.x, g.z, def.w, def.d, t.rot);
-      view.ghost = { kind: 'object', type: t.type, x: o.x, z: o.z, rot: t.rot };
-      const c = canPlaceObject(st, t.type, o.x, o.z, t.rot);
-      showTip(sx, sy, c.ok ? `${def.name} · ${money(def.cost)}` : c.reason ?? 'Blocked', !c.ok || !sim.canAfford(def.cost));
-    } else if (t.kind === 'wall') {
-      const fp = wallFootprint(t.type, t.width);
-      const o = originFor(g.x, g.z, t.width, fp.d, t.rot);
-      view.ghost = { kind: 'wall', type: t.type, x: o.x, z: o.z, rot: t.rot, width: t.width };
-      const c = canPlaceWall(st, t.type, o.x, o.z, t.rot, t.width);
-      const cost = A.wallCost(t.type, t.width);
-      showTip(sx, sy, c.ok ? `${WALL_BY_ID[t.type].name} · ${t.width} m · ${money(cost)}` : c.reason ?? 'Blocked', !c.ok || !sim.canAfford(cost));
+    if (t.kind === 'object' || t.kind === 'wall' || t.kind === 'blueprint') {
+      // pieces turn their back to the nearest outer wall until you rotate them yourself
+      const reach = t.kind === 'blueprint' ? Math.ceil(t.bp.d / 2) + 2 : t.kind === 'wall' ? 5 : 1;
+      const rot = t.auto === false ? t.rot : dragRef.current && planRef.current ? planRef.current.rot : facingFor(st, Math.floor(g.x), Math.floor(g.z), reach) ?? t.rot;
+      const from = dragRef.current;
+      let plan: Plan, name: string, extra = '';
+      if (t.kind === 'blueprint') { plan = planBlueprint(sim, t.bp, g.x, g.z, rot); name = t.bp.name; }
+      else if (t.kind === 'object') { plan = planRow(sim, t.type, rot, from ?? g, g); name = OBJ_BY_ID[t.type].name; if (plan.items.length > 1) extra = ` × ${plan.items.length}`; }
+      else if (from && Math.hypot(g.x - from.x, g.z - from.z) > 1.2) {
+        plan = planRun(sim, t.type, t.color, from, g, t.auto === false && t.rot % 2 === 1);
+        name = WALL_BY_ID[t.type].name; extra = ` · ${plan.items.reduce((m, i) => m + i.width!, 0)} m`;
+      } else { plan = planWall(sim, t.type, t.color, t.width, rot, g.x, g.z); name = WALL_BY_ID[t.type].name; extra = ` · ${t.width} m`; }
+      planRef.current = { plan, label: name, rot };
+      view.plan = plan;
+      const poor = !sim.canAfford(plan.cost);
+      showTip(sx, sy, plan.ok ? `${name}${extra} · ${money(plan.cost)}${poor ? ' (not enough money)' : ''}` : plan.reason ?? 'Blocked', !plan.ok || poor);
+    } else if (t.kind === 'capture') {
+      const cx = Math.floor(g.x), cz = Math.floor(g.z), q = dragRef.current ?? { x: cx, z: cz };
+      view.rectPreview = { x0: Math.min(q.x, cx), z0: Math.min(q.z, cz), x1: Math.max(q.x, cx) + 1, z1: Math.max(q.z, cz) + 1, ok: true };
+      showTip(sx, sy, dragRef.current ? 'Release to save this area' : 'Drag a box round what you want to copy');
     } else if (t.kind === 'move') {
       let w: number, d: number;
       if (t.isWall) { w = t.width!; d = wallFootprint(t.type, t.width!).d; } else { w = OBJ_BY_ID[t.type].w; d = OBJ_BY_ID[t.type].d; }
@@ -265,12 +281,15 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     const g = view.groundAt(sx, sy);
     if (t.kind === 'select') return; // selection happens on pointer-up, so left-drag can pan
     if (!g) return;
-    if (t.kind === 'object' && view.ghost) {
-      const gh = view.ghost;
-      if (fail(A.buildObject(sim, t.type, gh.x, gh.z, t.rot)) && !e.shiftKey) { /* keep tool for repeated placement */ }
-    } else if (t.kind === 'wall' && view.ghost) {
-      const gh = view.ghost;
-      if (fail(A.buildWall(sim, t.type, gh.x, gh.z, t.rot, t.width, t.color))) { setTool({ kind: 'select' }); select(null); }
+    if (t.kind === 'object' || t.kind === 'wall') {
+      dragRef.current = { x: g.x, z: g.z };
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      onMove(e);
+    } else if (t.kind === 'blueprint') {
+      onMove(e); build();
+    } else if (t.kind === 'capture') {
+      dragRef.current = { x: Math.floor(g.x), z: Math.floor(g.z) };
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
     } else if (t.kind === 'move' && view.ghost) {
       const gh = view.ghost;
       if (fail(A.moveThing(sim, t.id, gh.x, gh.z, t.rot))) { audio.play('build'); setTool({ kind: 'select' }); select({ kind: t.isWall ? 'wall' : 'object', id: t.id }); }
@@ -289,6 +308,18 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     }
   };
 
+  /** buy whatever is being previewed */
+  const build = () => {
+    const sim = simRef.current, q = planRef.current; if (!sim || !q) return;
+    const r = commitPlan(sim, q.plan, q.label);
+    const view = viewRef.current;
+    if (r.ok && view) { view.plan = null; view.rectPreview = null; planRef.current = null; showTip(0, 0, null); }
+    if (fail(r) && q.plan.items.some((i) => i.kind === 'wall')) {
+      const n = q.plan.items.filter((i) => i.kind === 'wall').length;
+      toast('good', `${q.label} built`, n ? 'Routes are set and ready to climb.' : '');
+    }
+  };
+
   const onUp = (e: React.PointerEvent) => {
     const view = viewRef.current, sim = simRef.current; if (!view || !sim) return;
     const t = toolRef.current;
@@ -299,6 +330,16 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       if (p) audio.play('click');
       return;
     }
+    if ((t.kind === 'object' || t.kind === 'wall') && dragRef.current && e.button === 0) { onMove(e); dragRef.current = null; build(); return; }
+    if (t.kind === 'capture' && dragRef.current && e.button === 0) {
+      const r = view.rectPreview; dragRef.current = null;
+      const mine = myBlueprints(), b = r && captureBlueprint(sim, r.x0, r.z0, r.x1, r.z1, `My room ${mine.length + 1}`);
+      if (!b) { toast('warn', 'Nothing to save there', 'Drag a box that fully covers at least one wall or item.'); return; }
+      saveBlueprints([b, ...mine]); audio.play('good');
+      toast('good', `Saved “${b.name}”`, 'Find it under My blueprints. Click anywhere to place a copy.');
+      setDrawer('build'); setDrawerCat('My blueprints'); setTool({ kind: 'blueprint', bp: b, rot: 0, auto: true });
+      return;
+    }
     if (t.kind === 'zone' && dragRef.current && e.button === 0) {
       const rect = canvasRef.current!.getBoundingClientRect();
       const g = view.groundAt(e.clientX - rect.left, e.clientY - rect.top);
@@ -306,6 +347,18 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       if (g && fail(A.paintZone(sim, t.zone, s.x, s.z, Math.floor(g.x), Math.floor(g.z)))) audio.play('build');
     }
   };
+
+  const undoLast = useCallback(() => {
+    const sim = simRef.current; if (!sim) return;
+    const r = undo(sim);
+    if (r.ok) { audio.play('click'); toast('info', `Undone: ${r.label}`); select(null); } else toast('info', 'Nothing to undo');
+  }, []);
+  /** pick up a copy of the selected thing */
+  const duplicate = useCallback(() => {
+    const sim = simRef.current, s = viewRef.current?.selection; if (!sim || !s) return;
+    if (s.kind === 'object') { const o = sim.st.objects.find((x) => x.id === s.id); if (o) setTool({ kind: 'object', type: o.type, rot: o.rot, auto: true }); }
+    if (s.kind === 'wall') { const w = sim.wall(s.id); if (w) setTool({ kind: 'wall', type: w.type, rot: w.rot, width: w.width, color: w.color, auto: true }); }
+  }, []);
 
   // ------------------------------------------------------------ keyboard
   useEffect(() => {
@@ -316,7 +369,11 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       if (e.key === ' ') { e.preventDefault(); sim.paused = !sim.paused; setTick((x) => x + 1); }
       else if (['1', '2', '3', '4'].includes(e.key)) { sim.paused = false; sim.speed = [1, 3, 8, 20][+e.key - 1]; setTick((x) => x + 1); }
       else if (e.key === 'Escape') { if (t.kind !== 'select') setTool({ kind: 'select' }); else if (panel) setPanel(null); else select(null); }
-      else if (e.key.toLowerCase() === 'r' && (t.kind === 'object' || t.kind === 'wall' || t.kind === 'move')) { setTool({ ...t, rot: (t.rot + (e.shiftKey ? 3 : 1)) % 4 } as Tool); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoLast(); }
+      else if (e.key.toLowerCase() === 'r' && (t.kind === 'object' || t.kind === 'wall' || t.kind === 'move' || t.kind === 'blueprint')) {
+        const cur = t.kind !== 'move' && t.auto !== false ? planRef.current?.rot ?? t.rot : t.rot;
+        setTool({ ...t, rot: (cur + (e.shiftKey ? 3 : 1)) % 4, auto: false } as Tool);
+      } else if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey && selection && selection.kind !== 'agent') duplicate();
       else if (t.kind === 'wall' && (e.key === '[' || e.key === ']')) {
         const def = WALL_BY_ID[t.type];
         setTool({ ...t, width: Math.max(def.minW, Math.min(def.maxW, t.width + (e.key === ']' ? 1 : -1))) });
@@ -331,7 +388,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
 
   const sim = simRef.current, view = viewRef.current;
   const ctx: Ctx | null = sim && view && ready ? {
-    sim, view, tool, setTool, select, selection, tick, settings, setSettings, toast,
+    sim, view, tool, setTool, select, selection, tick, settings, setSettings, toast, undo: undoLast, duplicate,
     openPanel: (p, tab) => setPanel(p ? { id: p, tab } : null),
     exit: () => { if (settings.autosave) saveGame(sim.st, 'auto'); onExit(); },
     load: onLoad,
@@ -346,6 +403,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
         {ctx && <>
           <TopBar ctx={ctx} />
           <CashBar ctx={ctx} />
+          <EventHud ctx={ctx} />
           {!panel && <Objectives ctx={ctx} />}
           <RadialMenu ctx={ctx} drawer={drawer === 'walls' ? 'walls:' + (drawerCat ?? 'Bouldering') : drawer} panel={panel?.id ?? null}
             setDrawer={(d, cat) => { setDrawer(d); setDrawerCat(cat); if (d) setPanel(null); }}

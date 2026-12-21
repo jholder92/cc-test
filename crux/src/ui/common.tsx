@@ -27,6 +27,7 @@ export const ICONS: Record<string, ReactNode> = {
   select: P('M5 3l14 8-6 2-2 6z'),
   build: <>{P('M3 21h18')}{P('M5 21V9l7-5 7 5v12')}{P('M10 21v-6h4v6')}</>,
   wall: <>{P('M4 20L8 4h8l4 16z')}<circle cx="10" cy="9" r="1.2" fill="currentColor" /><circle cx="14" cy="13" r="1.4" fill="currentColor" /><circle cx="10.5" cy="16" r="1.1" fill="currentColor" /></>,
+  undo: <>{P('M9 7L4.5 11.5 9 16')}{P('M5 11.5h9a5 5 0 010 10h-2')}</>,
   zone: <>{P('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z')}{P('M13 13h7v7h-7z')}</>,
   partition: <>{P('M3 12h7M14 12h7')}{P('M10 8v8M14 8v8')}</>,
   expand: <>{P('M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5')}</>,

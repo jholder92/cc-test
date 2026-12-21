@@ -1,7 +1,7 @@
 // Procedural furniture and fixtures. Each object type is modelled once from
 // coloured primitives merged into a single vertex-coloured mesh, then drawn
 // with instances, so even large gyms stay cheap to render.
-import { Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Color3, Scene, VertexBuffer, VertexData, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
+import { DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Color3, Scene, VertexBuffer, VertexData, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
 import type { MatLib } from '../engine/materials';
 import { OBJ_BY_ID, onShelf } from '../content/objects';
 import { easeOutBack, smooth } from '../util/math';
@@ -317,7 +317,6 @@ function model(pb: PB, id: string) {
       for (let i = 0; i < 4; i++) { const x = 0.12 + i * 0.45, c: C = [[0.86, 0.46, 0.26], [0.92, 0.88, 0.78], [0.24, 0.46, 0.5], [0.92, 0.88, 0.78]][i] as C; pb.box(x, 0.39, 0.12, x + 0.38, 0.53, 0.42, c); pb.box(x - 0.004, 0.49, 0.116, x + 0.384, 0.535, 0.424, [c[0] * 0.86, c[1] * 0.86, c[2] * 0.86]); }
       for (let k = 0; k < 3; k++) { const y = 0.76 + k * 0.4; pb.box(0.09, y - 0.03, 0.09, W - 0.09, y, 0.42, WOOD); pb.box(0.09, y, 0.4, W - 0.09, y + 0.02, 0.42, OAK); }
       pb.box(0.09, 1.86, 0.09, W - 0.09, 2.02, 0.13, [0.15, 0.33, 0.38]);
-      for (let i = 0; i < 9; i++) pb.box(0.62 + i * 0.09, 1.905, 0.13, 0.68 + i * 0.09, 1.975, 0.137, [0.95, 0.88, 0.74]);
       break;
     }
     case 'shop_harness': {
@@ -325,7 +324,6 @@ function model(pb: PB, id: string) {
       pb.box(0.05, 0.06, 0.29, W - 0.05, 2.0, 0.315, [0.86, 0.7, 0.49]);
       for (const y of [1.84, 1.05]) { pb.bar(0.08, W - 0.08, y, 0.46, 0.018, STEEL_L); for (const x of [0.2, 1, 1.8]) pb.box(x - 0.012, y - 0.014, 0.31, x + 0.012, y + 0.014, 0.46, STEEL); }
       pb.box(0.4, 1.9, 0.315, 1.6, 2.13, 0.35, [0.86, 0.42, 0.24]);
-      for (let i = 0; i < 9; i++) pb.box(0.56 + i * 0.1, 1.975, 0.35, 0.62 + i * 0.1, 2.05, 0.356, [0.96, 0.91, 0.8]);
       break;
     }
     case 'shop_chalk': {
@@ -373,9 +371,9 @@ function model(pb: PB, id: string) {
       pb.box(2.62, 0, 0.06, W - 0.06, 0.86, 0.62, WOOD_D); pb.box(2.58, 0.86, 0.03, W - 0.03, 0.92, 0.68, [0.92, 0.89, 0.84]);
       for (const [x, c] of [[2.82, [0.75, 0.2, 0.14]], [3.1, [0.96, 0.9, 0.72]], [3.38, [0.35, 0.53, 0.24]]] as [number, C][]) { pb.cyl(x, 0.34, 0.92, 1.0, 0.08, STEEL_L, 14, 0.115); pb.cyl(x, 0.34, 0.985, 0.995, 0.105, c, 14); }
       pb.oval(3.7, 1.02, 0.34, 0.24, 0.24, 0.2, [0.93, 0.88, 0.78]);
-      pb.box(1.75, 1.45, 0.03, W - 0.1, 2.42, 0.07, OAK); pb.box(1.8, 1.5, 0.06, W - 0.15, 2.37, 0.082, [0.13, 0.16, 0.16]);
-      pb.box(2.3, 2.2, 0.082, 3.4, 2.28, 0.088, [0.95, 0.76, 0.42]);
-      for (let r = 0; r < 5; r++) for (const x of [1.95, 2.95]) { pb.box(x, 1.6 + r * 0.11, 0.082, x + 0.45 + ((r * 7) % 3) * 0.06, 1.63 + r * 0.11, 0.087, [0.9, 0.88, 0.8]); pb.box(x + 0.72, 1.6 + r * 0.11, 0.082, x + 0.8, 1.63 + r * 0.11, 0.087, [0.95, 0.76, 0.42]); }
+      for (const x of [1.82, W - 0.2]) pb.box(x, 0, 0.36, x + 0.05, 2.42, 0.41, OAK);
+      pb.box(1.75, 1.45, 0.36, W - 0.1, 2.42, 0.4, OAK); pb.box(1.8, 1.5, 0.39, W - 0.15, 2.37, 0.412, [0.13, 0.16, 0.16]);
+      for (let r = 0; r < 5; r++) for (const x of [1.95, 2.95]) { pb.box(x, 1.6 + r * 0.11, 0.412, x + 0.45 + ((r * 7) % 3) * 0.06, 1.63 + r * 0.11, 0.417, [0.9, 0.88, 0.8]); pb.box(x + 0.72, 1.6 + r * 0.11, 0.412, x + 0.8, 1.63 + r * 0.11, 0.417, [0.95, 0.76, 0.42]); }
       break;
     }
     case 'fingerboard': {
@@ -504,6 +502,13 @@ function slotsFor(type: string): [number, number, number, number][] {
   return out;
 }
 
+/** Lettering: text, x, y, z, width, height, colour. */
+const SIGNS: Record<string, [string, number, number, number, number, number, string]> = {
+  shop_shelf: ['CLIMBING SHOES', 1, 1.94, 0.136, 1.5, 0.12, '#f3e3c2'],
+  shop_harness: ['HARNESSES', 1, 2.015, 0.356, 1.0, 0.15, '#fbefd6'],
+  pizza_counter: ['WOOD-FIRED PIZZA', 2.83, 2.25, 0.419, 1.7, 0.16, '#f5c270'],
+};
+
 interface Pop { m: InstancedMesh; t: number }
 
 export class PropRenderer {
@@ -540,6 +545,21 @@ export class PropRenderer {
     }
     return s;
   }
+  private signs = new Map<string, Mesh>();
+  private sign(type: string) {
+    let m = this.signs.get(type);
+    if (!m) {
+      const [text, , , , w, h, colour] = SIGNS[type], H = 96, W = Math.round((H * w) / h);
+      const t = new DynamicTexture('sign', { width: W, height: H }, this.scene, true), c = t.getContext() as CanvasRenderingContext2D;
+      c.clearRect(0, 0, W, H); c.fillStyle = colour; c.textAlign = 'center'; c.textBaseline = 'middle';
+      let f = 84; do { c.font = `800 ${f}px system-ui, sans-serif`; f -= 2; } while (c.measureText(text).width > W * 0.98 && f > 12);
+      c.fillText(text, W / 2, H / 2 + 5); t.update(); t.hasAlpha = true;
+      const mat = new PBRMaterial('sign', this.scene); mat.albedoTexture = t; mat.useAlphaFromAlbedoTexture = true; mat.transparencyMode = 2; mat.roughness = 0.8; mat.metallic = 0;
+      m = MeshBuilder.CreatePlane('sign', { width: w, height: h }, this.scene); m.material = mat; m.isPickable = false; m.setEnabled(false);
+      this.signs.set(type, m);
+    }
+    return m;
+  }
   private good(kind: string) {
     let s = this.goodsSrc.get(kind);
     if (!s) {
@@ -552,6 +572,7 @@ export class PropRenderer {
   }
   sync(objs: PlacedObject[]) {
     const keep = new Set<number>();
+    let order = 0;
     for (const o of objs) {
       keep.add(o.id);
       const sig = `${o.type}|${o.x}|${o.z}|${o.rot}`;
@@ -570,12 +591,14 @@ export class PropRenderer {
           this.shadow.addShadowCaster(g);
           const list = this.stock.get(o.id); if (list) list.push(g); else this.stock.set(o.id, [g]);
         }
+        const sg = SIGNS[o.type];
+        if (sg && sg[0]) { const q = this.sign(o.type).createInstance('sign'); q.parent = m; q.position.set(sg[1], sg[2], sg[3]); q.rotation.y = Math.PI; q.isPickable = false; }
         if (o.type === 'pizza_counter') {
           const g = MeshBuilder.CreateDisc('fire', { radius: 0.2, tessellation: 20, arc: 0.5, sideOrientation: Mesh.DOUBLESIDE }, this.scene);
           g.material = this.glowMat; g.parent = m; g.position.set(1.273, 1.01, 0.66); g.rotation.y = -Math.PI / 2; g.isPickable = false; this.glow.set(o.id, g);
         }
       }
-      if (!this.first) { this.pops.push({ m, t: 0 }); const r = o.rot % 2 ? [def.d, def.w] : [def.w, def.d]; this.onBuilt?.(o.x + r[0] / 2, o.z + r[1] / 2, r[0], r[1]); }
+      if (!this.first) { this.pops.push({ m, t: -0.09 * order++ }); m.scaling.setAll(0.001); const r = o.rot % 2 ? [def.d, def.w] : [def.w, def.d]; this.onBuilt?.(o.x + r[0] / 2, o.z + r[1] / 2, r[0], r[1]); }
       const p = localToWorldXZ({ x: o.x, z: o.z, rot: o.rot, w: def.w, d: def.d }, 0, 0);
       m.position.set(p.x, 0, p.z);
       m.rotation.y = rotYaw(o.rot);
@@ -605,6 +628,7 @@ export class PropRenderer {
     if (this.glow.size) { const f = 0.82 + 0.1 * Math.sin(this.time * 9) + 0.08 * Math.sin(this.time * 23.7); this.glowMat.emissiveColor.set(f, 0.46 * f, 0.1 * f); for (const g of this.glow.values()) g.scaling.y = 0.82 + 0.16 * Math.sin(this.time * 7.3); }
     for (const p of this.pops) {
       p.t += dt;
+      if (p.t < 0) continue;
       const k = Math.min(1, p.t / 0.5), e = easeOutBack(k);
       p.m.scaling.set(0.72 + 0.28 * e, Math.max(0.02, e), 0.72 + 0.28 * e);
       p.m.position.y = (1 - smooth(k * 1.6)) * 0.5;

@@ -1,5 +1,5 @@
 import type { Ctx } from './GameScreen';
-import { OBJ_BY_ID } from '../content/objects';
+import { OBJ_BY_ID, SHOP_ITEMS, onShelf } from '../content/objects';
 import { WALL_BY_ID, HOLD_COLORS, WALL_PALETTES } from '../content/walls';
 import { ROLE_BY_ID, STAFF_TRAITS } from '../content/progression';
 import { gradeLabel, bandName, bandOf, gradeColor } from '../climbing/grades';
@@ -109,13 +109,23 @@ function ObjectInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         {o.revenue > 0 && <><span>Revenue</span><span>{money(o.revenue)}</span></>}
         <span>Upkeep</span><span>{money(def.upkeep)}/day</span>
         {o.broken && <><span>Status</span><span className="bad">Broken — needs maintenance</span></>}
+        {def.sells && <><span>On the shelf</span><span>{onShelf(o)} of {def.sells.slots} {SHOP_ITEMS[def.sells.item].name.toLowerCase()}</span><span>Sells for</span><span>{money(Math.round(SHOP_ITEMS[def.sells.item].cost * sim.st.prices.retailMarkup * 1.25))} <span className="dim">(costs you {money(SHOP_ITEMS[def.sells.item].cost)})</span></span></>}
         {o.type === 'shoe_rack' && <><span>Rental pairs</span><span>{(o.stock ?? 10) - (o.out ?? 0)} free · {o.out ?? 0} out · {o.stock ?? 10} owned</span></>}
       </div>
       {o.type === 'shoe_rack' && <div className="row">
         <button className="btn small" disabled={(o.stock ?? 10) >= 60} onClick={() => { const r = A.buyShoes(sim, id, 5); if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('cash'); }}>Buy 5 pairs ({money(5 * A.SHOE_PAIR_COST)})</button>
         <button className="btn small" disabled={(o.stock ?? 10) >= 60} onClick={() => { const r = A.buyShoes(sim, id, 20); if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('cash'); }}>Buy 20 ({money(20 * A.SHOE_PAIR_COST)})</button>
       </div>}
+      {def.sells && <>
+        <div className="bar" style={{ height: 6, borderRadius: 3, background: 'rgba(255,255,255,.1)', overflow: 'hidden' }}><div style={{ width: `${(onShelf(o) / def.sells.slots) * 100}%`, height: '100%', background: onShelf(o) < def.sells.slots * 0.3 ? 'var(--accent)' : 'var(--s1)' }} /></div>
+        <div className="row">
+          <button className="btn small primary" disabled={onShelf(o) >= def.sells.slots} onClick={() => { const r = A.restockShelf(sim, id); if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('cash'); }}>Fill shelf now ({money((def.sells.slots - onShelf(o)) * SHOP_ITEMS[def.sells.item].cost)})</button>
+          <span className="spacer" />
+          <label className="row muted" style={{ gap: 6, cursor: 'pointer' }} title="Shop staff refill shelves from boxes when the till is quiet"><input type="checkbox" checked={sim.st.autoRestock !== false} onChange={(e) => { sim.st.autoRestock = e.target.checked; }} />Staff restock</label>
+        </div>
+      </>}
       <div className="row">
+        <button className="btn small" title="Place another (C)" onClick={ctx.duplicate}>Copy</button>
         <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: o.rot, isWall: false, type: o.type })}>Move</button>
         <span className="spacer" />
         <button className="btn small danger" onClick={() => { A.removeThing(sim, id); ctx.select(null); audio.play('thud'); }}>Demolish (+{money(def.cost * 0.4)})</button>
@@ -168,6 +178,7 @@ function WallInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         </tbody>
       </table>
       <div className="row">
+        <button className="btn small" title="Build another (C)" onClick={ctx.duplicate}>Copy</button>
         <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: w.rot, isWall: true, type: w.type, width: w.width })}>Move ({money(A.wallCost(w.type, w.width) * 0.25)})</button>
         <span className="spacer" />
         <button className="btn small danger" onClick={() => { A.removeThing(sim, id); ctx.select(null); audio.play('thud'); }}>Demolish</button>
