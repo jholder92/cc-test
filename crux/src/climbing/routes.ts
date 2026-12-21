@@ -117,7 +117,7 @@ export function setRoute(p: SetRouteParams) {
   };
   // A reasonable human: reach between hands up to ~1.05 m for easy routes, more for hard dynamic routes.
   const handGap = lerp(0.42, 0.78, g) * (isBoard ? 1.1 : 1);
-  const lateral = lerp(0.18, 0.55, g) * Math.min(1, laneHalf / 0.6);
+  const lateral = lerp(0.34, 0.6, g) * Math.min(1, laneHalf / 0.6);
   const styles: string[] = [];
   const add = (h: Hold) => {
     // reuse a nearby hold of this route rather than stacking duplicates

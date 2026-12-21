@@ -3,7 +3,7 @@ import type { ZoneType } from '../sim/types';
 export type ObjCategory = 'Reception' | 'Changing' | 'Hygiene' | 'Café' | 'Retail' | 'Seating' | 'Training' | 'Staff' | 'Kids' | 'Events' | 'Decor' | 'Safety';
 
 /** A use-spot is where an agent stands/sits to use an object, in local footprint coords. */
-export interface UseSpot { x: number; z: number; yaw: number; kind: 'stand' | 'sit' | 'staff' | 'lie'; h?: number }
+export interface UseSpot { x: number; z: number; yaw: number; kind: 'stand' | 'sit' | 'staff' | 'lie'; h?: number; /** height of an upper tier the spot is on */ y?: number }
 
 export interface ObjDef {
   id: string;
@@ -37,6 +37,7 @@ export const OBJECTS: ObjDef[] = [
   { id: 'kiosk', name: 'Self Check-in Kiosk', cat: 'Reception', w: 1, d: 1, cost: 3200, upkeep: 3, zone: ['reception', 'lobby'], research: 'r_booking', spots: [s(0.5, 1.4, Math.PI)], provides: ['checkin_self'], capacity: 1, desc: 'Members tap in without staff. Halves queue times at peak.', energy: 1 },
   { id: 'shoe_rack', name: 'Rental Shoe Rack', cat: 'Reception', w: 2, d: 1, cost: 1300, upkeep: 2, spots: [s(0.5, 1.4, Math.PI), s(1.5, 1.4, Math.PI)], provides: ['shoehire'], desc: 'Rental climbing shoes and harnesses. Comes with 10 pairs; buy more from its panel as you get busier. Casual visitors need this to climb.' },
   { id: 'plant', name: 'Large Plant', cat: 'Decor', w: 1, d: 1, cost: 180, upkeep: 0.3, spots: [], provides: [], appeal: 0.25, desc: 'Greenery makes the space feel welcoming.' },
+  { id: 'noticeboard', name: 'Notice Board', cat: 'Decor', w: 2, d: 1, cost: 160, upkeep: 0.1, spots: [], provides: [], appeal: 0.15, desc: 'Community notices, partner finder and new-set announcements.' },
   { id: 'mural', name: 'Climbing Mural', cat: 'Decor', w: 3, d: 1, cost: 900, upkeep: 0, spots: [], provides: [], appeal: 0.6, desc: 'Large artwork panel celebrating climbing culture.', research: 'r_brand' },
   { id: 'trophy', name: 'Trophy Cabinet', cat: 'Decor', w: 2, d: 1, cost: 1400, upkeep: 0, spots: [s(1, 1.5, Math.PI)], provides: ['view'], appeal: 0.5, stars: 2, desc: 'Displays your competition history. Boosts prestige.' },
   // Changing
@@ -57,6 +58,7 @@ export const OBJECTS: ObjDef[] = [
   { id: 'shop_counter', name: 'Shop Counter', cat: 'Retail', w: 2, d: 1, cost: 1900, upkeep: 1, zone: ['retail'], research: 'r_retail', spots: [s(1, 1.4, Math.PI), s(1, -0.4, 0, 'staff')], provides: ['buy'], capacity: 1, staffRole: 'retail', desc: 'Sells climbing gear. Needs a retail assistant.', energy: 1 },
   // Training
   { id: 'fingerboard', name: 'Fingerboard Station', cat: 'Training', w: 2, d: 2, cost: 650, upkeep: 0.4, research: 'r_fingerboard', spots: [s(1, 1.0, Math.PI)], provides: ['hang'], capacity: 1, desc: 'Hangboard for finger strength. Advanced climbers love it.' },
+  { id: 'mezzanine', name: 'Hangboard Mezzanine', cat: 'Training', w: 5, d: 4, cost: 4800, upkeep: 1.2, research: 'r_fingerboard', appeal: 0.5, spots: [s(1.35, 3.86, Math.PI), s(3.35, 3.86, Math.PI), { ...s(1.35, 0.76, Math.PI), y: 2.72 }, { ...s(3.35, 0.76, Math.PI), y: 2.72 }], provides: ['hang'], capacity: 4, desc: 'Two-storey timber training tower: hangboards on both levels, rung board and mats.' },
   { id: 'pullup', name: 'Pull-up Rig', cat: 'Training', w: 3, d: 2, cost: 1400, upkeep: 0.6, research: 'r_strength', spots: [s(0.75, 1, Math.PI), s(2.25, 1, Math.PI)], provides: ['hang', 'strength'], capacity: 2, desc: 'Bars and rings for strength work.' },
   { id: 'weights', name: 'Weights Area', cat: 'Training', w: 3, d: 2, cost: 2600, upkeep: 1, research: 'r_strength', spots: [s(0.8, 1, 0), s(2.2, 1, 0)], provides: ['strength'], capacity: 2, desc: 'Dumbbells, kettlebells and a bench for conditioning.' },
   { id: 'stretch_mat', name: 'Stretching Mats', cat: 'Training', w: 2, d: 2, cost: 240, upkeep: 0.2, walkable: true, spots: [s(0.5, 1, 0, 'stand'), s(1.5, 1, 0, 'stand')], provides: ['warmup'], capacity: 2, desc: 'A dedicated warm-up space. Reduces injuries and congestion on the walls.' },
@@ -77,13 +79,13 @@ export const OBJ_BY_ID: Record<string, ObjDef> = Object.fromEntries(OBJECTS.map(
 export interface ZoneDef { id: ZoneType; name: string; color: string; floor: string; desc: string; research?: string }
 export const ZONES: ZoneDef[] = [
   { id: 'lobby', name: 'Lobby', color: '#c9b79c', floor: 'concrete', desc: 'Entrance and circulation space.' },
-  { id: 'reception', name: 'Reception', color: '#e2a33b', floor: 'wood', desc: 'Check-in and rentals.' },
+  { id: 'reception', name: 'Reception', color: '#e2a33b', floor: 'concrete', desc: 'Check-in and rentals.' },
   { id: 'changing', name: 'Changing Room', color: '#6c8ebf', floor: 'tile', desc: 'Benches, lockers and showers.' },
   { id: 'toilets', name: 'Toilets', color: '#56ccf2', floor: 'tile', desc: 'Toilet cubicles and basins.' },
-  { id: 'cafe', name: 'Café', color: '#c7653b', floor: 'wood', desc: 'Food and drink service.', research: 'r_cafe' },
+  { id: 'cafe', name: 'Café', color: '#c7653b', floor: 'concrete', desc: 'Food and drink service.', research: 'r_cafe' },
   { id: 'social', name: 'Social Lounge', color: '#9b51e0', floor: 'wood', desc: 'Relaxing between sessions.' },
   { id: 'retail', name: 'Shop', color: '#27ae60', floor: 'wood', desc: 'Sell climbing gear.', research: 'r_retail' },
-  { id: 'training', name: 'Training Area', color: '#eb5757', floor: 'rubber', desc: 'Strength and conditioning.' },
+  { id: 'training', name: 'Training Area', color: '#eb5757', floor: 'wood', desc: 'Strength and conditioning.' },
   { id: 'kids', name: "Kids' Zone", color: '#f2c94c', floor: 'rubber', desc: 'Family-friendly area.' },
   { id: 'spectator', name: 'Spectator Area', color: '#828282', floor: 'concrete', desc: 'Viewing space for events.' },
   { id: 'staff', name: 'Staff Room', color: '#8d6e63', floor: 'tile', desc: 'Breaks for employees.' },

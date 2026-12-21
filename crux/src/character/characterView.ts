@@ -146,15 +146,15 @@ export class CharacterView {
       if (shadow && (key === 'chalk' || key === 'harness')) shadow.addShadowCaster(inst);
     };
     const girth = 0.92 + ap.body.build * 0.3;
-    add('chalk', B.pelvis, new V3(0.0, -0.063 * s, -0.185 * s), new V3(0.2, 0, 0), [0.125,0.152,0.184]);
+    add('chalk', B.pelvis, new V3(0.0, -0.063 * s, -0.165 * s), new V3(0.2, 0, 0), [0.125,0.152,0.184]);
     add('harness', B.pelvis, new V3(0, -0.045 * s, 0.0), new V3(0, 0, 0));
-    this.attach.harness.scaling.set(1.39 * s, s, 1.39 * s);
+    this.attach.harness.scaling.set(1.2 * s, s, 1.2 * s);
     for (const side of [-1,1]) {
       const key = side < 0 ? 'strapL' : 'strapR';
       const inst = lib.harness.createInstance(key+id);
       inst.instancedBuffers.color = new Color4(1,1,1,1);
       inst.isPickable = false;
-      inst.scaling.set(0.65*s,0.78*s,0.98*s);
+      inst.scaling.set(0.55*s,0.74*s,0.82*s);
       const node = new TransformNode(key,scene);
       node.parent = this.root; node.rotationQuaternion = new Quaternion();
       inst.parent = node;

@@ -16,10 +16,6 @@ export function SettingsBody({ settings: s, setSettings }: { settings: Settings;
         <div className="row"><span className="muted">Quality</span><span className="spacer" />
           <div className="tabs" style={{ width: 240 }}>{(['low', 'medium', 'high'] as const).map((q) => <button key={q} className={s.quality === q ? 'on' : ''} onClick={() => set({ quality: q })}>{q[0].toUpperCase() + q.slice(1)}</button>)}</div>
         </div>
-        <div className="row"><span className="muted">Renderer</span><span className="spacer" />
-          <div className="tabs" style={{ width: 240 }}><button className={s.renderer === 'auto' ? 'on' : ''} onClick={() => set({ renderer: 'auto' })}>WebGPU if available</button><button className={s.renderer === 'webgl' ? 'on' : ''} onClick={() => set({ renderer: 'webgl' })}>WebGL</button></div>
-        </div>
-        <span className="dim" style={{ fontSize: 11 }}>Renderer changes apply the next time a game is loaded.</span>
       </div>
       <div className="card col">
         <h4>Gameplay</h4>

@@ -90,7 +90,7 @@ function* goSpot(sim: Sim, a: Agent, w: SpotW, opts: { approach?: number } = {})
   // destination: the spot itself if walkable, else nearest walkable cell
   const ok = yield* walkTo(sim, a, fx, fz);
   if (!ok) return false;
-  yield* stepTo(sim, a, w.x, w.z, w.yaw);
+  yield* stepTo(sim, a, w.x, w.z, w.yaw, w.y);
   return true;
 }
 function* stepTo(sim: Sim, a: Agent, x: number, z: number, yaw: number, y?: number): G {
@@ -142,6 +142,7 @@ function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: AnimKind
   const ok = yield* goSpot(sim, a, w);
   if (!ok || !sim.st.objects.includes(o)) { sim.release(key, a.id); return false; }
   if (w.kind === 'sit') { a.seatH = w.h; ai.lockY = sim.nav.heightAt(w.x, w.z); }
+  if (w.y !== undefined) ai.lockY = w.y;
   o.uses++; o.usesToday++;
   o.dirt = clamp(o.dirt + 0.012, 0, 1);
   o.condition = clamp(o.condition - 0.0015, 0, 1);
@@ -807,7 +808,7 @@ function* train(sim: Sim, a: Agent, p: Person, v: Visit): G {
   const sp = sim.findSpot(tag, a) ?? sim.findSpot(tag === 'hang' ? 'strength' : 'hang', a);
   if (!sp) return;
   const def = OBJ_BY_ID[sp.o.type];
-  const anim: AnimKind = def.provides.includes('hang') && (def.id === 'fingerboard' || sim.rng.chance(0.5)) ? 'hang' : 'strength';
+  const anim: AnimKind = def.provides.includes('hang') && (def.id === 'fingerboard' || def.id === 'mezzanine' || sim.rng.chance(0.5)) ? 'hang' : 'strength';
   yield* useSpot(sim, a, sp.o, sp.i, anim, sim.rng.range(10, 18), { task: anim === 'hang' ? 'Fingerboarding' : 'Strength training' });
   v.energy -= 0.08;
   sat(v, 'facilities', 0.03);

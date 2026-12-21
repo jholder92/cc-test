@@ -35,12 +35,12 @@ export function wallWorldRect(w: { x: number; z: number; rot: number; type: stri
   return { x0: w.x, z0: w.z, x1: w.x + ws.w, z1: w.z + ws.d };
 }
 
-export interface SpotW { x: number; z: number; yaw: number; h: number; kind: UseSpot['kind'] }
+export interface SpotW { x: number; z: number; yaw: number; h: number; kind: UseSpot['kind']; y?: number }
 export function spotWorld(o: PlacedObject, i: number): SpotW {
   const def = OBJ_BY_ID[o.type];
   const sp = def.spots[i];
   const p = localToWorldXZ(objPlacement(o, def), sp.x, sp.z);
-  return { x: p.x, z: p.z, yaw: rotYaw(o.rot) + sp.yaw, h: sp.h ?? 0, kind: sp.kind };
+  return { x: p.x, z: p.z, yaw: rotYaw(o.rot) + sp.yaw, h: sp.h ?? 0, kind: sp.kind, y: sp.y };
 }
 export function objCenter(o: PlacedObject) {
   const def = OBJ_BY_ID[o.type];

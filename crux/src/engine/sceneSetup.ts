@@ -1,17 +1,17 @@
 // Scene lighting and the frame's render graph.
 //
 // Pass order each frame (Babylon schedules the GPU work; this file configures it):
-//   1. Shadow depth: cascaded shadow maps fitted to the camera frustum (3 cascades,
-//      stabilised, depth-clamped) with depth bias plus a texel-scaled normal offset.
-//      Falls back to one fitted orthographic map when CSM is unavailable.
-//   2. Forward PBR into a linear HDR target with MSAA. Sun key #FFF4E6, sky fill
-//      #D6E4F0, and a shadowless upward bounce light #DFC6A6 standing in for the
-//      plywood/floor bounce (fake GI).
-//   3. Ambient occlusion: SSAO2 (depth + normal prepass) on medium and high.
-//   4. Bloom: highlight-only, thresholded above lit plywood and chalk.
-//   5. Image processing: ACES filmic tone map, exposure, contrast.
-//   6. Miniature lens (finish.ts): separable tilt-shift on the far roofline and the
-//      near corner, warm-highlight / cool-shadow grade, faint vignette.
+//   0. Light bake (gi.ts), only when the layout changes: a two-bounce probe volume
+//      traced through a voxel copy of the gym, sampled by every PBR material.
+//   1. Shadow depth: cascaded shadow maps fitted to the camera frustum, filtered with
+//      contact-hardening (PCSS) so shadows soften with distance from the caster.
+//      Falls back to one fitted PCF map when CSM is unavailable.
+//   2. Forward PBR into a linear HDR target with MSAA: warm sun plus the baked volume.
+//   3. Ambient occlusion: SSAO2 (depth + normal prepass) for creases on medium and high.
+//   4. Bloom: highlight-only.
+//   5. Image processing: Khronos neutral tone map, which keeps plywood and holds true
+//      to their authored colours.
+//   6. Finish (finish.ts): soft grade and faint vignette. No blur.
 // The HTML HUD composites on top and is never blurred.
 import {
   CascadedShadowGenerator,
@@ -30,6 +30,7 @@ import {
   type PostProcess,
 } from '@babylonjs/core';
 import { finish } from './finish';
+import { GlobalLight, installGI, type Voxels } from './gi';
 
 export interface RenderCaps {
   api: 'webgpu' | 'webgl2' | 'webgl1';
@@ -49,12 +50,19 @@ export interface SceneRig {
   shadow: ShadowGenerator;
   pipeline?: DefaultRenderingPipeline;
   caps: RenderCaps;
+  gi: GlobalLight | null;
+  /** Re-bake the bounced light for a new layout. */
+  relight(v: Voxels): void;
   frameShadows(x: number, z: number, span: number): void;
   /** Keep the cascades sized to what the camera can see. */
   fitShadows(cameraDistance: number): void;
   setQuality(q: 'low' | 'medium' | 'high', camera: Camera): void;
   setTimeOfDay(minute: number): void;
 }
+
+// From over the viewer's right shoulder: rakes the long rope wall, leaves the
+// bouldering wall in soft bounced light, throws shadows down and to the left.
+const SUN = new Vector3(0.62, -0.76, 0.4).normalize();
 
 function probeCaps(engine: AbstractEngine): RenderCaps {
   const c = engine.getCaps();
@@ -71,7 +79,7 @@ function probeCaps(engine: AbstractEngine): RenderCaps {
   if (!caps.cascadedShadows) caps.notes.push('Cascaded shadows unavailable: using one camera-fitted shadow map.');
   if (!caps.ssao) caps.notes.push('SSAO2 unavailable: contact grounding comes from baked occlusion decals only.');
   if (!caps.halfFloatTargets) caps.notes.push('No half-float render targets: HDR is clamped to 8-bit before tone mapping.');
-  caps.notes.push('Bounce light is approximated with a shadowless warm fill light; there is no compute GI or ray-traced reflection.');
+  if (engine.isWebGPU) caps.notes.push('Baked bounce light is WebGL2 only: using a flat sky and warm fill instead.');
   return caps;
 }
 
@@ -79,6 +87,9 @@ export function setupScene(engine: AbstractEngine): SceneRig {
   const scene = new Scene(engine);
   scene.skipPointerMovePicking = true;
   const caps = probeCaps(engine);
+  const baked = !engine.isWebGPU && caps.halfFloatTargets;
+  if (baked) installGI();
+  const gi = baked ? new GlobalLight(scene) : null;
 
   const sky = Color3.FromHexString('#D6E4F0');
   const hemi = new HemisphericLight('skylight', Vector3.Up(), scene);
@@ -92,8 +103,8 @@ export function setupScene(engine: AbstractEngine): SceneRig {
   bounce.intensity = 0.32;
   bounce.shadowEnabled = false;
 
-  const sun = new DirectionalLight('sun', new Vector3(0.6, -0.8, -0.4).normalize(), scene);
-  const noon = Color3.FromHexString('#FFF4E6');
+  const sun = new DirectionalLight('sun', SUN.clone(), scene);
+  const noon = Color3.FromHexString('#FFEFD8');
   sun.shadowMinZ = 1;
   sun.shadowMaxZ = 160;
   sun.shadowFrustumSize = 35;
@@ -133,6 +144,10 @@ export function setupScene(engine: AbstractEngine): SceneRig {
     bounce,
     shadow,
     caps,
+    gi,
+    relight(v) {
+      gi?.start(v, { dir: [SUN.x, SUN.y, SUN.z], sun: [1.5, 1.36, 1.14], sky: [0.93, 0.95, 0.99], horizon: [0.94, 0.9, 0.84] });
+    },
     frameShadows(x, z, span) {
       centre.set(x, 2, z);
       if (!csm) {
@@ -141,6 +156,8 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       }
     },
     fitShadows(distance) {
+      scene.fogStart = distance + 14;
+      scene.fogEnd = distance + 105;
       if (!csm) return;
       const g = shadow as CascadedShadowGenerator;
       const want = Math.min(420, distance * 1.45 + 30);
@@ -162,9 +179,9 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       engine.setHardwareScalingLevel((low ? 1.25 : 1) / Math.min(high ? 2 : 1.5, window.devicePixelRatio || 1));
       if (!low && caps.ssao) {
         occlusion = new SSAO2RenderingPipeline('ambient', scene, { ssaoRatio: high ? 0.75 : 0.5, blurRatio: high ? 1 : 0.5 }, [camera], true);
-        occlusion.radius = 0.6;
+        occlusion.radius = 0.9;
         occlusion.samples = high ? 16 : 8;
-        occlusion.totalStrength = 1.25;
+        occlusion.totalStrength = 1.15;
         occlusion.base = 0.02;
         occlusion.maxZ = 420;
         occlusion.minZAspect = 0.5;
@@ -183,9 +200,9 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       }
       p.imageProcessingEnabled = true;
       p.imageProcessing.toneMappingEnabled = true;
-      p.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-      p.imageProcessing.exposure = 1.32;
-      p.imageProcessing.contrast = 1.12;
+      p.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
+      p.imageProcessing.exposure = 1;
+      p.imageProcessing.contrast = 1;
       rig.pipeline = p;
       last = finish(camera, low ? 0.6 : 1);
     },
@@ -193,15 +210,27 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       const t = Math.min(1, Math.max(0, (minute - 360) / 960));
       const day = Math.sin(Math.PI * t);
       const night = Math.min(1, Math.max(0, (minute - 1170) / 100, (414 - minute) / 60));
-      // The diorama key stays near the art-directed (0.6, -0.8, -0.4), swinging gently.
-      sun.direction.set(0.6 - 0.18 * Math.cos(Math.PI * t), -0.62 - 0.22 * day, -0.4 - 0.12 * Math.cos(Math.PI * t)).normalize();
+      const swing = Math.cos(Math.PI * t);
+      sun.direction.set(SUN.x - 0.12 * swing, SUN.y + 0.1 * (1 - day), SUN.z - 0.1 * swing).normalize();
       sun.position.copyFrom(centre).subtractInPlace(sun.direction.scale(80));
-      sun.intensity = (1.25 + 0.65 * day) * (1 - 0.88 * night);
-      sun.diffuse = Color3.Lerp(Color3.Lerp(new Color3(1, 0.78, 0.6), noon, day), sky, night);
-      hemi.intensity = 0.62 - night * 0.1;
-      hemi.diffuse = Color3.Lerp(sky, new Color3(0.73, 0.82, 1), night);
-      bounce.intensity = (0.2 + 0.14 * day) * (1 - 0.7 * night);
-      scene.clearColor = Color4.FromColor3(Color3.Lerp(sky, new Color3(0.06, 0.08, 0.15), night));
+      // after dark the key becomes the gym's own warm high-bay lighting
+      const key = (0.72 + 0.28 * day) * (1 - 0.62 * night);
+      sun.intensity = 2.0 * key;
+      sun.diffuse = Color3.Lerp(Color3.Lerp(new Color3(1, 0.8, 0.62), noon, day), new Color3(1, 0.86, 0.68), night);
+      if (gi) {
+        // the volume carries all fill light; dusk dims and cools it
+        const k = 0.88 * (0.86 + 0.14 * day) * (1 - 0.3 * night);
+        gi.setTint([k * (1 + 0.02 * night), k * (1 - 0.04 * night), k * (1 - 0.08 * night)]);
+        hemi.intensity = 0; bounce.intensity = 0;
+      } else {
+        hemi.intensity = 0.62 - night * 0.1;
+        hemi.diffuse = Color3.Lerp(sky, new Color3(0.73, 0.82, 1), night);
+        bounce.intensity = (0.2 + 0.14 * day) * (1 - 0.7 * night);
+      }
+      const haze = Color3.Lerp(new Color3(0.72, 0.79, 0.83), new Color3(0.16, 0.22, 0.34), night).toLinearSpace();
+      scene.fogMode = Scene.FOGMODE_LINEAR;
+      scene.fogColor = haze;
+      scene.clearColor = Color4.FromColor3(haze);
     },
   };
   rig.setTimeOfDay(810);

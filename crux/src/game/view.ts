@@ -7,7 +7,7 @@ import { createEngine } from '../engine/engine';
 import { setupScene, type SceneRig } from '../engine/sceneSetup';
 import { CameraController, DOLLY } from '../engine/camera';
 import { createMaterials, type MatLib } from '../engine/materials';
-import { autoAnchor } from '../world/padding';
+import { autoAnchor, ropeAnchor } from '../world/padding';
 import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
 import { PropRenderer } from '../world/props';
@@ -22,11 +22,14 @@ import { localToWorldXZ, rotYaw, worldSize } from '../climbing/wallGeometry';
 import { canPlaceObject, canPlaceWall, objWorldRect, wallWorldRect } from '../sim/layout';
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
+import { voxelise } from '../world/lightScene';
 import { ROLE_BY_ID } from '../content/progression';
 
 export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: number } | { kind: 'wall'; id: number } | null;
 
 export interface Ghost { kind: 'object' | 'wall'; type: string; x: number; z: number; rot: number; width?: number; moveId?: number }
+
+const HERO_TILT = 1.2;
 
 export class GameView {
   engine!: AbstractEngine;
@@ -69,6 +72,7 @@ export class GameView {
   rectPreview: { x0: number; z0: number; x1: number; z1: number; ok: boolean; h?: number } | null = null;
   private rectMesh: Mesh | null = null;
   private overlaySeen = '';
+  private litSeen = '';
 
   async init(canvas: HTMLCanvasElement, sim: Sim, prefer: 'auto' | 'webgl', quality: 'low' | 'medium' | 'high') {
     const { engine, kind } = await createEngine(canvas, prefer);
@@ -84,7 +88,7 @@ export class GameView {
     this.rig.setQuality(quality, this.cam.cam);
     this.ghostOk = new StandardMaterial('ghostOk', scene); this.ghostOk.diffuseColor = new Color3(0.3, 0.9, 0.5); this.ghostOk.emissiveColor = new Color3(0.1, 0.4, 0.2); this.ghostOk.alpha = 0.45;
     this.ghostBad = new StandardMaterial('ghostBad', scene); this.ghostBad.diffuseColor = new Color3(0.95, 0.3, 0.25); this.ghostBad.emissiveColor = new Color3(0.5, 0.1, 0.1); this.ghostBad.alpha = 0.45;
-    this.ropeSrc = MeshBuilder.CreateCylinder('rope', { height: 1, diameter: 0.022, tessellation: 5 }, scene);
+    this.ropeSrc = MeshBuilder.CreateCylinder('rope', { height: 1, diameter: 0.03, tessellation: 5 }, scene);
     this.ropeSrc.material = this.mats.get('rope');
     this.ropeSrc.isPickable = false;
     this.ropeSrc.setEnabled(false);
@@ -107,14 +111,15 @@ export class GameView {
     this.sim = sim;
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
-    this.layoutSeen = -1; this.routeSeen = -1;
+    this.layoutSeen = -1; this.routeSeen = -1; this.litSeen = '';
     const st = sim.st;
     this.cam.bounds = { minX: 0, maxX: st.lot.w, minZ: 0, maxZ: st.lot.h };
     let x0 = st.lot.w, x1 = 0, z0 = st.lot.h, z1 = 0;
     for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (st.lot.owned[Math.floor(z / st.lot.plotSize) * Math.floor(st.lot.w / st.lot.plotSize) + Math.floor(x / st.lot.plotSize)]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); }
-    // Hero framing: ~45° tilt from a front corner, the building filling the view.
-    this.cam.alpha = 2.12; this.cam.beta = 0.84;
-    this.cam.fitBox(x0, x1, z0, z1, 6.5, this.engine.getAspectRatio(this.cam.cam), 0.97);
+    // Hero framing: low three-quarter view into the far corner, building filling the frame.
+    this.cam.alpha = 2.32; this.cam.beta = HERO_TILT;
+    this.cam.fitBox(x0, x1, z0, z1, 9, this.engine.getAspectRatio(this.cam.cam), x1 - x0 > 22 ? 0.93 : 0.84);
+    this.cam.focusHeight = 4.7;
     this.cam.cam.alpha = this.cam.alpha; this.cam.cam.beta = this.cam.beta; this.cam.cam.radius = this.cam.radius * DOLLY;
     this.cam.cam.target.copyFrom(this.cam.target); this.cam.cam.target.y = this.cam.focusHeight;
   }
@@ -148,6 +153,10 @@ export class GameView {
     const c = this.cam.cam;
     this.rig.fitShadows(c.radius);
     this.building.applyCutaway(Math.cos(c.alpha), Math.sin(c.alpha));
+    // bounced light follows the layout and whichever walls are standing
+    const lit = sim.layoutVersion + '|' + this.building.shellKey;
+    if (this.rig.gi && lit !== this.litSeen) { this.litSeen = lit; this.rig.relight(voxelise(st, this.building.height, this.building.shellKey)); }
+    this.rig.gi?.step(5);
     // time of day
     const minute = st.minute;
     this.rig.setTimeOfDay(Math.min(minute, DAY_CLOSE + 60));
@@ -186,6 +195,7 @@ export class GameView {
       v.root.setEnabled(a.visible);
       if (!a.visible) continue;
       v.update(dt, a, world, lod);
+      v.root.position.y -= this.building.dropAt(a.x, a.z);
       v.setOutline(this.selection?.kind === 'agent' && this.selection.id === a.id);
     }
     for (const [id, v] of this.views) if (!seen.has(id)) { v.dispose(); this.views.delete(id); }
@@ -219,7 +229,7 @@ export class GameView {
       const o = n * 16, f = this.feetBuf;
       f.fill(0, o, o + 16);
       f[o] = k; f[o + 5] = 1; f[o + 10] = k * 0.85; f[o + 15] = 1;
-      f[o + 12] = p.x; f[o + 13] = Math.max(0, a.y) + 0.018; f[o + 14] = p.z;
+      f[o + 12] = p.x; f[o + 13] = Math.max(0, a.y) + 0.018 - this.building.dropAt(a.x, a.z); f[o + 14] = p.z;
       n++;
     }
     this.feet.thinInstanceSetBuffer('matrix', this.feetBuf.subarray(0, Math.max(1, n) * 16), 16, false);
@@ -307,7 +317,7 @@ export class GameView {
       if (!v || !w || !rr) continue;
       const f = wallFrame(w);
       const u = (rr.r.lane[0] + rr.r.lane[1]) / 2;
-      const anchor = c.auto ? autoAnchor(f,u) : wallPoint(f, u, f.length - 0.15).addScaled(wallNormal(f, u, f.length - 0.15), 0.08);
+      const anchor = c.auto ? autoAnchor(f,u) : ropeAnchor(f, u);
       const h = v.harnessWorld.lenSq() > 0 ? v.harnessWorld.clone() : wallBase(f, u, new V3(), 0.42).addScaled(new V3(0, 1, 0), 1);
       const foot = wallBase(f, u, new V3(), 0.42);
       // before the pose has caught up (first frame, or a stale value from the last climb)

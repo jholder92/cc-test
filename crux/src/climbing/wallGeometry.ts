@@ -11,6 +11,30 @@ export interface WallShape {
   profile: ProfileSeg[];
   fold: number;     // depth of arête/dihedral at the centre line (m)
   width: number;
+  relief?: Relief;
+}
+
+/** Faceted relief over the panel: heights at a lattice, joined by flat triangles. */
+export interface Relief { cols: number[]; rows: number[]; h: number[][] }
+
+/** Repeat a height pattern (one row of numbers per profile station) across a wall. */
+export function makeRelief(width: number, tile: number, rows: number[], pattern: number[][]): Relief {
+  const n = Math.max(2, Math.round(width / tile));
+  const cols = Array.from({ length: n + 1 }, (_, i) => (width * i) / n);
+  const h = pattern.map((r) => cols.map((_, i) => (i === 0 || i === n ? 0 : r[(i - 1) % r.length])));
+  return { cols, rows, h };
+}
+
+function reliefAt(r: Relief, u: number, s: number) {
+  const { cols, rows, h } = r;
+  const n = cols.length - 2, m = rows.length - 2;
+  const w = cols[1];
+  const i = Math.max(0, Math.min(n, Math.floor(u / w)));
+  let j = 0; while (j < m && s > rows[j + 1]) j++;
+  const x = Math.max(0, Math.min(1, (u - cols[i]) / w)), y = Math.max(0, Math.min(1, (s - rows[j]) / (rows[j + 1] - rows[j])));
+  const a = h[j][i], b = h[j][i + 1], c = h[j + 1][i + 1], d = h[j + 1][i];
+  if ((i + j) & 1) return x + y < 1 ? a + (b - a) * x + (d - a) * y : c + (d - c) * (1 - x) + (b - c) * (1 - y);
+  return x > y ? a + (b - a) * x + (c - b) * y : a + (d - a) * y + (c - d) * x;
 }
 
 export interface ProfileSample { y: number; z: number; ty: number; tz: number }
@@ -56,7 +80,7 @@ function foldOffset(shape: WallShape, u: number) {
 export function surfaceLocal(shape: WallShape, u: number, s: number, out = new V3()) {
   const p = sampleProfile(shape.profile, s, _ps);
   // outward normal of the profile in (y,z): (-tz, ty)
-  const f = foldOffset(shape, u);
+  const f = foldOffset(shape, u) + (shape.relief ? reliefAt(shape.relief, u, s) : 0);
   out.set(u, p.y - p.tz * f, p.z + p.ty * f);
   return out;
 }

@@ -74,3 +74,33 @@ export function buildHoldMesh(scene: Scene, shape: HoldShape) {
   vd.applyToMesh(mesh);
   return mesh;
 }
+
+/** Fibreglass macro: a fat crescent, thickest in the middle, with a bolt hole. */
+export function buildBean(scene: Scene) {
+  const p: number[] = [], idx: number[] = [], n: number[] = [], colors: number[] = [];
+  const N = 18, M = 12, R = 0.2;
+  for (let i = 0; i <= N; i++) {
+    const t = -1 + (2 * i) / N, a = t * 0.82;
+    const r = 0.088 * Math.pow(Math.max(0, 1 - t * t), 0.42) * (1 - 0.18 * t);
+    const cx = Math.sin(a) * R, cy = R * 0.86 - Math.cos(a) * R;
+    for (let k = 0; k <= M; k++) {
+      const b = (Math.PI * k) / M, o = Math.cos(b) * r, h = Math.sin(b) * r;
+      p.push(cx + Math.sin(a) * o, cy - Math.cos(a) * o, h * 1.12 - 0.004);
+      const bolt = Math.hypot(t * 0.17, o) < 0.017 && h > 0.05;
+      const tone = bolt ? 0.12 : 0.8 + 0.24 * Math.sin(b);
+      colors.push(tone, tone, tone, 1);
+    }
+  }
+  for (let i = 0; i < N; i++) for (let k = 0; k < M; k++) {
+    const a = i * (M + 1) + k, b = a + 1, c = a + M + 1, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  VertexData.ComputeNormals(p, idx, n);
+  // make sure the dome faces out along +Z
+  const mid = Math.floor(N / 2) * (M + 1) + M / 2;
+  if (n[mid * 3 + 2] < 0) { for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]]; VertexData.ComputeNormals(p, idx, n); }
+  const mesh = new Mesh('hold_bean', scene), vd = new VertexData();
+  vd.positions = p; vd.normals = n; vd.indices = idx; vd.colors = colors;
+  vd.applyToMesh(mesh);
+  return mesh;
+}

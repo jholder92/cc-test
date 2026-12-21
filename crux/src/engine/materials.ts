@@ -108,21 +108,28 @@ export function createMaterials(scene: Scene): MatLib {
   timber(mk('wood', {}));
   timber(mk('woodDark', { color: new Color3(0.68, 0.59, 0.53) }));
   surface(scene, 'deck', 0.81, 0.8)(mk('floor_wood', {}));
-  surface(scene, 'screed', 0.87, 0.5)(mk('floor_concrete', {}));
-  surface(scene, 'vinyl', 0.93)(mk('mat', {}));
-  const brick = surface(scene, 'brick', 0.91);
-  brick(mk('brick', {}));
-  brick(mk('stock', { color: new Color3(1.02, 1.46, 1.75) }));
+  surface(scene, 'screed', 0.72, 0.22)(mk('floor_concrete', {}));
+  surface(scene, 'vinyl', 0.62)(mk('mat', {}));
+  surface(scene, 'brick', 0.91)(mk('brick', {}));
+  surface(scene, 'stock', 0.93)(mk('stock', {}));
+  surface(scene, 'slate', 0.8)(mk('slate', {}));
+  surface(scene, 'tarmac', 0.9, 1)(mk('ground', {}));
+  mk('soffit', { color: Color3.FromHexString('#e4e4e2').toLinearSpace(), rough: 0.9 });
+  mk('stone', { color: Color3.FromHexString('#d9cfbf').toLinearSpace(), rough: 0.9 });
+  mk('kerb', { color: Color3.FromHexString('#b4b1aa').toLinearSpace(), rough: 0.95 });
+  mk('slabEdge', { color: Color3.FromHexString('#525d67').toLinearSpace(), rough: 0.7 });
   surface(scene, 'grain', 0.83)(mk('joinery', {}));
   mk('laminate', {
     albedo: cache.get('joinery')!.albedoTexture as Texture,
     color: Color3.FromHexString('#d8b88d').toLinearSpace(),
     rough: 0.85,
   });
-  mk('webbing', { color: Color3.FromHexString('#30323a').toLinearSpace(), rough: 0.91 });
-  mk('orange', { color: Color3.FromHexString('#ff9f1c').toLinearSpace(), rough: 0.73 });
-  mk('gold', { color: Color3.FromHexString('#f5b700').toLinearSpace(), rough: 0.73 });
-  mk('binding', { color: Color3.FromHexString('#de5222').toLinearSpace(), rough: 0.78 });
+  mk('deckPly', { albedo: cache.get('joinery')!.albedoTexture as Texture, color: Color3.FromHexString('#e6d2b0').toLinearSpace(), rough: 0.8 });
+  mk('post', { albedo: cache.get('joinery')!.albedoTexture as Texture, color: Color3.FromHexString('#94704e').toLinearSpace(), rough: 0.8 });
+  mk('webbing', { color: Color3.FromHexString('#33363b').toLinearSpace(), rough: 0.91 });
+  mk('orange', { color: Color3.FromHexString('#e2562c').toLinearSpace(), rough: 0.73 });
+  mk('gold', { color: Color3.FromHexString('#edb428').toLinearSpace(), rough: 0.73 });
+  mk('binding', { color: Color3.FromHexString('#c9451f').toLinearSpace(), rough: 0.78 });
   photo('floor_tile', 'tiles', { scale: 1, rough: 0.6, env: 0.8, tint: new Color3(1.25, 1.25, 1.25) });
   photo('floor_rubber', 'rubber', { scale: 0.5, rough: 1, env: 0.3 });
   photo('floor_carpet', 'carpet', { scale: 1, rough: 1, env: 0.2, tint: new Color3(0.75, 0.8, 0.95) });
@@ -134,23 +141,24 @@ export function createMaterials(scene: Scene): MatLib {
   mk('steelLight', { color: new Color3(0.6, 0.62, 0.65), rough: 0.35, metal: 0.9, env: 0.9 });
   mk('white', { color: new Color3(0.92, 0.92, 0.9), rough: 0.6 });
   mk('black', { color: new Color3(0.06, 0.06, 0.07), rough: 0.5 });
+  mk('bucket', { color: Color3.FromHexString('#8f979d').toLinearSpace(), rough: 0.45 });
   mk('chalkCanvas', { color: Color3.FromHexString('#566171').toLinearSpace(), rough: 0.93 });
   mk('fabric', { color: new Color3(0.25, 0.3, 0.38), rough: 0.95, env: 0.2 });
   mk('fabricWarm', { color: new Color3(0.62, 0.36, 0.25), rough: 0.95, env: 0.2 });
-  mk('glass', { color: new Color3(0.6, 0.75, 0.85), rough: 0.05, metal: 0.1, env: 1 });
+  mk('glass', { color: new Color3(0.75, 0.86, 0.88), rough: 0.05, metal: 0.1, env: 1 });
   const glass = cache.get('glass')!;
-  glass.alpha = 0.34;
+  glass.alpha = 0.22;
   glass.backFaceCulling = false;
-  mk('rope', { color: new Color3(0.64, 0.17, 0.065), rough: 0.8 });
-  mk('ropeBlue', { color: new Color3(0.15, 0.45, 0.85), rough: 0.8 });
-  mk('hold', { color: new Color3(1, 1, 1), rough: 0.6, env: 0.4 });
+  mk('rope', { color: Color3.FromHexString('#4f7590').toLinearSpace(), rough: 0.85 });
+  mk('ropeBlue', { color: Color3.FromHexString('#3f6f9a').toLinearSpace(), rough: 0.85 });
+  mk('ropeDark', { color: Color3.FromHexString('#33373d').toLinearSpace(), rough: 0.9 });
+  mk('hold', { color: new Color3(1, 1, 1), rough: 0.5, env: 0.4 });
   mk('volume', { rough: 0.84 });
   mk('led', { color: new Color3(1, 1, 1), rough: 0.3 });
   const led = cache.get('led')!;
   led.emissiveColor = new Color3(1, 0.96, 0.88);
   led.emissiveIntensity = 1.6;
-  photo('ground', 'asphalt', { scale: 1, rough: 1, env: 0.25 });
-  photo('road', 'asphalt', { scale: 1, rough: 1, env: 0.25, tint: new Color3(0.7, 0.7, 0.72) });
+  cache.set('road', cache.get('ground')!);
   photo('paving', 'paving', { scale: 1, rough: 1, env: 0.3, tint: new Color3(0.96, 1.0, 1.08) });
   photo('grass', 'grass', { scale: 100, rough: 1, env: 0.15, tint: new Color3(0.8, 1.25, 0.5) });
   mk('foliage', { color: new Color3(0.2, 0.32, 0.14), rough: 0.9, env: 0.15 });
@@ -167,7 +175,7 @@ export function createMaterials(scene: Scene): MatLib {
         m.bumpTexture = plyN;
         // Keep a pale birch substrate even on older charcoal/grey saves.
         const tint = Color3.FromHexString(color).toLinearSpace();
-        m.albedoColor = Color3.Lerp(Color3.White(), tint, 0.115);
+        m.albedoColor = Color3.Lerp(Color3.White(), tint, 0.06);
         mk('trim_' + color, { color: tint, rough: 0.77 });
         m.metallic = 0;
         m.environmentIntensity = 0.45;

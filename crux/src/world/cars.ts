@@ -254,6 +254,9 @@ export class CarPark {
 
   clear() { for (const n of this.nodes) n.dispose(); this.nodes = []; }
 
+  /** Lower every car to the yard level. */
+  drop(y: number) { for (const n of this.nodes) n.position.y = -y; }
+
   /** Place a car centred at (x, z), facing yaw (radians). seed picks type and paint. */
   add(x: number, z: number, yaw: number, seed: number) {
     const r = new RNG(seed * 7 + 3);

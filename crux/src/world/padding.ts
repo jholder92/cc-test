@@ -1,7 +1,7 @@
 import { Contact } from '../engine/contact';
 import { Mesh, MeshBuilder, TransformNode, Vector3, VertexData, type ShadowGenerator } from '@babylonjs/core';
 import type { MatLib } from '../engine/materials';
-import { wallLocalToWorld, type WallFrame } from '../climbing/wallFrame';
+import { wallLocalToWorld, wallNormal, wallPoint, type WallFrame } from '../climbing/wallFrame';
 import { rotYaw } from '../climbing/wallGeometry';
 import { hash2 } from '../util/math';
 
@@ -24,7 +24,7 @@ class Cushion {
       [h - r * 0.3, r * 0.28, 0.93],
       [h, r, 0.96],
       [h, r * 1.36, 1],
-      [h, r * 1.53, 0.83],
+      [h, r * 1.53, 0.95],
       [h, r * 1.75, 1],
       [h, r * 2, 1],
     ];
@@ -78,7 +78,7 @@ class Cushion {
   }
 }
 
-export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow?: ShadowGenerator) {
+export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow?: ShadowGenerator, freeL = true, freeR = true) {
   const w = f.pl.w,
     d = f.pl.d - f.baseZ,
     h = f.matH;
@@ -87,8 +87,9 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
   frame.parent = root;
   frame.position.set(origin.x, 0, origin.z);
   frame.rotation.y = rotYaw(f.pl.rot);
-  const nx = Math.max(1, Math.round(w / 1.85)),
-    ny = Math.max(1, Math.round(d / 1.85));
+  const nx = Math.max(1, Math.round(w / 2.4)),
+    ny = Math.max(1, Math.round(d / 2.1));
+  const cut = Math.min(0.95, (w / nx) * 0.45, (d / ny) * 0.6);
   const pads = new Cushion(),
     seam = new Cushion();
   const shift = hash2(f.pl.x, f.pl.z) * 4.8;
@@ -98,21 +99,21 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
         r = ((i + 1) * w) / nx - 0.009,
         a = (-(j + 1) * d) / ny + 0.009,
         b = (-j * d) / ny - 0.009;
-      const bl = j === ny - 1 && !i ? 0.31 : 0.084,
-        br = j === ny - 1 && i === nx - 1 ? 0.31 : 0.084;
+      const bl = j === ny - 1 && !i && freeL ? cut : 0.12,
+        br = j === ny - 1 && i === nx - 1 && freeR ? cut : 0.12;
       pads.add(
         [
           [l + bl, a],
           [r - br, a],
           [r, a + br],
-          [r, b - 0.084],
-          [r - 0.084, b],
-          [l + 0.084, b],
-          [l, b - 0.084],
+          [r, b - 0.12],
+          [r - 0.12, b],
+          [l + 0.12, b],
+          [l, b - 0.12],
           [l, a + bl],
         ],
         h,
-        0.029,
+        0.045,
         shift,
         0,
         true,
@@ -147,10 +148,10 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
   const contact = new Contact();
   const path = [
     [0, 0],
-    [0, d - 0.31],
-    [0.31, d],
-    [w - 0.31, d],
-    [w, d - 0.31],
+    [0, d - (freeL ? cut : 0.05)],
+    [freeL ? cut : 0.05, d],
+    [w - (freeR ? cut : 0.05), d],
+    [w, d - (freeR ? cut : 0.05)],
     [w, 0],
   ];
   for (const [i, [x, z]] of path.entries()) {
@@ -163,15 +164,15 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
   const scene = root.getScene();
   const pot = new TransformNode('chalk pot', scene);
   pot.parent = frame;
-  pot.position.set(w - 0.29, h, d - 0.46);
+  pot.position.set(w - 0.35, h, 0.5);
   for (const [y, r, height, material] of [
-    [0.1, 0.116, 0.2, 'chalkCanvas'],
-    [0.194, 0.126, 0.032, 'webbing'],
-    [0.21, 0.107, 0.007, 'white'],
+    [0.15, 0.15, 0.3, 'bucket'],
+    [0.3, 0.165, 0.025, 'bucket'],
+    [0.302, 0.14, 0.03, 'white'],
   ] as const) {
     const m = MeshBuilder.CreateCylinder(
       'chalk',
-      { height, diameterTop: r * 2, diameterBottom: r * 1.84, tessellation: 16 },
+      { height, diameterTop: r * 2, diameterBottom: r * 1.6, tessellation: 16 },
       scene,
     );
     m.position.y = y;
@@ -181,24 +182,12 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
     m.receiveShadows = true;
     shadow?.addShadowCaster(m);
   }
-  const brush = MeshBuilder.CreateCylinder('brush', { diameter: 0.024, height: 0.27, tessellation: 8 }, scene);
-  brush.position.set(0.117, 0.174, 0);
-  brush.rotation.z = -0.16;
-  brush.material = mats.get('wood');
-  brush.parent = pot;
-  brush.isPickable = false;
-  const bristles = MeshBuilder.CreateCylinder('bristles', { diameter: 0.034, height: 0.058, tessellation: 8 }, scene);
-  bristles.parent = pot;
-  bristles.position.set(0.138, 0.297, 0);
-  bristles.rotation.z = -0.16;
-  bristles.isPickable = false;
-  bristles.material = mats.get('laminate');
-  const loop = MeshBuilder.CreateTorus('pot loop', { diameter: 0.251, thickness: 0.008, tessellation: 18 }, scene);
+  const loop = MeshBuilder.CreateTorus('pot loop', { diameter: 0.31, thickness: 0.012, tessellation: 18 }, scene);
   loop.parent = pot;
-  loop.position.y = 0.158;
-  loop.rotation.x = -0.48;
+  loop.position.y = 0.26;
+  loop.rotation.x = -0.35;
   loop.isPickable = false;
-  loop.material = mats.get('webbing');
+  loop.material = mats.get('steelLight');
   const spill = new Contact();
   spill.oval(-0.22, 0.003, -0.12, 0.225, 0.17, 0.091, true);
   spill.oval(0, 0.004, 0, 0.21, 0.18, 0.52);
@@ -214,8 +203,13 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
   if (seam.p.length) seam.mesh(frame, mats, 'seam tape', 'webbing').rotation.x = -Math.PI / 2;
 }
 
+/** Where a top rope runs over its anchor: out on a bracket, clear of the folds below. */
+export function ropeAnchor(f: WallFrame, u: number) {
+  const top = wallPoint(f, u, f.length - 0.15), n = wallNormal(f, u, f.length - 0.15);
+  return top.addScaled(n, f.shape.relief ? 0.42 : 0.1);
+}
 export function autoAnchor(f: WallFrame, u: number) {
-  return wallLocalToWorld(f, u, f.height - 0.43, 0.32);
+  return wallLocalToWorld(f, u, f.height - 0.76, 0.32);
 }
 export function belayDevice(f: WallFrame, u: number, root: TransformNode, mats: MatLib, lane: number, shadow?: ShadowGenerator) {
   const scene = root.getScene(),
@@ -226,7 +220,7 @@ export function belayDevice(f: WallFrame, u: number, root: TransformNode, mats: 
   frame.rotation.y = rotYaw(f.pl.rot);
   const upright = new TransformNode('gate', scene);
   upright.parent = frame;
-  const H = f.height - 0.27,
+  const H = f.height - 0.5,
     mat = lane % 2 ? 'gold' : 'orange';
   const part = (m: Mesh, x: number, y: number, z: number, color: string, parent = frame) => {
     m.position.set(x, y, z);
@@ -239,49 +233,49 @@ export function belayDevice(f: WallFrame, u: number, root: TransformNode, mats: 
   };
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, color: string, parent = frame) =>
     part(MeshBuilder.CreateBox('web', { width: w, height: h, depth: d }, scene), x, y, z, color, parent);
-  box(0, H + 0.18, 0.1, 0.14, 0.28, 0.19, 'webbing');
-  for (const [z, r, depth, name] of [
-    [0.15, 0.189, 0.21, 'orange'],
-    [0.262, 0.162, 0.031, 'webbing'],
-    [0.285, 0.112, 0.024, 'binding'],
-    [0.31, 0.045, 0.04, 'steelLight'],
-  ] as const) {
-    const drum = MeshBuilder.CreateCylinder('retractor', { height: depth, diameter: r * 2, tessellation: 32 }, scene);
+  // wall bracket and arm
+  box(0, H + 0.42, 0.06, 0.34, 0.2, 0.1, 'webbing');
+  box(0, H + 0.36, 0.22, 0.09, 0.1, 0.36, 'webbing');
+  const drums = [
+    [0.18, 0.3, 0.06, 'webbing'],
+    [0.27, 0.285, 0.14, 'binding'],
+    [0.36, 0.3, 0.05, 'webbing'],
+    [0.39, 0.2, 0.03, 'binding'],
+    [0.41, 0.13, 0.03, 'webbing'],
+    [0.43, 0.05, 0.03, 'steelLight'],
+  ] as const;
+  for (const [z, r, depth, name] of drums) {
+    const drum = MeshBuilder.CreateCylinder('retractor', { height: depth, diameter: r * 2, tessellation: 28 }, scene);
     part(drum, 0, H, z, name).rotation.x = Math.PI / 2;
   }
-  box(0, (H + 1.16) / 2, 0.32, 0.026, H - 1.24, 0.017, 'webbing', upright);
-  const clip = part(
-    MeshBuilder.CreateTorus('clip', { diameter: 0.072, thickness: 0.012, tessellation: 14 }, scene),
-    0,
-    1.135,
-    0.32,
-    'chrome',
-    upright,
-  );
+  // The webbing hangs to a standing triangle that keeps people off the landing.
+  const Z = 0.95, apex = 1.62;
+  const line = MeshBuilder.CreateCylinder('line', { height: 1, diameter: 0.026, tessellation: 6 }, scene);
+  const a = new Vector3(0, H - 0.28, 0.32), b = new Vector3(0, apex + 0.16, Z), dv = b.subtract(a);
+  part(line, 0, (a.y + b.y) / 2, (a.z + b.z) / 2, 'webbing', upright);
+  line.scaling.y = dv.length();
+  line.rotation.x = Math.atan2(dv.z, dv.y);
+  const clip = part(MeshBuilder.CreateTorus('clip', { diameter: 0.1, thickness: 0.018, tessellation: 14 }, scene), 0, apex + 0.09, Z, 'steelLight');
   clip.rotation.x = Math.PI / 2;
-  clip.scaling.z = 1.56;
+  clip.scaling.z = 1.5;
   const triangle: Point[] = [
-    [-0.61, 0],
-    [0.61, 0],
-    [0.678, 0.081],
-    [0.045, 1.01],
-    [-0.045, 1.01],
-    [-0.678, 0.081],
+    [-0.82, 0],
+    [0.82, 0],
+    [0.86, 0.07],
+    [0.05, apex],
+    [-0.05, apex],
+    [-0.86, 0.07],
   ];
-  for (const floor of [true, false]) {
-    const pad = new Cushion();
-    pad.add(triangle, 0.069, 0.016);
-    const m = pad.mesh(floor ? frame : upright, mats, 'safety triangle', mat, shadow);
-    m.position.set(0, floor ? 0.032 : 0.094, 0.315);
-    if (floor) {
-      m.rotation.x = -Math.PI / 2;
-      m.rotation.z = Math.PI;
-    } else m.rotation.x = 0.008;
-    const edge = triangle.concat([triangle[0]]).map(([x, y]) => new Vector3(x, y, 0.034));
-    part(MeshBuilder.CreateTube('piping', { path: edge, radius: 0.023, tessellation: 8 }, scene), 0, 0, 0, 'binding', m);
-  }
-  box(0, 0.16, 0.392, 1.29, 0.06, 0.016, 'webbing', upright);
-  for (const x of [-0.57, 0.57]) box(x, 0.063, 0.215, 0.064, 0.035, 0.4, 'webbing');
-  box(0, 0.059, 1.38, 0.06, 0.031, 0.18, 'webbing');
+  const pad = new Cushion();
+  pad.add(triangle, 0.045, 0.012);
+  const m = pad.mesh(frame, mats, 'safety triangle', mat, shadow);
+  m.position.set(0, 0.03, Z);
+  m.rotation.x = -0.1;
+  m.material!.backFaceCulling = false;
+  const edge = triangle.concat([triangle[0]]).map(([x, y]) => new Vector3(x, y, 0.022));
+  part(MeshBuilder.CreateTube('piping', { path: edge, radius: 0.016, tessellation: 6 }, scene), 0, 0, 0, mat, m);
+  const stripe = part(MeshBuilder.CreateBox('stripe', { width: 1.24, height: 0.1, depth: 0.012 }, scene), 0, 0.42, 0.052, 'soffit', m);
+  stripe.rotation.z = 0;
+  for (const x of [-0.7, 0.7]) box(x, 0.035, Z - 0.02, 0.12, 0.03, 0.24, 'webbing');
   return upright;
 }

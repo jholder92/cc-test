@@ -3,7 +3,7 @@
 // simulation (where to stand) and rendering (meshes, holds, IK targets).
 import { V3 } from '../util/math';
 import { WALL_BY_ID, type WallTypeDef } from '../content/walls';
-import { localDirToWorld, localToWorldXZ, profileExtents, profileLength, surfaceLocal, surfaceNormalLocal, surfaceUpLocal, type Placement, type WallShape } from './wallGeometry';
+import { makeRelief, localDirToWorld, localToWorldXZ, profileExtents, profileLength, surfaceLocal, surfaceNormalLocal, surfaceUpLocal, type Placement, type WallShape } from './wallGeometry';
 import type { ClimbWall } from '../sim/types';
 
 export interface WallFrame {
@@ -21,7 +21,7 @@ export interface WallFrame {
 const cache = new Map<number, WallFrame>();
 
 export function matHeightFor(def: WallTypeDef) {
-  return def.discipline === 'boulder' || def.discipline === 'training' || def.discipline === 'kids' ? 0.28 : 0.03;
+  return def.discipline === 'autobelay' ? 0.03 : 0.34;
 }
 
 export function wallFootprint(typeId: string, width: number) {
@@ -40,7 +40,7 @@ export function wallFrame(w: ClimbWall): WallFrame {
   const fp = wallFootprint(w.type, w.width);
   const f: WallFrame = {
     def,
-    shape: { profile: def.profile, fold: def.fold ?? 0, width: w.width },
+    shape: { profile: def.profile, fold: def.fold ?? 0, width: w.width, relief: def.relief && makeRelief(w.width, def.relief.tile, def.relief.rows, def.relief.h) },
     pl: { x: w.x, z: w.z, rot: w.rot, w: w.width, d: fp.d },
     baseZ: fp.baseZ,
     length: profileLength(def.profile),

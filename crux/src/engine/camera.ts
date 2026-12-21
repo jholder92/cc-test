@@ -12,7 +12,9 @@ import { clamp, damp, dampAngle } from '../util/math';
 type Drag = { mode: 'pan' | 'rotate' | 'pending'; x: number; y: number; sx: number; sy: number; id: number };
 
 // Preserve the existing logical zoom scale used by controls, HUD and audio.
-export const DOLLY = Math.tan(0.72 / 2) / Math.tan(Math.PI / 20);
+/** Vertical field of view: long enough to stay diorama-like, wide enough for depth. */
+export const FOV = 0.5;
+export const DOLLY = Math.tan(0.72 / 2) / Math.tan(FOV / 2);
 export class CameraController {
   cam: ArcRotateCamera;
   target = new Vector3(20, 0, 14);
@@ -39,7 +41,7 @@ export class CameraController {
 
   constructor(scene: Scene, private canvas: HTMLCanvasElement) {
     const cam = new ArcRotateCamera('cam', this.alpha, this.beta, this.radius, this.target.clone(), scene);
-    cam.minZ = 0.55; cam.maxZ = 700; cam.fov = Math.PI / 10;
+    cam.minZ = 0.55; cam.maxZ = 700; cam.fov = FOV;
     cam.radius *= DOLLY;
     this.cam = cam;
 

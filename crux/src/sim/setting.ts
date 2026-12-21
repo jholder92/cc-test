@@ -52,8 +52,10 @@ export function setLane(st: GameState, w: ClimbWall, laneIdx: number, setter: St
   const hs = holdSetFor(st);
   const grade = opts.grade ?? pickGrade(st, w, rng, skill);
   const used = new Set(w.routes.filter((r) => r.lane[0] !== lane[0]).map((r) => r.color));
-  let color = opts.color ?? rng.int(0, HOLD_COLORS.length - 1);
-  for (let k = 0; k < HOLD_COLORS.length && used.has(color) && opts.color === undefined; k++) color = (color + 1) % HOLD_COLORS.length;
+  // black and white sets are left for special requests: they vanish on plywood
+  const bright = HOLD_COLORS.map((c, i) => (c.id === 'black' || c.id === 'white' ? -1 : i)).filter((i) => i >= 0);
+  let color = opts.color ?? rng.pick(bright);
+  for (let k = 0; k < HOLD_COLORS.length && used.has(color) && opts.color === undefined; k++) color = bright[(bright.indexOf(color) + 1) % bright.length];
   const creative = setter?.traits.includes('creative') ? 0.08 : 0;
   const res = setRoute({ wall: def, shape: f.shape, lane, grade, setterSkill: skill, shapes: hs.shapes, holdQuality: hs.quality + creative, rng, color });
   // grading accuracy: a less skilled setter's grade label is less accurate

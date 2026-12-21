@@ -35,31 +35,29 @@ Add `&webgl` to any query to force the WebGL2 path.
 
 Right-drag or use the orbit controls to inspect the models. Remove `&high` to use medium quality. Remove `&speed=0` to let pose animations run. Use `?bench` for moving climbing tests. The showcase holds people in assigned positions.
 
-## Render graph
+## How a frame is made
 
-`src/engine/sceneSetup.ts` builds the passes in this order:
+Art direction follows the supplied Hackney concept image. Level 1 (`hackney` in `src/content/progression.ts`) opens on that layout, and `?view=showcase&speed=0` stages people in it for side-by-side checks.
 
-1. **Shadows.** A 3-cascade `CascadedShadowGenerator` (2 on Low) with stabilised cascades, depth clamp, a 12% blend band and PCF filtering. Bias is slope-scaled and normal-offset from the world size of a shadow texel. `fitShadows()` follows the camera distance so close-ups keep sharp shadows. A single PCF `ShadowGenerator` is the fallback where CSM is unsupported.
-2. **Forward PBR.** Architecture, walls and volumes are flat-faceted. Characters and props use smooth normals. Holds, mats and furniture are instanced.
-3. **Ambient occlusion.** SSAO2 at half (Medium) or three-quarter (High) resolution. It sits on top of the baked seam and contact darkening in the procedural textures and the `Contact` decals. Foot contact ovals are drawn as one thin-instanced mesh under every standing or sitting visitor.
-4. **Fake global illumination.** Sun #FFF4E6 from (0.6, −0.8, −0.4), sky hemisphere #D6E4F0 with a warm ground colour, and a shadowless warm bounce light (#DFC6A6) from below the floor plane. All three follow the time of day.
-5. **Ropes and cables.** These are drawn as geometry by the wall renderer. There is no separate line pass.
-6. **Post chain.** MSAA ×4 and a half-float HDR target where available. Next come highlight-only bloom (threshold 0.92) and ACES tone mapping at exposure 1.32 and contrast 1.12. Last is the `miniLens` shader in `src/engine/finish.ts`, written in WGSL and GLSL: a split-tone grade, ×1.08 saturation and a faint vignette. Its separable tilt-shift blur is off by default; pass `tiltShift = true` to `finish()` to turn it back on. Its uniforms are `dir`, `strength` and `grade`. Babylon creates the bind groups; there are no hand-written bind group layouts.
-7. **HUD.** React DOM layered above the canvas, so text is never blurred. The objectives card can be collapsed, and its state is remembered.
+0. **Light bake** (`src/engine/gi.ts`, `src/world/lightScene.ts`). When the layout or cutaway changes, the gym is copied into 0.5 m voxels and a 1 m lattice of probes traces 96 rays each, two bounces. Results are first-order spherical harmonics in three half-float 3D textures. The `GymGI` material plugin reads them in every PBR material as `giR/giG/giB` with uniforms `giMin`, `giInv`, `giTint`. The first bake runs before the first frame; later ones are spread over frames.
+1. **Shadows.** Three stabilised cascades with PCF and texel-scaled bias.
+2. **Forward PBR** with MSAA into a half-float target: sun plus the baked volume.
+3. **SSAO2** for creases (medium and high).
+4. **Bloom** on highlights only, then Khronos neutral tone mapping.
+5. **Finish** (`finish.ts`): slight lift and warm tint, faint vignette. No blur.
 
-The probed capabilities are logged as `[render] …` and exposed as `window.__renderCaps`. They cover API, CSM, SSAO, half-float and float targets, MSAA, and notes on any fallback taken.
+## Modelling
 
-## Rendering notes
-
-- The camera has an 18° field of view and a 0.84 rad tilt. The gameplay camera calls `fitBox()` on the owned lot, so the gym fills the frame and the street stays a thin margin. Unowned land is light paving with a few parked cars rather than open tarmac.
-- Canvas generators supply mipmapped colour and linear roughness maps. The wood panels also have normal detail. Wall paint tints the birch and colours the perimeter trim. Hand and foot holds retain their simulation coordinates. Decorative volumes move or shrink to avoid covering usable holds and may be omitted where there is no clearance.
-- The procedural characters use the existing joint hierarchy, animation states and inverse kinematics. Their smooth skinned meshes include tapered clothing, shaped faces, footwear and rounded hair.
+- `world/shell.ts`: walls, arched windows, pitched roof, skylights and trusses, built per straight run so corners mitre and camera-side walls cut away.
+- `climbing/wallGeometry.ts` `Relief`: faceted panels. Holds, climbers and ropes all use the same surface function, so they follow the folds.
+- `world/wallRenderer.ts`: plywood corner returns, mixed-colour scatter holds (decorative, never on a route), route cards, rope coils.
+- `character/humanMesh.ts`: figures about six heads tall.
 
 ## Known limitations
 
-- Global illumination is approximated with a fill light. There are no light probes, compute GI or ray-traced reflections.
-- AO is SSAO2 rather than GTAO, and soft shadows are PCF rather than PCSS.
-- The pipeline is built on Babylon's engine-agnostic post-process API. It runs on WebGPU when the browser exposes an adapter and on WebGL2 otherwise. The WebGPU pixel output was not captured in testing (see below).
+- The bake is GLSL, so WebGL2 is the default renderer. `?webgpu` opts in to WebGPU with flat ambient light, and that path is untested here.
+- Bounce light is baked for the layout, not for moving people. Its colour follows the time of day but its direction does not.
+- Frame rate has only been measured on a software renderer. Use Medium or Low on older laptops.
 
 ## Verification
 

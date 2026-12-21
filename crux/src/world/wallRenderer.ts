@@ -2,24 +2,24 @@ import { Contact } from '../engine/contact';
 // Renders climbing walls: sculpted panel surfaces with thickness, structural
 // sides, padding, anchors, quickdraws, idle ropes and all route holds (thin
 // instances, coloured per route).
-import { Color3, Matrix, Mesh, MeshBuilder, Quaternion, Scene, TransformNode, Vector3, VertexData, type ShadowGenerator } from '@babylonjs/core';
-import { V3 } from '../util/math';
+import { Color3, DynamicTexture, PBRMaterial, Matrix, Mesh, MeshBuilder, Quaternion, Scene, TransformNode, Vector3, VertexData, type ShadowGenerator } from '@babylonjs/core';
+import { V3, RNG } from '../util/math';
+import { wallWorldRect } from '../sim/layout';
 import { HOLD_COLORS, HOLD_SHAPES, type HoldShape } from '../content/walls';
 import type { ClimbWall } from '../sim/types';
 import { wallFrame, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
-import { surfaceLocal } from '../climbing/wallGeometry';
+import { rotYaw, surfaceLocal } from '../climbing/wallGeometry';
 import type { MatLib } from '../engine/materials';
-import { matField, belayDevice } from './padding';
-import { buildHoldMesh } from './holdMeshes';
+import { matField, belayDevice, ropeAnchor } from './padding';
+import { buildBean, buildHoldMesh } from './holdMeshes';
 import { computeNormals, flipWinding } from '../character/humanMesh';
 
 interface WallVis { root: TransformNode; key: string; pick: Mesh }
 
-const resin: Record<string,string> = {
-  pink:'#FF2A75',blue:'#1A73E8',yellow:'#F9D315',lime:'#52C41A',orange:'#FF6B1A',purple:'#722ED1',
-};
-const holdColorCache = HOLD_COLORS.map(c => Color3.FromHexString(resin[c.id] ?? c.hex).toLinearSpace());
-const volumeColors = ['#3B6EA5','#C75438','#8A6D4B'].map(c => Color3.FromHexString(c).toLinearSpace());
+const holdColorCache = HOLD_COLORS.map(c => Color3.FromHexString(c.hex).toLinearSpace());
+const volumeColors = ['#2f6fa8','#c98a4a','#35658f'].map(c => Color3.FromHexString(c).toLinearSpace());
+
+const disciplineOf = (f: WallFrame) => f.def.discipline;
 
 export class WallRenderer {
   private gates = new Map<number,TransformNode>();
@@ -27,12 +27,13 @@ export class WallRenderer {
     for(const [id,gate] of this.gates) gate.setEnabled(!active.has(id));
   }
   private vis = new Map<number, WallVis>();
-  private holdSrc = new Map<HoldShape, Mesh>();
+  private holdSrc = new Map<HoldShape | 'bean', Mesh>();
   private qdSrc: Mesh;
   private holdsDirty = true;
+  private all: ClimbWall[] = [];
   constructor(private scene: Scene, private mats: MatLib, private shadow?: ShadowGenerator) {
-    for (const s of HOLD_SHAPES) {
-      const m = buildHoldMesh(scene, s);
+    for (const s of [...HOLD_SHAPES, 'bean'] as const) {
+      const m = s === 'bean' ? buildBean(scene) : buildHoldMesh(scene, s);
       m.material = s === 'volume' ? mats.get('volume') : mats.get('hold');
       m.isPickable = false;
       m.thinInstanceEnablePicking = false;
@@ -52,14 +53,34 @@ export class WallRenderer {
     this.qdSrc = qd;
   }
 
+  private cards: Mesh[] = [];
+  private card(k: number) {
+    if (this.cards[k]) return this.cards[k];
+    const t = new DynamicTexture('route card', { width: 64, height: 96 }, this.scene, true);
+    const c = t.getContext() as unknown as CanvasRenderingContext2D;
+    c.fillStyle = '#f4f2ec'; c.fillRect(0, 0, 64, 96);
+    c.fillStyle = '#39424c'; c.fillRect(10, 9, 44, 6); c.fillRect(16, 19, 32, 3);
+    c.fillStyle = ['#cf4436', '#3b7cba', '#4c9b4e', '#cf4436'][k];
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 4 - ((k + j) % 2); i++) c.fillRect(11 + i * 11, 32 + j * 14, 8, 9);
+    c.fillStyle = '#8b939b'; for (let j = 0; j < 3; j++) c.fillRect(11, 77 + j * 5, 38 - j * 7, 2);
+    t.update(true);
+    const m = new PBRMaterial('route card ' + k, this.scene);
+    m.albedoTexture = t; m.roughness = 0.6; m.metallic = 0; m.backFaceCulling = false;
+    const mesh = MeshBuilder.CreatePlane('route card', { width: 0.3, height: 0.44 }, this.scene);
+    mesh.material = m; mesh.isVisible = false; mesh.isPickable = false; mesh.receiveShadows = true;
+    return (this.cards[k] = mesh);
+  }
+
   markHoldsDirty() { this.holdsDirty = true; }
 
   sync(walls: ClimbWall[], ghostId = -1) {
     const seen = new Set<number>();
+    this.all = walls;
+    const layout = walls.map((w) => `${w.x},${w.z},${w.rot},${w.width}`).join(';');
     for (const w of walls) {
       seen.add(w.id);
       const f = wallFrame(w);
-      const key = f.key + '|' + w.color + '|' + w.routes.map(r=>r.id).join(',');
+      const key = layout + f.key + '|' + w.color + '|' + w.routes.map(r=>r.id).join(',');
       const v = this.vis.get(w.id);
       if (v && v.key === key) continue;
       if (v) v.root.dispose();
@@ -73,7 +94,10 @@ export class WallRenderer {
 
   pickMesh(id: number) { return this.vis.get(id)?.pick; }
 
+  private returns: { w: number; f: WallFrame; end: number; dir: V3; len: number }[] = [];
+
   private build(w: ClimbWall, f: WallFrame, key: string): WallVis {
+    this.returns = this.returns.filter((r) => r.w !== w.id);
     const scene = this.scene;
     const root = new TransformNode('wall' + w.id, scene);
     const W = w.width, L = f.length;
@@ -102,21 +126,42 @@ export class WallRenderer {
       const a = j * cols + i, b = a + 1, c = a + cols + 1, d = a + cols;
       idx.push(a, c, b, a, d, c);
     }
+    const relief = f.shape.relief;
+    if (relief) {
+      // one flat triangle per facet, split along the same diagonals the climbers feel
+      pos.length = uv.length = idx.length = 0;
+      const put = (u: number, s: number) => { wallPoint(f, u, s, p); pos.push(p.x, p.y, p.z); uv.push(u / 2.4, s / 2.4); return uv.length / 2 - 1; };
+      const { cols: C, rows: R } = relief;
+      for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < C.length - 1; i++) {
+        const a = put(C[i], R[j]), b = put(C[i + 1], R[j]), c = put(C[i + 1], R[j + 1]), d = put(C[i], R[j + 1]);
+        if ((i + j) & 1) idx.push(a, d, b, b, d, c); else idx.push(a, c, b, a, d, c);
+      }
+    }
     const panel = this.meshFrom('panel' + w.id, pos, idx, uv, f, true);
     const ao:number[]=[];
     for(let i=0;i<uv.length;i+=2){
       const edge = Math.min(uv[i]*2.4, W-uv[i]*2.4, Math.max(0, pos[i/2*3+1]-f.matH));
-      const k = 1-0.32*Math.exp(-edge*7);
+      const k = relief ? 1 : 1-0.2*Math.exp(-edge*7);
       ao.push(k,k,k,1);
     }
     panel.setVerticesData('color',ao);
     panel.convertToFlatShadedMesh();
+    if (relief) {
+      // lean the tone of each facet by the way it tilts, as if raked by the skylights
+      const nm = panel.getVerticesData('normal')!, col: number[] = [];
+      const across = wallNormal(f, W / 2, 0.01), side = V3.cross(new V3(0, 1, 0), across).normalize();
+      for (let i = 0; i < nm.length; i += 3) {
+        const k = Math.max(0.6, Math.min(1.12, 1 + 0.62 * Math.min(0, nm[i + 1]) + 0.2 * Math.max(0, nm[i + 1]) - 0.34 * (nm[i] * side.x + nm[i + 2] * side.z)));
+        col.push(k, k * (0.985 + 0.015 * k), k * (0.96 + 0.04 * k), 1);
+      }
+      panel.setVerticesData('color', col);
+    }
     panel.material = this.mats.wall(w.color);
     panel.parent = root;
     panel.receiveShadows = true;
     if (this.shadow) this.shadow.addShadowCaster(panel);
     // ---------- structure: sides + back + top ----------
-    const back = f.minZ + Math.min(0,f.shape.fold) - 0.25;
+    const back = Math.min(f.minZ + Math.min(0,f.shape.fold) - 0.25, -f.baseZ + 0.02);
     const sp: number[] = [], si: number[] = [], suv: number[] = [];
     const addQuad = (a: V3, b: V3, c: V3, d: V3) => {
       const k = sp.length / 3;
@@ -146,24 +191,71 @@ export class WallRenderer {
       addQuad(wallLocalToWorld(f,u,0,back),wallLocalToWorld(f,v,0,back),c,d);
     }
     const sides = this.meshFrom('wallside' + w.id, sp, si, suv, f, false);
-    sides.material = this.mats.get('laminate');
+    sides.material = this.mats.get('deckPly');
     this.shadow?.addShadowCaster(sides);
     sides.parent = root;
     sides.receiveShadows = true;
+    // ---------- corner returns: carry the plywood on to a wall standing at right angles
+    for (const end of [0, W]) {
+      const sg = end ? 1 : -1;
+      const here = wallPoint(f, end, 0.2), dir = wallPoint(f, end, 0.2, new V3()), inner = wallPoint(f, W / 2, 0.2);
+      dir.sub(inner); dir.y = 0; dir.normalize();
+      let best = 5.2, top = 0;
+      for (const o of this.all) {
+        if (o === w || ((o.rot ^ w.rot) & 1) === 0) continue;
+        const g = wallFrame(o), n = wallNormal(g, o.width / 2, 0.2);
+        const p0 = wallPoint(g, 0, 0.2), den = n.x * dir.x + n.z * dir.z;
+        if (den > -0.5) continue;
+        const t = ((p0.x - here.x) * n.x + (p0.z - here.z) * n.z) / den;
+        const p1 = wallPoint(g, o.width, 0.2), hx = here.x + dir.x * t, hz = here.z + dir.z * t;
+        const along = ((hx - p0.x) * (p1.x - p0.x) + (hz - p0.z) * (p1.z - p0.z)) / (o.width * o.width);
+        if (t > 0.05 && t < best && along > -0.1 && along < 1.1) { best = t; top = g.height; }
+      }
+      if (!top) continue;
+      const fp: number[] = [], fi: number[] = [], fuv: number[] = [];
+      const rows = [...new Set([0, ...f.def.profile.map((_, i, a) => a.slice(0, i + 1).reduce((q, x) => q + x.len, 0))])];
+      const at = (s: number, t: number) => { const q = wallPoint(f, end, s); return new V3(q.x + dir.x * t, q.y, q.z + dir.z * t); };
+      const push = (q: V3[]) => { const k = fp.length / 3; for (const v of q) { fp.push(v.x, v.y, v.z); fuv.push(((v.x + v.z) / 2.4), v.y / 2.4); } fi.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+      for (let j = 0; j < rows.length - 1; j++) push(sg > 0 ? [at(rows[j], 0), at(rows[j], best), at(rows[j + 1], best), at(rows[j + 1], 0)] : [at(rows[j], best), at(rows[j], 0), at(rows[j + 1], 0), at(rows[j + 1], best)]);
+      const infill = this.meshFrom('return' + w.id, fp, fi, fuv, f, true);
+      infill.material = this.mats.wall(w.color); infill.parent = root; infill.receiveShadows = true; infill.isPickable = false;
+      this.shadow?.addShadowCaster(infill);
+      const tb = wallLocalToWorld(f, end, 0, back), ta = at(L, 0);
+      const capP: number[] = [], capI: number[] = [], capU: number[] = [];
+      const quad = [ta, at(L, best), new V3(tb.x + dir.x * best, ta.y, tb.z + dir.z * best), new V3(tb.x, ta.y, tb.z)];
+      for (const v of sg > 0 ? quad : quad.reverse()) { capP.push(v.x, v.y, v.z); capU.push(v.x / 2.4, v.z / 2.4); }
+      capI.push(0, 1, 2, 0, 2, 3);
+      const cap = this.meshFrom('return top' + w.id, capP, capI, capU, f, false);
+      cap.material = this.mats.get('deckPly'); cap.parent = root; cap.receiveShadows = true; cap.isPickable = false;
+      this.returns.push({ w: w.id, f, end, dir, len: best });
+    }
+    // squared timber posts frame the rope walls
+    if (disciplineOf(f) !== 'autobelay' && f.def.group === 'Roped') for (const u of [0, W]) {
+      const q = wallLocalToWorld(f, u, f.height / 2 + 0.1, (back + 0.06) / 2);
+      const post = MeshBuilder.CreateBox('post', { width: 0.26, height: f.height + 0.2, depth: 0.12 - back }, scene);
+      post.position.set(q.x, q.y, q.z); post.rotation.y = rotYaw(w.rot);
+      post.material = this.mats.get('post'); post.parent = root; post.isPickable = false; post.receiveShadows = true;
+      this.shadow?.addShadowCaster(post);
+    }
     // edge trim along panel border for a finished look
     for (const u of [0, W]) {
       const pts: Vector3[] = [];
       for (const s of sBreaks) { surfaceLocal(f.shape, u, s, p); const q = wallLocalToWorld(f, p.x, p.y, p.z, new V3()); pts.push(new Vector3(q.x, q.y, q.z)); }
-      const t = MeshBuilder.CreateTube('trim', { path: pts, radius: 0.035, tessellation: 6 }, scene);
-      t.material = this.mats.get('trim_'+w.color); t.parent = root; t.isPickable = false;
+      const t = MeshBuilder.CreateTube('trim', { path: pts, radius: 0.022, tessellation: 6 }, scene);
+      t.material = this.mats.get('laminate'); t.parent = root; t.isPickable = false;
     }
 
     // ---------- floor padding ----------
     const matH = f.matH;
     const padFront = f.pl.d - f.baseZ;
     if (matH > 0.1) {
-      matField(f,root,this.mats,this.shadow);
-    } else {
+      // chamfer only the corners that stand clear of a neighbouring mat
+      const free = (u: number) => {
+        const q = wallLocalToWorld(f, u, 0, padFront - 0.5, new V3());
+        return !this.all.some((o) => { if (o === w) return false; const r = wallWorldRect(o); return q.x > r.x0 - 0.1 && q.x < r.x1 + 0.1 && q.z > r.z0 - 0.1 && q.z < r.z1 + 0.1; });
+      };
+      matField(f, root, this.mats, this.shadow, free(W + 0.4), free(-0.4));
+    } else if (!f.def.autoBelay) {
       const rub = MeshBuilder.CreateBox('rub' + w.id, { width: W, height: 0.03, depth: padFront }, scene);
       const c = wallLocalToWorld(f, W / 2, 0.015, padFront / 2, new V3());
       rub.position.set(c.x, c.y, c.z);
@@ -174,12 +266,27 @@ export class WallRenderer {
       rub.setVerticesData('uv',uv);
       rub.receiveShadows = true; rub.parent = root; rub.isPickable = false;
     }
+    if (f.def.discipline === 'toprope' || f.def.discipline === 'lead') {
+      const r = new RNG(w.id * 7 + 1);
+      for (let k = 0; k < Math.max(1, Math.round(W / 5)); k++) {
+        const c = wallLocalToWorld(f, W * (k + 0.55) / Math.max(1, Math.round(W / 5)) + r.range(-0.4, 0.4), matH, padFront - 1.0, new V3());
+        const path: Vector3[] = [];
+        for (let i = 0; i <= 90; i++) { const a = i * 0.42, q = 0.17 + 0.1 * Math.sin(i * 0.9) * Math.cos(i * 0.31) + 0.05 * Math.sin(i * 2.1); path.push(new Vector3(c.x + Math.cos(a) * q * 1.25, c.y + 0.02 + 0.05 * Math.abs(Math.sin(i * 0.77)), c.z + Math.sin(a) * q)); }
+        const coil = MeshBuilder.CreateTube('rope coil', { path, radius: 0.014, tessellation: 5 }, scene);
+        coil.material = this.mats.get(k % 2 ? 'ropeBlue' : 'ropeDark'); coil.parent = root; coil.isPickable = false; coil.receiveShadows = true;
+        this.shadow?.addShadowCaster(coil);
+      }
+    }
     // ---------- roped equipment ----------
     const disc = f.def.discipline;
     if (disc === 'toprope' || disc === 'lead' || disc === 'autobelay') {
       for (const r of w.routes) {
         const u = (r.lane[0] + r.lane[1]) / 2;
-        const an = wallPoint(f, u, L - 0.15).addScaled(wallNormal(f, u, L - 0.15), 0.06);
+        const an = disc === 'toprope' ? ropeAnchor(f, u) : wallPoint(f, u, L - 0.15).addScaled(wallNormal(f, u, L - 0.15), 0.06);
+        if (disc === 'toprope' && f.shape.relief) {
+          const q = wallPoint(f, u, L - 0.1), arm = MeshBuilder.CreateTube('bracket', { path: [new Vector3(q.x, q.y + 0.06, q.z), new Vector3(an.x, an.y + 0.05, an.z)], radius: 0.028, tessellation: 6 }, scene);
+          arm.material = this.mats.get('webbing'); arm.parent = root; arm.isPickable = false; this.shadow?.addShadowCaster(arm);
+        }
         const anchor = MeshBuilder.CreateTorus('anc', { diameter: 0.08, thickness: 0.015, tessellation: 10 }, scene);
         anchor.position.set(an.x, an.y, an.z); anchor.material = this.mats.get('steelLight'); anchor.parent = root; anchor.isPickable = false;
         if (disc === 'autobelay') {
@@ -191,12 +298,12 @@ export class WallRenderer {
           hanging.parent=root;
           this.gates.set(r.id,hanging);
           hanging.onDisposeObservable.add(()=>this.gates.delete(r.id));
-          const base = wallPoint(f, u, 0.0).addScaled(wallNormal(f, u, 0.5), 0.7);
-          const path = [new Vector3(an.x, an.y, an.z), new Vector3(base.x, 1.2, base.z), new Vector3(base.x + 0.1, 0.05, base.z + 0.1)];
-          const rope = MeshBuilder.CreateTube('idleRope', { path, radius: 0.0095, tessellation: 5 }, scene);
+          const base = wallPoint(f, u, 0.0).addScaled(wallNormal(f, u, 0.02), 0.85);
+          const path = [new Vector3(an.x, an.y, an.z), new Vector3(base.x, 1.2, base.z), new Vector3(base.x + 0.1, matH + 0.02, base.z + 0.1)];
+          const rope = MeshBuilder.CreateTube('idleRope', { path, radius: 0.013, tessellation: 5 }, scene);
           rope.material = this.mats.get((r.id % 2) ? 'rope' : 'ropeBlue'); rope.parent = hanging; rope.isPickable = false;
-          const path2 = [new Vector3(an.x, an.y, an.z), new Vector3(base.x - 0.12, 1.0, base.z - 0.05), new Vector3(base.x - 0.15, 0.05, base.z + 0.05)];
-          const rope2 = MeshBuilder.CreateTube('idleRope2', { path: path2, radius: 0.0095, tessellation: 5 }, scene);
+          const path2 = [new Vector3(an.x, an.y, an.z), new Vector3(base.x - 0.12, 1.0, base.z - 0.05), new Vector3(base.x - 0.15, matH + 0.02, base.z + 0.05)];
+          const rope2 = MeshBuilder.CreateTube('idleRope2', { path: path2, radius: 0.013, tessellation: 5 }, scene);
           rope2.material = rope.material; rope2.parent = hanging; rope2.isPickable = false;
         }
         if (disc === 'lead') {
@@ -207,6 +314,16 @@ export class WallRenderer {
           }
         }
       }
+    }
+    // laminated route cards at reading height
+    for (const r of w.routes) {
+      const u = Math.max(0.35, Math.min(W - 0.35, r.lane[0] + 0.3 + ((r.id * 7) % 5) * 0.12)), sc = disc === 'boulder' || disc === 'kids' ? 0.95 : 1.15;
+      const q = wallPoint(f, u, sc + matH).addScaled(wallNormal(f, u, sc + matH), 0.012);
+      const card = this.card(r.id % 4).createInstance('card');
+      card.position.set(q.x, q.y, q.z);
+      const nn = wallNormal(f, u, sc + matH);
+      card.rotation.set(Math.asin(Math.max(-1, Math.min(1, nn.y))), Math.atan2(-nn.x, -nn.z), 0);
+      card.parent = root; card.isPickable = false;
     }
     // pick proxy: the panel itself
     panel.isPickable = true;
@@ -220,7 +337,7 @@ export class WallRenderer {
       const n=wallNormal(f,h.u,h.s),up=wallUp(f,h.u,h.s), right=V3.cross(up,n).normalize();
       const p=wallPoint(f,h.u,h.s).addScaled(n,0.004);
       const size=h.size*(h.shape==='foot'?0.069:0.152);
-      dust.imprint(p,right,up,size*1.16,size*0.82,0.58);
+      dust.imprint(p,right,up,size*1.16,size*0.82,0.28);
       if(++count%3===0 && size>0.084 && h.u>0.24 && h.u<W-0.24 && h.s<L-0.25){
         p.addScaled(up,size*0.67);
         dust.imprint(p,right,up,size*1.27,size*0.81,0.18,true);
@@ -255,8 +372,8 @@ export class WallRenderer {
   }
 
   private rebuildHolds(walls: ClimbWall[]) {
-    const buckets = new Map<HoldShape, { m: number[]; c: number[] }>();
-    for (const s of HOLD_SHAPES) buckets.set(s, { m: [], c: [] });
+    const buckets = new Map<HoldShape | 'bean', { m: number[]; c: number[] }>();
+    for (const s of [...HOLD_SHAPES, 'bean'] as const) buckets.set(s, { m: [], c: [] });
     const mtx = new Matrix(), q = new Quaternion(), sc = new Vector3(), tr = new Vector3();
     const rot = Matrix.Identity();
     const n = new V3(), up = new V3(), p = new V3();
@@ -274,6 +391,7 @@ export class WallRenderer {
       for (const r of w.routes) {
         const col = holdColorCache[r.color % holdColorCache.length];
         for (const h of r.holds) {
+          if (h.volume && f.def.discipline !== 'boulder') continue; // the folded panels do this job on rope walls
           let u=h.u,t=h.s, k=h.shape==='rung'?1:h.size;
           if(h.volume){
             let best=-Infinity,room=0;
@@ -312,8 +430,66 @@ export class WallRenderer {
             const v=volumeColors[(r.id+r.holds.indexOf(h))%3];
             b.c.push(v.r,v.g,v.b,1);
           }
+          else if (h.foot && (h.u * 97 + h.s * 53) % 1 < 0.7) {
+            // most foot chips are shared between routes, so they come in any colour
+            const m = holdColorCache[Math.floor(((h.u * 31 + h.s * 17) % 1) * 7)];
+            b.c.push(m.r, m.g, m.b, 1);
+          }
           else b.c.push(col.r, col.g, col.b, 1);
         }
+      }
+    }
+    // Fill between the set lines with a scatter of mixed colours, like a gym that
+    // has been set many times over. They keep clear of every hold on a route.
+    const mixed = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'teal'].map((id) => holdColorCache[HOLD_COLORS.findIndex((c) => c.id === id)]);
+    for (const w of walls) {
+      const f = wallFrame(w), disc = f.def.discipline;
+      if (f.def.style !== 'free' || !w.routes.length) continue;
+      const boulder = disc === 'boulder' || disc === 'kids';
+      const rng = new RNG(w.id * 977 + 11);
+      const taken = w.routes.flatMap((r) => r.holds.map((h) => ({ u: h.u, s: h.s, r: h.volume ? 0.42 : h.foot ? 0.08 : 0.15 * h.size, chip: h.foot && !h.volume })));
+      const tries = Math.round(w.width * f.length * (boulder ? 9 : 7));
+      for (let k = 0; k < tries; k++) {
+        const u = rng.range(0.25, w.width - 0.25), t = rng.range(f.matH + 0.35, f.length - 0.3);
+        const macro = boulder && k < tries * 0.45;
+        const size = macro ? rng.range(1.15, 1.95) : rng.range(0.75, 1.3);
+        const rad = 0.17 * size + (macro ? 0.07 : 0.2);
+        if (taken.some((o) => !(macro && o.chip) && Math.hypot(o.u - u, o.s - t) < o.r + rad)) continue;
+        taken.push({ u, s: t, r: 0.17 * size, chip: false });
+        const shape = macro ? 'bean' as const : rng.pick(['jug', 'edge', 'pocket', 'sloper', 'pinch', 'crimp'] as HoldShape[]);
+        wallPoint(f, u, t, p); wallNormal(f, u, t, n); wallUp(f, u, t, up);
+        const right = V3.cross(up, n).normalize();
+        const a = rng.range(-0.9, 0.9), c = Math.cos(a), sn = Math.sin(a);
+        Matrix.FromValuesToRef(right.x * c - up.x * sn, right.y * c - up.y * sn, right.z * c - up.z * sn, 0, up.x * c + right.x * sn, up.y * c + right.y * sn, up.z * c + right.z * sn, 0, n.x, n.y, n.z, 0, 0, 0, 0, 1, rot);
+        rot.decompose(undefined, q);
+        sc.set(size, size, size); tr.set(p.x, p.y, p.z);
+        Matrix.ComposeToRef(sc, q, tr, mtx);
+        const b = buckets.get(shape)!;
+        for (let i = 0; i < 16; i++) b.m.push(mtx.m[i]);
+        const col = rng.pick(mixed);
+        b.c.push(col.r, col.g, col.b, 1);
+      }
+    }
+    for (const r of this.returns) {
+      if (!walls.some((w) => w.id === r.w)) continue;
+      const rng = new RNG(r.w * 31 + 5), f = r.f, taken: { t: number; s: number; r: number }[] = [];
+      const boulder = f.def.discipline === 'boulder';
+      for (let k = 0; k < r.len * f.length * 8; k++) {
+        const t = rng.range(0.35, r.len - 0.35), s = rng.range(f.matH + 0.4, f.length - 0.35), size = boulder && k % 2 ? rng.range(1.2, 1.9) : rng.range(0.8, 1.3);
+        if (taken.some((o) => Math.hypot(o.t - t, o.s - s) < o.r + 0.16 * size + 0.22)) continue;
+        taken.push({ t, s, r: 0.16 * size });
+        wallPoint(f, r.end, s, p); p.x += r.dir.x * t; p.z += r.dir.z * t;
+        const inn = r.end ? r.end - 0.001 : 0.001;
+        wallNormal(f, inn, s, n); wallUp(f, inn, s, up);
+        // flatten out the neighbouring facet's sideways lean
+        const lean = n.dot(r.dir); n.addScaled(r.dir, -lean).normalize();
+        const right = V3.cross(up, n).normalize(), a = rng.range(-0.8, 0.8), c = Math.cos(a), sn = Math.sin(a);
+        Matrix.FromValuesToRef(right.x * c - up.x * sn, right.y * c - up.y * sn, right.z * c - up.z * sn, 0, up.x * c + right.x * sn, up.y * c + right.y * sn, up.z * c + right.z * sn, 0, n.x, n.y, n.z, 0, 0, 0, 0, 1, rot);
+        rot.decompose(undefined, q); sc.set(size, size, size); tr.set(p.x, p.y, p.z);
+        Matrix.ComposeToRef(sc, q, tr, mtx);
+        const b = buckets.get(boulder && k % 2 ? 'bean' : rng.pick(['jug', 'edge', 'sloper', 'jug'] as HoldShape[]))!, col = rng.pick(mixed);
+        for (let i = 0; i < 16; i++) b.m.push(mtx.m[i]);
+        b.c.push(col.r, col.g, col.b, 1);
       }
     }
     for (const [s, b] of buckets) {

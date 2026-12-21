@@ -109,7 +109,21 @@ export interface ScenarioDef {
 
 export const SCENARIOS: ScenarioDef[] = [
   {
-    id: 'local', name: 'The Local Wall', subtitle: 'Scenario 1', style: 'industrial',
+    id: 'hackney', name: 'Hackney, East London', subtitle: 'Level 1', style: 'industrial',
+    desc: 'A brick warehouse off the high street, freshly fitted out with auto-belays, top ropes, a big bouldering wall and a hangboard mezzanine. The crowd loves it. Now make it pay.',
+    lot: { w: 36, h: 32, plot: 4, startPlots: [1, 2, 3, 4, 5].flatMap((z) => [1, 2, 3, 4, 5].map((x) => [x, z] as [number, number])), plotCost: 9000, rent: 0.55 },
+    money: 42150, rep: 2.4, members: 85, difficulty: 1, preset: 'hackney', research: ['r_ropes', 'r_autobelay', 'r_fingerboard', 'r_strength', 'r_cafe', 'r_features', 'r_holds2', 'r_volumes'],
+    objectives: [
+      { label: 'Fit 2 customer toilets', kind: 'objects', target: 2, param: 'toilet', star: 1 },
+      { label: 'Reach 130 active members', kind: 'members', target: 130, star: 2 },
+      { label: 'Build a Lead wall', kind: 'walls_disc', target: 1, param: 'lead', star: 3 },
+      { label: 'Have 2 profitable months', kind: 'profitableMonths', target: 2, star: 4 },
+      { label: 'Reach a 4-star reputation', kind: 'stars', target: 4, star: 5 },
+    ],
+    catchment: 520, marketDemand: 1.3, priceTolerance: 1.2, abilityMix: 1.1,
+  },
+  {
+    id: 'local', name: 'The Local Wall', subtitle: 'Level 2', style: 'industrial',
     desc: 'A small, slightly tired bouldering centre on an industrial estate. Old holds, worn mats, a loyal but shrinking crowd. Modernise it and turn a profit.',
     lot: { w: 64, h: 40, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3]], plotCost: 14000, rent: 0.22 },
     money: 42000, rep: 1.2, members: 45, difficulty: 1, preset: 'local', research: [],
@@ -123,7 +137,7 @@ export const SCENARIOS: ScenarioDef[] = [
     catchment: 300, marketDemand: 1, priceTolerance: 1, abilityMix: 1,
   },
   {
-    id: 'urban', name: 'Urban Climbing Destination', subtitle: 'Scenario 2', style: 'urban', unlockAfter: 'local',
+    id: 'urban', name: 'Urban Climbing Destination', subtitle: 'Level 3', style: 'urban', unlockAfter: 'local',
     desc: 'A converted warehouse in the city centre. Rent is steep and space is tight, but customers will pay for a premium experience.',
     lot: { w: 40, h: 40, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3], [3, 3]], locked: [[0, 0], [4, 0], [0, 4], [4, 4]], plotCost: 38000, rent: 0.95 },
     money: 90000, rep: 1.5, members: 30, difficulty: 1.1, preset: 'urban', research: ['r_cafe'],
@@ -137,7 +151,7 @@ export const SCENARIOS: ScenarioDef[] = [
     catchment: 650, marketDemand: 1.5, priceTolerance: 1.45, abilityMix: 1.1,
   },
   {
-    id: 'mega', name: 'The Mega Gym', subtitle: 'Scenario 3', style: 'modern', unlockAfter: 'urban',
+    id: 'mega', name: 'The Mega Gym', subtitle: 'Level 4', style: 'modern', unlockAfter: 'urban',
     desc: 'A huge out-of-town site with room for everything: bouldering, lead, training, café and retail. Managing complexity is the challenge.',
     lot: { w: 84, h: 60, plot: 12, startPlots: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3], [3, 3]], plotCost: 30000, rent: 0.2 },
     money: 160000, rep: 1.0, members: 0, difficulty: 1.15, preset: 'empty', research: ['r_ropes'],
@@ -151,7 +165,7 @@ export const SCENARIOS: ScenarioDef[] = [
     catchment: 1150, marketDemand: 1.25, priceTolerance: 1.05, abilityMix: 1,
   },
   {
-    id: 'comp', name: 'Competition Centre', subtitle: 'Scenario 4', style: 'modern', unlockAfter: 'mega',
+    id: 'comp', name: 'Competition Centre', subtitle: 'Level 5', style: 'modern', unlockAfter: 'mega',
     desc: 'Backed by the federation, build a high-performance centre. Attract elite athletes, employ specialist coaches and host major competitions.',
     lot: { w: 72, h: 48, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3]], plotCost: 26000, rent: 0.24 },
     money: 210000, rep: 2.0, members: 60, difficulty: 1.2, preset: 'comp', research: ['r_ropes', 'r_holds2', 'r_fingerboard'],
@@ -165,7 +179,7 @@ export const SCENARIOS: ScenarioDef[] = [
     catchment: 520, marketDemand: 0.95, priceTolerance: 1.15, abilityMix: 1.8,
   },
   {
-    id: 'community', name: 'Community Project', subtitle: 'Scenario 5', style: 'scandi', unlockAfter: 'local',
+    id: 'community', name: 'Community Project', subtitle: 'Level 6', style: 'scandi', unlockAfter: 'local',
     desc: 'A charity-backed centre in a town without a climbing wall. Tight budget, but grants reward inclusive programmes for beginners, schools and families.',
     lot: { w: 56, h: 40, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2]], plotCost: 9000, rent: 0.2 },
     money: 26000, rep: 0.8, members: 10, difficulty: 0.95, preset: 'community', research: [],

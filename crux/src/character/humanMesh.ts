@@ -164,24 +164,28 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     s = body.height / 1.75;
   const L = computeJoints({
     ...body,
-    headScale: 1.82 * s ** 0.45,
-    shoulder: body.shoulder * 1.14,
-    hip: body.hip * 1.04,
-    legRatio: 0.874 * body.legRatio,
+    headScale: 1.2 * s ** 0.45,
+    shoulder: body.shoulder * 1.03,
+    hip: body.hip * 0.98,
+    legRatio: 0.965 * body.legRatio,
   });
   const J = L.joints;
+  // Radii below were drawn for a big-headed figure; these bring them to life size.
+  const HEAD = 1.2 / 1.82, LIMB = 0.83, TORSO = 0.87;
+  const girth = (b: B) => s * (b === B.head ? HEAD : b >= B.clavL ? LIMB : TORSO);
   const palette: RGB[] = [
-    [0.94, 0.69, 0.25],
-    [0.29, 0.63, 0.59],
-    [0.8, 0.35, 0.27],
-    [0.33, 0.51, 0.68],
-    [0.52, 0.6, 0.37],
-    [0.9, 0.86, 0.77],
+    [0.84, 0.66, 0.22],
+    [0.24, 0.53, 0.5],
+    [0.72, 0.29, 0.24],
+    [0.3, 0.48, 0.66],
+    [0.9, 0.87, 0.81],
+    [0.17, 0.32, 0.43],
+    [0.34, 0.58, 0.72],
   ];
   const skin = shade(lin(ap.skin), 1.17),
     hair = lin(ap.hair);
   const shirt = lin(ap.top === 'staff' ? ap.topColor : palette[Math.abs(ap.seed) % palette.length]);
-  const pants = lin(mix(ap.bottomColor, [0.35, 0.37, 0.41], 0.27));
+  const pants = lin(mix(ap.bottomColor, ap.seed % 3 === 1 ? [0.5, 0.43, 0.33] : [0.26, 0.28, 0.31], 0.62));
   const ink: RGB = [0.029, 0.019, 0.017],
     rubber: RGB = [0.027, 0.031, 0.035];
   const pale: RGB = [0.84, 0.78, 0.65];
@@ -200,8 +204,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
       c: at(a, end, u),
       t,
       front: Math.abs(t.z) > 0.96 ? up : front,
-      rx: s * rx,
-      rz: s * rz,
+      rx: girth(b) * rx,
+      rz: girth(b) * rz,
       b0: b,
       b1: b,
       w1: 0,
@@ -219,7 +223,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
       const a = (Math.PI * j) / v;
       rings.push([(1 - Math.cos(a)) / 2, x * Math.sin(a), z * Math.sin(a)]);
     }
-    lathe(b, p.clone().addScaled(d, -s * y), p.clone().addScaled(d, s * y), c, rings, n);
+    lathe(b, p.clone().addScaled(d, -girth(b) * y), p.clone().addScaled(d, girth(b) * y), c, rings, n);
   }
   function band(b: B, p: V3, q: V3, rx: number, rz: number, c: RGB, segments = 16, rib = 0) {
     lathe(
@@ -270,8 +274,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
         c: at(waist, neck, u),
         t: up,
         front,
-        rx: x * breadth * s,
-        rz: z! * breadth * s,
+        rx: x * breadth * s * TORSO,
+        rz: z! * breadth * s * TORSO,
         b0: top ? B.spine : B.pelvis,
         b1: top ? B.chest : B.spine,
         w1: clamp(top ? (u - 0.26) / 0.41 : u / 0.26, 0, 1),
@@ -296,8 +300,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
         c: u <= 1 ? at(a, e, u) : at(e, h, u - 1),
         t: new V3(0, -1, 0),
         front,
-        rx: x * s,
-        rz: z * s,
+        rx: x * s * LIMB,
+        rz: z * s * LIMB,
         b0: b,
         b1: b + 1,
         w1: w,
@@ -384,8 +388,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     oval(foot, off(shoe, 0, -0.01, 0.097), 0.07, 0.036, 0.052, rubber);
     for (const z of [0, 0.044]) oval(foot, off(shoe, 0, 0.034, z), 0.079, 0.033, 0.016, rubber);
   }
-  const face = off(L.headCenter, 0, -0.011, 0.012);
-  const head = (x: number, y: number, z: number) => off(face, x, y, z);
+  const face = off(L.headCenter, 0, -0.007, 0.012);
+  const head = (x: number, y: number, z: number) => off(face, x * HEAD, y * HEAD, z * HEAD);
   oval(B.head, face, 0.198, 0.218, 0.19, skin, 26);
   for (const d of [-1, 1]) {
     oval(B.head, head(d * 0.19, -0.025, 0), 0.035, 0.047, 0.029, skin);
@@ -421,24 +425,18 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     if (['bun', 'ponytail', 'braid'].includes(ap.hairStyle))
       oval(B.head, head(0, 0.03, -0.234), 0.087, ap.hairStyle === 'bun' ? 0.092 : 0.163, 0.096, hair, 16);
   }
-  if (hat) {
-    const wool = lin(ap.seed % 2 ? [0.23, 0.28, 0.35] : [0.43, 0.49, 0.3]);
-    lathe(
-      B.head,
-      head(0, 0.042, -0.011),
-      head(0, 0.296, -0.011),
-      wool,
-      [
-        [0, 0.217],
-        [0.4, 0.223],
-        [0.65, 0.195],
-        [0.88, 0.129],
-        [0.977, 0.054],
-      ],
-      36,
-      0.0018,
-    );
-    band(B.head, head(0, 0.05, -0.009), head(0, 0.127, -0.009), 0.234, 0.236, shade(wool, 0.86), 36, 0.0018);
+  if (hat && ap.seed % 5 < 3) {
+    // climbing helmet: smooth shell, rim and vents
+    const shell = lin(ap.seed % 2 ? [0.93, 0.6, 0.12] : [0.88, 0.45, 0.13]);
+    lathe(B.head, head(0, 0.03, -0.008), head(0, 0.285, -0.008), shell, [
+      [0, 0.232, 0.245], [0.12, 0.24, 0.252], [0.4, 0.226, 0.236], [0.68, 0.183, 0.192], [0.88, 0.115, 0.121], [0.98, 0.045, 0.048],
+    ], 24);
+    band(B.head, head(0, 0.022, -0.004), head(0, 0.058, -0.004), 0.246, 0.26, shade(shell, 0.72), 24);
+    for (const d of [-1, 1]) oval(B.head, head(d * 0.1, 0.215, 0.06), 0.018, 0.012, 0.07, shade(shell, 0.4), 8);
+  } else if (hat) {
+    const wool = lin(ap.seed % 2 ? [0.23, 0.28, 0.35] : [0.36, 0.42, 0.44]);
+    lathe(B.head, head(0, 0.042, -0.011), head(0, 0.262, -0.011), wool, [[0, 0.217], [0.4, 0.223], [0.65, 0.195], [0.88, 0.129], [0.977, 0.054]], 30, 0.0018);
+    band(B.head, head(0, 0.05, -0.009), head(0, 0.115, -0.009), 0.234, 0.236, shade(wool, 0.86), 30, 0.0018);
   }
   // ---------------- finalize ----------------
   const positions = new Float32Array(bd.pos);

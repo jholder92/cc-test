@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { GameMessage } from '../sim/types';
 import { DAYS } from '../sim/types';
 import type { Ctx } from './GameScreen';
-import { Icon, ICONS, Stars, clock, money, moneyK } from './common';
-const ICON_PATHS = (n: string) => ICONS[n];
+import { Icon, Stars, clock, money, moneyK } from './common';
 import { activeMembers, metric, resolveDilemma } from '../sim/progress';
 import { SCENARIOS } from '../content/progression';
 import { gymCapacity } from '../sim/daily';
@@ -15,13 +14,11 @@ const repLabel = (r: number) => r < 1 ? 'Brand New' : r < 2 ? 'Quiet Spot' : r <
 
 const Glyph = {
   people: <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" fill="currentColor" /><circle cx="16.5" cy="9" r="2.6" fill="currentColor" opacity=".7" /><path d="M3 19c0-3.5 2.7-6 6-6s6 2.5 6 6z" fill="currentColor" /><path d="M14 19c.3-2.6-.6-4.4-1.6-5.4 3.8-1 7.6 1 7.6 5.4z" fill="currentColor" opacity=".7" /></svg>,
-  sun: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="#F9D315" /><g stroke="#F9D315" strokeWidth="2" strokeLinecap="round">{[0, 45, 90, 135, 180, 225, 270, 315].map((a) => <line key={a} x1={12 + Math.cos(a * Math.PI / 180) * 7} y1={12 + Math.sin(a * Math.PI / 180) * 7} x2={12 + Math.cos(a * Math.PI / 180) * 9.5} y2={12 + Math.sin(a * Math.PI / 180) * 9.5} />)}</g></svg>,
-  moon: <svg viewBox="0 0 24 24"><path d="M15 3a8.5 8.5 0 107 12A7 7 0 0115 3z" fill="#DCE4EC" /></svg>,
-  smile: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#52C41A" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8 14c2 2.6 6 2.6 8 0" stroke="#1d2433" strokeWidth="1.8" fill="none" strokeLinecap="round" /></svg>,
-  meh: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#F9D315" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8.5 15h7" stroke="#1d2433" strokeWidth="1.8" strokeLinecap="round" /></svg>,
-  sad: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#FF6B1A" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8 16.5c2-2.4 6-2.4 8 0" stroke="#1d2433" strokeWidth="1.8" fill="none" strokeLinecap="round" /></svg>,
-  cash: <svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2" fill="#52C41A" /><circle cx="12" cy="12" r="3" fill="#2f7d12" /><rect x="4.5" y="8" width="2" height="2" rx="1" fill="#2f7d12" /><rect x="17.5" y="14" width="2" height="2" rx="1" fill="#2f7d12" /></svg>,
-  star: <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="#F9D315" /></svg>,
+  clock: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M12 7v5.3l3.4 2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>,
+  smile: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#f5b83d" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8 14c2 2.6 6 2.6 8 0" stroke="#1d2433" strokeWidth="1.8" fill="none" strokeLinecap="round" /></svg>,
+  meh: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#e9c46a" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8.5 15h7" stroke="#1d2433" strokeWidth="1.8" strokeLinecap="round" /></svg>,
+  sad: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#e07a4a" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8 16.5c2-2.4 6-2.4 8 0" stroke="#1d2433" strokeWidth="1.8" fill="none" strokeLinecap="round" /></svg>,
+  star: <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="#f5b83d" /></svg>,
 };
 
 /** Title strip: game · level · climbers · clock · satisfaction. */
@@ -39,14 +36,14 @@ export function TopBar({ ctx }: { ctx: Ctx }) {
   return (
     <div className="titlebar">
       <span className="brand">CLIMBING GYM TYCOON</span>
-      <span className="div" />
       <span className="level">{level}: {(scen?.name ?? st.gymName).toUpperCase()}</span>
-      <span className="div" />
-      <span className="chip" title={`${guests} climbers inside; comfortable capacity ${cap}`} onClick={() => ctx.openPanel('people')}>
-        <i className="g">{Glyph.people}</i><b className={guests > cap ? 'warn' : ''}>{guests}</b> / {cap} Climbers
+      <span className="right">
+        <span className="chip" title={`${guests} climbers inside; comfortable capacity ${cap}`} onClick={() => ctx.openPanel('people')}>
+          <i className="g">{Glyph.people}</i><span className={guests > cap ? 'warn' : ''}>{guests}</span> / {cap} <span className="wide">Climbers</span>
+        </span>
+        <span className="chip" title={`${DAYS[st.day % 7]}, ${day ? 'daytime' : 'evening'}`}><i className="g">{Glyph.clock}</i>Day {st.day + 1} - {clock(st.minute)}</span>
+        <span className="chip" onClick={() => ctx.openPanel('rep')} title="Average satisfaction over the last week"><i className="g">{satPct >= 70 ? Glyph.smile : satPct >= 50 ? Glyph.meh : Glyph.sad}</i><span className="wide">Satisfaction: </span>{satPct}%</span>
       </span>
-      <span className="chip" title={DAYS[st.day % 7]}><i className="g">{day ? Glyph.sun : Glyph.moon}</i>Day {st.day + 1} - <b>{clock(st.minute)}</b></span>
-      <span className="chip" onClick={() => ctx.openPanel('rep')}><i className="g">{satPct >= 70 ? Glyph.smile : satPct >= 50 ? Glyph.meh : Glyph.sad}</i>Satisfaction: <b>{satPct}%</b></span>
     </div>
   );
 }
@@ -59,17 +56,18 @@ export function CashBar({ ctx }: { ctx: Ctx }) {
   return (
     <div className="cashbar">
       <span className="chip big" onClick={() => ctx.openPanel('finance')} title="Open finances">
-        <i className="g">{Glyph.cash}</i><b className={st.money < 0 ? 'bad' : ''}>{st.sandbox?.infiniteMoney || st.cheatMoney ? '∞' : money(st.money)}</b>
+        <b className={st.money < 0 ? 'bad' : ''}>{st.sandbox?.infiniteMoney || st.cheatMoney ? '∞' : money(st.money)}</b>
       </span>
       <span className="div" />
       <span className="chip big" onClick={() => ctx.openPanel('rep')} title="Reputation">
-        <i className="g">{Glyph.star}</i><b>{st.reputation.toFixed(1)}</b><span className="muted">({repLabel(st.reputation)})</span>
+        <i className="g">{Glyph.star}</i><span>{st.reputation.toFixed(1)} ({repLabel(st.reputation)})</span>
       </span>
       <span className="div" />
       <span className="chip dim" onClick={() => ctx.openPanel('people')} title="Active members">{activeMembers(st)} members</span>
+      <span className="div" />
       <div className="speed">
         <button className={sim.paused ? 'on' : ''} onClick={() => { sim.paused = !sim.paused; audio.play('click'); }} title="Pause (Space)"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M8 5v14M16 5v14" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg></button>
-        {speeds.map((sp, i) => <button key={sp} className={!sim.paused && sim.speed === sp ? 'on' : ''} onClick={() => { sim.paused = false; sim.speed = sp; audio.play('click'); }} title={`Speed ${sp}× (${i + 1})`}>{'▶'.repeat(Math.min(3, i + 1))}{i === 3 ? '+' : ''}</button>)}
+        {speeds.map((sp, i) => <button key={sp} className={!sim.paused && sim.speed === sp ? 'on' : ''} onClick={() => { sim.paused = false; sim.speed = sp; audio.play('click'); }} title={`Speed ${sp}× (${i + 1})`}>{[1, 3, 8, 20][i]}×</button>)}
       </div>
     </div>
   );
@@ -85,7 +83,7 @@ export function Objectives({ ctx }: { ctx: Ctx }) {
   const toggle = (e: { stopPropagation(): void }) => { e.stopPropagation(); setOpen(!open); localStorage.setItem('crux.objectives', open ? 'closed' : 'open'); };
   return (
     <div className={`objectives ${open ? '' : 'closed'}`} onClick={() => ctx.openPanel('goals')} title="Open goals">
-      <div className="oh"><span>Objectives</span><span className="dim">{done}/{list.length}</span>
+      <div className="oh"><span>{st.scenarioId === 'sandbox' ? '' : `Level ${SCENARIOS.findIndex((x) => x.id === st.scenarioId) + 1} `}Objectives:</span><span className="dim">{done}/{list.length}</span>
         <button className="collapse" onClick={toggle} title={open ? 'Collapse' : 'Expand'}>{open ? '−' : '+'}</button></div>
       {open && list.map((o) => (
         <div key={o.id} className={`obj ${o.done ? 'done' : ''}`}>
@@ -102,52 +100,62 @@ export function RadialMenu({ ctx, drawer, setDrawer, panel, setPanel }: {
   ctx: Ctx; drawer: string | null; setDrawer: (d: DrawerKey | null, cat?: string) => void; panel: PanelId | null; setPanel: (p: PanelId | null) => void;
 }) {
   const t = ctx.tool.kind;
-  const items: { id: string; label: string; icon: string; on: boolean; fn: () => void; color: string }[] = [
-    { id: 'build', label: 'Build', icon: 'build', color: '#FF6B1A', on: drawer === 'build', fn: () => setDrawer(drawer === 'build' ? null : 'build') },
-    { id: 'walls', label: 'Wall Editor', icon: 'wall', color: '#1A73E8', on: drawer === 'walls:Bouldering', fn: () => setDrawer(drawer === 'walls:Bouldering' ? null : 'walls', 'Bouldering') },
-    { id: 'holds', label: 'Holds', icon: 'routes', color: '#FF2A75', on: panel === 'routes', fn: () => setPanel(panel === 'routes' ? null : 'routes') },
-    { id: 'ropes', label: 'Ropes', icon: 'ropes', color: '#F9D315', on: drawer === 'walls:Roped', fn: () => setDrawer(drawer === 'walls:Roped' ? null : 'walls', 'Roped') },
-    { id: 'training', label: 'Training', icon: 'hang', color: '#52C41A', on: drawer === 'walls:Training', fn: () => setDrawer(drawer === 'walls:Training' ? null : 'walls', 'Training') },
-    { id: 'staff', label: 'Staff', icon: 'staff', color: '#722ED1', on: panel === 'staff', fn: () => setPanel(panel === 'staff' ? null : 'staff') },
-    { id: 'finance', label: 'Finance', icon: 'finance', color: '#0F9D8A', on: panel === 'finance', fn: () => setPanel(panel === 'finance' ? null : 'finance') },
+  const go = (fn: () => void) => () => { audio.play('click'); fn(); };
+  const toggleD = (key: string, d: DrawerKey, cat?: string) => go(() => setDrawer(drawer === key ? null : d, cat));
+  const toggleP = (id: PanelId) => go(() => setPanel(panel === id ? null : id));
+  const dial = [
+    { label: 'Build', icon: 'hammer', x: 29, y: 632 - 756, on: drawer === 'build', fn: toggleD('build', 'build'), a0: 62, a1: 100 },
+    { label: 'Wall Editor', icon: 'draft', x: 90, y: 655 - 756, on: drawer === 'walls:Bouldering', fn: toggleD('walls:Bouldering', 'walls', 'Bouldering'), a0: 26, a1: 62 },
+    { label: 'Holds', icon: 'hold', x: 111, y: 717 - 756, on: panel === 'routes', fn: toggleP('routes'), a0: -20, a1: 26 },
   ];
-  const small = (id: string, label: string, on: boolean, fn: () => void, title: string) => (
-    <button className={`rchip ${on ? 'on' : ''}`} onClick={() => { audio.play('click'); fn(); }} title={title}><Icon name={id} /><span>{label}</span></button>
-  );
-  // ring of wedges around the hub (SVG, y down). Angles in degrees, 90 = straight up, 0 = right.
-  const S = 300, cx = 74, cy = S - 74, r0 = 56, r1 = 196, A0 = 100, A1 = -8;
-  const pt = (r: number, deg: number) => [cx + Math.cos((deg * Math.PI) / 180) * r, cy - Math.sin((deg * Math.PI) / 180) * r];
-  const step = (A0 - A1) / items.length;
+  const tray: { label: string; icon: string; on: boolean; fn: () => void; title: string }[] = [
+    { label: 'Ropes', icon: 'links', on: drawer === 'walls:Roped', fn: toggleD('walls:Roped', 'walls', 'Roped'), title: 'Top-rope, auto-belay and lead walls' },
+    { label: 'Training', icon: 'dumbbell', on: drawer === 'walls:Training', fn: toggleD('walls:Training', 'walls', 'Training'), title: 'Boards and training walls' },
+    { label: 'Staff', icon: 'person', on: panel === 'staff', fn: toggleP('staff'), title: 'Hire and manage staff' },
+    { label: 'Finance', icon: 'coin', on: panel === 'finance', fn: toggleP('finance'), title: 'Prices, income and loans' },
+  ];
+  const edit = [
+    { label: 'Rooms', icon: 'zone', on: drawer === 'zones', fn: toggleD('zones', 'zones'), title: 'Paint zones, partitions, doors' },
+    { label: 'Expand', icon: 'expand', on: t === 'expand', fn: go(() => { setDrawer(null); ctx.setTool(t === 'expand' ? { kind: 'select' } : { kind: 'expand' }); }), title: 'Buy neighbouring plots' },
+    { label: 'Remove', icon: 'remove', on: t === 'remove', fn: go(() => { setDrawer(null); ctx.setTool(t === 'remove' ? { kind: 'select' } : { kind: 'remove' }); }), title: 'Demolish (40% refund)' },
+  ];
+  // quarter dial: hub at (36,-36) from the corner, sectors out to R
+  const R = 118, r = 47, cx = 36, cy = 118;
+  const pt = (q: number, deg: number) => `${(cx + Math.cos((deg * Math.PI) / 180) * q).toFixed(1)},${(cy - Math.sin((deg * Math.PI) / 180) * q).toFixed(1)}`;
   return (
     <div className="radial">
-      <svg className="ring" width={S} height={S} viewBox={`0 0 ${S} ${S}`}>
-        {items.map((it, i) => {
-          const a = A0 - i * step, b = a - step, m = (a + b) / 2;
-          const [x0, y0] = pt(r0, a), [x1, y1] = pt(r1, a), [x2, y2] = pt(r1, b), [x3, y3] = pt(r0, b);
-          const d = `M${x0},${y0} L${x1},${y1} A${r1},${r1} 0 0 1 ${x2},${y2} L${x3},${y3} A${r0},${r0} 0 0 0 ${x0},${y0} Z`;
-          const [ix, iy] = pt(r0 + 24, m);
-          const [tx, ty] = pt(r0 + 44, m);
-          return (
-            <g key={it.id} className={`wedge ${it.on ? 'on' : ''}`} onClick={() => { audio.play('click'); it.fn(); }}>
-              <title>{it.label}</title>
-              <path d={d} fill={it.color} />
-              <svg x={ix - 10} y={iy - 10} width="20" height="20" viewBox="0 0 24 24" className="wi">{ICON_PATHS(it.icon)}</svg>
-              <text x={tx} y={ty} transform={`rotate(${-m} ${tx} ${ty})`} dominantBaseline="central">{it.label}</text>
-            </g>
-          );
-        })}
+      <svg className="dial" width="156" height="156" viewBox="0 0 156 156">
+        {dial.map((d) => (
+          <path key={d.label} className={`sector ${d.on ? 'on' : ''}`} onClick={d.fn}
+            d={`M${pt(r, d.a0)} L${pt(R, d.a0)} A${R},${R} 0 0 0 ${pt(R, d.a1)} L${pt(r, d.a1)} A${r},${r} 0 0 1 ${pt(r, d.a0)} Z`}><title>{d.label}</title></path>
+        ))}
+        <circle cx={cx} cy={cy} r={r} className="well" />
       </svg>
-      <button className={`hub ${t === 'select' && !drawer ? '' : 'on'}`} title="Back to select (Esc)" onClick={() => { audio.play('click'); setDrawer(null); ctx.setTool({ kind: 'select' }); }}>
-        <svg viewBox="0 0 24 24"><path d="M21 6.5a5 5 0 01-6.6 4.8L6 19.7a2 2 0 01-2.8-2.8l8.4-8.4A5 5 0 0117.5 3l-3 3 .9 2.6 2.6.9z" fill="currentColor" /></svg>
-      </button>
-      <div className="rchips">
-        {small('select', 'Select', t === 'select' && !drawer, () => { setDrawer(null); ctx.setTool({ kind: 'select' }); }, 'Select & inspect (Esc)')}
-        {small('zone', 'Rooms', drawer === 'zones', () => setDrawer(drawer === 'zones' ? null : 'zones'), 'Paint zones, partitions, doors')}
-        {small('expand', 'Expand', t === 'expand', () => { setDrawer(null); ctx.setTool(t === 'expand' ? { kind: 'select' } : { kind: 'expand' }); }, 'Buy neighbouring plots')}
-        {small('remove', 'Remove', t === 'remove', () => { setDrawer(null); ctx.setTool(t === 'remove' ? { kind: 'select' } : { kind: 'remove' }); }, 'Demolish (40% refund)')}
+      {dial.map((d) => <span key={d.label} className={`dlabel ${d.on ? 'on' : ''}`} style={{ left: d.x, bottom: -d.y - 30 }}><Solid name={d.icon} /><span>{d.label}</span></span>)}
+      <button className={`hub ${t === 'select' && !drawer ? 'on' : ''}`} title="Select & inspect (Esc)" onClick={go(() => { setDrawer(null); ctx.setTool({ kind: 'select' }); })}><Solid name="tools" /></button>
+      <div className="tray">
+        {tray.map((i) => <button key={i.label} className={i.on ? 'on' : ''} onClick={i.fn} title={i.title}><Solid name={i.icon} /><span>{i.label}</span></button>)}
+        <span className="div" />
+        {edit.map((i) => <button key={i.label} className={`small ${i.on ? 'on' : ''}`} onClick={i.fn} title={i.title}><Icon name={i.icon} /><span>{i.label}</span></button>)}
       </div>
     </div>
   );
+}
+
+/** Solid white glyphs for the main tools. */
+function Solid({ name }: { name: string }) {
+  const f = 'currentColor';
+  const art: Record<string, ReactNode> = {
+    hammer: <><path d="M9.6 3.2c3.4-.9 6.9-.3 9.5 2.2l3 2.9-3.1 3.2-2.1-2-1.5 1.5-3.1-3 .9-.9c-1.3-1.4-2.6-2.2-4.6-2.4z" fill={f} /><path d="M11.2 9.1l3 2.9-8.6 9a2 2 0 01-2.9-2.8z" fill={f} /></>,
+    draft: <><path d="M3 6.4L6.4 3l14.6 14.6-3.4 3.4z" fill={f} /><path d="M6.6 9.3l1.8-1.8M9.7 12.4l1.2-1.2M12.6 15.3l1.8-1.8M15.6 18.3l1.2-1.2" stroke="#26374a" strokeWidth="1.3" /><path d="M17.6 3L21 6.4 7.6 19.8 3 21l1.2-4.6z" fill={f} stroke="#26374a" strokeWidth="1.1" /></>,
+    hold: <path fillRule="evenodd" d="M14.6 3.4c3.4-1.2 6.6.9 6.7 4.4.1 3.6-2.2 5.2-4.7 6.5-2.3 1.2-2.7 2.7-4.4 4.7-2.3 2.6-6.8 2.3-8.6-.6-2-3.3-.3-6.8 3.1-8.4 3.3-1.6 3.6-5.1 7.9-6.6zM8.4 14.2a1.7 1.7 0 100 3.4 1.7 1.7 0 000-3.4z" fill={f} />,
+    links: <g fill="none" stroke={f} strokeWidth="2.5" strokeLinecap="round"><path d="M11.2 12.8a3.6 3.6 0 010-5l3.4-3.4a3.6 3.6 0 015 5l-2.2 2.3" /><path d="M12.8 11.2a3.6 3.6 0 010 5l-3.4 3.4a3.6 3.6 0 01-5-5l2.2-2.3" /><path d="M9.6 14.4l4.8-4.8" strokeWidth="1.6" /></g>,
+    dumbbell: <g fill={f} transform="rotate(-45 12 12)"><rect x="6.5" y="10.8" width="11" height="2.4" /><rect x="3.6" y="6.6" width="3.2" height="10.8" rx="1" /><rect x="17.2" y="6.6" width="3.2" height="10.8" rx="1" /><rect x="1" y="8.8" width="2" height="6.4" rx=".8" /><rect x="21" y="8.8" width="2" height="6.4" rx=".8" /></g>,
+    person: <><circle cx="12" cy="7.6" r="4.6" fill={f} /><path d="M3.6 21c0-4.8 3.3-7.4 8.4-7.4s8.4 2.6 8.4 7.4z" fill={f} /></>,
+    coin: <><circle cx="12" cy="12" r="9.6" fill={f} /><path d="M15.2 8.7c-.6-1.1-1.8-1.6-3.2-1.6-1.8 0-3.2.9-3.2 2.4 0 3.3 6.5 1.6 6.5 5 0 1.5-1.500 2.5-3.300 2.500-1.500 0-2.800-.6-3.400-1.800M12 5.300v13.400" fill="none" stroke="#26374a" strokeWidth="1.700" strokeLinecap="round" /></>,
+    tools: <><path d="M20.800 5.600a4.600 4.600 0 01-6 5.200l-7.900 8.900a2 2 0 01-2.900-2.800l8.600-8a4.600 4.600 0 015-6.100l-2.600 2.700.6 2.100 2.200.6z" fill={f} /><path d="M3 4.600L4.800 3l3.800 2.300.4 1.900 3 3-1.900 1.900-3-3-1.900-.4z" fill={f} /><path d="M13.600 15.300l2-1.900 5.300 4.800a1.900 1.900 0 01-2.700 2.700z" fill={f} /></>,
+  };
+  return <svg viewBox="0 0 24 24">{art[name]}</svg>;
 }
 
 export function MenuBar({ ctx, panel, setPanel }: { ctx: Ctx; panel: PanelId | null; setPanel: (p: PanelId | null) => void }) {

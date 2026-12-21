@@ -2,7 +2,7 @@
 import { hash2 } from '../util/math';
 import { DynamicTexture, Texture, type Scene, type PBRMaterial } from '@babylonjs/core';
 
-type Surface = 'birch' | 'oak' | 'deck' | 'brick' | 'screed' | 'vinyl' | 'grain';
+type Surface = 'birch' | 'oak' | 'deck' | 'brick' | 'screed' | 'vinyl' | 'grain' | 'stock' | 'tarmac' | 'slate';
 type Ctx = CanvasRenderingContext2D;
 const tau = Math.PI * 2;
 const smooth = (x: number) => x * x * (3 - 2 * x);
@@ -17,11 +17,11 @@ function noise(x: number, y: number, nx: number, ny: number, seed = 0) {
 }
 
 function plywood(c: Ctx, size: number, relief: boolean) {
-  c.fillStyle = relief ? '#666' : '#b89f7d';
+  c.fillStyle = relief ? '#777' : '#c3a57a';
   c.fillRect(0, 0, size, 2);
   for (const x of [0, size / 2]) c.fillRect(x, 0, 2, size);
   if (!relief) {
-    c.fillStyle = 'rgba(181,126,72,.065)';
+    c.fillStyle = 'rgba(181,126,72,.05)';
     c.fillRect(0, 0, size / 2, size);
   }
   const step = size / 12;
@@ -36,10 +36,9 @@ function plywood(c: Ctx, size: number, relief: boolean) {
         c.fill();
       };
       if (!relief) {
-        dot(4.4, 1.1, '#f3e4cd');
-        dot(4.2, 0, '#b69a74');
+        dot(3.2, 0.7, '#f0dcb6');
       }
-      dot(2.65, 0, relief ? '#222' : '#503822');
+      dot(2.1, 0, relief ? '#444' : '#a5834f');
     }
 }
 
@@ -79,7 +78,7 @@ function chalk(c: Ctx, size: number) {
 }
 
 export function surface(scene: Scene, kind: Surface, rough: number, scale = 1) {
-  const size = ['vinyl', 'birch', 'brick'].includes(kind) ? 1024 : 512;
+  const size = ['vinyl', 'birch', 'brick', 'stock', 'screed'].includes(kind) ? 1024 : 512;
   const texture = (name: string) => {
     const t = new DynamicTexture(kind + name, size, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
     t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
@@ -94,12 +93,15 @@ export function surface(scene: Scene, kind: Surface, rough: number, scale = 1) {
     orm = c.createImageData(size, size);
   const wood = kind === 'birch' || kind === 'oak' || kind === 'deck' || kind === 'grain';
   const base = {
-    birch: [232, 211, 178],
-    oak: [166, 116, 77],
-    deck: [185, 141, 100],
-    brick: [172, 105, 77],
-    screed: [173, 173, 173],
-    vinyl: [49, 64, 85],
+    birch: [226, 202, 168],
+    oak: [176, 128, 88],
+    deck: [184, 139, 98],
+    brick: [181, 112, 80],
+    stock: [212, 194, 180],
+    screed: [170, 164, 157],
+    vinyl: [68, 80, 102],
+    tarmac: [90, 99, 107],
+    slate: [112, 117, 124],
     grain: [244, 244, 244],
   }[kind];
   for (let j = 0; j < size; j++)
@@ -119,22 +121,30 @@ export function surface(scene: Scene, kind: Surface, rough: number, scale = 1) {
           d += (hash2(row, 13) - 0.5) * 21;
           if (y * 10 - row < 0.022 || (x + hash2(row, 77)) % 1 < 0.003) d -= 46;
         }
-      } else if (kind === 'brick') {
+      } else if (kind === 'brick' || kind === 'stock') {
         const v = y * 20,
           row = Math.floor(v),
           u = x * 7 + 0.5 * (row % 2);
-        d += 28 * (hash2(Math.floor(u) % 7, row) - 0.5) + noise(x, y, 56, 115) * 9;
+        d += (kind === 'stock' ? 34 : 28) * (hash2(Math.floor(u) % 7, row) - 0.5) + noise(x, y, 56, 115) * 9;
         mortar = v - row < 0.082 || u % 1 < 0.029;
         if (v - row > 0.958) d -= 15;
       } else if (kind === 'vinyl') {
         const v = y + 0.023 * noise(x, y, 9, 9);
         d = broad * 6 + grit * 4 + 4 * noise(x, y, 38, 39) + Math.pow(Math.max(0, 2 * noise(x, v, 12, 136)), 4) * 11;
+      } else if (kind === 'slate') {
+        const row = Math.floor(y * 14), u = x * 10 + 0.5 * (row % 2);
+        d += 26 * (hash2(Math.floor(u) % 10, row) - 0.5);
+        if (y * 14 - row < 0.1) d -= 26;
+        else if (u % 1 < 0.05) d -= 14;
+      } else if (kind === 'tarmac') {
+        d = broad * 10 + grit * 7 + 7 * noise(x, y, 13, 11) + 4 * noise(x, y, 64, 64);
       } else {
-        d += 6 * noise(x, y, 24, 24) + 5 * noise(x, y, 131, 127);
-        if (i === 0 || j === 0) d -= 32;
-        if (i === 1 || j === 1) d += 12;
+        // power-floated concrete: drifting clouds, trowel arcs and a few hairline marks
+        const w = noise(x, y, 5, 4, 3) * 0.11;
+        d = 34 * noise(x + w, y - w, 4, 5, 9) + 21 * noise(x - w, y + w, 11, 9, 5) + 8 * noise(x, y, 31, 37) + grit * 4;
+        d += 17 * Math.max(0, 1 - Math.abs(noise(x + w, y, 6, 7, 21)) * 34) * Math.max(0, noise(x, y, 5, 5, 31));
       }
-      for (let h = 0; h < 3; h++) rgb.data[k + h] = (mortar ? [209, 178, 150][h] : base[h]) + d;
+      for (let h = 0; h < 3; h++) rgb.data[k + h] = (mortar ? (kind === 'stock' ? [226, 216, 206] : [205, 160, 132])[h] : base[h]) + d;
       rgb.data[k + 3] = 255;
       orm.data[k] = orm.data[k + 3] = 255;
       orm.data[k + 1] = 255 * rough + broad * 9 + grit * 4 + 0.22 * d;

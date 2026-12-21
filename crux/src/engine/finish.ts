@@ -42,10 +42,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let luma = dot(c, vec3f(0.2126, 0.7152, 0.0722));
     let tone = smoothstep(0.12, 0.85, luma);
     // cool slate shadows, warm highlights, a touch more hold saturation in the mids
-    c = c + mix(vec3f(-0.006, 0.004, 0.022), vec3f(0.018, 0.006, -0.014), tone);
-    c = mix(vec3f(luma), c, 1.08);
+    c = c + mix(vec3f(0.014, 0.015, 0.019), vec3f(0.010, 0.002, -0.012), tone);
+    c = mix(vec3f(luma), c, 1.0);
     let v = uv - vec2f(0.5);
-    c = c * (1.0 - 0.22 * dot(v, v));
+    c = c * (1.0 - 0.14 * dot(v, v));
   }
   fragmentOutputs.color = vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
 }`;
@@ -67,10 +67,10 @@ void main() {
   if (grade > 0.5) {
     float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
     float tone = smoothstep(0.12, 0.85, luma);
-    c += mix(vec3(-0.006, 0.004, 0.022), vec3(0.018, 0.006, -0.014), tone);
-    c = mix(vec3(luma), c, 1.08);
+    c += mix(vec3(0.014, 0.015, 0.019), vec3(0.010, 0.002, -0.012), tone);
+    c = mix(vec3(luma), c, 1.0);
     vec2 v = uv - 0.5;
-    c *= 1.0 - 0.22 * dot(v, v);
+    c *= 1.0 - 0.14 * dot(v, v);
   }
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;

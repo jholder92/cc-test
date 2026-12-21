@@ -1,8 +1,9 @@
-// Engine bootstrap: WebGPU when available (and not disabled), WebGL2 otherwise.
+// Engine bootstrap. The baked-light material plugin is GLSL and is what gives the gym
+// its look, so WebGL2 is the default; ?webgpu opts in to WebGPU with flat ambient light.
 import { Engine, WebGPUEngine, type AbstractEngine } from '@babylonjs/core';
 
 export async function createEngine(canvas: HTMLCanvasElement, prefer: 'auto' | 'webgl'): Promise<{ engine: AbstractEngine; kind: 'webgpu' | 'webgl2' | 'webgl' }> {
-  const forceGL = prefer === 'webgl' || new URLSearchParams(location.search).has('webgl');
+  const forceGL = prefer === 'webgl' || !new URLSearchParams(location.search).has('webgpu');
   if (!forceGL && 'gpu' in navigator) {
     try {
       const ok = await WebGPUEngine.IsSupportedAsync;

@@ -8,6 +8,8 @@ export interface WallTypeDef {
   group: 'Bouldering' | 'Roped' | 'Training' | 'Kids';
   profile: ProfileSeg[];
   fold?: number;
+  /** faceted relief: heights (m) at profile stations `rows`, repeated every `tile` metres */
+  relief?: { tile: number; rows: number[]; h: number[][] };
   minW: number; maxW: number; defW: number;
   fallZone: number;           // metres of matting / belay space in front
   costPerM: number;           // construction cost per metre width
@@ -40,6 +42,7 @@ export const WALL_TYPES: WallTypeDef[] = [
   },
   {
     id: 'b_overhang', name: 'Overhang (25°)', discipline: 'boulder', group: 'Bouldering',
+    relief: { tile: 1.9, rows: [0, 0.9, 2.7, 4.7], h: [[0, 0, 0], [0, 0, 0], [0.34, 0, 0.2], [0, 0.22, 0]] },
     profile: [v(0.9, 0), v(3.8, 25)], minW: 3, maxW: 14, defW: 6, fallZone: 3, costPerM: 2600, upkeepPerM: 2.8, laneWidth: 1.5,
     appeal: 1.15, gradeRange: [1, 13], style: 'free',
     desc: 'A moderate overhang. Powerful pulling, body tension and big moves between good holds.',
@@ -70,9 +73,17 @@ export const WALL_TYPES: WallTypeDef[] = [
   },
   {
     id: 'b_comp', name: 'Competition Boulder Wall', discipline: 'boulder', group: 'Bouldering',
+    relief: { tile: 2, rows: [0, 1, 2.8, 4.8], h: [[0, 0, 0, 0], [0.1, 0, 0.3, 0], [0.5, 0.05, 0, 0.42], [0, 0.3, 0.1, 0]] },
     profile: [v(1.0, 0), v(1.8, 15), v(2.0, 35)], minW: 8, maxW: 18, defW: 10, fallZone: 4, costPerM: 5200, upkeepPerM: 5,
     laneWidth: 2.4, appeal: 1.7, gradeRange: [3, 17], research: 'r_compwall', stars: 2, style: 'free', comp: true,
     desc: 'Multi-angle, volume-heavy wall built to IFSC-style spec. Required for bouldering competitions.',
+  },
+  {
+    id: 'b_feature', name: 'Feature Boulder Wall', discipline: 'boulder', group: 'Bouldering',
+    relief: { tile: 2, rows: [0, 1.9, 3.7, 6.3], h: [[0, 0, 0, 0], [0, 0.3, 0, 0.12], [0.1, 1.05, 0, 0.75], [0.75, 0.1, 0.6, 0]] },
+    profile: [v(1.9, 0), v(1.8, 34), v(2.6, 3)], minW: 6, maxW: 16, defW: 10, fallZone: 3.5, costPerM: 3100, upkeepPerM: 3, laneWidth: 1.6,
+    appeal: 1.3, gradeRange: [0, 13], style: 'free',
+    desc: 'Tall faceted plywood wall with an undercut belly, big macros and volumes. The centrepiece of a modern bouldering gym.',
   },
   {
     id: 'k_kids', name: 'Kids Wall', discipline: 'kids', group: 'Kids',
@@ -82,6 +93,7 @@ export const WALL_TYPES: WallTypeDef[] = [
   },
   {
     id: 'r_vertical', name: 'Top-Rope Wall', discipline: 'toprope', group: 'Roped',
+    relief: { tile: 2.2, rows: [0, 4.6, 11], h: [[0, 0, 0], [0.12, 0, 0], [0.75, 0, 0.3]] },
     profile: [v(11, 0)], minW: 4, maxW: 16, defW: 6, fallZone: 3, costPerM: 5200, upkeepPerM: 4.5, laneWidth: 2.2,
     appeal: 1.1, gradeRange: [0, 10], research: 'r_ropes', style: 'free',
     desc: 'An 11 m vertical wall with fixed top anchors. Climbers need a belay partner and harness.',
@@ -93,6 +105,19 @@ export const WALL_TYPES: WallTypeDef[] = [
     desc: 'A tall slab for steady, technical climbing. Popular with learners and older climbers.',
   },
   {
+    id: 'r_feature', name: 'Feature Top-Rope Wall', discipline: 'toprope', group: 'Roped',
+    relief: { tile: 2.2, rows: [0, 3.4, 8.2], h: [[0, 0, 0, 0], [0, 0.12, 0, 0], [0, 1.05, 0, 0.5]] },
+    profile: [v(8.2, 0)], minW: 4, maxW: 16, defW: 9, fallZone: 3, costPerM: 4600, upkeepPerM: 4.2, laneWidth: 2.2,
+    appeal: 1.2, gradeRange: [0, 11], research: 'r_ropes', style: 'free',
+    desc: 'An 8 m top-rope wall with folded prows and corners. Climbers need a belay partner and harness.',
+  },
+  {
+    id: 'r_auto8', name: 'Auto-Belay Wall (8 m)', discipline: 'autobelay', group: 'Roped',
+    profile: [v(7.7, 0)], minW: 3, maxW: 10, defW: 7, fallZone: 3, costPerM: 5400, upkeepPerM: 5.4, laneWidth: 2.2, autoBelay: true,
+    appeal: 1.0, gradeRange: [0, 7], research: 'r_autobelay', style: 'free',
+    desc: 'A shorter solo rope wall for lower ceilings. Self-retracting devices need regular safety inspections.',
+  },
+  {
     id: 'r_auto', name: 'Auto-Belay Wall', discipline: 'autobelay', group: 'Roped',
     profile: [v(9, 0)], minW: 3, maxW: 10, defW: 4.5, fallZone: 3, costPerM: 6200, upkeepPerM: 6, laneWidth: 2.2, autoBelay: true,
     appeal: 1.05, gradeRange: [0, 7], research: 'r_autobelay', style: 'free',
@@ -100,12 +125,14 @@ export const WALL_TYPES: WallTypeDef[] = [
   },
   {
     id: 'l_lead', name: 'Lead Wall (Overhanging)', discipline: 'lead', group: 'Roped',
+    relief: { tile: 2.5, rows: [0, 3.5, 9.5, 13.5], h: [[0, 0], [0, 0.2], [0.45, 0], [0, 0.3]] },
     profile: [v(3.5, 0), v(6, 15), v(4, 28)], minW: 5, maxW: 16, defW: 7.5, fallZone: 3.5, costPerM: 7800, upkeepPerM: 6.5, laneWidth: 2.5,
     appeal: 1.35, gradeRange: [3, 15], research: 'r_lead', style: 'free',
     desc: 'Steepening 13 m lead wall with quickdraws. Attracts serious sport climbers.',
   },
   {
     id: 'l_comp', name: 'Competition Lead Wall', discipline: 'lead', group: 'Roped',
+    relief: { tile: 2.6, rows: [0, 3, 8, 12, 15.5], h: [[0, 0], [0.25, 0], [0, 0.6], [0.5, 0], [0, 0.3]] },
     profile: [v(3, 0), v(5, 12), v(4, 30), v(3.5, 12)], minW: 8, maxW: 18, defW: 10, fallZone: 4, costPerM: 11500, upkeepPerM: 9, laneWidth: 2.6,
     appeal: 1.8, gradeRange: [3.5, 17], research: 'r_complead', stars: 3, style: 'free', comp: true,
     desc: 'A 15 m championship wall. Required to host lead competitions and national events.',
@@ -151,17 +178,17 @@ export const WALL_PALETTES = [
 ];
 
 export const HOLD_COLORS = [
-  { id: 'red', name: 'Red', hex: '#d93a3a' },
-  { id: 'orange', name: 'Orange', hex: '#f07c2a' },
-  { id: 'yellow', name: 'Yellow', hex: '#f3cf3a' },
-  { id: 'green', name: 'Green', hex: '#3fae4f' },
-  { id: 'blue', name: 'Blue', hex: '#2f78d4' },
-  { id: 'purple', name: 'Purple', hex: '#8a4fd0' },
-  { id: 'pink', name: 'Pink', hex: '#ec6fae' },
+  { id: 'red', name: 'Red', hex: '#cf4436' },
+  { id: 'orange', name: 'Orange', hex: '#e4702f' },
+  { id: 'yellow', name: 'Yellow', hex: '#e8c53a' },
+  { id: 'green', name: 'Green', hex: '#4c9b4e' },
+  { id: 'blue', name: 'Blue', hex: '#3b7cba' },
+  { id: 'purple', name: 'Purple', hex: '#7a5cb4' },
+  { id: 'pink', name: 'Pink', hex: '#dc4a8f' },
   { id: 'black', name: 'Black', hex: '#202124' },
   { id: 'white', name: 'White', hex: '#f1f0ec' },
-  { id: 'teal', name: 'Teal', hex: '#22b3a6' },
-  { id: 'lime', name: 'Lime', hex: '#a6d23a' },
+  { id: 'teal', name: 'Teal', hex: '#3a9a92' },
+  { id: 'lime', name: 'Lime', hex: '#9cc04a' },
 ];
 
 export type HoldShape = 'jug' | 'crimp' | 'sloper' | 'pinch' | 'pocket' | 'edge' | 'foot' | 'rung' | 'volume';

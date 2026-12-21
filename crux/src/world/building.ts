@@ -2,13 +2,14 @@
 // exterior walls with camera-aware cutaway, partitions, doors, windows,
 // roof structure, lighting rigs, entrance and signage.
 import { Color3, DynamicTexture, InstancedMesh, Mesh, MeshBuilder, PBRMaterial, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type ShadowGenerator } from '@babylonjs/core';
-import { Joinery, bay, terrace } from './warehouse';
+import { Joinery, terrace } from './warehouse';
+import { Faces, IRON, WALL_T, buildRun, runsOf, type RunMeshes } from './shell';
 import { doubleDecker } from './props';
 import { CarPark } from './cars';
 import { RNG } from '../util/math';
 import type { GameState } from '../sim/types';
-import { exteriorEdges, entrancePoints, isOwned, plotsW } from '../sim/layout';
-import { ZONE_BY_ID } from '../content/objects';
+import { exteriorEdges, entrancePoints, isOwned, objWorldRect, plotsW, wallWorldRect } from '../sim/layout';
+import { OBJ_BY_ID, ZONE_BY_ID } from '../content/objects';
 import type { MatLib } from '../engine/materials';
 import { WALL_BY_ID } from '../content/walls';
 import { wallFrame } from '../climbing/wallFrame';
@@ -48,13 +49,20 @@ class Batch {
   }
 }
 
+/** The gym floor is a raised slab; the yard and streets sit this far below it. */
+export const DROP = 0.34;
+const LIP = WALL_T + 0.35;
+
 const FLOOR_OF: Record<string, string> = { none: 'concrete' };
 
 export class BuildingRenderer {
   root: TransformNode;
   private meshes: (Mesh|InstancedMesh)[] = [];
   private streets: {m:Mesh|InstancedMesh,nx:number,nz:number}[]=[];
-  private cutGroups: { full: Mesh; cut: Mesh; frame: Mesh; roof: Mesh; glazing: Mesh; nx: number; nz: number }[] = [];
+  private cutGroups: { nx: number; nz: number; meshes: Mesh[] }[] = [];
+  private runs: RunMeshes[] = [];
+  /** faces of the shell currently standing, e.g. for the light bake */
+  shellKey = '';
   height = 7;
   shadowBounds = { x: 0, z: 0, span: 35 };
   private zoneOverlay: Mesh | null = null;
@@ -77,7 +85,7 @@ export class BuildingRenderer {
   private buildSite() {
     const s = this.scene;
     const g = MeshBuilder.CreateGround('site', { width: 400, height: 400 }, s);
-    g.position.set(40, -0.02, 30);
+    g.position.set(40, -DROP - 0.02, 30);
     // Match the road's UV density across the 400 m backdrop.
     const uv=g.getVerticesData(VertexBuffer.UVKind)!;
     g.setVerticesData(VertexBuffer.UVKind,Array.from(uv,x=>x*100));
@@ -85,38 +93,44 @@ export class BuildingRenderer {
     g.receiveShadows = true; g.isPickable = false;
   }
 
-  /** A street tree: tapered trunk and a canopy of jittered, overlapping leaf clumps. */
+  /** A street tree: forked trunk under one big faceted crown with a few side clumps. */
   private treeTemplate() {
     if (this.treeSrc) return this.treeSrc;
     const s = this.scene;
     const parts: Mesh[] = [];
-    const trunk = MeshBuilder.CreateCylinder('trunk', { height: 2.8, diameterTop: 0.14, diameterBottom: 0.26, tessellation: 10 }, s);
-    trunk.position.y = 1.4;
-    const r = new RNG(77);
-    const clumps: Mesh[] = [];
-    for (let i = 0; i < 9; i++) {
-      const c = MeshBuilder.CreateIcoSphere('clump', { radius: 0.75 + r.next() * 0.45, subdivisions: 2 }, s);
+    const tint = (m: Mesh, f: (ny: number, y: number) => [number, number, number]) => {
+      const pos = m.getVerticesData(VertexBuffer.PositionKind)!, nrm = m.getVerticesData(VertexBuffer.NormalKind)!;
+      const col: number[] = [];
+      for (let v = 0; v < pos.length; v += 3) col.push(...f(nrm[v + 1], pos[v + 1]), 1);
+      m.setVerticesData(VertexBuffer.ColorKind, col);
+      parts.push(m);
+    };
+    const limb = (a: Vector3, b: Vector3, r0: number, r1: number) => {
+      const m = MeshBuilder.CreateCylinder('limb', { height: Vector3.Distance(a, b), diameterTop: r1 * 2, diameterBottom: r0 * 2, tessellation: 7 }, s);
+      const d = b.subtract(a).normalize();
+      m.position = a.add(b).scale(0.5);
+      m.rotation.set(Math.acos(d.y), Math.atan2(d.x, d.z), 0);
+      m.bakeCurrentTransformIntoVertices();
+      m.convertToFlatShadedMesh();
+      tint(m, () => [0.24, 0.155, 0.095]);
+    };
+    limb(new Vector3(0, 0, 0), new Vector3(0.05, 1.9, 0), 0.19, 0.13);
+    limb(new Vector3(0.05, 1.8, 0), new Vector3(0.65, 3.1, 0.2), 0.11, 0.06);
+    limb(new Vector3(0.05, 1.8, 0), new Vector3(-0.6, 3.1, -0.15), 0.1, 0.05);
+    for (const [x, y, z, rad] of [[0, 4.05, 0, 1.72], [1.0, 3.35, 0.4, 1.05], [-1.0, 3.45, -0.3, 1.1], [0.1, 3.4, -1.0, 1.0], [-0.1, 3.5, 1.0, 1.0]]) {
+      const c = MeshBuilder.CreateIcoSphere('crown', { radius: rad, subdivisions: 2, flat: false, updatable: true }, s);
       const pos = c.getVerticesData(VertexBuffer.PositionKind)!;
+      // displace by direction so shared corners stay welded
       for (let v = 0; v < pos.length; v += 3) {
-        const j = 0.966 + r.next() * 0.056;
-        pos[v] *= j; pos[v + 1] *= j * 0.85; pos[v + 2] *= j;
+        const j = 1 + 0.09 * Math.sin(pos[v] * 5.1 + pos[v + 1] * 3.7 + x * 9) * Math.cos(pos[v + 2] * 4.3 + y);
+        pos[v] = pos[v] * j + x; pos[v + 1] = pos[v + 1] * j * 0.93 + y; pos[v + 2] = pos[v + 2] * j + z;
       }
       c.updateVerticesData(VertexBuffer.PositionKind, pos);
-      const a = (i / 9) * Math.PI * 2 + r.next() * 0.5, d = i === 0 ? 0 : 0.55 + r.next() * 0.45;
-      c.position.set(Math.cos(a) * d, 3.3 + r.next() * 0.9 + (i === 0 ? 0.6 : 0), Math.sin(a) * d);
       c.convertToFlatShadedMesh();
-      const n = c.getTotalVertices();
-      const col: number[] = [];
-      for (let v = 0; v < n; v++) { const l = 0.75 + r.next() * 0.35; col.push(0.2 * l, 0.33 * l, 0.13 * l, 1); }
-      c.setVerticesData(VertexBuffer.ColorKind, col);
-      clumps.push(c);
+      tint(c, (ny, py) => { const l = 0.62 + 0.28 * (ny * 0.5 + 0.5) + 0.05 * (py - 3.5); return [0.225 * l, 0.42 * l, 0.075 * l]; });
     }
-    const tc: number[] = [];
-    for (let v = 0; v < trunk.getTotalVertices(); v++) tc.push(0.3, 0.24, 0.18, 1);
-    trunk.setVerticesData(VertexBuffer.ColorKind, tc);
-    parts.push(trunk, ...clumps);
     const t = Mesh.MergeMeshes(parts, true, true)!;
-    const m = new PBRMaterial('treeMat', s); m.albedoColor = new Color3(1, 1, 1); m.roughness = 0.85; m.metallic = 0; m.environmentIntensity = 0.3;
+    const m = new PBRMaterial('treeMat', s); m.albedoColor = new Color3(1.25, 1.25, 1.25); m.roughness = 0.9; m.metallic = 0;
     t.material = m; t.useVertexColors = true; t.isPickable = false; t.receiveShadows = true;
     t.setEnabled(false);
     this.treeSrc = t;
@@ -124,6 +138,7 @@ export class BuildingRenderer {
   }
 
   rebuild(st: GameState) {
+    this.st = st;
     for (const m of this.meshes) m.dispose();
     this.meshes = [];
     this.cutGroups = [];
@@ -133,38 +148,79 @@ export class BuildingRenderer {
     // building height from tallest wall
     let tallest = 0;
     for (const w of st.walls) tallest = Math.max(tallest, wallFrame(w).height);
-    this.height = Math.max(6.5, Math.ceil(tallest + 0.96));
+    this.height = Math.max(6.4, Math.ceil((tallest + 0.55) * 2) / 2);
     const BH = this.height;
-    // ---------- lot paving & car park
-    for(const [x,z,nx,nz,count] of [[-12,-4,0,1,Math.ceil((W+17)/5.4)],[W+4,0,-1,0,Math.ceil((H+5)/5.4)]]){
-      const m=terrace(x,z,nx,nz,count).build('terraces',s,this.root,this.mats);
-      this.meshes.push(m); this.streets.push({m,nx,nz});
-    }
-    const bus=doubleDecker(s,this.mats);
-    bus.position.set(W+2,0,H-4.93);
-    bus.parent=this.root;
+    const edges = exteriorEdges(st);
+    const xs = edges.map(e => e.x), zs = edges.map(e => e.z);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    this.shadowBounds = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.hypot(x1 - x0, z1 - z0, BH) };
+    const keep = (m: Mesh, y = 0) => { m.parent = this.root; m.position.y = y; m.receiveShadows = true; m.isPickable = false; this.meshes.push(m); return m; };
+    // ---------- streets: a road, pavement and terrace on every side of the lot,
+    // each shown only while it lies behind the building
+    const street = (nx: number, nz: number, line: number, from: number, to: number) => {
+      const kerb = new Batch(), paint = new Batch();
+      const quad = (b: Batch, d0: number, d1: number, y: number) => {
+        const X = (t: number, d: number) => (nz ? t : line + nx * d), Z = (t: number, d: number) => (nz ? line + nz * d : t);
+        const xa = Math.min(X(from, d0), X(to, d1)), xb = Math.max(X(from, d0), X(to, d1)), za = Math.min(Z(from, d0), Z(to, d1)), zb = Math.max(Z(from, d0), Z(to, d1));
+        b.box(xa, y - 0.13, za, xb, y, zb, 0.5, 0b111101);
+      };
+      quad(kerb, 9.6, 12.2, 0.13); quad(kerb, 2.1, 3.5, 0.13);
+      for (let t = from + 2; t < to; t += 5) {
+        const a = nz ? [t, line + nz * 6.6 - 0.07, t + 2.2, line + nz * 6.6 + 0.07] : [line + nx * 6.6 - 0.07, t, line + nx * 6.6 + 0.07, t + 2.2];
+        paint.box(a[0], 0, a[1], a[2], 0.012, a[3], 1, 1);
+      }
+      const row = terrace(nz ? from : line + nx * 12.2, nz ? line + nz * 12.2 : from, -nx, -nz, Math.ceil((to - from) / 5.4)).build('terraces', s, this.root, this.mats);
+      const km = kerb.build('pavement', s), pm = paint.build('lanes', s);
+      km.material = this.mats.get('kerb'); pm.material = this.mats.get('white');
+      row.position.y = -DROP;
+      this.meshes.push(row);
+      const list: (Mesh | InstancedMesh)[] = [row, keep(km, -DROP), keep(pm, -DROP)];
+      const tree = this.treeTemplate();
+      let k = 0;
+      const put = (t: number, d: number, sc: number) => {
+        const i = tree.createInstance('street tree');
+        i.position.set(nz ? t : line + nx * d, -DROP, nz ? line + nz * d : t);
+        i.rotation.y = k++ * 2.1; i.scaling.setAll(sc); i.isPickable = false; i.parent = this.root;
+        list.push(i); this.meshes.push(i);
+        this.shadow?.addShadowCaster(i);
+      };
+      for (let t = from + 6; t < to; t += 13) put(t, 2.9, 0.95 + ((t * 7) % 5) * 0.03);
+      // gardens behind the houses close off the horizon
+      for (let t = from; t < to; t += 5.2) put(t + ((t * 13) % 7) * 0.3, 24 + ((t * 5) % 7), 1.75 + ((t * 3) % 5) * 0.14);
+      for (const m of list) this.streets.push({ m, nx: -nx, nz: -nz });
+    };
+    const pad = 30;
+    street(0, -1, Math.min(0, z0 - 1.5), x0 - pad, x1 + pad);
+    street(1, 0, Math.max(x1 + 1.5, Math.min(W, x1 + 3)), z0 - 6, z1 + pad);
+    street(-1, 0, Math.min(x0 - 1.5, Math.max(0, x0 - 3)), z0 - 6, z1 + pad);
+    street(0, 1, Math.max(H, z1 + 1.5) + 2, x0 - pad, x1 + pad);
+    const bus = doubleDecker(s, this.mats);
+    bus.position.set(Math.max(x1 + 1.5, Math.min(W, x1 + 3)) + 5.2, -DROP, z1 - 1.2);
+    bus.parent = this.root;
     this.meshes.push(bus);
-    this.streets.push({m:bus,nx:-1,nz:0});
+    this.streets.push({ m: bus, nx: -1, nz: 0 });
     this.shadow?.addShadowCaster(bus);
-    const pave = new Batch();
-    pave.quad([0, 0, 0], [0, 0, H], [W, 0, H], [W, 0, 0], 0, 1, 0, 0.25);
-    const pm = pave.build('lot', s, this.root);
-    pm.position.y = -0.005;
-    // unbuilt plots read as a pale paved yard so the warehouse carries the frame
-    pm.material = this.mats.get('paving');
-    pm.receiveShadows = true; pm.isPickable = true; pm.metadata = { kind: 'ground' };
-    this.meshes.push(pm);
-    // road along the front of the lot, with a pavement between it and the lot
-    const road = new Batch();
-    road.quad([-60, 0, H + 1.6], [-60, 0, H + 10.5], [W + 60, 0, H + 10.5], [W + 60, 0, H + 1.6], 0, 1, 0, 0.25);
-    const rm = road.build('road', s, this.root); rm.position.y = -0.012; rm.material = this.mats.get('road');
-    rm.receiveShadows = true; rm.isPickable = false; this.meshes.push(rm);
-    const walk = new Batch();
-    walk.box(-60, -0.02, H, W + 60, 0.08, H + 1.6, 0.5);
-    const wm = walk.build('pavement', s, this.root); wm.material = this.mats.get('paving'); wm.receiveShadows = true; wm.isPickable = false; this.meshes.push(wm);
-    const lanes = new Batch();
-    for (let x = -50; x < W + 60; x += 6) lanes.box(x - 1.3, -0.008, H + 6 - 0.075, x + 1.3, 0.0, H + 6 + 0.075, 1);
-    const lm = lanes.build('lanes', s, this.root); lm.material = this.mats.get('white'); lm.isPickable = false; this.meshes.push(lm);
+    // ---------- the yard: smooth tarmac over the whole lot
+    const yard = new Batch();
+    yard.quad([0, 0, 0], [0, 0, H], [W, 0, H], [W, 0, 0], 0, 1, 0, 0.25);
+    const ym = keep(yard.build('lot', s), -DROP - 0.005);
+    ym.material = this.mats.get('ground'); ym.isPickable = true; ym.metadata = { kind: 'ground' };
+    // ---------- raised slab with a dark steel edge, and a ramp at the door
+    const slab = new Faces(), edge = new Faces();
+    for (const r of runsOf(edges)) {
+      const nx = r.dir === 1 ? r.side : 0, nz = r.dir === 0 ? r.side : 0;
+      const a = r.a - LIP, b = r.b + LIP;
+      const q = (t: number, y: number, d: number): [number, number, number] => (r.dir === 0 ? [t, y, r.line + nz * d] : [r.line + nx * d, y, t]);
+      slab.poly([q(a, 0.007, -0.3), q(b, 0.007, -0.3), q(b, 0.007, LIP), q(a, 0.007, LIP)], [0, 1, 0], 0.5);
+      edge.poly([q(a, -DROP, LIP), q(b, -DROP, LIP), q(b, 0.004, LIP), q(a, 0.004, LIP)], [nx, 0, nz], 0.5);
+      edge.poly([q(a, 0.0095, LIP - 0.11), q(b, 0.0095, LIP - 0.11), q(b, 0.0095, LIP), q(a, 0.0095, LIP)], [0, 1, 0], 0.5, 1.25);
+      if (r.doors.length) {
+        const c = (Math.min(...r.doors) + Math.max(...r.doors) + 1) / 2, hw = 2, L = 2.3;
+        slab.poly([q(c - hw, 0.01, LIP - 0.12), q(c + hw, 0.01, LIP - 0.12), q(c + hw, -DROP + 0.03, LIP + L), q(c - hw, -DROP + 0.03, LIP + L)], [nx * 0.15, 1, nz * 0.15], 0.5, 1.12);
+        for (const e of [c - hw, c + hw]) edge.poly([q(e, -DROP, LIP), q(e, 0.01, LIP), q(e, -DROP + 0.03, LIP + L), q(e, -DROP, LIP + L)], r.dir === 0 ? [e < c ? -1 : 1, 0, 0] : [0, 0, e < c ? -1 : 1], 0.5, 1.2);
+      }
+    }
+    this.meshes.push(slab.build('slab lip', s, this.root, this.mats.get('floor_concrete')), edge.build('slab edge', s, this.root, this.mats.get('slabEdge')));
     // ---------- floors per zone material
     const batches = new Map<string, Batch>();
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
@@ -180,86 +236,19 @@ export class BuildingRenderer {
       m.receiveShadows = true; m.isPickable = true; m.metadata = { kind: 'ground' };
       this.meshes.push(m);
     }
-    // ---------- exterior walls, grouped by facing for cutaway
-    const groups = new Map<string, { full: Batch; cut: Batch; glass: Batch; inner: Batch; innerCut: Batch; frame:Joinery; roof:Joinery; glazing:Batch; nx: number; nz: number }>();
-    const T = 0.3;
-    const edges = exteriorEdges(st);
-    const xs = edges.map(e => e.x), zs = edges.map(e => e.z);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
-    this.shadowBounds = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.hypot(x1 - x0, z1 - z0, BH) };
-
-    for (const e of edges) {
-      const nx = e.dir === 1 ? e.outsideSide : 0, nz = e.dir === 0 ? e.outsideSide : 0;
-      const key = `${nx},${nz}`;
-      let g = groups.get(key); if (!g) groups.set(key, (g = { full: new Batch(), cut: new Batch(), glass: new Batch(), inner: new Batch(), innerCut: new Batch(), frame:new Joinery(), roof:new Joinery(), glazing:new Batch(), nx, nz }));
-      // faces: bit 4 +z, 8 -z, 16 +x, 32 -x ; the inward face goes to the interior finish batch
-      const inwardBit = nz > 0 ? 8 : nz < 0 ? 4 : nx > 0 ? 32 : 16;
-      const outer = 0b111111 & ~inwardBit;
-      const fullBox = (b: Batch, ib: Batch, ax0: number, ay0: number, az0: number, ax1: number, ay1: number, az1: number) => { b.box(ax0, ay0, az0, ax1, ay1, az1, 0.5, outer); ib.box(ax0, ay0, az0, ax1, ay1, az1, 0.5, inwardBit); };
-      // segment box: centred on the edge line, offset outward by half thickness
-      let x0: number, x1: number, z0: number, z1: number;
-      if (e.dir === 0) { x0 = e.x; x1 = e.x + 1; z0 = e.z + (nz > 0 ? 0 : -T); z1 = e.z + (nz > 0 ? T : 0); }
-      else { z0 = e.z; z1 = e.z + 1; x0 = e.x + (nx > 0 ? 0 : -T); x1 = e.x + (nx > 0 ? T : 0); }
-      const win = !e.door && ((e.dir===0?e.x:e.z)%4 === 2) && BH > 5;
-      const upper=BH>9 && (nz?e.x:e.z)%4!==0;
-      const top=upper?BH-3.65:BH;
-      if(upper){
-        fullBox(g.full,g.inner,x0,BH-0.8,z0,x1,BH,z1);
-        g.glass.box(x0+Math.abs(nx)*0.12,top,z0+Math.abs(nz)*0.12,x1-Math.abs(nx)*0.12,BH-0.8,z1-Math.abs(nz)*0.12);
-      }
-      bay(g.frame,g.roof,win,e.x,e.z,nx,nz,BH);
-      const point=(u:number,d:number)=>[e.x+(nz?u:0)-nx*d,BH+0.53*d-0.013,e.z+(nx?u:0)-nz*d];
-      g.glazing.quad(point(0,0),point(0,4.1),point(1,4.1),point(1,0),nx*0.39,0.92,nz*0.39);
-      if (e.door) {
-        fullBox(g.full, g.inner, x0, 2.6, z0, x1, top, z1); 
-        continue;
-      }
-
-      if (win) {
-        fullBox(g.full, g.inner, x0, 0, z0, x1, 1.45, z1);
-        fullBox(g.full,g.inner,x0,4.79,z0,x1,top,z1);
-        for(let j=0;j<12;j++){
-          const a=j/12,b=(j+1)/12,h=4.28+Math.sqrt(0.25-((a+b)/2-0.5)**2);
-          fullBox(g.full,g.inner,x0+(nz?a:0),h,z0+(nx?a:0),nz?x0+b:x1,4.79,nx?z0+b:z1);
-        }
-        const gx0 = x0 + (e.dir === 0 ? 0.05 : T * 0.4), gx1 = x1 - (e.dir === 0 ? 0.05 : T * 0.4);
-        const gz0 = z0 + (e.dir === 1 ? 0.05 : T * 0.4), gz1 = z1 - (e.dir === 1 ? 0.05 : T * 0.4);
-        g.glass.box(gx0, 1.45, gz0, gx1, 4.77, gz1, 0.5);
-      } else fullBox(g.full, g.inner, x0, 0, z0, x1, top, z1);
-      fullBox(g.cut, g.innerCut, x0, 0, z0, x1, 0.14, z1);
+    // ---------- exterior walls and roof
+    this.runs = [];
+    const solid = st.walls.map((w) => wallWorldRect(w)).concat(st.objects.filter((o) => ['lockers', 'shop_shelf', 'mural', 'toilet', 'shower', 'hold_rack', 'trophy', 'shoe_rack', 'sink'].includes(o.type)).map((o) => objWorldRect(o, OBJ_BY_ID[o.type])));
+    for (const r of runsOf(edges)) {
+      const blocked = (t0: number, t1: number) => {
+        const a = r.dir === 0 ? [t0, r.line - (r.side > 0 ? 1.4 : 0), t1, r.line + (r.side > 0 ? 0 : 1.4)] : [r.line - (r.side > 0 ? 1.4 : 0), t0, r.line + (r.side > 0 ? 0 : 1.4), t1];
+        return solid.some((q) => q.x0 < a[2] && q.x1 > a[0] && q.z0 < a[3] && q.z1 > a[1]) || st.partitions.some((p) => p.dir !== r.dir && (r.dir === 0 ? p.x > a[0] && p.x < a[2] && p.z >= a[1] && p.z <= a[3] : p.z > a[1] && p.z < a[3] && p.x >= a[0] && p.x <= a[2]));
+      };
+      const rm = buildRun(r, BH, s, this.root, this.mats, blocked);
+      this.runs.push(rm);
+      this.meshes.push(...rm.always, ...rm.ends.flatMap((e) => [...e.open, ...e.mitred]));
+      if (this.shadow) for (const m of rm.solid) if (m.getTotalVertices()) this.shadow.addShadowCaster(m);
     }
-    for (const g of groups.values()) {
-      const full = g.full.build('extFull', s, this.root);
-      const cut = g.cut.build('extCut', s, this.root);
-      const glass = g.glass.build('extGlass', s, this.root);
-      const inner = g.inner.build('extInner', s, this.root);
-      const innerCut = g.innerCut.build('extInnerCut', s, this.root);
-      full.material = this.mats.get('brick');
-      cut.material = full.material;
-      inner.material = this.mats.get('stock');
-      innerCut.material = inner.material;
-      glass.material = this.mats.get('glass');
-      for (const m of [full, cut, glass, inner, innerCut]) { m.receiveShadows = true; m.isPickable = false; this.meshes.push(m); }
-      this.shadow?.addShadowCaster(full);
-      (full as any)._glass = glass; (full as any)._inner = inner; (cut as any)._inner = innerCut;
-      const frame=g.frame.build('steel sashes',s,this.root,this.mats);
-      const roof=g.roof.build('queen post trusses',s,this.root,this.mats);
-      const glazing=g.glazing.build('skylights',s,this.root);
-      glazing.material=this.mats.get('glass'); glazing.isPickable=false;
-      this.shadow?.addShadowCaster(frame); this.shadow?.addShadowCaster(roof);
-      this.meshes.push(frame,roof,glazing);
-      this.cutGroups.push({ full, cut, frame,roof,glazing,nx: g.nx, nz: g.nz });
-    }
-    // The open section still catches broken bands of skylight from the
-    // overhead purlins. Restrict the shadow proxy to owned floor cells.
-    const rafters=new Batch();
-    for(let z=0;z<H;z++) for(let x=0;x<W;x++) if(isOwned(st,x,z)){
-      if(x%6===0) rafters.box(x,BH,z,x+0.135,BH+0.16,z+1);
-
-    }
-    const mask=rafters.build('skylight shadows',s,this.root);
-    mask.material=this.mats.get('wood'); mask.layerMask=0; mask.isPickable=false;
-    this.meshes.push(mask); this.shadow?.addShadowCaster(mask);
     // ---------- partitions (interior walls)
     const part = new Batch(), partGlass = new Batch(), frames = new Batch();
     const PT = 0.1, PH = 2.7;
@@ -296,7 +285,7 @@ export class BuildingRenderer {
     const n = ep.normal;
     const dx = cx + n.x * 0.5, dz = cz + n.z * 0.5;
     const canopy = MeshBuilder.CreateBox('canopy', { width: along[0] ? 4 : 1.6, height: 0.15, depth: along[1] ? 4 : 1.6 }, s);
-    canopy.position.set(dx + n.x * 0.8, 3.0, dz + n.z * 0.8); canopy.material = this.mats.get('steel'); canopy.parent = this.root; canopy.isPickable = false;
+    canopy.position.set(dx + n.x * 0.8, 3.0, dz + n.z * 0.8); canopy.material = this.mats.get('webbing'); canopy.parent = this.root; canopy.isPickable = false;
     this.meshes.push(canopy); this.shadow?.addShadowCaster(canopy);
     const doors = MeshBuilder.CreateBox('doors', { width: along[0] ? 1.9 : 0.06, height: 2.5, depth: along[1] ? 1.9 : 0.06 }, s);
     doors.position.set(dx + n.x * 0.12, 1.25, dz + n.z * 0.12); doors.material = this.mats.get('glass'); doors.parent = this.root; doors.isPickable = false;
@@ -319,31 +308,11 @@ export class BuildingRenderer {
     const sm = new StandardMaterial('signMat', s); sm.diffuseTexture = tex; sm.emissiveTexture = tex; sm.emissiveColor = new Color3(0.6, 0.6, 0.6); sm.specularColor = new Color3(0, 0, 0);
     sign.material = sm; sign.parent = this.root; sign.isPickable = false;
     this.meshes.push(sign);
-    const entranceGroup=this.cutGroups.find(g=>g.nx===n.x && g.nz===n.z);
-    if(entranceGroup) for(const m of [sign,doors,canopy]) m.parent=entranceGroup.full;
+    this.cutGroups.push({ nx: n.x, nz: n.z, meshes: [sign, doors, canopy] });
     // ---------- outdoor dressing: street trees and parked cars beside the building
     this.cars.clear();
     for (const t of this.trees) t.dispose();
     this.trees = [];
-    let k = 0;
-    const tree = this.treeTemplate();
-    for (let x = 2; x < W - 2; x += 7) {
-      if (Math.abs(x - dx) < 4) continue;
-      const t = tree.createInstance('tree' + k);
-      t.position.set(x, 0, H + 1.0); t.rotation.y = k * 1.7; t.scaling.setAll(0.85 + ((k * 37) % 10) / 30);
-      t.isPickable = false; this.trees.push(t); this.shadow?.addShadowCaster(t);
-      k++;
-    }
-    for (const x of [-2.1,W+1.7,W*0.47]){
-      const treeBack = tree.createInstance('rear tree');
-      treeBack.position.set(x,0,-1.97);
-      treeBack.scaling.setAll(1.14);
-      treeBack.isPickable=false;
-      treeBack.parent=this.root;
-      this.streets.push({m:treeBack,nx:0,nz:1});
-      this.meshes.push(treeBack);
-      this.shadow?.addShadowCaster(treeBack);
-    }
     let ci = 0;
     const lines = new Batch();
     for (let z = 1.5; z < H - 5; z += 6) for (let x = 1; x < W - 2; x += 2.7) {
@@ -353,35 +322,44 @@ export class BuildingRenderer {
       if (blocked || Math.hypot(x - ep.outside.x, z - ep.outside.z) < 7) continue;
       // sparse parking: a few cars by the street, not a sea of them
       if (z < H - 14 || ((fx * 7 + fz * 13 + ci) % 3) !== 0) { ci++; continue; }
-      lines.box(x - 0.05, 0.005, z, x + 0.05, 0.012, z + 5, 1);
+      lines.box(x - 0.05, 0.005 - DROP, z, x + 0.05, 0.012 - DROP, z + 5, 1);
       // nose in or reversed in, slightly off-centre like real parking
       const flip = ((fx * 3 + fz) % 4) === 0;
       this.cars.add(x + 1.35 + (((fx * 13) % 7) - 3) * 0.03, z + 2.5 + (flip ? -0.15 : 0.15), (flip ? Math.PI : 0) + (((fx + fz) % 5) - 2) * 0.012, fx * 131 + fz * 17);
       ci++;
     }
     const lmesh = lines.build('bays', s, this.root); lmesh.material = this.mats.get('white'); lmesh.isPickable = false; this.meshes.push(lmesh);
-    void k; void plotsW;
+    this.cars.drop(DROP);
     this.applyCutaway(this.lastCam.x, this.lastCam.z);
+  }
+
+  private st: GameState | null = null;
+  /** How far below the gym floor the ground lies at a point (0 indoors, sloping down the ramp). */
+  dropAt(x: number, z: number) {
+    const st = this.st;
+    if (!st || isOwned(st, Math.floor(x), Math.floor(z))) return 0;
+    const e = st.lot.entrance;
+    const d = e.side === 0 ? e.z - z : e.side === 2 ? z - e.z - 1 : e.side === 3 ? e.x - x : x - e.x - 1;
+    return DROP * Math.max(0, Math.min(1, (d - LIP) / 2.3));
   }
 
   private lastCam = { x: 0, z: 1 };
   /** Lower the walls that face the camera so the interior stays visible. */
   applyCutaway(camDirX: number, camDirZ: number) {
     this.lastCam = { x: camDirX, z: camDirZ };
-    for(const tree of this.trees) tree.setEnabled(!this.cutaway || camDirZ<0.15);
-    for(const {m,nx,nz} of this.streets) m.setEnabled(nx*camDirX+nz*camDirZ>0.1);
-    for (const g of this.cutGroups) {
-      const facing = g.nx * camDirX + g.nz * camDirZ > 0.15;
-      const cut = this.cutaway && facing;
-      g.frame.setEnabled(!cut);
-      g.roof.setEnabled(!cut);
-      g.glazing.setEnabled(!cut);
-      g.full.setEnabled(!cut);
-      ((g.full as any)._glass as Mesh).setEnabled(!cut);
-      ((g.full as any)._inner as Mesh).setEnabled(!cut);
-      g.cut.setEnabled(cut);
-      ((g.cut as any)._inner as Mesh).setEnabled(cut);
+    for (const { m, nx, nz } of this.streets) m.setEnabled(nx * camDirX + nz * camDirZ > 0.12);
+    const stands = (nx: number, nz: number) => !this.cutaway || nx * camDirX + nz * camDirZ <= 0.15;
+    for (const g of this.cutGroups) for (const m of g.meshes) m.setEnabled(stands(g.nx, g.nz));
+    for (const r of this.runs) {
+      const up = stands(r.nx, r.nz);
+      for (const m of r.always) m.setEnabled(up);
+      for (const e of r.ends) {
+        const joined = stands(e.nx, e.nz);
+        for (const m of e.open) m.setEnabled(up && !joined);
+        for (const m of e.mitred) m.setEnabled(up && joined);
+      }
     }
+    this.shellKey = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => (stands(x, z) ? 1 : 0)).join('');
     const roof = (this as any)._roof as Mesh | undefined;
     roof?.setEnabled(this.roofVisible && !this.cutaway);
   }

@@ -1,0 +1,59 @@
+// Describes the current gym to the light bake as coloured voxels.
+import { Voxels, type RGB } from '../engine/gi';
+import type { GameState } from '../sim/types';
+import { isOwned, objWorldRect } from '../sim/layout';
+import { OBJ_BY_ID, ZONE_BY_ID } from '../content/objects';
+import { wallFrame, wallLocalToWorld, wallPoint } from '../climbing/wallFrame';
+import { ROOF_D } from './shell';
+
+const PLY: RGB = [0.78, 0.6, 0.36], BRICK: RGB = [0.52, 0.43, 0.37], CONCRETE: RGB = [0.4, 0.37, 0.33], TARMAC: RGB = [0.11, 0.135, 0.16];
+const WOOD: RGB = [0.46, 0.27, 0.14], VINYL: RGB = [0.055, 0.073, 0.12], WHITE: RGB = [0.8, 0.77, 0.7], PLASTER: RGB = [0.6, 0.58, 0.54];
+const HEIGHT: Record<string, number> = { plant: 0.5, stretch_mat: 0, weights: 0, pullup: 0, fingerboard: 0, mezzanine: 0, rope_store: 0, table: 0, softplay: 0, bench: 0.4, sofa: 0.7, lockers: 1.9, shoe_rack: 1.7, shop_shelf: 1.5, vending: 1.8 };
+
+/** shell: which outer walls stand, as '1'/'0' for +x, -x, +z, -z. */
+export function voxelise(st: GameState, H: number, shell: string) {
+  let x0 = st.lot.w, x1 = 0, z0 = st.lot.h, z1 = 0;
+  for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (isOwned(st, x, z)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); }
+  const M = 5;
+  const v = new Voxels(x0 - M, -1, z0 - M, x1 + M, H + 4, z1 + M);
+  const m = { ply: v.colour(PLY), brick: v.colour(BRICK), concrete: v.colour(CONCRETE), tarmac: v.colour(TARMAC), wood: v.colour(WOOD), vinyl: v.colour(VINYL), white: v.colour(WHITE), plaster: v.colour(PLASTER) };
+  v.box(x0 - M, -1, z0 - M, x1 + M, 0, z1 + M, m.tarmac);
+  const lit = [shell[0] === '1', shell[1] === '1', shell[2] === '1', shell[3] === '1'];
+  for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
+    if (!isOwned(st, x, z)) continue;
+    const zone = st.zones[z * st.lot.w + x];
+    const floor = zone === 'none' ? 'concrete' : ZONE_BY_ID[zone]?.floor;
+    v.box(x, -1, z, x + 1, 0, z + 1, floor === 'wood' ? m.wood : m.concrete);
+    // shell and its strip of roof
+    for (const [i, dx, dz] of [[0, 1, 0], [1, -1, 0], [2, 0, 1], [3, 0, -1]]) {
+      if (!lit[i] || isOwned(st, x + dx, z + dz)) continue;
+      const wx = dx > 0 ? x + 1 : dx < 0 ? x - 0.5 : x, wz = dz > 0 ? z + 1 : dz < 0 ? z - 0.5 : z;
+      v.box(wx, 0, wz, wx + (dx ? 0.5 : 1), H, wz + (dz ? 0.5 : 1), m.brick);
+      const along = dx ? z - z0 : x - x0;
+      for (let d = 0; d < ROOF_D; d += 0.5) {
+        if (d > 1 && d < 4 && along % 5 > 0) continue; // skylights
+        const px = dx ? (dx > 0 ? x + 1 - d - 0.5 : x + d) : x, pz = dz ? (dz > 0 ? z + 1 - d - 0.5 : z + d) : z;
+        v.box(px, H + 0.5 * d, pz, px + (dx ? 0.5 : 1), H + 0.5 * d + 0.5, pz + (dz ? 0.5 : 1), m.white);
+      }
+    }
+  }
+  for (const p of st.partitions) if (!p.door) v.box(p.x, 0, p.z, p.x + (p.dir === 0 ? 1 : 0.4), 2.7, p.z + (p.dir === 0 ? 0.4 : 1), m.plaster);
+  for (const w of st.walls) {
+    const f = wallFrame(w);
+    const a = wallLocalToWorld(f, 0, 0, 0), b = wallLocalToWorld(f, w.width, 0, f.pl.d - f.baseZ);
+    if (f.matH > 0.1) v.box(Math.min(a.x, b.x), -0.5, Math.min(a.z, b.z), Math.max(a.x, b.x), 0, Math.max(a.z, b.z), m.vinyl);
+    const back = wallLocalToWorld(f, 0, 0, -f.baseZ), dx = Math.sign(back.x - a.x), dz = Math.sign(back.z - a.z);
+    for (let u = 0.1; u < w.width; u += 0.3) for (let s = 0.1; s < f.length; s += 0.3) {
+      const p = wallPoint(f, u, s);
+      const depth = Math.abs(dx ? back.x - p.x : back.z - p.z);
+      for (let d = 0.3; d < Math.max(0.6, depth); d += 0.4) v.set(p.x + dx * d, p.y, p.z + dz * d, m.ply);
+    }
+  }
+  for (const o of st.objects) {
+    const def = OBJ_BY_ID[o.type], h = HEIGHT[o.type] ?? 1;
+    if (h < 0.3) continue;
+    const r = objWorldRect(o, def);
+    v.box(r.x0 + 0.1, 0, r.z0 + 0.1, r.x1 - 0.1, h, r.z1 - 0.1, o.type === 'vending' || o.type === 'lockers' ? m.vinyl : m.wood);
+  }
+  return v;
+}
