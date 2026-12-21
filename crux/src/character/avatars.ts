@@ -204,7 +204,7 @@ class Library {
     };
     const one = async (def: AvatarDef) => {
       const dir = base + def.id + '/';
-      const c = await LoadAssetContainerAsync(dir + 'model.glb', scene, { pluginExtension: '.glb' });
+      const c = await LoadAssetContainerAsync(dir + 'model.json', scene, { pluginExtension: '.gltf' });
       if (this.scene !== scene) { c.dispose(); return; }
       for (const m of c.materials) {
         const mat = m as PBRMaterial;
