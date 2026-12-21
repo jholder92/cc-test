@@ -33,8 +33,8 @@ export class Effects {
   private queue: { k: 0 | 1; x: number; y: number; z: number; n: number; spread: number; rise: number; c?: Color4 }[] = [];
   puff(x: number, y: number, z: number, n = 8, spread = 0.08, rise = 0.25) { if (this.queue.length < 40) this.queue.push({ k: 0, x, y, z, n, spread, rise }); }
   confetti(x: number, y: number, z: number, n = 260) { for (const c of PARTY) this.queue.push({ k: 1, x, y, z, n: Math.ceil(n / PARTY.length), spread: 0.6, rise: 0, c }); }
-  step(speed: number) {
-    this.dust.updateSpeed = this.paper.updateSpeed = Math.max(0, Math.min(0.06, 0.0167 * speed));
+  step(dt: number) {
+    this.dust.updateSpeed = this.paper.updateSpeed = Math.max(0, Math.min(0.08, dt));
     const q = this.queue.shift();
     if (!q) return;
     this.spot.set(q.x, q.y, q.z); this.spread = q.spread; this.rise = q.rise;

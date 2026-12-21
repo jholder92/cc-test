@@ -234,6 +234,17 @@ export function poseSign(rig: Rig, c: PoseCtx) {
   if (Math.sin(c.time * 0.8) > 0.2) rig.look(new V3(0, -0.6, 1), 1); else rig.look(new V3(0.2, 0, 1), 1);
 }
 
+/** Walking the walls with a clipboard: study the holds, write something down, look again. */
+export function poseInspect(rig: Rig, c: PoseCtx) {
+  const u = ((c.t + c.seed) % 6) / 6, down = smooth((u - 0.52) / 0.1) * (1 - smooth((u - 0.92) / 0.08)), w = c.time * 10;
+  stand(rig, c, { sway: 1, lean: 0.02 + down * 0.05 });
+  hand(rig, -1, new V3(-0.1, 0.13, 0.27), { fingers: new V3(0.75, 0.1, 0.6).normalize(), palm: new V3(0.1, 1, -0.1).normalize() });
+  const idle = new V3(0.2, -0.03, 0.08), wr = new V3(0.05 + Math.sin(w) * 0.02, 0.22 + Math.cos(w * 1.3) * 0.01, 0.3);
+  hand(rig, 1, idle.lerp(wr, down), { fingers: new V3(-0.5 * down, -0.9 + 0.5 * down, 0.35 + 0.3 * down).normalize() });
+  const up = c.look ? V3.sub(c.look, rig.joint(B.head), new V3()).normalize() : new V3(0, 0.45, 1).normalize();
+  rig.look(up.lerp(new V3(-0.05, -0.75, 1).normalize(), down), 1);
+}
+
 /** Loading and unloading the belay device, checking a partner's knot, and lowering. */
 export function poseBelayTask(rig: Rig, c: PoseCtx) {
   const v = c.variant;

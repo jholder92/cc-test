@@ -4,7 +4,6 @@ import { Sim } from './sim/sim';
 import { GameView } from './game/view';
 
 export async function runViewTest(canvas: HTMLCanvasElement, q: URLSearchParams) {
-  if(q.get('view')==='showcase') return (await import('./showcase')).showcase(canvas,q);
   const { st } = newGame(q.get('view') || 'local', { seed: 3 });
   const sim = new Sim(st);
   const until = +(q.get('t') ?? 600);

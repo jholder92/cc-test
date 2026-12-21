@@ -737,6 +737,8 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   if (belayer) { (belayer.ai as any).five = five ? a.id : undefined; (belayer.ai as AgentAI).climbDone = true; }
   sim.routeUse.delete(r.id);
   a.x = base.x; a.z = base.z;
+  // carry on from wherever they landed
+  if (session.landX !== undefined && sim.nav.walkableW(session.landX, session.landZ!)) { a.x = session.landX; a.z = session.landZ!; }
   setAnim(a, 'idle');
   if (five) { const b = belayer!; faceTo(a, b.x, b.z); yield* act(sim, a, 'highfive', 2, { look: () => ({ x: b.x, y: b.y + 1.55, z: b.z }) }); }
   // step back off the base so the next climber can start

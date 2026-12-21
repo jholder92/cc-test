@@ -59,6 +59,8 @@ export class CharacterView {
   private yaw = 0; private yawV = 0; private turn = 0; private turning = 0; private v = 0; private moving = false;
   private placed = false;
   private frame = { x: 0, y: 0, z: 0, yaw: 0 };
+  /** how far from the start holds the climber is standing, after landing out on the mat */
+  private stray = new V3(); private strayYaw = 0;
   private grip = [0.3, 0.3]; private blink = 1; private blinkAt = 0; private mouth = 1;
   seed: number;
   ability = 0.5;
@@ -192,7 +194,20 @@ export class CharacterView {
         const g = this.geom;
         rx = g.root.x; ry = g.root.y; rz = g.root.z; yaw = g.yaw;
         this.climb.pose(rig, sess, g, world.time, this.seed, this.ability, dt);
-        if (ground) {
+        if (!ground && ph !== 'fall' && ph !== 'jump') this.stray.set(0, 0, 0);
+        else if (!ground && sess.landX !== undefined) { this.stray.set(sess.landX - rx, 0, sess.landZ! - rz); this.strayYaw = 0; }
+        let strolling = false;
+        if (ground && this.stray.lenSq() > 1e-4) {
+          // get up, then wander back to the start
+          const l = this.stray.len(), going = ph !== 'approach' || sess.t > 0.9 ? 1 : 0, v = going * Math.min(1.05, l * 2.6 + 0.12);
+          this.stray.scale(Math.max(0, 1 - (v * dt) / l));
+          const want = l > 0.3 && going ? angleDiff(yaw, Math.atan2(-this.stray.x, -this.stray.z)) : 0;
+          this.strayYaw = damp(this.strayYaw, want, 6, dt);
+          rx += this.stray.x; rz += this.stray.z; yaw += this.strayYaw;
+          if (going && l > 0.06) { strolling = true; ctx.speed = v; this.phase = (this.phase + (dt * Math.PI * v) / P.strideOf(v, s)) % (Math.PI * 2); ctx.phase = this.phase; }
+        }
+        if (strolling) { P.poseWalk(rig, ctx); grip = [0.4, 0.4]; }
+        else if (ground) {
           const up = g.hp[route.startContacts[1]] ?? g.anchor;
           ctx.look = this.toLocal(up, rx, ry, rz, yaw);
           grip = [0.7, 0.7];
@@ -241,7 +256,8 @@ export class CharacterView {
         case 'hang': P.poseHang(rig, ctx, 2.25); break;
         case 'strength': P.poseStrength(rig, ctx); break;
         case 'browse': case 'take': P.poseBrowse(rig, ctx); break;
-        case 'inspect': case 'setting': P.poseInspect(rig, ctx); break;
+        case 'inspect': R.poseInspect(rig, ctx); break;
+        case 'setting': P.poseInspect(rig, ctx); break;
         case 'recover': P.poseRecover(rig, ctx); break;
         case 'mime': R.poseMime(rig, ctx); break;
         case 'mirror': R.poseMirror(rig, ctx); break;
@@ -261,7 +277,9 @@ export class CharacterView {
     }
 
     // ---------- carry momentum across the change
-    if (start) {
+    const skipped = this.inertia.jumped(rig, dt);
+    if (start || skipped) {
+      if (!start) settle = 0.34;
       if (Math.hypot(this.frame.x - rx, this.frame.y - ry, this.frame.z - rz) + Math.abs(angleDiff(this.frame.yaw, yaw)) > 0.002) this.inertia.rebase(this.frame, { x: rx, y: ry, z: rz, yaw });
       this.inertia.start(rig, settle);
     }
@@ -315,7 +333,7 @@ export class CharacterView {
     this.wear((hold === 'cup' || a.anim === 'drink' || a.anim === 'eat') && hold !== 'pizza', 'cup', 'cup', B.handR, new V3(-0.046 * s, -0.085 * s, 0.02), new V3(0, 0, 0));
     this.wear(hold === 'mop' || (a.anim === 'clean' && !a.animVar), 'mop', 'mop');
     this.wear(hold === 'drill', 'drill', 'drill', B.handR, new V3(-0.02 * s, -0.08 * s, 0.03), new V3(-Math.PI / 2, 0, 0));
-    this.wear(hold === 'clipboard' || a.anim === 'inspect' || a.anim === 'sign', 'clipboard', 'clipboard', B.handL, new V3(0.05 * s, -0.12 * s, 0.03), new V3(0, Math.PI / 2, 0.2));
+    this.wear(hold === 'clipboard' || a.anim === 'inspect' || a.anim === 'sign', 'clipboard', 'clipboard', B.handL, new V3(0.03 * s, -0.12 * s, 0.05), new V3(-0.95, Math.PI, 0));
     this.wear(a.anim === 'clean' && a.animVar === 1, 'brush', 'brush', B.handR, R0, new V3(Math.PI / 2, 0, 0));
     this.wear(hold === 'pizza', 'plate', 'plate', B.handL, new V3(0.045 * s, -0.09 * s, 0.03), new V3(0, 0, -Math.PI / 2));
     this.wear(hold === 'pizza' && a.anim !== 'walk', 'slice', 'slice', B.handR, new V3(-0.03 * s, -0.12 * s, 0.03), new V3(Math.PI / 2, 0, 0));
@@ -417,6 +435,7 @@ export class CharacterView {
       p.node.position.set(_v.x, _v.y, _v.z);
       _q.mulQ(q, p.rot);
       // level things stay level
+      if (p.key === 'clipboard') _q.copy(p.rot);
       if (p.key === 'cup' || p.key === 'plate') { const f = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); _q.setAxisAngle(0, 1, 0, f); }
       p.node.rotationQuaternion!.set(_q.x, _q.y, _q.z, _q.w);
     }

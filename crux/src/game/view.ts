@@ -12,14 +12,14 @@ import { Effects } from '../world/fx';
 import { EventDressing } from '../world/eventDressing';
 import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
-import { PropRenderer } from '../world/props';
+import { PropRenderer, clutter } from '../world/props';
 import { CharacterView } from '../character/characterView';
 import { generateAppearance, guestAppearance } from '../character/appearance';
 import type { Sim } from '../sim/sim';
 import { GROUND_PHASES, type Agent } from '../sim/agentTypes';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
-import { wallFootprint } from '../climbing/wallFrame';
+import { wallBase, wallFootprint, wallFrame } from '../climbing/wallFrame';
 import { localToWorldXZ, rotYaw } from '../climbing/wallGeometry';
 import type { Plan } from '../sim/planning';
 import { canPlaceObject, canPlaceWall, objWorldRect, wallWorldRect } from '../sim/layout';
@@ -69,6 +69,7 @@ export class GameView {
   fps = 60;
   /** advance everything but skip drawing (used when stepping through animation by hand) */
   dry = false;
+  fullDetail = false;
   onFrame: (() => void) | null = null;
   private time = 0;
   private createdThisFrame = 0;
@@ -134,6 +135,7 @@ export class GameView {
       this.props.sync(st.objects);
       this.walls.markHoldsDirty();
       this.walls.sync(st.walls);
+      this.scatter();
       this.overlaySeen = '';
     }
     if (this.stockSeen !== sim.stockVersion) { this.stockSeen = sim.stockVersion; this.props.restock(st.objects); }
@@ -180,6 +182,8 @@ export class GameView {
     const camPos = this.cam.cam.position;
     const world = { wall: (id: number) => sim.wall(id), agent: (id: number) => sim.byId.get(id), time: this.time, shadow: this.rig.shadow };
     this.createdThisFrame = 0;
+    // everyone moves every frame unless the gym is very busy or the machine is struggling
+    const far = (this.quality === 'low' ? 34 : this.fps < 38 ? 30 : sim.agents.length > 110 ? 45 : 70) * DOLLY;
     const seen = new Set<number>();
     for (const a of sim.agents) {
       seen.add(a.id);
@@ -193,7 +197,7 @@ export class GameView {
         this.createdThisFrame++;
       }
       const d = Math.hypot(a.x - camPos.x, a.y - camPos.y, a.z - camPos.z);
-      const lod = d > 60 * DOLLY ? 2 : d > 30 * DOLLY ? 1 : 0;
+      const lod = this.fullDetail ? 0 : d > far * 1.8 ? 2 : d > far ? 1 : 0;
       v.root.setEnabled(a.visible);
       if (!a.visible) continue;
       v.update(dt, a, world, lod);
@@ -254,12 +258,30 @@ export class GameView {
     return v;
   }
 
+  /** kit left lying at the front corners of each mat */
+  private mess: Mesh | null = null;
+  private scatter() {
+    this.mess?.dispose();
+    const st = this.sim.st, spots: { x: number; y: number; z: number; yaw: number; k: number }[] = [];
+    for (const w of st.walls) {
+      const f = wallFrame(w); if (f.matH < 0.1) continue;
+      for (const [i, u] of [0.7, w.width - 0.7].entries()) {
+        const p = wallBase(f, u, new V3(), f.pl.d - f.baseZ - 0.55);
+        // corners shared with another wall's mat stay clear
+        if (st.walls.some((o) => { if (o === w) return false; const r = wallWorldRect(o); return p.x > r.x0 - 0.8 && p.x < r.x1 + 0.8 && p.z > r.z0 - 0.8 && p.z < r.z1 + 0.8; })) continue;
+        spots.push({ x: p.x, y: f.matH, z: p.z, yaw: w.id * 1.7 + i * 2.1, k: (w.id * 7 + i * 3) % 60 });
+      }
+    }
+    this.mess = clutter(this.rig.scene, this.mats, spots);
+    if (this.mess) this.rig.shadow.addShadowCaster(this.mess);
+  }
+
   private updateRopes(dt: number) { this.walls.setClipped(this.ropes.update(this.sim, this.views, dt)); }
 
   /** Chalk clouds, mat dust and confetti follow what people are doing. */
   private updateEffects(dt: number) {
     const sim = this.sim, p = this.footTmp;
-    this.fx.step(sim.paused ? 0 : sim.speed);
+    this.fx.step(dt);
     if (dt > 0) for (const a of sim.agents) {
       const c = a.climb;
       if (!c || !a.visible || a.anim !== 'climb') continue;

@@ -19,6 +19,21 @@ export class Inertia {
   private frames = 0;
   constructor() { for (let b = 0; b < BONE_COUNT; b++) { this.prev[b] = new Q(); this.older[b] = new Q(); this.axis[b] = new V3(0, 1, 0); } }
 
+  private raw: Q[] = []; private rawP = new V3();
+  /** Did the target pose itself skip? True when a limb asks to be somewhere else within a single frame. */
+  jumped(r: Rig, dt: number) {
+    const lim = 0.2 + 13 * dt; let hit = false;
+    for (let b = 1; b < BONE_COUNT; b++) {
+      const q = r.local[b], p = (this.raw[b] ??= new Q().copy(q));
+      const c = Math.min(1, Math.abs(q.x * p.x + q.y * p.y + q.z * p.z + q.w * p.w));
+      if (2 * Math.acos(c) > lim) hit = true;
+      p.copy(q);
+    }
+    if (this.rawP.distTo(r.pelvisPos) > 0.06 + 6.5 * dt) hit = true;
+    this.rawP.copy(r.pelvisPos);
+    return hit && this.frames > 2;
+  }
+
   /** Call with the first pose of the new activity already in the rig. */
   start(r: Rig, settle: number) {
     if (this.frames < 2) { this.t = 9; return; }

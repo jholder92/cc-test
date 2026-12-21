@@ -270,6 +270,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     [-0.012, 0.229, 0.16],
     [0.06, 0.205 + fem * 0.006, 0.143],
     [0.3, 0.177 - fem * 0.012 + body.build * 0.014, 0.129 + body.build * 0.02],
+    ...(ap.top === 'tee' && !ap.exact && Math.abs(ap.seed >> 3) % 4 === 0 // a chest stripe on some tees
+      ? ([[0.5, 0.192 + mus * 0.006, 0.141 + fem * 0.004], [0.501, 0.1925 + mus * 0.006, 0.1415 + fem * 0.004, accent], [0.6, 0.199 + mus * 0.01, 0.1475 + fem * 0.006, accent], [0.601, 0.1985 + mus * 0.01, 0.147 + fem * 0.006]] as Section[]) : []),
     [0.63, 0.201 + mus * 0.01, 0.148 + fem * 0.006],
     [0.8, 0.211 + mus * 0.012, 0.143],
     [0.91, sleeveless ? 0.196 : 0.232, 0.138],
@@ -299,9 +301,6 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     true,
     true,
   );
-  // chest print or stripe, so tops aren't all the same
-  const print = Math.abs(ap.seed >> 3) % 5;
-  if (ap.top === 'tee' && print === 0) for (const z of [1, -1]) oval(B.chest, off(J[B.chest], 0, 0.045, z * 0.128 * breadth * TORSO), 0.066, 0.05, 0.012, accent, 12);
   if (ap.top === 'hoodie') {
     oval(B.spine, off(J[B.spine], 0, 0.005, 0.107 * breadth * TORSO), 0.1, 0.052, 0.03, shade(shirt, 0.88), 14);
     for (const d of [-1, 1]) lathe(B.chest, off(J[B.chest], d * 0.026, 0.1, 0.108 * breadth), off(J[B.chest], d * 0.03, 0.005, 0.128 * breadth), pale, [[0, 0.0055], [0.9, 0.0055], [1, 0.009]], 6);
@@ -356,7 +355,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
       [1.65, 0.044, 0.045, cloth, 1],
       [2.06, 0.035, 0.036, cloth, 1],
     ]);
-    if (!sleeveless) {
+    if (!sleeveless && !long) {
       lathe(arm, a, e, shirt, [
         [-0.165, 0.026],
         [-0.142, 0.05],

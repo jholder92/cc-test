@@ -511,6 +511,25 @@ const SIGNS: Record<string, [string, number, number, number, number, number, str
 
 interface Pop { m: InstancedMesh; t: number }
 
+/** Bags, bottles and shoes that people leave at the edge of the mats. */
+export function clutter(scene: Scene, mats: MatLib, spots: { x: number; y: number; z: number; yaw: number; k: number }[]) {
+  if (!spots.length) return null;
+  const all: Mesh[] = [];
+  const BAGS: C[] = [[0.3, 0.44, 0.38], [0.72, 0.32, 0.22], [0.23, 0.34, 0.46], [0.86, 0.62, 0.26], [0.35, 0.36, 0.39]];
+  const CUPS: C[] = [[0.86, 0.44, 0.24], [0.3, 0.58, 0.6], [0.92, 0.9, 0.84], [0.2, 0.22, 0.25]];
+  for (const s of spots) {
+    const pb = new PB(scene), k = s.k, c = BAGS[k % 5], d: C = [c[0] * 0.78, c[1] * 0.78, c[2] * 0.78];
+    pb.oval(0, 0.19, 0, 0.32, 0.4, 0.24, c, -0.12); pb.oval(0, 0.13, 0.11, 0.24, 0.2, 0.1, d, -0.1); pb.oval(0, 0.33, 0.02, 0.27, 0.15, 0.2, d, -0.1);
+    const b = CUPS[k % 4]; pb.cyl(0.31, 0.05, 0, 0.2, 0.036, b, 12); pb.cyl(0.31, 0.05, 0.2, 0.235, 0.024, STEEL, 10);
+    if (k % 2) for (const o of [0, 0.115]) { const w = CUPS[(k + 2) % 4]; pb.oval(-0.36 + o, 0.045, 0.1, 0.095, 0.08, 0.27, w, 0, 0.25); pb.oval(-0.36 + o, 0.02, 0.1, 0.1, 0.035, 0.285, WHITE, 0, 0.25); }
+    if (k % 3 === 0) { pb.cyl(-0.06, 0.34, 0, 0.12, 0.055, BRAND, 14, 0.062); pb.flat(-0.06, 0.12, 0.34, 0.12, 0.018, WHITE); }
+    if (k % 3 === 1) { pb.box(0.12, 0, 0.27, 0.5, 0.035, 0.47, [0.93, 0.9, 0.83]); pb.box(0.15, 0.035, 0.29, 0.47, 0.055, 0.45, CUPS[(k + 1) % 4]); }
+    const m = pb.build('clutter'); m.rotation.y = s.yaw; m.position.set(s.x, s.y, s.z); m.bakeCurrentTransformIntoVertices(); all.push(m);
+  }
+  const m = Mesh.MergeMeshes(all, true, true)!; m.name = 'clutter'; m.material = mats.get('joinery'); m.isPickable = false; m.receiveShadows = true;
+  return m;
+}
+
 export class PropRenderer {
   private src = new Map<string, Mesh>();
   private inst = new Map<number, InstancedMesh>();

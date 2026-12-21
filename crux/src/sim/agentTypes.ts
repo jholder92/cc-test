@@ -36,6 +36,8 @@ export interface ClimbSession {
   topped?: boolean;
   /** populated by the view on release so the sim and other views can use it */
   releaseY?: number;
+  /** where a falling climber came to rest, filled in by the view */
+  landX?: number; landZ?: number;
   /** lead: quickdraws clipped so far */
   clips?: number;
   /** s position the climber came off at */

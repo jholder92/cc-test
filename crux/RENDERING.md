@@ -15,29 +15,20 @@ For a production build run `npm run build` and serve `dist/` over HTTP on localh
 
 ## Inspect the art
 
-Append a query to the local root URL. The reference hall is a staged scene made with the actual wall setter, character rig, animation driver, building tools and game renderer. Its layout, visitors and upper-deck poses are illustrative. It never opens or writes a save. Regular games use the new assets on the layout the player builds. The fingerboard retains one usable spot on its lower level.
+Append a query to the local root URL.
 
 | View | Query |
 | --- | --- |
-| Furnished warehouse | `?view=showcase&high&speed=0` |
-| Mezzanine | `?view=showcase&shot=training&high&speed=0` |
-| Belay lines | `?view=showcase&shot=ropes&high&speed=0` |
-| Bouldering | `?view=showcase&shot=boulder&high&speed=0` |
-| Character lineup | `?bench&solo=idle&n=5&seed=4&speed=0&tx=4.62&ty=0.91&tz=8&r=3.25&b=1.4&a=1.39` |
-| Gate and pads | `?bench&auto&solo=idle&speed=0&tx=21.52&ty=0.55&tz=2.52&r=4.76&b=1.04&a=1.15` |
-| Pad stitching and chalk | `?bench&solo=idle&speed=0&tx=10.15&ty=0.24&tz=4.61&r=4.22&b=1.01&a=1.98` |
-| Main isometric study | `?view=showcase&shot=iso&speed=0` |
-| Triangle pads and auto-belay | `?view=showcase&shot=pads&speed=0` |
-| Climber close-up | `?view=showcase&shot=climber&speed=0` |
-| Simulation in progress | `?view=urban&webgpu&t=600&speed=1` |
+| Simulation in progress | `?view=hackney&t=1000&speed=1` |
+| Step by hand | `?view=hackney&t=1000&manual`, then `__step(frames, dt)` in the console |
+| Character line-up | `?bench&solo=idle&n=5&seed=4&speed=0&tx=4.62&ty=0.91&tz=8&r=3.25&b=1.4&a=1.39` |
+| Moving climbing test | `?bench` |
 
-Add `&webgl` to any query to force the WebGL2 path.
-
-Right-drag or use the orbit controls to inspect the models. Remove `&high` to use medium quality. Remove `&speed=0` to let pose animations run. Use `?bench` for moving climbing tests. The showcase holds people in assigned positions.
+`t` is the minute of the day (1000 is 16:40). `q=low|medium|high` sets the quality.
 
 ## How a frame is made
 
-Art direction follows the supplied Hackney concept image. Level 1 (`hackney` in `src/content/progression.ts`) opens on that layout, and `?view=showcase&speed=0` stages people in it for side-by-side checks.
+Art direction follows the supplied Hackney concept image. Level 1 (`hackney` in `src/sim/create.ts`) opens on that layout.
 
 0. **Light bake** (`src/engine/gi.ts`, `src/world/lightScene.ts`). When the layout or cutaway changes, the gym is copied into 0.5 m voxels and a 1 m lattice of probes traces 96 rays each, two bounces. Results are first-order spherical harmonics in three half-float 3D textures. The `GymGI` material plugin reads them in every PBR material as `giR/giG/giB` with uniforms `giMin`, `giInv`, `giTint`. The first bake runs before the first frame; later ones are spread over frames.
 1. **Shadows.** Three stabilised cascades with PCF and texel-scaled bias.
@@ -53,6 +44,19 @@ Art direction follows the supplied Hackney concept image. Level 1 (`hackney` in 
 - `world/wallRenderer.ts`: plywood corner returns, mixed-colour scatter holds (decorative, never on a route), route cards, rope coils.
 - `character/humanMesh.ts`: figures about six heads tall.
 
+## Movement
+
+- `character/motion.ts`: when an activity changes, the new pose takes over at once and the difference from the old one, including its speed, settles as a critically damped spring. The same spring catches any limb whose target skips within a frame.
+- `character/rituals.ts`: hand-keyed actions (figure-of-eight, partner check, chalking, clipping in, untying, pizza, restocking and so on). Hands follow keyed paths and IK works out the arms.
+- `character/climbPose.ts`: hips, chest and hands track the holds through second-order followers. On a rope the climber is a weight on a spring: falls run out, catch, and swing into the wall feet first.
+- `character/humanMesh.ts` adds helper bones for fingers, thumbs, eyelids, brows and mouth. `character/gear.ts` holds everything worn or carried.
+- `world/ropes.ts`: every strand is a Verlet chain with slack, wall contact and body contact, drawn as one mesh. Lead ropes run through the draws that have been clipped (`session.clips`).
+
+## Building and events
+
+- `content/blueprints.ts` and `sim/planning.ts`: room blueprints, wall runs, rows, nearest-fit placement, saved blueprints (localStorage). `sim/undo.ts` reverses any building action.
+- `sim/events.ts` directs guest nights, comps and speed nights; `world/eventDressing.ts` stages them. Guest names and looks are in `GUESTS` in `content/progression.ts` and `guestAppearance`. They are cameos of real people, so a public or commercial release needs their permission.
+
 ## Known limitations
 
 - The bake is GLSL, so WebGL2 is the default renderer. `?webgpu` opts in to WebGPU with flat ambient light, and that path is untested here.
@@ -61,4 +65,4 @@ Art direction follows the supplied Hackney concept image. Level 1 (`hackney` in 
 
 ## Verification
 
-Run `npm run typecheck` and `npm run build`. The original balance script can be exercised with `npm run balance -- local balanced 3 7`. Visual checks used headless Chromium on WebGL2 (SwiftShader). Software WebGPU crashes the headless browser in the test container, so WebGPU frames still need a check on real hardware. Test frame rate on the intended device, especially with High quality or a crowded gym. A desktop hardware GPU and every possible combination of layout, outfit and moving pose were outside the test coverage.
+Run `npm run typecheck` and `npm run build`. `npx tsx scripts/soak.ts hackney 7 bloc_local lead_open` runs a week headless and fails on any behaviour error. `npx tsx scripts/blueprints.ts` places every blueprint in all four directions and undoes it. The original balance script can be exercised with `npm run balance -- local balanced 3 7`. Visual checks used headless Chromium on WebGL2 (SwiftShader). Software WebGPU crashes the headless browser in the test container, so WebGPU frames still need a check on real hardware. Test frame rate on the intended device, especially with High quality or a crowded gym. A desktop hardware GPU and every possible combination of layout, outfit and moving pose were outside the test coverage.

@@ -196,29 +196,40 @@ function* competition(sim: Sim, e: EventRT, def: EventDef, visible: number): Gen
   }
   yield* fillCrowd(sim, e, visible - nComp);
   while (!phaseOver(sim, e)) yield;
-  setPhase(sim, e, 'qualifying', 'Qualifying', lead ? 95 : 85);
+  setPhase(sim, e, 'qualifying', 'Qualifying', lead ? 74 : 62);
   while (!phaseOver(sim, e)) yield;
   // ---------- final: one at a time, worst qualifier first
   const alive = e.competitors.filter((id) => sim.byId.has(id));
   e.finalists = alive.sort((a, b) => (e.scores.get(b) ?? 0) - (e.scores.get(a) ?? 0)).slice(0, Math.min(lead ? 3 : 4, alive.length)).reverse();
   setPhase(sim, e, 'final', 'The final', (lead ? 65 : 38) * Math.max(1, e.finalists.length) + 15);
   e.cheerUntil = sim.time + 4;
-  yield* waitUntil(sim, () => !sim.byId.get(e.finalists[0])?.climb, 45);
+  // whoever is off the wall goes first
+  const queue = [...e.finalists], ready = () => queue.findIndex((id) => sim.byId.has(id) && !sim.byId.get(id)!.climb);
+  yield* waitUntil(sim, () => ready() >= 0, 45);
   const w = e.venue ? sim.wall(e.venue.wallId) : undefined;
-  const route = w && finalRoute(w, level + 1.5);
+  // wait for the wall to clear, then use a problem nobody is still on
+  const free = (r: Route) => !sim.routeUse.has(r.id) || !sim.byId.has(sim.routeUse.get(r.id)!);
+  const ideal = w && finalRoute(w, level + 1.5);
+  if (ideal) yield* waitUntil(sim, () => free(ideal), 22);
+  const route = w && (finalRoute({ ...w, routes: w.routes.filter(free) }, level + 1.5) ?? ideal);
+  const lastCall = Math.min(e.endMin + 70, DAY_CLOSE + 4) - 40;
   const marks: { id: number; m: number }[] = [];
-  if (w && route) for (const id of e.finalists) {
+  if (w && route) while (queue.length) {
+    yield* waitUntil(sim, () => ready() >= 0, 40);
+    const id = queue.splice(Math.max(0, ready()), 1)[0];
     const a = sim.byId.get(id); if (!a) continue;
     const name = (a.ai as AgentAI).person!.name;
     e.star = id; e.now = `${name} on ${route.name}`;
     const run = { done: false, best: 0, n: route.beta.length, topped: false, route };
     (a.ai as any).finalRun = run;
-    yield* waitUntil(sim, () => run.done || !sim.byId.has(id), lead ? 170 : 110);
+    yield* waitUntil(sim, () => run.done || !sim.byId.has(id) || sim.st.minute > lastCall, lead ? 170 : 110);
+    run.done = true;
     marks.push({ id, m: run.topped ? 1000 : Math.round((run.best / run.n) * 900) });
     e.scores.set(id, (e.scores.get(id) ?? 0) * 0.1 + marks[marks.length - 1].m);
     e.cheerUntil = sim.time + (run.topped ? 6 : 3);
     if (run.topped) { e.confetti++; sim.sound('crowd', e.venue!.x, e.venue!.z); }
     yield* wait(sim, 2.5);
+    if (sim.st.minute > lastCall) break;
   }
   yield* podium(sim, e, marks.length ? marks.sort((p, q) => q.m - p.m || (e.scores.get(q.id)! - e.scores.get(p.id)!)).map((q) => q.id) : [...e.finalists].reverse());
 }
@@ -459,6 +470,9 @@ function* guestLife(sim: Sim, a: Agent, e: EventRT, g: GuestDef): Gen {
   sim.persons.delete(p.id);
 }
 
+/** Is there still time to start and finish another qualifying climb? */
+const timeToQualify = (sim: Sim, e: EventRT) => e.phase === 'qualifying' && e.format === 'comp' && e.until - sim.st.minute > (e.type.startsWith('lead') ? 42 : 12);
+
 function* competitorLife(sim: Sim, a: Agent, e: EventRT): Gen {
   const ai = a.ai as AgentAI, p = ai.person!, v = ai.visit!;
   const ep = entrancePoints(sim.st);
@@ -475,7 +489,12 @@ function* competitorLife(sim: Sim, a: Agent, e: EventRT): Gen {
       const w = sim.wall(e.venue!.wallId);
       ai.task = 'In the final';
       v.energy = 1;
-      if (w) run.topped = yield* climbRoute(sim, a, p, v, w, run.route, { comp: true, maxAttempts: 1, tempo: 0.65, onStep: (s) => { run.best = Math.max(run.best, s); } });
+      // keep trying to get on if the start is briefly blocked
+      for (let k = 0; w && k < 3 && !run.done; k++) {
+        run.topped = yield* climbRoute(sim, a, p, v, w, run.route, { comp: true, maxAttempts: 1, tempo: e.type.startsWith('lead') ? 0.5 : 0.65, onStep: (s) => { run.best = Math.max(run.best, s); } });
+        if (run.topped || run.best > 0) break;
+        yield* wait(sim, 2);
+      }
       run.done = true;
       continue;
     }
@@ -507,7 +526,7 @@ function* competitorLife(sim: Sim, a: Agent, e: EventRT): Gen {
       ai.lockY = null; a.star = undefined; a.carry = 'none';
       continue;
     }
-    if (e.phase === 'qualifying' && e.format === 'comp' && e.until - sim.st.minute > (e.type.startsWith('lead') ? 24 : 10)) {
+    if (timeToQualify(sim, e)) {
       v.energy = Math.max(v.energy, 0.55);
       const want = e.type.startsWith('lead') ? 'lead' : 'boulder';
       const pick = chooseRoute(sim, a, { ...p, kind: 'regular' } as Person, v, undefined, (q) => WALL_BY_ID[q.type].discipline === want);
@@ -521,7 +540,8 @@ function* competitorLife(sim: Sim, a: Agent, e: EventRT): Gen {
       continue;
     }
     ai.task = 'Watching the others';
-    yield* watch(sim, a, e, idx % 7 + 1, () => e.done || !!(ai as any).race || ((ai as any).finalRun && !(ai as any).finalRun.done) || (e.phase === 'podium' && e.podium.some((q) => q.id === a.id)) || (e.phase === 'qualifying' && e.format === 'comp' && e.until - sim.st.minute > 30));
+    yield; // never spin if the watch ends straight away
+    yield* watch(sim, a, e, idx % 7 + 1, () => e.done || !!(ai as any).race || ((ai as any).finalRun && !(ai as any).finalRun.done) || (e.phase === 'podium' && e.podium.some((q) => q.id === a.id)) || timeToQualify(sim, e));
   }
   yield* leave(sim, a, p, v);
 }

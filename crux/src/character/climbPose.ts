@@ -365,7 +365,7 @@ export class ClimbAnimator {
     const floorY = g.root.y, standY = floorY + rig.restPelvis.y;
     const pel = new V3();
     const t = sess.t;
-    let crouch = 0, back = 0, air = false, up = 1;
+    let crouch = 0, back = 0, air = false, up = 1, touch = 1;
     if (ph === 'land') {
       const u = clamp(t / 0.8, 0, 1);
       pel.copy(this.released).lerp(new V3(g.root.x, standY, g.root.z), smooth(u * 1.3));
@@ -382,6 +382,7 @@ export class ClimbAnimator {
         up = clamp(t / T, 0, 1);
       } else {
         const lt = t - T;
+        touch = smooth(lt / 0.16);
         pel.copy(this.released).addScaled(n, out);
         const hard = clamp(h / 2, 0.35, 1);
         if (legsOut) {
@@ -396,6 +397,7 @@ export class ClimbAnimator {
         }
       }
     }
+    if (ph !== 'land') { sess.landX = pel.x; sess.landZ = pel.z; } else sess.landX = undefined;
     this.pelvisW.copy(pel); this.fPel.snap(pel); this.vel.set(0, 0, 0);
     const lean = crouch * 0.55 * (1 - back) - back * 0.85;
     rig.torso(this.toLocalP(g, pel), this.dirLocal(g, WUP.clone().addScaled(fwd, lean * 0.7 - (air ? 0.06 : 0)).normalize()), this.dirLocal(g, fwd.clone().addScaled(WUP, back * 0.6)), this.dirLocal(g, WUP.clone().addScaled(fwd, lean).normalize()), this.dirLocal(g, fwd.clone().addScaled(WUP, back * 0.4)));
@@ -407,17 +409,15 @@ export class ClimbAnimator {
         foot.y += back * (0.05 + (side > 0 ? 0.05 : 0)) * s;
       }
       rig.legIK(side, this.toLocalP(g, foot), this.dirLocal(g, fwd.clone().addScaled(right, side * 0.45).addScaled(WUP, back)), this.dirLocal(g, fwd.clone().addScaled(WUP, air ? -0.5 : back * 0.5 - 0.1).normalize()));
-      let hand: V3;
-      if (air) {
-        const wind = Math.sin(t * 9 + side) * 0.12;
-        hand = pel.clone().addScaled(WUP, (0.62 + wind) * s).addScaled(right, side * (0.5 + wind * 0.3) * s).addScaled(n, 0.05 - wind);
-      } else {
+      const wind = Math.sin(t * 9 + side) * 0.12;
+      let hand = pel.clone().addScaled(WUP, (0.62 + wind) * s).addScaled(right, side * (0.5 + wind * 0.3) * s).addScaled(n, 0.05 - wind);
+      if (!air) {
         const rest = pel.clone().addScaled(right, side * 0.24 * s).addScaled(WUP, -0.06 * s).addScaled(fwd, 0.06 * s);
         const soak = pel.clone().addScaled(right, side * 0.3 * s).addScaled(WUP, 0.2 * s).addScaled(fwd, 0.36 * s);
         const cross = pel.clone().addScaled(right, side * 0.12 * s).addScaled(WUP, 0.42 * s).addScaled(fwd, 0.32 * s);
-        hand = rest.lerp(soak, crouch).lerp(cross, back);
+        hand = hand.lerp(rest.lerp(soak, crouch).lerp(cross, back), touch);
       }
-      rig.armIK(side, this.toLocalP(g, hand), this.dirLocal(g, WUP.clone().scale(-1).addScaled(right, side)), this.dirLocal(g, air ? right.clone().scale(side).addScaled(WUP, 0.5).normalize() : fwd.clone().addScaled(WUP, -0.6 + crouch).normalize()), this.dirLocal(g, right.clone().scale(-side)));
+      rig.armIK(side, this.toLocalP(g, hand), this.dirLocal(g, WUP.clone().scale(-1).addScaled(right, side)), this.dirLocal(g, right.clone().scale(side).addScaled(WUP, 0.5).lerp(fwd.clone().addScaled(WUP, -0.6 + crouch), air ? 0 : touch).normalize()), this.dirLocal(g, right.clone().scale(-side)));
     }
     rig.look(this.dirLocal(g, fwd.clone().addScaled(WUP, air ? -0.7 : back * 0.5)), 1);
     void time; void seed;
