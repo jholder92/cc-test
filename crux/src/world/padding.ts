@@ -204,13 +204,7 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
 }
 
 /** Where a top rope runs over its anchor: out on a bracket, clear of the folds below. */
-export function ropeAnchor(f: WallFrame, u: number) {
-  const top = wallPoint(f, u, f.length - 0.15), n = wallNormal(f, u, f.length - 0.15);
-  return top.addScaled(n, f.shape.relief ? 0.42 : 0.1);
-}
-export function autoAnchor(f: WallFrame, u: number) {
-  return wallLocalToWorld(f, u, f.height - 0.76, 0.32);
-}
+export { autoAnchor, ropeAnchor } from '../climbing/anchors';
 export function belayDevice(f: WallFrame, u: number, root: TransformNode, mats: MatLib, lane: number, shadow?: ShadowGenerator) {
   const scene = root.getScene(),
     frame = new TransformNode('belay', scene);

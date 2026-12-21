@@ -31,6 +31,7 @@ export function metric(st: GameState, kind: string, param?: string): number {
     case 'disciplines': return new Set(st.walls.map((w) => WALL_BY_ID[w.type].discipline)).size;
     case 'walls_roped': return st.walls.filter((w) => ['toprope', 'lead', 'autobelay'].includes(WALL_BY_ID[w.type].discipline)).length;
     case 'walls_disc': return st.walls.filter((w) => WALL_BY_ID[w.type].discipline === param).length;
+    case 'bigEvents': return st.counters.bigEvents ?? 0;
     case 'objects': return st.objects.filter((o) => o.type === param).length;
     case 'routes_band': return routes().filter((r) => bandOf(r.grade) === param).length;
     case 'satisfaction': { const l = st.ledger.slice(-7).filter((d) => d.visitors > 0); return l.length ? l.reduce((s, d) => s + d.satisfaction, 0) / l.length : 0; }

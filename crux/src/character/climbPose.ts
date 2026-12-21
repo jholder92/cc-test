@@ -8,7 +8,9 @@ import type { Rig } from './rig';
 import type { Route } from '../climbing/routes';
 import { Limb, contactsAt } from '../climbing/routes';
 import { wallBase, wallFacingYaw, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
-import type { ClimbSession } from '../sim/agentTypes';
+import { GROUND_PHASES, type ClimbSession } from '../sim/agentTypes';
+import { Follow } from './motion';
+import { autoAnchor, ropeAnchor } from '../climbing/anchors';
 
 export interface ClimbGeom {
   key: string;
@@ -17,9 +19,12 @@ export interface ClimbGeom {
   hp: V3[]; hn: V3[]; hu: V3[];   // hold world pos / normal / up
   root: V3; yaw: number;
   anchor: V3;                      // top anchor (roped)
-  qd: V3[];                        // quickdraws (lead)
+  qd: V3[];                        // quickdraws (lead): where the rope runs
   laneU: number;
+  top: V3;                         // where the rope turns at the top
 }
+
+const WUP = new V3(0, 1, 0);
 
 export function buildClimbGeom(frame: WallFrame, route: Route): ClimbGeom {
   const hp: V3[] = [], hn: V3[] = [], hu: V3[] = [];
@@ -32,16 +37,23 @@ export function buildClimbGeom(frame: WallFrame, route: Route): ClimbGeom {
   const laneU = (route.lane[0] + route.lane[1]) / 2;
   const root = wallBase(frame, laneU, new V3(), 0.42);
   const anchor = wallPoint(frame, laneU, frame.length - 0.15).addScaled(wallNormal(frame, laneU, frame.length - 0.15), 0.08);
-  const qd = route.quickdraws.map((s) => wallPoint(frame, laneU + 0.18, s).addScaled(wallNormal(frame, laneU, s), 0.06));
-  return { key: `${route.id}|${frame.key}`, frame, route, hp, hn, hu, root, yaw: wallFacingYaw(frame), anchor, qd, laneU };
+  const qd = route.quickdraws.map((s) => wallPoint(frame, laneU + 0.18, s).addScaled(wallNormal(frame, laneU, s), 0.1).addScaled(WUP, -0.13));
+  const top = frame.def.discipline === 'autobelay' ? autoAnchor(frame, laneU) : ropeAnchor(frame, laneU);
+  return { key: `${route.id}|${frame.key}`, frame, route, hp, hn, hu, root, yaw: wallFacingYaw(frame), anchor, qd, laneU, top };
 }
-
-const WUP = new V3(0, 1, 0);
 
 export class ClimbAnimator {
   pelvisW = new V3();
-  harnessW = new V3();
   handW = [new V3(), new V3()];
+  /** hand that is holding the rope while clipping or chalking: -1 left, 1 right, 0 none */
+  ropeHand = 0;
+  /** 0..1 how far a hand is into the chalk bag */
+  dip = 0;
+  /** body trackers, so weight shifts are continuous from one hold to the next */
+  private fPel = new Follow(); private fHands = new Follow(); private fN = new Follow(); private fUp = new Follow();
+  /** the climber as a weight on a rope */
+  private body = new V3(); private vel = new V3(); private hangT = -1; private ceil = 0; private wallS = 1;
+  private feet = [new Follow(), new Follow()];
   released = new V3();
   releaseVel = new V3();
   lastPhase = '';
@@ -75,14 +87,16 @@ export class ClimbAnimator {
   }
 
   /** Main entry. Returns false if this phase isn't handled (caller uses a standing pose). */
-  pose(rig: Rig, sess: ClimbSession, g: ClimbGeom, time: number, seed: number, ability: number): { root: V3; yaw: number } {
+  pose(rig: Rig, sess: ClimbSession, g: ClimbGeom, time: number, seed: number, ability: number, dt: number): { root: V3; yaw: number } {
     const s = rig.layout.scaleY;
     const r = g.route;
     const ph = sess.phase;
     const res = { root: g.root, yaw: g.yaw };
-    if (ph === 'approach') { this.hasPelvis = false; return res; }
+    this.ropeHand = 0; this.dip = 0;
+    if (GROUND_PHASES.has(ph)) { this.hasPelvis = false; this.hangT = -1; this.lastPhase = ph; return res; }
     if (ph === 'fall' || ph === 'jump' || ph === 'land') { this.poseFall(rig, sess, g, time, seed); return res; }
-    if (ph === 'lower' || ph === 'hang') { this.poseLower(rig, sess, g, time, seed); return res; }
+    if (ph === 'lower' || ph === 'hang' || ph === 'take') { this.poseRope(rig, sess, g, time, seed, dt); return res; }
+    this.hangT = -1;
 
     // ---------- contacts ----------
     const reverse = !!sess.reverse && ph === 'move';
@@ -131,21 +145,46 @@ export class ClimbAnimator {
       failing = sess.failAt === stepFrom && !reverse;
       let k: number;
       if (dyn) k = mt < 0.45 ? 0 : smoother((mt - 0.45) / 0.4);
-      else k = smoother(clamp((mt - 0.12) / 0.8, 0, 1));
+      else k = smoother(clamp((mt - 0.16) / 0.72, 0, 1)); // the hips go first, the limb follows
       if (failing) k = Math.min(k, 0.82 + Math.sin(time * 30) * 0.03);
       const lift = (moving < 2 ? 0.1 : 0.12) * s * Math.sin(Math.PI * k) * (dyn ? 0.4 : 1);
       P[moving].copy(A).lerp(Bt, k).addScaled(n, lift);
       if (moving < 2 && !dyn) P[moving].addScaled(up, 0.035 * Math.sin(Math.PI * k) * s);
       free[moving] = false;
     }
+    // one hand off: pulling up rope and clipping, or a dip in the chalk bag
+    let off1 = -1, offTo: V3 | null = null, offK = 0, offFinger: V3 | null = null;
     if (ph === 'clip' && r.quickdraws.length) {
-      const qi = Math.min(g.qd.length - 1, Math.max(0, r.beta.slice(0, sess.step).filter((b) => b.clip !== undefined).length - 1));
-      const side = this.c[0] >= 0 && this.c[1] >= 0 ? (g.route.holds[this.c[0]].s < g.route.holds[this.c[1]].s ? 0 : 1) : 0;
-      const k = Math.sin(clamp(sess.t / Math.max(0.1, sess.dur), 0, 1) * Math.PI);
-      const harnessGuess = P[side].clone().addScaled(up, -0.7 * s).addScaled(n, 0.25);
-      const qdp = g.qd[qi] ?? P[side];
-      const mid = harnessGuess.clone().lerp(qdp, clamp(sess.t / Math.max(0.1, sess.dur) * 2 - 0.4, 0, 1));
-      P[side].lerp(mid.addScaled(n, 0.05), k);
+      const k = clamp(sess.t / Math.max(0.1, sess.dur), 0, 1);
+      const qi = Math.min(g.qd.length - 1, k >= 0.72 ? Math.max(0, (sess.clips ?? 1) - 1) : sess.clips ?? 0);
+      const both = this.c[0] >= 0 && this.c[1] >= 0;
+      off1 = both ? (r.holds[this.c[0]].s <= r.holds[this.c[1]].s ? 0 : 1) : this.c[0] >= 0 ? 1 : 0;
+      const loop = this.fPel.p.clone().addScaled(n, -0.1 * s).addScaled(WUP, 0.02), qd = g.qd[qi] ?? P[off1];
+      // reach down for the rope, draw it up past the face, push it through the gate
+      const chest = loop.clone().addScaled(WUP, 0.5 * s).addScaled(n, 0.16).addScaled(right, (off1 ? 1 : -1) * 0.14);
+      const u = clamp((k - 0.26) / 0.4, 0, 1), snap = Math.exp(-(((k - 0.72) / 0.035) ** 2)) * 0.03;
+      const a1 = loop.clone().lerp(chest, smooth(u)), b1 = chest.clone().lerp(qd.clone().addScaled(n, 0.04 - snap).addScaled(WUP, -0.06), smooth(u));
+      offTo = a1.lerp(b1, smooth(u));
+      offK = smoother(k / 0.2) * (1 - smoother((k - 0.78) / 0.2));
+      offFinger = u > 0.4 ? up.clone().addScaled(n, -0.2) : WUP.clone().scale(-1).addScaled(n, -0.3);
+      if (k > 0.2 && k < 0.74) this.ropeHand = off1 ? 1 : -1;
+    } else if (ph === 'chalk') {
+      const k = clamp(sess.t / Math.max(0.1, sess.dur), 0, 1);
+      const nx = r.beta[sess.step];
+      off1 = nx && nx.limb < 2 ? nx.limb : 0;
+      const sd = off1 ? 1 : -1;
+      const bag = this.fPel.p.clone().addScaled(n, 0.17 * s).addScaled(WUP, -0.03 * s);
+      const inBag = smooth((k - 0.2) / 0.1) * (1 - smooth((k - 0.56) / 0.1));
+      bag.addScaled(right, sd * 0.012 * Math.sin(sess.t * 15) * inBag).addScaled(WUP, (0.1 - 0.12 * inBag + 0.02 * Math.sin(sess.t * 12) * inBag) * s);
+      const wide = this.fPel.p.clone().addScaled(right, sd * 0.34 * s).addScaled(n, 0.16).addScaled(WUP, 0.12 * s + (k > 0.6 && k < 0.8 ? Math.sin(sess.t * 26) * 0.035 : 0));
+      // the arm swings out wide on the way there and on the way back
+      offTo = k < 0.2 ? wide.lerp(bag, smooth((k - 0.06) / 0.14)) : k > 0.62 ? bag.lerp(wide, smooth((k - 0.62) / 0.1)) : bag;
+      offK = smoother(k / 0.16) * (1 - smoother((k - 0.8) / 0.18));
+      offFinger = inBag > 0.2 ? WUP.clone().scale(-1).addScaled(n, 0.1) : WUP.clone().scale(-0.5).addScaled(right, sd);
+      this.dip = inBag;
+    }
+    if (off1 >= 0 && offTo) {
+      if (free[off1]) { P[off1].copy(offTo); free[off1] = false; } else P[off1].lerp(offTo, offK);
     }
     // resting: shake out one arm
     let shakeSide = -1;
@@ -157,10 +196,17 @@ export class ClimbAnimator {
 
     // ---------- body solve ----------
     const hands = new V3(); let hc = 0;
-    for (let l = 0; l < 2; l++) if (!free[l]) { hands.addScaled(P[l], moving === l ? 0.5 : 1); hc += moving === l ? 0.5 : 1; }
+    for (let l = 0; l < 2; l++) if (!free[l]) {
+      const w = moving === l ? 1 - 0.55 * Math.sin(Math.PI * mt) : l === off1 ? 1 - 0.88 * offK : 1;
+      hands.addScaled(P[l], w); hc += w;
+    }
     if (hc) hands.scale(1 / hc); else hands.copy(this.pelvisW).addScaled(up, 0.8);
     const feet = new V3(); let fc = 0;
-    for (let l = 2; l < 4; l++) if (!free[l]) { feet.addScaled(P[l], moving === l ? 0.4 : 1); fc += moving === l ? 0.4 : 1; }
+    for (let l = 2; l < 4; l++) if (!free[l]) { const w = moving === l ? 1 - 0.7 * Math.sin(Math.PI * mt) : 1; feet.addScaled(P[l], w); fc += w; }
+    const live = this.hasPelvis;
+    if (live) { hands.copy(this.fHands.to(hands, 9, dt)); n.copy(this.fN.to(n, 7, dt)).normalize(); up.copy(this.fUp.to(up, 7, dt)).normalize(); }
+    else { this.fHands.snap(hands); this.fN.snap(n); this.fUp.snap(up); }
+    right.crossVectors(up, n.clone().scale(-1)).normalize();
     const cutLoose = fc === 0;
     if (fc) feet.scale(1 / fc); else feet.copy(hands).addScaled(WUP, -1.45 * s);
     const kVert = overhang > 0.5 ? 0.52 : overhang > 0.15 ? 0.44 : overhang < -0.1 ? 0.34 : 0.4;
@@ -172,11 +218,11 @@ export class ClimbAnimator {
     if (moving >= 0 && target >= 0 && moving < 2) {
       const Bt = this.handTarget(g, target, new V3(), s);
       const lat = V3.sub(Bt, pel, new V3()).dot(right);
-      pel.addScaled(right, lat * 0.22 * smooth(mt));
+      pel.addScaled(right, lat * 0.24 * smooth(mt * 1.35));
       if (dyn) {
         const pump = mt < 0.45 ? -Math.sin((mt / 0.45) * Math.PI * 0.5) * 0.14 : -0.14 + smooth((mt - 0.45) / 0.25) * 0.38 - smooth((mt - 0.7) / 0.3) * 0.12;
         pel.addScaled(up, pump * s).addScaled(n, mt < 0.45 ? -0.05 : 0.04);
-      } else pel.addScaled(up, 0.08 * s * Math.sin(Math.PI * mt));
+      } else pel.addScaled(up, 0.09 * s * Math.sin(Math.PI * Math.min(1, mt * 1.1)));
     }
     if (moving >= 2) pel.addScaled(n, 0.06 * Math.sin(Math.PI * mt)); // sag out to look at feet
     // effort tremble
@@ -223,9 +269,16 @@ export class ClimbAnimator {
     const minOff = 0.16 * s;
     if (dist < minOff) pel.addScaled(n, minOff - dist);
     // smooth pelvis over time to absorb discontinuities
-    if (!this.hasPelvis) { this.pelvisW.copy(pel); this.hasPelvis = true; }
-    else this.pelvisW.lerp(pel, 0.35);
-    pel.copy(this.pelvisW);
+    if (!live) { this.fPel.snap(pel); this.hasPelvis = true; }
+    else pel.copy(this.fPel.to(pel, dyn ? 20 : 11, dt));
+    // never let smoothing pull a gripping hand off its hold
+    for (let it = 0; it < 2; it++) for (let l = 0; l < 2; l++) {
+      if (free[l] || l === moving || l === off1) continue;
+      const sh = pel.clone().addScaled(bodyUp, shH).addScaled(right, (l === 0 ? -1 : 1) * shW);
+      const d = V3.sub(P[l], sh, new V3()), dl = d.len(), max = (rig.armLen + rig.foreLen) * 0.995;
+      if (dl > max) pel.addScaled(d, (dl - max) / dl);
+    }
+    this.pelvisW.copy(pel);
 
     // ---------- torso orientation ----------
     const fwd = n.clone().scale(-1);
@@ -248,10 +301,10 @@ export class ClimbAnimator {
       if (free[l]) {
         // shake out / chalk up
         const shake = Math.sin(time * 16 + l) * 0.05 * s;
-        const chalk = Math.sin((sess.t + seed) * 1.3) > 0.6;
-        if (chalk) tgt = pel.clone().addScaled(n, 0.15 * s).addScaled(WUP, -0.02).addScaled(right, side * 0.02);
-        else tgt = pel.clone().addScaled(right, side * 0.28 * s).addScaled(WUP, -0.05 * s + shake).addScaled(n, 0.22 * s);
+        tgt = pel.clone().addScaled(right, side * 0.28 * s).addScaled(WUP, -0.05 * s + shake).addScaled(n, 0.22 * s);
         fingers = WUP.clone().scale(-1); palm = right.clone().scale(-side);
+      } else if (l === off1 && offK > 0.3 && offFinger) {
+        fingers = offFinger.normalize(); palm = ph === 'chalk' ? n.clone().scale(-1) : right.clone().scale(-side);
       } else if (l === moving && dyn && mt > 0.4 && mt < 0.75) {
         fingers = up.clone(); palm = n.clone().scale(-1);
       }
@@ -271,7 +324,7 @@ export class ClimbAnimator {
       let toe = n.clone().scale(-0.85).addScaled(up, -0.35).normalize();
       if (free[l]) {
         // dangling feet swing under the climber
-        const sw = Math.sin(time * 2.1 + l + seed) * 0.12 * s;
+        const sw = Math.sin(time * 2.1 + l + seed) * 0.12 * s * (cutLoose ? 1 : 0.4);
         tgt = pel.clone().addScaled(WUP, -(legR * 0.88)).addScaled(right, side * 0.12 * s + sw * 0.3).addScaled(n, 0.12 * s + sw);
         toe = WUP.clone().scale(-0.6).addScaled(n, -0.4).normalize();
       }
@@ -284,97 +337,185 @@ export class ClimbAnimator {
     if (moving >= 0 && target >= 0) lookW = moving < 2 ? this.handTarget(g, target, new V3(), s) : this.footTarget(g, target, new V3(), s);
     else {
       const next = r.beta[sess.step];
-      if (ph === 'top') lookW = pel.clone().addScaled(n, 2).addScaled(WUP, -1 + Math.sin(time) * 0.5).addScaled(right, Math.sin(time * 0.7) * 2);
+      if (off1 >= 0 && offK > 0.25) lookW = ph === 'clip' ? P[off1].clone() : pel.clone().addScaled(n, -1).addScaled(WUP, 1.6).addScaled(right, off1 ? 0.5 : -0.5);
+      else if (ph === 'top') lookW = pel.clone().addScaled(n, 2).addScaled(WUP, -1 + Math.sin(time) * 0.5).addScaled(right, Math.sin(time * 0.7) * 2);
       else if (next && ph !== 'rest') lookW = next.limb < 2 ? g.hp[next.hold] : g.hp[next.hold];
       else lookW = pel.clone().addScaled(WUP, -1.5).addScaled(n, 0.6);
     }
     const headW = pel.clone().addScaled(chestUp, 0.62 * s);
     const ld = V3.sub(lookW, headW, new V3());
     rig.look(this.dirLocal(g, ld), 1, this.dirLocal(g, chestUp.clone()));
-    // belay loop: front of the harness, between the hips and the wall
-    this.harnessW.copy(pel).addScaled(n, -0.15 * s).addScaled(WUP, -0.05 * s);
+    this.vel.copy(this.fPel.v);
     this.lastPhase = ph;
     return res;
   }
 
-  /** Bouldering fall / jump down / landing crouch. */
+  /** Coming off a boulder: drop, soak it up through the legs, roll back onto the mat. */
   private poseFall(rig: Rig, sess: ClimbSession, g: ClimbGeom, time: number, seed: number) {
     const s = rig.layout.scaleY;
     const ph = sess.phase;
-    if (this.lastPhase !== ph && ph !== 'land') {
-      this.released.copy(this.pelvisW.lenSq() > 0 ? this.pelvisW : g.root.clone().addScaled(WUP, 1.5));
-      sess.releaseY = this.released.y;
-      this.landFromRope = false;
+    if (this.lastPhase !== ph && !(ph === 'land' && this.landFromRope && this.lastPhase === 'land')) {
+      if (ph !== 'land') { this.landFromRope = false; this.released.copy(this.pelvisW.lenSq() > 0 ? this.pelvisW : g.root.clone().addScaled(WUP, 1.5)); sess.releaseY = this.released.y; }
+      else this.released.copy(this.pelvisW);
+      this.lastPhase = ph;
     }
-    if (ph !== 'land') this.lastPhase = ph;
     const n = wallNormal(g.frame, g.laneU, 1);
-    const floorY = g.root.y;
-    const standY = floorY + rig.restPelvis.y;
-    const h = Math.max(0, this.released.y - standY + 0.25 * s);
-    const T = Math.sqrt((2 * h) / 9.81) + 0.01;
-    const t = sess.t;
+    n.y = 0; n.normalize();
+    const fwd = n.clone().scale(-1), right = V3.cross(WUP, fwd).normalize();
+    const floorY = g.root.y, standY = floorY + rig.restPelvis.y;
     const pel = new V3();
-    let crouch = 0;
-    if (ph !== 'land' && t < T) {
-      pel.copy(this.released).addScaled(WUP, -0.5 * 9.81 * t * t).addScaled(n, (ph === 'jump' ? 0.45 : 0.6) * (t / T));
+    const t = sess.t;
+    let crouch = 0, back = 0, air = false, up = 1;
+    if (ph === 'land') {
+      const u = clamp(t / 0.8, 0, 1);
+      pel.copy(this.released).lerp(new V3(g.root.x, standY, g.root.z), smooth(u * 1.3));
+      crouch = Math.sin(Math.PI * Math.min(1, u * 1.15)) * 0.35;
+      pel.y = lerp(this.released.y, standY, smooth(u * 2.2)) - crouch * 0.3 * s;
     } else {
-      const lt = ph === 'land' ? sess.t : t - T;
-      pel.copy(this.released).addScaled(n, this.landFromRope ? 0 : ph === 'jump' ? 0.45 : 0.6);
-      crouch = lt < 0.15 ? smooth(lt / 0.15) : 1 - smooth((lt - 0.35) / 0.8) * (ph === 'jump' ? 1 : 0.4);
-      pel.y = standY - crouch * 0.42 * s;
+      const fall = ph === 'fall', out = fall ? 0.62 : 0.5;
+      const h = Math.max(0, this.released.y - standY + 0.18 * s), T = Math.sqrt((2 * h) / 9.81) + 0.01;
+      const legsOut = fall && h > 0.5;
+      if (t < T) {
+        air = true;
+        const hop = ph === 'jump' ? Math.sin(Math.min(1, t / 0.25) * Math.PI) * 0.03 : 0;
+        pel.copy(this.released).addScaled(WUP, -0.5 * 9.81 * t * t + hop).addScaled(n, out * (t / T));
+        up = clamp(t / T, 0, 1);
+      } else {
+        const lt = t - T;
+        pel.copy(this.released).addScaled(n, out);
+        const hard = clamp(h / 2, 0.35, 1);
+        if (legsOut) {
+          crouch = smooth(lt / 0.16) * (1 - smooth((lt - 1.15) / 0.55));
+          back = smooth((lt - 0.14) / 0.3) * (1 - smooth((lt - 0.8) / 0.4));
+          pel.addScaled(n, back * 0.34 * s);
+          pel.y = lerp(standY - crouch * 0.46 * s, floorY + 0.13 * s, back);
+        } else {
+          crouch = lt < 0.14 ? smooth(lt / 0.14) : 1 - smooth((lt - 0.24) / 0.55);
+          crouch *= hard;
+          pel.y = standY - crouch * 0.42 * s;
+        }
+      }
     }
-    if (pel.y < floorY + 0.12 * s) pel.y = floorY + 0.12 * s;
-    this.pelvisW.copy(pel);
-    const fwd = n.clone().scale(-1);
-    const chestUp = WUP.clone().addScaled(fwd, crouch * 0.5).normalize();
-    rig.torso(this.toLocalP(g, pel), this.dirLocal(g, WUP.clone().addScaled(n, -0.1).normalize()), this.dirLocal(g, fwd), this.dirLocal(g, chestUp), this.dirLocal(g, fwd));
-    const airborne = ph !== 'land' && t < T;
+    this.pelvisW.copy(pel); this.fPel.snap(pel); this.vel.set(0, 0, 0);
+    const lean = crouch * 0.55 * (1 - back) - back * 0.85;
+    rig.torso(this.toLocalP(g, pel), this.dirLocal(g, WUP.clone().addScaled(fwd, lean * 0.7 - (air ? 0.06 : 0)).normalize()), this.dirLocal(g, fwd.clone().addScaled(WUP, back * 0.6)), this.dirLocal(g, WUP.clone().addScaled(fwd, lean).normalize()), this.dirLocal(g, fwd.clone().addScaled(WUP, back * 0.4)));
     for (const side of [-1, 1]) {
-      const right = V3.cross(WUP, fwd).normalize();
       let foot: V3;
-      if (airborne) foot = pel.clone().addScaled(WUP, -(rig.thighLen + rig.shinLen) * 0.85).addScaled(right, side * 0.14 * s).addScaled(fwd, 0.05);
-      else foot = new V3(pel.x, floorY + 0.085 * s, pel.z).addScaled(right, side * 0.15 * s).addScaled(fwd, 0.1 * s);
-      rig.legIK(side, this.toLocalP(g, foot), this.dirLocal(g, fwd.clone().addScaled(right, side * 0.4)), this.dirLocal(g, fwd.clone().addScaled(WUP, -0.1)));
+      if (air) foot = pel.clone().addScaled(WUP, -(rig.thighLen + rig.shinLen) * lerp(0.8, 0.93, up)).addScaled(right, side * 0.15 * s).addScaled(fwd, lerp(0.16, 0.02, up) + side * 0.05 * (1 - up));
+      else {
+        foot = new V3(pel.x, floorY + 0.085 * s, pel.z).addScaled(n, -back * 0.34 * s).addScaled(right, side * 0.16 * s).addScaled(fwd, (0.05 + 0.1 * crouch) * s + back * 0.14 * s);
+        foot.y += back * (0.05 + (side > 0 ? 0.05 : 0)) * s;
+      }
+      rig.legIK(side, this.toLocalP(g, foot), this.dirLocal(g, fwd.clone().addScaled(right, side * 0.45).addScaled(WUP, back)), this.dirLocal(g, fwd.clone().addScaled(WUP, air ? -0.5 : back * 0.5 - 0.1).normalize()));
       let hand: V3;
-      if (airborne) hand = pel.clone().addScaled(WUP, 0.55 * s).addScaled(right, side * 0.45 * s).addScaled(n, 0.15);
-      else hand = pel.clone().addScaled(right, side * 0.25 * s).addScaled(WUP, crouch > 0.5 ? -0.25 * s : 0.05).addScaled(fwd, 0.25 * s);
-      rig.armIK(side, this.toLocalP(g, hand), this.dirLocal(g, WUP.clone().scale(-1).addScaled(right, side)), this.dirLocal(g, WUP.clone().scale(-1)), this.dirLocal(g, right.clone().scale(-side)));
+      if (air) {
+        const wind = Math.sin(t * 9 + side) * 0.12;
+        hand = pel.clone().addScaled(WUP, (0.62 + wind) * s).addScaled(right, side * (0.5 + wind * 0.3) * s).addScaled(n, 0.05 - wind);
+      } else {
+        const rest = pel.clone().addScaled(right, side * 0.24 * s).addScaled(WUP, -0.06 * s).addScaled(fwd, 0.06 * s);
+        const soak = pel.clone().addScaled(right, side * 0.3 * s).addScaled(WUP, 0.2 * s).addScaled(fwd, 0.36 * s);
+        const cross = pel.clone().addScaled(right, side * 0.12 * s).addScaled(WUP, 0.42 * s).addScaled(fwd, 0.32 * s);
+        hand = rest.lerp(soak, crouch).lerp(cross, back);
+      }
+      rig.armIK(side, this.toLocalP(g, hand), this.dirLocal(g, WUP.clone().scale(-1).addScaled(right, side)), this.dirLocal(g, air ? right.clone().scale(side).addScaled(WUP, 0.5).normalize() : fwd.clone().addScaled(WUP, -0.6 + crouch).normalize()), this.dirLocal(g, right.clone().scale(-side)));
     }
-    rig.look(this.dirLocal(g, fwd.clone().addScaled(WUP, airborne ? -0.6 : 0.1)), 1);
-    this.harnessW.copy(pel);
+    rig.look(this.dirLocal(g, fwd.clone().addScaled(WUP, air ? -0.7 : back * 0.5)), 1);
     void time; void seed;
   }
 
   private toLocalP(g: ClimbGeom, p: V3) { return this.toLocal(g, p, new V3()); }
 
-  /** Roped: hanging in the harness and being lowered, feet walking down the wall. */
-  private poseLower(rig: Rig, sess: ClimbSession, g: ClimbGeom, time: number, seed: number) {
-    const s = rig.layout.scaleY;
-    const sp = Math.max(0.9, sess.lowerS);
-    const n = wallNormal(g.frame, g.laneU, sp);
-    const up = wallUp(g.frame, g.laneU, sp);
-    const wp = wallPoint(g.frame, g.laneU, sp);
-    const right = V3.cross(up, n.clone().scale(-1)).normalize();
-    const pel = wp.clone().addScaled(n, 0.72 * s);
-    pel.y = Math.max(pel.y, g.root.y + rig.restPelvis.y * 0.92);
-    if (this.hasPelvis) this.pelvisW.lerp(pel, 0.25); else { this.pelvisW.copy(pel); this.hasPelvis = true; }
-    pel.copy(this.pelvisW);
-    const fwd = n.clone().scale(-1);
-    const chestUp = WUP.clone().addScaled(n, 0.35).normalize();
-    rig.torso(this.toLocalP(g, pel), this.dirLocal(g, WUP.clone().addScaled(n, 0.6).normalize()), this.dirLocal(g, fwd.clone().addScaled(WUP, 0.4).normalize()), this.dirLocal(g, chestUp), this.dirLocal(g, fwd));
-    const walking = sess.phase === 'lower';
-    for (const side of [-1, 1]) {
-      const st = walking ? Math.sin(time * 4 + (side > 0 ? Math.PI : 0)) : 0;
-      const fs = Math.max(0.25, sp - 0.55 * s + st * 0.18 * s);
-      const fp = wallPoint(g.frame, g.laneU + side * 0.15, fs).addScaled(wallNormal(g.frame, g.laneU, fs), 0.1 * s + Math.max(0, st) * 0.1 * s);
-      if (fp.y < g.root.y + 0.085 * s) fp.y = g.root.y + 0.085 * s;
-      rig.legIK(side, this.toLocalP(g, fp), this.dirLocal(g, WUP.clone().addScaled(n, -0.2).addScaled(right, side * 0.3)), this.dirLocal(g, fwd.clone().addScaled(up, 0.2).normalize()));
-      // both hands on the rope in front of the chest
-      const hp = pel.clone().addScaled(WUP, (0.42 + (side < 0 ? 0.12 : 0)) * s).addScaled(fwd, 0.18 * s).addScaled(right, side * 0.035);
-      rig.armIK(side, this.toLocalP(g, hp), this.dirLocal(g, WUP.clone().scale(-1).addScaled(right, side)), this.dirLocal(g, WUP), this.dirLocal(g, right.clone().scale(-side)));
+  /** nearest point on the wall profile to a world position */
+  private nearestS(g: ClimbGeom, p: V3) {
+    const f = g.frame; let best = 1e9, bs = this.wallS;
+    const tmp = new V3();
+    for (let k = -3; k <= 3; k++) for (const w of [0.6, 0.12]) { const q = clamp(this.wallS + k * w, 0.15, f.length - 0.05); wallPoint(f, g.laneU, q, tmp); const d = tmp.distTo(p); if (d < best) { best = d; bs = q; } }
+    return (this.wallS = bs);
+  }
+
+  /** On the rope: a real weight on a spring. Falls run out and catch, swings hit the wall feet first. */
+  private poseRope(rig: Rig, sess: ClimbSession, g: ClimbGeom, time: number, seed: number, dt: number) {
+    const s = rig.layout.scaleY, f = g.frame;
+    const lead = f.def.discipline === 'lead';
+    if (this.hangT < 0) {
+      this.hangT = 0;
+      if (this.pelvisW.lenSq() === 0 || !this.hasPelvis) this.pelvisW.copy(wallPoint(f, g.laneU, Math.max(1, sess.lowerS))).addScaled(wallNormal(f, g.laneU, 1), 0.7);
+      this.body.copy(this.pelvisW);
+      this.wallS = clamp(this.body.y - g.root.y, 0.3, f.length);
+      this.ceil = this.body.y - (sess.phase === 'hang' ? (lead ? 0.1 : 0.28) : 0.12);
+      if (sess.phase === 'hang') this.vel.addScaled(wallNormal(f, g.laneU, this.wallS), lead ? 1.1 : 0.6);
+      else this.vel.scale(0.3);
+      this.hasPelvis = true;
+      for (const k of [0, 1]) this.feet[k].snap(this.body.clone().addScaled(WUP, -0.8 * s));
     }
-    rig.look(this.dirLocal(g, WUP.clone().scale(-0.7).addScaled(n, 1).addScaled(right, Math.sin(time * 0.5 + seed) * 0.5)), 1);
-    this.harnessW.copy(pel).addScaled(fwd, 0.12 * s);
+    this.hangT += dt;
+    const top = sess.topped || !lead ? g.top : g.qd[Math.max(0, (sess.clips ?? 1) - 1)] ?? g.top;
+    // where the rope would hold the climber once everything has settled
+    const want = wallPoint(f, g.laneU, clamp(sess.phase === 'take' ? f.length - 0.35 : sess.lowerS, 0.3, f.length));
+    const ty = Math.max(g.root.y + rig.restPelvis.y * 0.96, Math.min(want.y, this.ceil, top.y - 0.55 * s));
+    const near = smooth((g.root.y + rig.restPelvis.y + 1.4 - ty) / 1.4); // drifting back over the mat spot
+    const w = sess.auto ? 8.5 : lead && sess.phase === 'hang' ? 5.4 : 7, z = sess.auto ? 0.9 : lead ? 0.34 : 0.45;
+    const L = Math.max(0.3, top.y - ty) - 9.81 / (w * w);
+    const acc = new V3(), d = new V3(), nn = new V3();
+    let left = Math.min(dt, 0.25), wd = 1;
+    while (left > 1e-5) {
+      const h = Math.min(left, 1 / 120); left -= h;
+      acc.set(0, -9.81, 0);
+      V3.sub(top, this.body, d); const dl = d.len(); d.scale(1 / Math.max(1e-6, dl));
+      if (dl > L) { const vr = this.vel.dot(d); acc.addScaled(d, Math.max(0, w * w * (dl - L) - 2 * z * w * vr)); }
+      // legs meet the wall and push back
+      const cs = this.nearestS(g, this.body), cp = wallPoint(f, g.laneU, cs);
+      wallNormal(f, g.laneU, cs, nn);
+      wd = V3.sub(this.body, cp, new V3()).dot(nn);
+      const reach = 0.62 * s;
+      if (wd < reach) { const vn = this.vel.dot(nn); acc.addScaled(nn, (reach - wd) * 60 - Math.min(0, vn) * 9 - Math.max(0, vn) * 3); }
+      // air drag, and the belayer's rope steadying the swing
+      acc.x -= this.vel.x * 0.9; acc.z -= this.vel.z * 0.9;
+      if (near > 0) { acc.x += ((g.root.x - this.body.x) * 14 - this.vel.x * 6) * near; acc.z += ((g.root.z - this.body.z) * 14 - this.vel.z * 6) * near; }
+      this.vel.addScaled(acc, h);
+      this.body.addScaled(this.vel, h);
+      const floor = g.root.y + rig.restPelvis.y * 0.94;
+      if (this.body.y < floor) { this.body.y = floor; if (this.vel.y < 0) this.vel.y = 0; }
+    }
+    const pel = this.pelvisW.copy(this.body);
+    this.fPel.snap(pel);
+    const cs = this.nearestS(g, pel), n = wallNormal(f, g.laneU, cs), up = wallUp(f, g.laneU, cs);
+    const flat = new V3(n.x, 0, n.z).normalize();
+    const fwd = flat.clone().scale(-1);
+    const right = V3.cross(WUP, fwd).normalize();
+    const falling = sess.phase === 'hang' && this.vel.y < -1.6;
+    const drop = clamp(-this.vel.y / 6, 0, 1) * (sess.phase === 'hang' ? 1 : 0);
+    // sit back into the harness; the body tips with the swing
+    const sit = clamp(this.hangT / 0.5, 0, 1) * (1 - near * 0.75);
+    const swing = this.vel.dot(flat);
+    const chestUp = WUP.clone().addScaled(flat, 0.34 * sit - clamp(swing, -1.5, 1.5) * 0.12 - drop * 0.15).addScaled(right, noise1(time * 0.4, seed) * 0.06).normalize();
+    rig.torso(this.toLocalP(g, pel), this.dirLocal(g, WUP.clone().addScaled(flat, 0.6 * sit).normalize()), this.dirLocal(g, fwd.clone().addScaled(WUP, 0.4 * sit).normalize()), this.dirLocal(g, chestUp), this.dirLocal(g, fwd));
+    const walking = sess.phase === 'lower';
+    const legR = (rig.thighLen + rig.shinLen) * 0.96;
+    const onWall = 1 - smooth((wd - 0.85 * s) / (0.35 * s));
+    for (const side of [-1, 1]) {
+      const i = side < 0 ? 0 : 1;
+      // little steps down the wall
+      const ph = (sess.lowerS * 2.1 + (side > 0 ? 0.5 : 0)) % 1, st = walking ? 1 - ph * 2 : side * 0.25, lift = walking ? Math.max(0, Math.sin(ph * Math.PI * 2 + Math.PI)) : 0;
+      const fs = clamp(cs - 0.42 * s - st * 0.13 * s, 0.05, f.length);
+      const fp = wallPoint(f, g.laneU + side * 0.15, fs).addScaled(wallNormal(f, g.laneU, fs), 0.09 * s + lift * 0.09 * s);
+      const air = pel.clone().addScaled(WUP, -legR * (0.8 + side * 0.05)).addScaled(right, side * 0.12 * s).addScaled(flat, -0.2 * s - clamp(swing, -1.5, 1.5) * 0.16 + Math.sin(time * 1.7 + side + seed) * 0.05);
+      const goal = air.lerp(fp, drop > 0.5 ? onWall * 0.3 : onWall);
+      const stand = new V3(g.root.x, g.root.y + 0.085 * s, g.root.z).addScaled(right, side * 0.1 * s);
+      goal.lerp(stand, smooth((near - 0.35) / 0.6));
+      if (goal.y < g.root.y + 0.085 * s) goal.y = g.root.y + 0.085 * s;
+      const p = this.feet[i].to(goal, 16, dt);
+      rig.legIK(side, this.toLocalP(g, p), this.dirLocal(g, WUP.clone().addScaled(fwd, 0.5).addScaled(right, side * 0.35)), this.dirLocal(g, fwd.clone().addScaled(up, lerp(-0.3, 0.45, onWall)).normalize()));
+      let hp: V3, fing = WUP.clone();
+      const ropeDir = V3.sub(top, pel, new V3()).normalize();
+      const grip = pel.clone().addScaled(ropeDir, (0.44 + (side < 0 ? 0.13 : 0)) * s).addScaled(fwd, 0.19 * s).addScaled(right, side * 0.03);
+      if (falling) { hp = grip.lerp(pel.clone().addScaled(WUP, 0.68 * s).addScaled(right, side * 0.42 * s).addScaled(fwd, 0.22 * s), drop); fing = WUP.clone().addScaled(right, side * 0.5).normalize(); }
+      else if (walking && side > 0 && sess.lowerS > 1.6 && seed % 3 > 1) hp = pel.clone().addScaled(right, 0.34 * s).addScaled(WUP, (0.02 + Math.sin(time * 1.4) * 0.05) * s).addScaled(fwd, 0.12 * s), fing = fwd.clone().addScaled(WUP, -0.6).normalize();
+      else hp = grip;
+      rig.armIK(side, this.toLocalP(g, hp), this.dirLocal(g, WUP.clone().scale(-1).addScaled(right, side)), this.dirLocal(g, fing), this.dirLocal(g, right.clone().scale(-side)));
+    }
+    const lookDn = walking ? -0.7 : sess.phase === 'take' ? -0.5 : 0.55;
+    rig.look(this.dirLocal(g, WUP.clone().scale(lookDn).addScaled(walking || sess.phase === 'take' ? flat : fwd, 1).addScaled(right, Math.sin(time * 0.5 + seed) * 0.5)), 1);
     // the landing that follows starts from here
     this.released.copy(pel); sess.releaseY = pel.y;
     this.landFromRope = true; this.lastPhase = sess.phase;

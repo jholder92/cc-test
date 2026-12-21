@@ -20,7 +20,7 @@ export function leadChance(kind: string, ability: number) {
 export function defaultPrices(s: ScenarioDef): Prices {
   const k = s.priceTolerance;
   const r = (v: number) => Math.round(v * (0.85 + 0.15 * k));
-  return { dayPass: r(14), member: r(58), premium: r(85), youth: r(38), offpeak: r(42), shoeHire: 4, harnessHire: 3, coffee: 3, food: 6, retailMarkup: 1.35, classIntro: r(28), classKids: r(16), classCoaching: r(35) };
+  return { dayPass: r(14), member: r(58), premium: r(85), youth: r(38), offpeak: r(42), shoeHire: 4, harnessHire: 3, coffee: 3, food: 6, pizza: 9, retailMarkup: 1.35, classIntro: r(28), classKids: r(16), classCoaching: r(35) };
 }
 
 export function personName(rng: RNG, female: boolean) {
@@ -101,40 +101,49 @@ interface Preset {
 }
 
 const PRESETS: Record<string, Preset> = {
-  // 20 x 20 warehouse: ropes down one side, bouldering across the back, mezzanine in the corner
+  // 24 x 20 warehouse: ropes down one side, bouldering across the back, shop and pizza by the front
   hackney: {
-    entrance: { x: 15, z: 19, side: 2 },
+    entrance: { x: 19, z: 19, side: 2 },
     zones: [
-      { z: 'training', x0: 0, z0: 0, x1: 6, z1: 9 },
-      { z: 'reception', x0: 6, z0: 14, x1: 15, z1: 20 },
-      { z: 'cafe', x0: 0, z0: 9, x1: 6, z1: 18 },
+      { z: 'training', x0: 0, z0: 0, x1: 5, z1: 5 },
+      { z: 'reception', x0: 11, z0: 14, x1: 19, z1: 20 },
+      { z: 'cafe', x0: 0, z0: 11, x1: 9, z1: 20 },
+      { z: 'retail', x0: 0, z0: 5, x1: 6, z1: 11 },
     ],
     parts: [],
     walls: [
-      { t: 'r_auto8', x: 16, z: 12, r: 1, w: 7, c: '#c8a57a', age: 8 },
-      { t: 'r_feature', x: 16, z: 0, r: 1, w: 12, c: '#c8a57a', age: 10 },
-      { t: 'b_feature', x: 6, z: 0, r: 0, w: 10, c: '#c8a57a', age: 6 },
+      { t: 'r_auto8', x: 20, z: 12, r: 1, w: 7, c: '#c8a57a', age: 8 },
+      { t: 'r_feature', x: 20, z: 6, r: 1, w: 6, c: '#c8a57a', age: 10 },
+      { t: 'l_feature', x: 18, z: 0, r: 1, w: 6, c: '#c8a57a', age: 7 },
+      { t: 'b_feature', x: 6, z: 0, r: 0, w: 12, c: '#c8a57a', age: 6 },
     ],
     objs: [
-      { t: 'mezzanine', x: 0, z: 0, r: 0 },
-      { t: 'pullup', x: 2, z: 5, r: 0 },
-      { t: 'weights', x: 0, z: 7, r: 0 },
-      { t: 'desk', x: 8, z: 15, r: 0 },
-      { t: 'shoe_rack', x: 11, z: 14, r: 0 },
-      { t: 'rope_store', x: 9, z: 12, r: 0 },
-      { t: 'noticeboard', x: 13, z: 14, r: 0 },
-      { t: 'lockers', x: 6, z: 18, r: 0 },
-      { t: 'cafe_counter', x: 2, z: 12, r: 0 },
-      { t: 'table', x: 0, z: 9, r: 1 },
-      { t: 'table', x: 1, z: 15, r: 1 },
-      { t: 'bench', x: 9, z: 18, r: 0 },
-      { t: 'plant', x: 19, z: 19, r: 0 },
-      { t: 'plant', x: 3, z: 17, r: 0 },
-      { t: 'plant', x: 5, z: 19, r: 0 },
-      { t: 'fountain', x: 6, z: 10, r: 0 },
-      { t: 'first_aid', x: 7, z: 10, r: 0 },
+      { t: 'fingerboard', x: 0, z: 0, r: 0 },
+      { t: 'pullup', x: 2, z: 0, r: 0 },
+      { t: 'weights', x: 0, z: 2, r: 0 },
+      { t: 'shop_harness', x: 0, z: 9, r: 3 },
+      { t: 'shop_shelf', x: 0, z: 7, r: 3 },
+      { t: 'shop_chalk', x: 0, z: 5, r: 3 },
+      { t: 'shop_counter', x: 4, z: 6, r: 1 },
+      { t: 'desk', x: 13, z: 15, r: 0 },
+      { t: 'shoe_rack', x: 16, z: 14, r: 0 },
+      { t: 'rope_store', x: 14, z: 12, r: 0 },
+      { t: 'noticeboard', x: 18, z: 14, r: 0 },
+      { t: 'lockers', x: 11, z: 18, r: 0 },
+      { t: 'bench', x: 14, z: 18, r: 0 },
+      { t: 'pizza_counter', x: 0, z: 13, r: 3 },
+      { t: 'cafe_counter', x: 4, z: 17, r: 2 },
+      { t: 'table', x: 4, z: 12, r: 1 },
+      { t: 'table', x: 6, z: 14, r: 1 },
+      { t: 'table', x: 7, z: 11, r: 0 },
+      { t: 'plant', x: 23, z: 19, r: 0 },
+      { t: 'plant', x: 0, z: 18, r: 0 },
+      { t: 'plant', x: 9, z: 19, r: 0 },
+      { t: 'plant', x: 5, z: 4, r: 0 },
+      { t: 'fountain', x: 10, z: 13, r: 0 },
+      { t: 'first_aid', x: 12, z: 13, r: 0 },
     ],
-    staff: [['reception', 0.6], ['setter', 0.6], ['cleaner', 0.55], ['cafe', 0.55], ['instructor', 0.5]],
+    staff: [['reception', 0.6], ['setter', 0.6], ['cleaner', 0.55], ['cafe', 0.55], ['chef', 0.6], ['retail', 0.55], ['instructor', 0.5]],
     holdSet: 'macro', wear: 0.1,
   },
   // 24 x 16 building

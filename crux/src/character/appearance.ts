@@ -28,6 +28,8 @@ export interface Appearance {
   headwearColor: RGB;
   glasses: boolean;
   chalkBag: RGB;
+  /** use the clothing colours exactly as given (named guests) */
+  exact?: boolean;
 }
 
 const hex = (h: number): RGB => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
@@ -119,4 +121,14 @@ export function generateAppearance(seed: number, opts: AppearanceOpts = {}): App
     glasses: r.chance(age > 40 ? 0.35 : 0.1),
     chalkBag: r.pick(CHALK),
   };
+}
+
+/** Stylised looks for visiting climbers. */
+export function guestAppearance(look: 'honnold' | 'midtbo' | 'caldwell'): Appearance {
+  const base = generateAppearance(look.length * 101 + 7, { female: false, age: 38 });
+  const body = (height: number, muscle: number, build: number, ape: number, shoulder: number): BodyParams => ({ height, female: false, build, muscle, shoulder, hip: 0.96, ape, legRatio: 1.01, headScale: 1, age: 38 });
+  const common = { ...base, exact: true, headwear: 'none' as Headwear, glasses: false, topAccent: hex(0xe9e6df) };
+  if (look === 'honnold') return { ...common, seed: 1, body: body(1.8, 0.55, 0.16, 1.03, 1.02), skin: hex(0xdba883), hair: hex(0x2a1d14), hairStyle: 'short', facialHair: 'none', top: 'tee', topColor: hex(0xc8472f), bottom: 'climbpants', bottomColor: hex(0x55585a), climbShoe: hex(0xe2b13c), chalkBag: hex(0x2f6f73) };
+  if (look === 'midtbo') return { ...common, seed: 9, body: body(1.76, 1, 0.3, 1.02, 1.1), skin: hex(0xe6b894), hair: hex(0xc79a5a), hairStyle: 'short', facialHair: 'stubble', top: 'tank', topColor: hex(0x2c3138), bottom: 'shorts', bottomColor: hex(0x3f6f78), climbShoe: hex(0x2f80ed), chalkBag: hex(0xc7653b) };
+  return { ...common, seed: 25, body: body(1.78, 0.62, 0.22, 1.01, 1.03), skin: hex(0xdfae8a), hair: hex(0x8c6640), hairStyle: 'crop', facialHair: 'stubble', top: 'longsleeve', topColor: hex(0x3f6d8f), bottom: 'climbpants', bottomColor: hex(0x7d6a4c), climbShoe: hex(0xd0563a), chalkBag: hex(0x46523a) };
 }

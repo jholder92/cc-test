@@ -94,7 +94,7 @@ export async function runBench(canvas: HTMLCanvasElement) {
   }
   const walker = agents.find((a) => a.anim === 'walk') ?? agents[0];
   let time = 0;
-  const world = { wall: (i: number) => walls.find((w) => w.id === i), time: 0 };
+  const world = { agent: (_: number) => undefined, wall: (i: number) => walls.find((w) => w.id === i), time: 0 };
   const speed = +(q.get('speed') ?? 1);
   engine.runRenderLoop(() => {
     const dt = Math.min(0.05, engine.getDeltaTime() / 1000) * speed;

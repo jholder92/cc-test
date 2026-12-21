@@ -18,7 +18,7 @@ export interface PlacedObject {
   uses: number;
   usesToday: number;
   revenue: number;
-  stock?: number;                      // rental racks: pairs owned
+  stock?: number;                      // rental racks: pairs owned; shop fixtures: items on display
   out?: number;                        // rental racks: pairs currently hired out
 }
 
@@ -39,7 +39,7 @@ export interface ClimbWall {
 
 export interface Partition { x: number; z: number; dir: 0 | 1; door?: boolean; window?: boolean }
 
-export type StaffRole = 'reception' | 'manager' | 'setter' | 'instructor' | 'coach' | 'cleaner' | 'maintenance' | 'cafe' | 'retail';
+export type StaffRole = 'reception' | 'manager' | 'setter' | 'instructor' | 'coach' | 'cleaner' | 'maintenance' | 'cafe' | 'chef' | 'retail';
 
 export interface Staff {
   id: number;
@@ -116,6 +116,7 @@ export interface Prices {
   harnessHire: number;
   coffee: number;
   food: number;
+  pizza: number;
   retailMarkup: number;
   classIntro: number;
   classKids: number;
@@ -227,6 +228,8 @@ export interface GameState {
   cheated?: boolean;
   difficulty: number;          // 0.75 easy .. 1.3 hard
   holdSet: string;
+  /** shop assistants refill displays automatically (stock is bought at cost) */
+  autoRestock?: boolean;
   settingPolicy: { cadenceDays: number; gradeMix: number[]; auto: boolean };
   floorDirt: number;           // 0..1 general floor/mat cleanliness
   counters: Record<string, number>;

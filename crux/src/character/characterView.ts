@@ -1,116 +1,87 @@
-// Babylon binding for a simulated person: skinned mesh, skeleton, props, and
-// the per-frame animation driver that turns simulation state into a pose.
-import {
-  Bone, Matrix, Vector3, VertexData, Color3, Color4, Mesh, MeshBuilder, PBRMaterial, Quaternion, Scene, Skeleton,
-  TransformNode, VertexBuffer, type AbstractMesh, type ShadowGenerator, InstancedMesh,
-} from '@babylonjs/core';
+// Babylon binding for a simulated person: skinned mesh, skeleton, gear, and
+// the per-frame animation driver that turns simulation state into movement.
+import { Bone, Matrix, Vector3, VertexData, Color3, Color4, Mesh, PBRMaterial, Quaternion, Scene, Skeleton, TransformNode, VertexBuffer, type ShadowGenerator, type InstancedMesh } from '@babylonjs/core';
 import { Contact } from '../engine/contact';
-import { V3, Q, clamp, smooth } from '../util/math';
+import { V3, Q, clamp, smooth, damp, angleDiff, noise1 } from '../util/math';
 import { B, BONE_NAMES, PARENT } from './skeletonDef';
-import { buildHuman, shoeColors, type HumanGeometry } from './humanMesh';
+import { buildHuman, shoeColors, X, type HumanGeometry } from './humanMesh';
 import type { Appearance } from './appearance';
-import { Rig, PoseSnapshot } from './rig';
+import { Rig } from './rig';
 import * as P from './poses';
+import * as R from './rituals';
+import { Follow, Inertia } from './motion';
+import { gear, disposeGear } from './gear';
 import { ClimbAnimator, buildClimbGeom, type ClimbGeom } from './climbPose';
-import type { Agent } from '../sim/agentTypes';
+import { GROUND_PHASES, UNTIED, type Agent } from '../sim/agentTypes';
 import type { ClimbWall } from '../sim/types';
 import { wallFrame } from '../climbing/wallFrame';
 
 export interface CharacterWorld {
   wall(id: number): ClimbWall | undefined;
+  agent(id: number): Agent | undefined;
   time: number;
   shadow?: ShadowGenerator;
 }
 
-let propLib: Record<string, Mesh> | null = null;
-
-function props(scene: Scene) {
-  if (propLib && propLib.chalk.getScene() === scene) return propLib;
-  const mk = (name: string, m: Mesh, color: Color3, rough = 0.6, metal = 0) => {
-    const mat = new PBRMaterial(name + 'Mat', scene);
-    mat.albedoColor = color; mat.roughness = rough; mat.metallic = metal;
-    m.material = mat; m.isPickable = false;
-    m.registerInstancedBuffer(VertexBuffer.ColorKind, 4);
-    m.instancedBuffers.color = new Color4(1, 1, 1, 1);
-    m.setEnabled(false);
-    return m;
-  };
-  const bag=MeshBuilder.CreateCylinder('pouch',{height:0.14,diameterTop:0.134,diameterBottom:0.113,tessellation:16},scene);
-  const rim=MeshBuilder.CreateTorus('rim',{diameter:0.133,thickness:0.019,tessellation:16},scene);
-  rim.position.y=0.07;
-  const chalk=Mesh.MergeMeshes([bag,rim],true)!;
-  const harness = MeshBuilder.CreateTorus('harnessSrc', { diameter: 0.33, thickness: 0.048, tessellation: 20 }, scene);
-  harness.scaling.set(1, 1, 0.72);
-  harness.bakeCurrentTransformIntoVertices();
-  const phone = MeshBuilder.CreateBox('phoneSrc', { width: 0.075, height: 0.15, depth: 0.01 }, scene);
-  const cup = MeshBuilder.CreateCylinder('cupSrc', { height: 0.11, diameterTop: 0.085, diameterBottom: 0.065, tessellation: 12 }, scene);
-  const mop = MeshBuilder.CreateCylinder('mopSrc', { height: 1.35, diameter: 0.03, tessellation: 6 }, scene);
-  const mopHead = MeshBuilder.CreateBox('mopHead', { width: 0.4, height: 0.05, depth: 0.12 }, scene);
-  mopHead.position.y = -0.68; mopHead.bakeCurrentTransformIntoVertices();
-  const mopM = Mesh.MergeMeshes([mop, mopHead], true)!;
-  const drill = MeshBuilder.CreateBox('drillSrc', { width: 0.05, height: 0.2, depth: 0.16 }, scene);
-  const clip = MeshBuilder.CreateBox('clipSrc', { width: 0.22, height: 0.3, depth: 0.015 }, scene);
-  const badge = MeshBuilder.CreateBox('badgeSrc', { width: 0.065, height: 0.09, depth: 0.006 }, scene);
-  propLib = {
-    chalk: mk('chalk', chalk, new Color3(1, 1, 1), 0.85),
-    harness: mk('harness', harness, new Color3(0.026, 0.024, 0.023), 0.7),
-    phone: mk('phone', phone, new Color3(0.05, 0.05, 0.06), 0.3, 0.3),
-    cup: mk('cup', cup, new Color3(0.95, 0.93, 0.9), 0.5),
-    mop: mk('mop', mopM, new Color3(0.3, 0.55, 0.85), 0.6),
-    drill: mk('drill', drill, new Color3(0.95, 0.6, 0.1), 0.5),
-    clipboard: mk('clipb', clip, new Color3(0.4, 0.3, 0.2), 0.7),
-    badge: mk('badge', badge, new Color3(1, 1, 1), 0.5),
-  };
-  return propLib;
-}
-
-const tq = new Quaternion(), tp = new Vector3();
+const tq = new Quaternion(), tp = new Vector3(), ts = new Vector3();
 const _q = new Q(), _v = new V3();
 const UPV = new V3(0, 1, 0);
 
-interface PropDef { key: string; bone: number; pos: V3; rot: Q; node: TransformNode; inst: InstancedMesh }
+interface Prop { bone: number; pos: V3; rot: Q; node: TransformNode; inst: InstancedMesh; key: string; s: number }
+
+/** How far the fingers close for each activity: [left, right]. 0 flat, 1 fist. */
+const GRIP: Record<string, [number, number]> = {
+  idle: [0.34, 0.34], walk: [0.42, 0.42], sit: [0.3, 0.3], talk: [0.22, 0.22], phone: [0.3, 0.62], wait: [0.3, 0.62], drink: [0.34, 0.66],
+  belay: [0.86, 0.95], hang: [0.8, 0.8], clean: [0.95, 0.95], instruct: [0.12, 0.12], cheer: [0.5, 0.5], barista: [0.55, 0.55], strength: [0.95, 0.95],
+  setting: [0.4, 0.9], inspect: [0.7, 0.55], eat: [0.4, 0.6], mime: [0.4, 0.4], selfie: [0.25, 0.7], present: [0.12, 0.92], wave: [0.3, 0.02],
+  podium: [0.9, 0.9], highfive: [0.3, 0], restock: [0.4, 0.55], sign: [0.7, 0.8], pizza: [0.35, 0.35], shoes: [0.6, 0.6], harness: [0.75, 0.75],
+};
 
 export class CharacterView {
   rig: Rig;
   root: TransformNode;
   ap: Appearance;
+  climb = new ClimbAnimator();
   private contact: Mesh;
   private skin: Mesh;
   private geo: HumanGeometry;
   private skeleton: Skeleton;
   private shoes = '';
-  private snap = new PoseSnapshot();
-  private blendT = 1;
-  private blendDur = 0.3;
+  private inertia = new Inertia();
   private curKey = '';
   private phase = 0;
-  private climb = new ClimbAnimator();
   private geom: ClimbGeom | null = null;
-  private attach: Record<string, InstancedMesh> = {};
-  private propDefs: PropDef[] = [];
+  private gear = new Map<string, Prop>();
   private lastT = 0;
   private skip = 0;
+  // where the body is and how it is moving, eased from the simulation's position
+  private pos = new Follow();
+  private yaw = 0; private yawV = 0; private turn = 0; private turning = 0; private v = 0; private moving = false;
+  private placed = false;
+  private frame = { x: 0, y: 0, z: 0, yaw: 0 };
+  private grip = [0.3, 0.3]; private blink = 1; private blinkAt = 0; private mouth = 1;
   seed: number;
   ability = 0.5;
   outlined = false;
 
-  constructor(scene: Scene, ap: Appearance, id: number, shadow?: ShadowGenerator) {
+  constructor(private scene: Scene, ap: Appearance, private id: number, private shadow?: ShadowGenerator) {
     this.ap = ap;
     this.seed = (ap.seed % 1000) / 37;
     const geo = this.geo = buildHuman(ap);
-    const layout = geo.layout;
-    this.rig = new Rig(layout);
+    this.rig = new Rig(geo.layout);
     this.root = new TransformNode('char' + id, scene);
-    const contact=new Contact();
-    contact.oval(0,0,0,0.38,0.3,0.25);
-    contact.oval(-0.108,0,0.04,0.13,0.21,0.35);
-    contact.oval(0.108,0,0.04,0.13,0.21,0.35);
-    this.contact=contact.build(this.root);
+    const contact = new Contact();
+    contact.oval(0, 0, 0, 0.38, 0.3, 0.25);
+    contact.oval(-0.108, 0, 0.04, 0.13, 0.21, 0.35);
+    contact.oval(0.108, 0, 0.04, 0.13, 0.21, 0.35);
+    this.contact = contact.build(this.root);
     const skeleton = this.skeleton = new Skeleton('climber', 'rig' + id, scene);
     for (let b = 0; b < BONE_NAMES.length; b++) {
       const p = this.rig.restOff[b];
-      new Bone(BONE_NAMES[b], skeleton, skeleton.bones[PARENT[b]] ?? null, Matrix.Translation(p.x,p.y,p.z));
+      new Bone(BONE_NAMES[b], skeleton, skeleton.bones[PARENT[b]] ?? null, Matrix.Translation(p.x, p.y, p.z));
     }
+    const abs = (b: number) => (b < 20 ? geo.layout.joints[b] : geo.extra[b - 20].pos);
+    geo.extra.forEach((e, i) => { const o = V3.sub(e.pos, abs(e.parent), new V3()); new Bone('x' + i, skeleton, skeleton.bones[e.parent], Matrix.Translation(o.x, o.y, o.z)); });
     const mesh = this.skin = new Mesh('climber' + id, scene);
     const data = new VertexData();
     data.positions = geo.positions; data.normals = geo.normals; data.indices = geo.indices;
@@ -123,151 +94,128 @@ export class CharacterView {
     mesh.alwaysSelectAsActiveMesh = true;
     mesh.receiveShadows = true;
     let fabric = scene.getMaterialByName('climberFabric') as PBRMaterial | null;
-    if (!fabric) {
-      fabric = new PBRMaterial('climberFabric',scene);
-      fabric.roughness = 0.85; fabric.metallic = 0;
-    }
+    if (!fabric) { fabric = new PBRMaterial('climberFabric', scene); fabric.roughness = 0.85; fabric.metallic = 0; }
     mesh.material = fabric;
     shadow?.addShadowCaster(mesh, false);
-    // props, positioned each frame in the rig's bone frames
-    const lib = props(scene);
-    const s = layout.scaleY;
-    const add = (key: string, bone: number, pos: V3, rot: V3, color?: [number, number, number]) => {
-      const inst = lib[key].createInstance(key + id);
-      inst.instancedBuffers.color = color ? new Color4(color[0], color[1], color[2], 1) : new Color4(1, 1, 1, 1);
-      const node = new TransformNode(key + 'N' + id, scene);
-      node.parent = this.root;
-      node.rotationQuaternion = new Quaternion();
-      inst.parent = node;
-      inst.isPickable = false;
-      inst.setEnabled(false);
-      this.attach[key] = inst;
-      this.propDefs.push({ key, bone, pos, rot: new Q().setEuler(rot.x, rot.y, rot.z), node, inst });
-      if (shadow && (key === 'chalk' || key === 'harness')) shadow.addShadowCaster(inst);
-    };
-    const girth = 0.92 + ap.body.build * 0.3;
-    add('chalk', B.pelvis, new V3(0.0, -0.063 * s, -0.165 * s), new V3(0.2, 0, 0), [0.125,0.152,0.184]);
-    add('harness', B.pelvis, new V3(0, -0.045 * s, 0.0), new V3(0, 0, 0));
-    this.attach.harness.scaling.set(1.2 * s, s, 1.2 * s);
-    for (const side of [-1,1]) {
-      const key = side < 0 ? 'strapL' : 'strapR';
-      const inst = lib.harness.createInstance(key+id);
-      inst.instancedBuffers.color = new Color4(1,1,1,1);
-      inst.isPickable = false;
-      inst.scaling.set(0.55*s,0.74*s,0.82*s);
-      const node = new TransformNode(key,scene);
+  }
+
+  /** Show or hide a piece of gear, creating it the first time it's needed. */
+  private wear(on: boolean, key: string, src = key, bone: number = B.handR, pos = new V3(), rot = new V3(), scale: number | [number, number, number] = 1, color?: [number, number, number]) {
+    let p = this.gear.get(key);
+    if (!p) {
+      if (!on) return null;
+      const inst = gear(this.scene)[src].createInstance(key + this.id);
+      if (color) inst.instancedBuffers.color = new Color4(color[0], color[1], color[2], 1);
+      const node = new TransformNode(key + 'N' + this.id, this.scene);
       node.parent = this.root; node.rotationQuaternion = new Quaternion();
-      inst.parent = node;
-      this.attach[key] = inst;
-      this.propDefs.push({key,bone:side<0?B.thighL:B.thighR,pos:new V3(side*0.002*s,-0.124*s,0),rot:new Q(),node,inst});
+      inst.parent = node; inst.isPickable = false;
+      if (typeof scale === 'number') inst.scaling.setAll(scale); else inst.scaling.set(...scale);
+      this.shadow?.addShadowCaster(inst);
+      this.gear.set(key, (p = { key, bone, pos, rot: new Q().setEuler(rot.x, rot.y, rot.z), node, inst, s: 1 }));
     }
-    add('phone', B.handR, new V3(-0.02, -0.09 * s, 0.01), new V3(0, Math.PI / 2, 0));
-    add('cup', B.handR, new V3(-0.04, -0.08 * s, 0.03), new V3(0, 0, 0), [0.95, 0.93, 0.9]);
-    add('mop', B.handR, new V3(-0.02, -0.08 * s, 0.0), new V3(0, 0, 0));
-    add('drill', B.handR, new V3(-0.03, -0.08 * s, 0.04), new V3(0, 0, 0));
-    add('clipboard', B.handL, new V3(0.04, -0.12 * s, 0.03), new V3(0, Math.PI / 2, 0.2));
-    add('badge', B.chest, new V3(0.07 * s, 0.07 * s, 0.13 * s * girth), new V3(-0.15, 0, 0), ap.top === 'staff' ? ap.topColor : [1, 1, 1]);
+    if (p.inst.isEnabled(false) !== on) p.inst.setEnabled(on);
+    return on ? p : null;
   }
 
   setOutline(on: boolean) {
     if (this.outlined === on) return;
     this.outlined = on;
-    {
-      const m = this.skin;
-      m.renderOutline = on;
-      m.outlineColor = new Color3(1, 0.55, 0.2);
-      m.outlineWidth = 0.008;
-    }
+    this.skin.renderOutline = on;
+    this.skin.outlineColor = new Color3(1, 0.55, 0.2);
+    this.skin.outlineWidth = 0.008;
   }
 
   dispose() {
-    for (const p of this.propDefs) { p.inst.dispose(); p.node.dispose(); }
+    for (const p of this.gear.values()) { p.inst.dispose(); p.node.dispose(); }
     this.skeleton.dispose();
     this.root.dispose();
   }
 
-  get harnessWorld() { return this.climb.harnessW; }
+  private toWorld(p: V3, out: V3) {
+    const yaw = this.root.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw), r = this.root.position;
+    return out.set(r.x + p.x * c + p.z * s, r.y + p.y, r.z - p.x * s + p.z * c);
+  }
   /** world position of the pelvis (for ropes, selection) */
-  pelvisWorld(out = new V3()) {
-    const p = this.rig.pelvisPos;
-    const yaw = this.root.rotation.y;
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    return out.set(this.root.position.x + p.x * c + p.z * s, this.root.position.y + p.y, this.root.position.z - p.x * s + p.z * c);
-  }
-  jointWorld(b: number, out = new V3()) {
-    const p = this.rig.wp[b];
-    const yaw = this.root.rotation.y;
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    return out.set(this.root.position.x + p.x * c + p.z * s, this.root.position.y + p.y, this.root.position.z - p.x * s + p.z * c);
-  }
+  pelvisWorld(out = new V3()) { return this.toWorld(this.rig.pelvisPos, out); }
+  jointWorld(b: number, out = new V3()) { return this.toWorld(this.rig.wp[b], out); }
+  /** a point fixed to a bone, in world space */
+  boneWorld(b: number, x: number, y: number, z: number, out = new V3()) { const s = this.rig.layout.scaleY; return this.toWorld(_v.set(x * s, y * s, z * s).applyQ(this.rig.wr[b]).add(this.rig.wp[b]), out); }
+  /** the belay loop at the front of the harness, where ropes are tied or clipped */
+  loopWorld(out = new V3()) { return this.boneWorld(B.pelvis, 0, -0.085, 0.188, out); }
+  /** middle of a closed hand */
+  palmWorld(side: number, out = new V3()) { return this.boneWorld(side < 0 ? B.handL : B.handR, -side * 0.02, -0.075, 0.004, out); }
 
-  /** Advance animation. lod: 0 full, 1 reduced, 2 frozen */
+  /** Advance animation. lod: 0 full, 1 every other frame, 2 every sixth */
   update(dt: number, a: Agent, world: CharacterWorld, lod: number) {
     if (this.shoes !== a.shoes) {
       this.shoes = a.shoes;
-      const upper = a.shoes === 'street' ? this.ap.streetShoe : this.ap.climbShoe;
-      shoeColors(this.geo, this.geo.colors, upper, [0.16,0.17,0.19]);
+      shoeColors(this.geo, this.geo.colors, a.shoes === 'street' ? this.ap.streetShoe : this.ap.climbShoe, [0.16, 0.17, 0.19]);
       this.skin.updateVerticesData(VertexBuffer.ColorKind, this.geo.colors);
     }
-    if (this.curKey && lod >= 2) { this.skip++; if (this.skip % 6) return; dt *= 6; }
-    else if (this.curKey && lod === 1) { this.skip++; if (this.skip % 2) { this.lastT += dt; return; } dt += this.lastT; this.lastT = 0; }
-    const rig = this.rig;
-    const s = rig.layout.scaleY;
-    // activity key: changes trigger a cross-fade from the previous pose
-    let key = a.anim + ':' + a.animVar;
-    if (a.anim === 'climb' && a.climb) {
-      const ph = a.climb.phase;
-      key = 'climb:' + (ph === 'approach' ? 'a' : ph === 'fall' || ph === 'jump' || ph === 'land' ? 'f' : ph === 'lower' || ph === 'hang' ? 'l' : 'c');
+    const onWall = a.anim === 'climb' && !!a.climb;
+    this.follow(dt, a, onWall);
+    if (this.curKey && lod > 0) {
+      this.skip++; this.lastT += dt;
+      if (this.skip % (lod === 1 ? 2 : 6)) { if (!onWall) this.place(this.pos.p.x, this.pos.p.y, this.pos.p.z, this.yaw); return; }
+      dt = this.lastT;
     }
-    if (key !== this.curKey) {
-      this.snap.capture(rig);
-      this.blendT = 0;
-      this.blendDur = key.startsWith('climb:c') ? 0.7 : key === 'climb:f' ? 0.12 : key.startsWith('walk') || this.curKey.startsWith('walk') ? 0.25 : 0.4;
-      if (!this.curKey) this.blendT = this.blendDur;
+    this.lastT = 0;
+    const rig = this.rig, s = rig.layout.scaleY;
+    const sess = onWall ? a.climb! : null;
+    const ph = sess?.phase, ground = !!ph && GROUND_PHASES.has(ph);
+
+    // ---------- which activity is this, and how gently should it take over
+    let key = a.anim === 'idle' || a.anim === 'walk' ? (this.moving ? 'walk' : 'stand' + (a.anim === 'idle' ? a.animVar % 4 : 0)) : a.anim + ':' + (a.anim === 'talk' || a.anim === 'belay' || a.anim === 'sit' ? a.animVar : a.animVar % 8);
+    if (ph) key = ground ? 'g:' + ph : ph === 'fall' || ph === 'jump' ? 'f' : ph === 'land' ? 'land' : ph === 'take' || ph === 'hang' || ph === 'lower' ? 'rope' : ph === 'rest' ? 'rest' + (Math.floor((sess!.t + this.seed) / 2.5) % 2) : 'wall';
+    const start = key !== this.curKey;
+    let settle = 0.42;
+    if (start) {
+      const was = this.curKey;
+      settle = key === 'f' ? 0.16 : key === 'rope' ? 0.24 : key === 'land' ? 0.2 : key === 'wall' ? (was.startsWith('g') ? 0.75 : 0.4) : key === 'walk' ? 0.34 : key.startsWith('stand') && was === 'walk' ? 0.42 : key.startsWith('sit') || was.startsWith('sit') || was === 'f' ? 0.75 : 0.5;
       this.curKey = key;
     }
-    // world transform
-    let rootX = a.x, rootY = a.y, rootZ = a.z, yaw = a.yaw;
+
     const ctx: P.PoseCtx = {
-      t: a.animT, time: world.time, seed: this.seed, look: null, speed: a.speed, phase: this.phase,
+      t: a.animT, time: world.time, seed: this.seed, look: null, speed: this.v, phase: this.phase,
       seatH: a.seatH, variant: a.animVar, carry: a.carry, ability: this.ability,
+      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turning > 0.12 ? this.turn : 0, partnerSide: a.id % 2 ? 1 : -1, jolt: 0,
     };
+    let rx = this.pos.p.x, ry = this.pos.p.y, rz = this.pos.p.z, yaw = this.yaw;
     rig.reset();
-    if (a.anim === 'climb' && a.climb) {
-      const wall = world.wall(a.climb.wallId);
-      const route = wall?.routes.find((r) => r.id === a.climb!.routeId);
+    let grip = GRIP[a.anim] ?? GRIP.idle;
+    if (sess) {
+      const wall = world.wall(sess.wallId), route = wall?.routes.find((r) => r.id === sess.routeId);
+      grip = [0.62, 0.62];
       if (wall && route) {
-        const fr = wallFrame(wall);
-        const gk = `${route.id}|${fr.key}`;
+        const fr = wallFrame(wall), gk = `${route.id}|${fr.key}`;
         if (!this.geom || this.geom.key !== gk) { this.geom = buildClimbGeom(fr, route); this.climb.hasPelvis = false; }
         const g = this.geom;
-        rootX = g.root.x; rootY = g.root.y; rootZ = g.root.z; yaw = g.yaw;
-        if (a.climb.phase === 'approach') {
-          ctx.look = this.toLocal(g.hp[route.startContacts[1]] ?? g.anchor, rootX, rootY, rootZ, yaw);
-          P.stand(rig, ctx, { sway: 0.5 });
-          const chalking = (a.animT % 7) < 2.2;
-          if (chalking) {
-            for (const side of [-1, 1]) {
-              const t = new V3(side * 0.03 * s, rig.restPelvis.y - 0.02 * s, -0.17 * s);
-              rig.armIK(side, t, new V3(side, 0, 0.5), new V3(0, -1, -0.2).normalize(), new V3(-side, 0, 0));
-            }
-          } else P.relaxedArms(rig, ctx);
-          rig.look(V3.sub(ctx.look, rig.joint(B.head), new V3()), 1);
-        } else {
-          this.climb.pose(rig, a.climb, g, world.time, this.seed, this.ability);
-        }
+        rx = g.root.x; ry = g.root.y; rz = g.root.z; yaw = g.yaw;
+        this.climb.pose(rig, sess, g, world.time, this.seed, this.ability, dt);
+        if (ground) {
+          const up = g.hp[route.startContacts[1]] ?? g.anchor;
+          ctx.look = this.toLocal(up, rx, ry, rz, yaw);
+          grip = [0.7, 0.7];
+          if (ph === 'tiein') R.poseTieIn(rig, ctx);
+          else if (ph === 'untie') R.poseUntie(rig, ctx);
+          else if (ph === 'clipin' || ph === 'clipout') R.poseClipIn(rig, ctx, ph === 'clipout');
+          else if (ph === 'chalkup') { R.poseChalkUp(rig, ctx); grip = ctx.k > 0.55 && ctx.k < 0.86 ? [0.05, 0.05] : [0.45, 0.45]; }
+          else if (ph === 'check') {
+            const b = world.agent(sess.belayerId);
+            if (b) { ctx.partnerSide = this.toLocal(b, rx, ry, rz, yaw).x > 0 ? 1 : -1; }
+            ctx.look = null; R.poseCheck(rig, ctx);
+          } else { R.poseMime(rig, ctx); grip = [0.3, 0.3]; }
+        } else if (ph === 'move' && !sess.reverse) {
+          const st = route.beta[sess.step];
+          if (st && st.limb < 2 && ctx.k > 0.14 && ctx.k < 0.8) grip = st.limb === 0 ? [0.12, 0.7] : [0.7, 0.12];
+        } else if (ph === 'rope' as string || key === 'rope') grip = [0.95, 0.95];
+        else if (key === 'f') grip = [0.1, 0.1];
       } else P.poseIdle(rig, ctx);
     } else {
-      if (a.look) ctx.look = this.toLocal(a.look, rootX, rootY, rootZ, yaw);
-      if (a.anim !== 'walk' && this.geom) { this.geom = null; }
-      switch (a.anim) {
-        case 'walk': {
-          const L = clamp(a.speed * (a.speed > 2.2 ? 0.42 : 0.5), 0.12, a.speed > 2.2 ? 1.1 : 0.78) * s;
-          this.phase = (this.phase + (dt * Math.PI * a.speed) / L) % (Math.PI * 2);
-          ctx.phase = this.phase;
-          if (a.speed < 0.05) P.poseIdle(rig, ctx); else P.poseWalk(rig, ctx);
-          break;
-        }
+      this.geom = null;
+      if (a.look) ctx.look = this.toLocal(a.look, rx, ry, rz, yaw);
+      switch (key === 'walk' ? 'walk' : a.anim) {
+        case 'walk': ctx.phase = this.phase; if (this.moving) P.poseWalk(rig, ctx); else P.poseIdle(rig, ctx); break;
         case 'sit': P.poseSit(rig, ctx); break;
         case 'eat': ctx.variant = 2; P.poseSit(rig, ctx); break;
         case 'shoes': P.poseShoes(rig, ctx); break;
@@ -281,41 +229,164 @@ export class CharacterView {
         case 'barista': P.poseBarista(rig, ctx); break;
         case 'matsit': P.poseMatSit(rig, ctx); break;
         case 'clean': P.poseClean(rig, ctx); break;
-        case 'belay': P.poseBelay(rig, ctx); break;
+        case 'belay': {
+          const c = world.agent(a.belaying ?? -1)?.climb;
+          if (c && c.phase === 'hang') ctx.jolt = smooth((c.t - 0.3) / 0.2) * (1 - smooth((c.t - 0.75) / 0.9));
+          if (a.animVar === 1 || a.animVar === 2) R.poseBelayTask(rig, ctx);
+          else { P.poseBelay(rig, ctx); ry += ctx.jolt * 0.17; }
+          break;
+        }
         case 'instruct': P.poseInstruct(rig, ctx); break;
         case 'cheer': case 'spectate': P.poseCheer(rig, ctx); break;
         case 'hang': P.poseHang(rig, ctx, 2.25); break;
         case 'strength': P.poseStrength(rig, ctx); break;
-        case 'browse': P.poseBrowse(rig, ctx); break;
+        case 'browse': case 'take': P.poseBrowse(rig, ctx); break;
         case 'inspect': case 'setting': P.poseInspect(rig, ctx); break;
         case 'recover': P.poseRecover(rig, ctx); break;
-        case 'toilet': P.poseIdle(rig, ctx); break;
+        case 'mime': R.poseMime(rig, ctx); break;
+        case 'mirror': R.poseMirror(rig, ctx); break;
+        case 'pizza': ctx.k = a.animVar ? (a.animT % 12) / 12 : 0; R.posePizza(rig, ctx); break;
+        case 'selfie': R.poseSelfie(rig, ctx, a.animVar === 1); break;
+        case 'present': R.posePresent(rig, ctx); break;
+        case 'wave': R.poseWave(rig, ctx); break;
+        case 'podium': R.posePodium(rig, ctx); break;
+        case 'highfive': R.poseHighFive(rig, ctx); break;
+        case 'restock': R.poseRestock(rig, ctx); break;
+        case 'sign': R.poseSign(rig, ctx); break;
+        case 'wait_order': R.poseWaitOrder(rig, ctx); break;
         default: P.poseIdle(rig, ctx);
       }
+      if (a.carry === 'box' && a.anim !== 'restock') P.boxArms(rig);
+      if (a.carry !== 'none' && a.anim === 'walk') grip = [a.carry === 'bag' ? 0.9 : grip[0], 0.7];
     }
-    // cross-fade
-    if (this.blendT < this.blendDur) {
-      this.blendT += dt;
-      const w = 1 - smooth(this.blendT / this.blendDur);
-      if (w > 0.001) this.snap.blendInto(rig, w);
+
+    // ---------- carry momentum across the change
+    if (start) {
+      if (Math.hypot(this.frame.x - rx, this.frame.y - ry, this.frame.z - rz) + Math.abs(angleDiff(this.frame.yaw, yaw)) > 0.002) this.inertia.rebase(this.frame, { x: rx, y: ry, z: rz, yaw });
+      this.inertia.start(rig, settle);
     }
-    this.root.position.set(rootX, rootY, rootZ);
-    this.root.rotation.y = yaw;
-    const pel=rig.pelvisPos;
-    this.contact.position.set(pel.x,rootY>0.02?0.004:0.015,pel.z);
-    this.contact.setEnabled(pel.y<rig.restPelvis.y+0.19);
-    // props
-    const carry = a.anim === 'climb' ? 'none' : a.carry;
-    this.attach.phone.setEnabled(carry === 'phone' || a.anim === 'phone' || a.anim === 'wait' || (a.anim === 'sit' && a.animVar % 5 === 1));
-    this.attach.cup.setEnabled(carry === 'cup' || a.anim === 'drink' || a.anim === 'eat');
-    this.attach.mop.setEnabled(carry === 'mop' || a.anim === 'clean');
-    this.attach.drill.setEnabled(carry === 'drill');
-    this.attach.clipboard.setEnabled(carry === 'clipboard' || a.anim === 'inspect');
-    this.attach.chalk.setEnabled(a.chalk);
-    for (const name of ['harness','strapL','strapR']) this.attach[name].setEnabled(a.harness || !!a.climb?.roped);
-    this.attach.badge.setEnabled(this.ap.top === 'staff');
+    this.inertia.apply(rig, dt);
+    this.inertia.settleHead(rig, dt, ph && !ground ? 9 : 7);
+    this.inertia.record(rig, dt);
+    this.frame.x = rx; this.frame.y = ry; this.frame.z = rz; this.frame.yaw = yaw;
+    if (onWall) { this.pos.p.set(rx, ry, rz); this.pos.v.set(0, 0, 0); this.yaw = yaw; this.yawV = 0; this.v = 0; this.moving = false; }
+
+    this.place(rx, ry, rz, yaw);
+    const pel = rig.pelvisPos;
+    this.contact.position.set(pel.x, ry > 0.02 ? 0.004 : 0.015, pel.z);
+    this.contact.setEnabled(pel.y < rig.restPelvis.y + 0.19);
+    this.dress(a, key, ctx, s, ground);
+    this.face(dt, a, world.time, grip);
     this.writeBones();
   }
+
+  private place(x: number, y: number, z: number, yaw: number) { this.root.position.set(x, y, z); this.root.rotation.y = yaw; }
+
+  /** Ease the body toward where the simulation has put it; turn on the spot with small steps. */
+  private follow(dt: number, a: Agent, onWall: boolean) {
+    const p = this.pos.p;
+    if (!this.placed || Math.hypot(a.x - p.x, a.z - p.z) > 1.6) { this.pos.snap(_v.set(a.x, a.y, a.z)); this.yaw = a.yaw; this.yawV = 0; this.placed = true; return; }
+    if (onWall || dt <= 0) return;
+    const ox = p.x, oz = p.z;
+    this.pos.to(_v.set(a.x, a.y, a.z), 13, dt);
+    const v = Math.min(5, Math.hypot(p.x - ox, p.z - oz) / dt);
+    this.v = damp(this.v, v, 14, dt);
+    this.moving = a.anim === 'walk' || a.anim === 'idle' ? (this.moving ? this.v > 0.09 : this.v > 0.2) : false;
+    this.phase = (this.phase + (dt * Math.PI * this.v) / P.strideOf(this.v, this.rig.layout.scaleY)) % (Math.PI * 2);
+    // spring toward the wanted heading, limited to a natural turning speed
+    // the chef turns to the oven to load and unload it
+    const wish = a.yaw + (a.anim === 'pizza' && a.animVar && a.animT % 12 > 7.1 && a.animT % 12 < 11.4 ? -Math.PI / 2 : 0);
+    const w = this.moving ? 9 : 5.2, d = angleDiff(this.yaw, wish), max = this.moving ? 7 : 3.6;
+    let left = Math.min(dt, 0.2);
+    while (left > 1e-5) {
+      const h = Math.min(left, 1 / 60); left -= h;
+      this.yawV += (w * w * angleDiff(this.yaw, wish) - 2 * w * this.yawV) * h;
+      this.yawV = clamp(this.yawV, -max, max);
+      this.yaw += this.yawV * h;
+    }
+    this.turning = damp(this.turning, this.moving || Math.abs(d) < 0.12 ? 0 : Math.min(1, Math.abs(this.yawV) * 0.6), 10, dt);
+    this.turn += dt * (4 + Math.abs(this.yawV) * 2.4);
+  }
+
+  private dress(a: Agent, key: string, c: P.PoseCtx, s: number, ground: boolean) {
+    const Z = 0, sess = a.anim === 'climb' ? a.climb : null, hold = sess ? 'none' : a.carry;
+    const R0 = new V3(-0.028 * s, -0.082 * s, 0.012 * s);
+    this.wear(hold === 'phone' || a.anim === 'phone' || a.anim === 'wait' || (a.anim === 'selfie' && !a.animVar) || (a.anim === 'sit' && a.animVar % 5 === 1), 'phone', 'phone', B.handR, new V3(-0.03 * s, -0.1 * s, 0.012), new V3(Z, -Math.PI / 2, 0.15));
+    this.wear((hold === 'cup' || a.anim === 'drink' || a.anim === 'eat') && hold !== 'pizza', 'cup', 'cup', B.handR, new V3(-0.046 * s, -0.085 * s, 0.02), new V3(0, 0, 0));
+    this.wear(hold === 'mop' || (a.anim === 'clean' && !a.animVar), 'mop', 'mop');
+    this.wear(hold === 'drill', 'drill', 'drill', B.handR, new V3(-0.02 * s, -0.08 * s, 0.03), new V3(-Math.PI / 2, 0, 0));
+    this.wear(hold === 'clipboard' || a.anim === 'inspect' || a.anim === 'sign', 'clipboard', 'clipboard', B.handL, new V3(0.05 * s, -0.12 * s, 0.03), new V3(0, Math.PI / 2, 0.2));
+    this.wear(a.anim === 'clean' && a.animVar === 1, 'brush', 'brush', B.handR, R0, new V3(Math.PI / 2, 0, 0));
+    this.wear(hold === 'pizza', 'plate', 'plate', B.handL, new V3(0.045 * s, -0.09 * s, 0.03), new V3(0, 0, -Math.PI / 2));
+    this.wear(hold === 'pizza' && a.anim !== 'walk', 'slice', 'slice', B.handR, new V3(-0.03 * s, -0.12 * s, 0.03), new V3(Math.PI / 2, 0, 0));
+    this.wear(hold === 'mic', 'mic', 'mic', B.handR, new V3(-0.026 * s, -0.076 * s, 0.045), new V3(Math.PI / 2 - 0.35, 0, 0));
+    this.wear(hold === 'trophy', 'trophy', 'trophy', B.handR, new V3(-0.06 * s, -0.12 * s, 0.0), new V3(Math.PI, 0, 0));
+    this.wear(hold === 'box', 'box', 'box', B.chest, new V3(0, -0.16 * s, 0.3 * s));
+    this.wear(hold === 'bag', 'bag', 'bag', B.handL, new V3(0.02 * s, -0.09 * s, 0));
+    this.wear(hold === 'shoes', 'shoesN', 'shoes', B.handR, new V3(-0.03 * s, -0.15 * s, 0.02), new V3(1.2, 0, 0));
+    this.wear(hold === 'harness', 'folded', 'folded', B.handR, new V3(-0.03 * s, -0.19 * s, 0), new V3(0, Math.PI / 2, 0));
+    this.wear(hold === 'chalk', 'pouch', 'pouch', B.handR, new V3(-0.045 * s, -0.14 * s, 0.01), new V3(0, 0, 0));
+    if (a.anim === 'pizza') {
+      const k = c.k, cyc = (c.t * 0.9) % 1, toss = k > 0 && k < 0.38;
+      const d = this.wear(toss || (k >= 0.38 && k < 0.62), 'dough', 'dough', B.pelvis, new V3());
+      if (d) { const h = toss && cyc > 0.3 ? Math.sin(((cyc - 0.3) / 0.7) * Math.PI) * 0.62 : 0; d.pos.set(0, (toss ? 0.42 + h : 0.09) * s, (toss ? 0.32 : 0.38) * s); d.rot.setEuler(toss ? Math.sin(c.t * 5) * 0.16 : 0, c.t * (h ? 9 : 0.5), 0); d.inst.scaling.set(0.62 + Math.min(1, k * 2.4) * 0.5, 1, 0.62 + Math.min(1, k * 2.4) * 0.5); }
+      const pe = this.wear(k >= 0.62, 'peel', 'peel', B.pelvis, new V3());
+      if (pe) { const u = (k - 0.62) / 0.38; pe.pos.set(-0.02, 0.14 * s, 0.86 + Math.sin(clamp(u * 1.6, 0, 1) * Math.PI) * 0.22 + Math.sin(clamp((u - 0.62) * 2.6, 0, 1) * Math.PI) * 0.2); }
+    } else { this.wear(false, 'dough'); this.wear(false, 'peel'); }
+
+    // ---------- worn
+    this.wear(a.chalk, 'chalk', 'chalk', B.pelvis, new V3(0, -0.075 * s, -0.2 * s), new V3(0.16, 0, 0), s, this.ap.chalkBag.map((q) => q ** 2.2) as [number, number, number]);
+    this.wear(a.chalk, 'chalkFill', 'chalkFill', B.pelvis, new V3(0, -0.075 * s, -0.2 * s), new V3(0.16, 0, 0), s);
+    this.wear(this.ap.top === 'staff', 'badge', 'badge', B.chest, new V3(0.07 * s, 0.07 * s, 0.128 * s * (0.92 + this.ap.body.build * 0.3)), new V3(-0.15, 0, 0), 1, this.ap.topColor);
+    // stepping into a harness: it comes up over the knees before it's buckled
+    const don = a.anim === 'harness' && !a.harness, up = don ? smooth((c.t - 0.9) / 1.7) : 1;
+    const on = a.harness || !!sess?.roped || (don && c.t > 0.5);
+    const g = 1.2 * (0.958 + this.ap.body.build * 0.16) * (this.ap.body.female ? 0.96 : 1);
+    const h = this.wear(on, 'harness', 'harness', B.pelvis, new V3(), new V3(), [g * s, s, g * s]);
+    if (h) h.pos.set(0, (-0.03 - (1 - up) * 0.42) * s, (1 - up) * 0.09 * s);
+    for (const side of [-1, 1]) {
+      const l = this.wear(on, 'strap' + side, 'strap', side < 0 ? B.thighL : B.thighR, new V3(), new V3(), [s, s, s]);
+      if (l) l.pos.set(0, (-0.115 - (1 - up) * 0.28) * s, 0);
+    }
+    const roped = !!sess?.roped && !sess.auto, tied = roped && (sess!.tied || !UNTIED.has(sess!.phase)) && !(sess!.phase === 'tiein' && c.k < 0.3) && !(sess!.phase === 'untie' && c.k > 0.72);
+    const knot = this.wear(tied, 'knot', sess && sess.routeId % 2 ? 'knot' : 'knotBlue', B.pelvis, new V3());
+    if (knot) {
+      // forms in the hands, then sits on the tie-in points
+      const at = sess!.phase === 'tiein' ? smooth((c.k - 0.5) / 0.14) : sess!.phase === 'untie' ? 1 - smooth((c.k - 0.5) / 0.2) : 1;
+      _v.copy(this.rig.wp[B.handL]).add(this.rig.wp[B.handR]).scale(0.5).sub(this.rig.wp[B.pelvis]);
+      _q.copy(this.rig.wr[B.pelvis]).conj(); _v.applyQ(_q); _v.z += 0.09 * s;
+      knot.pos.copy(_v).lerp(new V3(0, -0.055 * s, 0.192 * s), at);
+      knot.rot.setEuler(0.35, 0, 0);
+      knot.inst.scaling.setAll(s * 1.12);
+    }
+    this.wear(!!sess?.auto && (sess.phase !== 'clipout' && (sess.tied || !UNTIED.has(sess.phase)) || ((sess.phase === 'clipin' && c.k > 0.58) || (sess.phase === 'clipout' && c.k < 0.42))), 'biner', 'biner', B.pelvis, new V3(0, -0.075 * s, 0.192 * s), new V3(0.3, 0, 0), s * 1.15);
+    this.wear(a.belaying !== undefined && a.anim === 'belay', 'device', 'device', B.pelvis, new V3(0, -0.07 * s, 0.192 * s), new V3(0.55, 0, 0), s * 1.15);
+    void key; void ground;
+  }
+
+  /** Blinking, talking and finger movement. */
+  private face(dt: number, a: Agent, time: number, grip: [number, number]) {
+    if (time > this.blinkAt) this.blinkAt = time + 1.6 + ((this.seed * 7.3 + time * 1.7) % 1) * 3.8;
+    const since = this.blinkAt - time;
+    this.blink = since < 0.14 ? Math.max(0.08, Math.abs(since - 0.07) / 0.07) : a.anim === 'talk' && a.animVar === 12 ? 0.36 : 1;
+    const speaking = (a.anim === 'talk' && a.animVar === 10) || a.anim === 'present' || a.anim === 'instruct' || (a.anim === 'deskStaff' && a.animVar === 1);
+    const laugh = (a.anim === 'talk' && a.animVar === 12) || a.anim === 'cheer' || a.anim === 'podium' || a.anim === 'selfie';
+    this.mouth = damp(this.mouth, speaking ? 1 + Math.max(0, noise1(time * 7, this.seed) + 0.25) * 6.5 : laugh ? 4.2 : 1, 18, dt);
+    for (const i of [0, 1]) this.grip[i] = damp(this.grip[i], grip[i], 11, dt);
+    const bones = this.skeleton.bones;
+    const curl = (b: number, ax: number, ay: number, az: number, ang: number) => { _q.setAxisAngle(ax, ay, az, ang); bones[b].setRotationQuaternion(tq.set(_q.x, _q.y, _q.z, _q.w)); };
+    for (const i of [0, 1]) {
+      const g = this.grip[i], d = i ? -1 : 1;
+      curl(i ? X.fingR : X.fingL, 0, 0, 1, d * (g * 1.35 - 0.04));
+      curl(i ? X.tipR : X.tipL, 0, 0, 1, d * (0.08 + g * 1.45));
+      curl(i ? X.thumbR : X.thumbL, 0.35, 0, 0.94, d * (g * 0.75 - 0.1));
+    }
+    bones[X.eyes].setScale(ts.set(1, this.blink, 1));
+    bones[X.mouth].setScale(ts.set(1 - Math.min(0.22, (this.mouth - 1) * 0.05), this.mouth, 1));
+    bones[X.brows].setPosition(tp.set(this.brow().x, this.brow().y + (speaking ? noise1(time * 1.3, this.seed + 9) * 0.004 : laugh ? 0.004 : 0), this.brow().z));
+  }
+  private _brow: V3 | null = null;
+  private brow() { return (this._brow ??= V3.sub(this.geo.extra[X.brows - 20].pos, this.geo.layout.joints[B.head], new V3())); }
 
   private toLocal(p: { x: number; y: number; z: number }, rx: number, ry: number, rz: number, yaw: number) {
     const dx = p.x - rx, dy = p.y - ry, dz = p.z - rz;
@@ -326,15 +397,12 @@ export class CharacterView {
   /** The bind pose uses the same local bone frames as the IK solver. */
   private writeBones() {
     const r = this.rig;
-    for (let b = 0; b < this.skeleton.bones.length; b++) {
+    for (let b = 0; b < BONE_NAMES.length; b++) {
       const q = r.local[b], bone = this.skeleton.bones[b];
       bone.setRotationQuaternion(tq.set(q.x, q.y, q.z, q.w));
-      if (b === B.pelvis) {
-        const p = r.pelvisPos;
-        bone.setPosition(tp.set(p.x,p.y,p.z));
-      }
+      if (b === B.pelvis) { const p = r.pelvisPos; bone.setPosition(tp.set(p.x, p.y, p.z)); }
     }
-    for (const p of this.propDefs) {
+    for (const p of this.gear.values()) {
       if (!p.inst.isEnabled(false)) continue;
       if (p.key === 'mop' && r.mopHead) {
         // handle runs from the floor contact up through the hands
@@ -348,10 +416,11 @@ export class CharacterView {
       _v.copy(p.pos).applyQ(q).add(r.wp[p.bone]);
       p.node.position.set(_v.x, _v.y, _v.z);
       _q.mulQ(q, p.rot);
+      // level things stay level
+      if (p.key === 'cup' || p.key === 'plate') { const f = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); _q.setAxisAngle(0, 1, 0, f); }
       p.node.rotationQuaternion!.set(_q.x, _q.y, _q.z, _q.w);
     }
   }
 }
 
-export function disposeCharacterShared() { propLib = null; }
-export type { AbstractMesh };
+export function disposeCharacterShared() { disposeGear(); }

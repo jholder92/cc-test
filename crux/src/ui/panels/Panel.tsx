@@ -50,7 +50,7 @@ export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: st
 // ------------------------------------------------------------------ finance
 const PRICE_ROWS: [keyof Prices, string, number, number, number][] = [
   ['dayPass', 'Day pass', 4, 30, 0.5], ['member', 'Membership / month', 20, 110, 1], ['premium', 'Premium / month', 30, 160, 1], ['offpeak', 'Off-peak / month', 15, 90, 1], ['youth', 'Youth / month', 10, 80, 1],
-  ['shoeHire', 'Shoe hire', 0, 10, 0.5], ['harnessHire', 'Harness hire', 0, 10, 0.5], ['coffee', 'Coffee', 1, 6, 0.1], ['food', 'Food', 2, 12, 0.25],
+  ['shoeHire', 'Shoe hire', 0, 10, 0.5], ['harnessHire', 'Harness hire', 0, 10, 0.5], ['coffee', 'Coffee', 1, 6, 0.1], ['food', 'Food', 2, 12, 0.25], ['pizza', 'Pizza', 4, 18, 0.5],
   ['classIntro', 'Intro class', 10, 60, 1], ['classKids', 'Kids class', 5, 40, 1], ['classCoaching', 'Coaching session', 10, 80, 1], ['retailMarkup', 'Shop markup', 1, 2.5, 0.05],
 ];
 

@@ -13,6 +13,9 @@ function migrate(st: any): GameState {
   st.history ??= { members: [], rep: [], money: [] };
   st.flags ??= {};
   st.settingPolicy.auto ??= true;
+  st.prices.pizza ??= 9;
+  // the two-storey hangboard tower was dropped: refund any that were built
+  for (const o of (st.objects ?? []).filter((o: any) => o.type === 'mezzanine')) { st.objects.splice(st.objects.indexOf(o), 1); st.money += 4800; }
   // older saves made almost nobody a lead climber: re-roll once with the current odds
   if (!st.flags.leadOdds2) {
     for (const p of st.people ?? []) {

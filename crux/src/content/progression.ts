@@ -10,7 +10,8 @@ export const ROLES: RoleDef[] = [
   { id: 'cleaner', name: 'Cleaner', baseSalary: 80, color: [0.34, 0.8, 0.95], desc: 'Keeps floors, toilets and changing rooms clean.' },
   { id: 'maintenance', name: 'Maintenance Tech', baseSalary: 120, color: [0.95, 0.79, 0.3], desc: 'Repairs facilities, inspects walls and safety equipment.' },
   { id: 'cafe', name: 'Barista', baseSalary: 85, color: [0.78, 0.4, 0.23], desc: 'Runs the café counter.', research: 'r_cafe' },
-  { id: 'retail', name: 'Retail Assistant', baseSalary: 85, color: [0.15, 0.68, 0.5], desc: 'Runs the shop.', research: 'r_retail' },
+  { id: 'chef', name: 'Pizza Chef', baseSalary: 95, color: [0.93, 0.92, 0.88], desc: 'Stretches dough and runs the wood-fired oven.', research: 'r_cafe' },
+  { id: 'retail', name: 'Retail Assistant', baseSalary: 85, color: [0.15, 0.68, 0.5], desc: 'Runs the till and restocks the shelves.', research: 'r_retail' },
   { id: 'manager', name: 'Duty Manager', baseSalary: 190, color: [0.25, 0.25, 0.3], desc: 'Boosts all staff efficiency and morale, and handles incidents.' },
 ];
 export const ROLE_BY_ID: Record<string, RoleDef> = Object.fromEntries(ROLES.map((r) => [r.id, r]));
@@ -38,13 +39,27 @@ export const CLASS_TYPES: ClassDef[] = [
 ];
 export const CLASS_BY_ID: Record<string, ClassDef> = Object.fromEntries(CLASS_TYPES.map((c) => [c.id, c]));
 
-export interface EventDef { id: string; name: string; cost: number; ticket: number; duration: number; needs: string[]; research?: string; stars?: number; rep: number; attendance: number; desc: string }
+export interface EventDef { id: string; name: string; cost: number; ticket: number; duration: number; needs: string[]; research?: string; stars?: number; rep: number; attendance: number; desc: string; format?: 'guest' | 'comp' | 'speed'; guest?: string }
+/** Visiting climbers. Stylised cameos of public figures, kept in one place so names
+ *  and looks are easy to change. They never speak in quotes attributed to them. */
+export interface GuestDef { id: string; name: string; title: string; ability: number; style: 'solo' | 'power' | 'bigwall'; look: 'honnold' | 'midtbo' | 'caldwell' }
+export const GUESTS: Record<string, GuestDef> = {
+  honnold: { id: 'honnold', name: 'Alex Honnold', title: 'Big-wall free soloist', ability: 15, style: 'solo', look: 'honnold' },
+  midtbo: { id: 'midtbo', name: 'Magnus Midtbø', title: 'Former competition climber and film-maker', ability: 15.5, style: 'power', look: 'midtbo' },
+  caldwell: { id: 'caldwell', name: 'Tommy Caldwell', title: 'Yosemite free climber', ability: 15, style: 'bigwall', look: 'caldwell' },
+};
+
 export const EVENT_TYPES: EventDef[] = [
+  { id: 'guest_honnold', name: 'An Evening with Alex Honnold', format: 'guest', guest: 'honnold', cost: 6500, ticket: 24, duration: 200, needs: ['roped:1'], research: 'r_events', stars: 2, rep: 0.35, attendance: 95, desc: 'A talk, then laps on your tallest roped wall with the crowd watching, and a queue for photos.' },
+  { id: 'guest_midtbo', name: 'Magnus Midtbø Strength Night', format: 'guest', guest: 'midtbo', cost: 5200, ticket: 20, duration: 200, needs: ['boulder:1'], research: 'r_events', stars: 1.5, rep: 0.3, attendance: 85, desc: 'Power demos on your hardest boulder problems, then members try to keep up.' },
+  { id: 'guest_caldwell', name: 'Tommy Caldwell Big Wall Night', format: 'guest', guest: 'caldwell', cost: 5800, ticket: 22, duration: 200, needs: ['lead:1'], research: 'r_events', stars: 2.2, rep: 0.34, attendance: 90, desc: 'Stories from the big walls and a lead climbing demo with a lucky member on belay.' },
+  { id: 'bloc_local', name: 'Local Bouldering Comp', format: 'comp', cost: 2500, ticket: 18, duration: 260, needs: ['boulder:1', 'setter'], research: 'r_events', rep: 0.18, attendance: 70, desc: 'Qualifying for everyone, then the top four climb one at a time in a final in front of the crowd. Podium and trophies.' },
+  { id: 'lead_open', name: 'Lead Climbing Open', format: 'comp', cost: 3200, ticket: 18, duration: 280, needs: ['lead:1', 'setter'], research: 'r_events', stars: 1.5, rep: 0.22, attendance: 65, desc: 'Highest point wins. Qualifiers all afternoon and a tense final on the sharp end.' },
+  { id: 'speed_night', name: 'Speed Climbing Knockout', format: 'speed', cost: 1800, ticket: 14, duration: 200, needs: ['autobelay:2'], research: 'r_events', rep: 0.16, attendance: 60, desc: 'Two climbers, two auto-belays, one winner. Head-to-head races through to a grand final.' },
   { id: 'social', name: 'Social Climbing Night', cost: 600, ticket: 12, duration: 180, needs: [], research: 'r_events', rep: 0.05, attendance: 40, desc: 'Music, pizza and a fun circuit. Great for loyalty and new faces.' },
   { id: 'corporate', name: 'Corporate Team Building', cost: 400, ticket: 0, duration: 150, needs: ['instructor'], research: 'r_events', rep: 0.02, attendance: 16, desc: 'A company hires the gym for team-building. Flat fee £2,800.' },
-  { id: 'bloc_local', name: 'Local Bouldering Comp', cost: 2500, ticket: 18, duration: 240, needs: ['boulder:4', 'setter'], research: 'r_events', rep: 0.18, attendance: 70, desc: 'A friendly in-house competition. Needs 4+ boulder walls with routes.' },
-  { id: 'bloc_regional', name: 'Regional Bouldering Championship', cost: 9000, ticket: 25, duration: 300, needs: ['comp_boulder', 'spectator:11', 'setter:2'], research: 'r_compwall', stars: 2.5, rep: 0.45, attendance: 140, desc: 'Federation-sanctioned. Needs a competition boulder wall and spectator seating.' },
-  { id: 'lead_national', name: 'National Lead Championship', cost: 22000, ticket: 35, duration: 360, needs: ['comp_lead', 'spectator:22', 'setter:3'], research: 'r_complead', stars: 3.5, rep: 0.9, attendance: 260, desc: 'The big one. Needs a championship lead wall, large seating and an elite setting team.' },
+  { id: 'bloc_regional', name: 'Regional Bouldering Championship', format: 'comp', cost: 9000, ticket: 25, duration: 300, needs: ['comp_boulder', 'spectator:11', 'setter:2'], research: 'r_compwall', stars: 2.5, rep: 0.45, attendance: 140, desc: 'Federation-sanctioned. Needs a competition boulder wall and spectator seating.' },
+  { id: 'lead_national', name: 'National Lead Championship', format: 'comp', cost: 22000, ticket: 35, duration: 360, needs: ['comp_lead', 'spectator:22', 'setter:3'], research: 'r_complead', stars: 3.5, rep: 0.9, attendance: 260, desc: 'The big one. Needs a championship lead wall, large seating and an elite setting team.' },
 ];
 export const EVENT_BY_ID: Record<string, EventDef> = Object.fromEntries(EVENT_TYPES.map((e) => [e.id, e]));
 
@@ -110,13 +125,13 @@ export interface ScenarioDef {
 export const SCENARIOS: ScenarioDef[] = [
   {
     id: 'hackney', name: 'Hackney, East London', subtitle: 'Level 1', style: 'industrial',
-    desc: 'A brick warehouse off the high street, freshly fitted out with auto-belays, top ropes, a big bouldering wall and a hangboard mezzanine. The crowd loves it. Now make it pay.',
-    lot: { w: 36, h: 32, plot: 4, startPlots: [1, 2, 3, 4, 5].flatMap((z) => [1, 2, 3, 4, 5].map((x) => [x, z] as [number, number])), plotCost: 9000, rent: 0.55 },
-    money: 42150, rep: 2.4, members: 85, difficulty: 1, preset: 'hackney', research: ['r_ropes', 'r_autobelay', 'r_fingerboard', 'r_strength', 'r_cafe', 'r_features', 'r_holds2', 'r_volumes'],
+    desc: 'A brick warehouse off the high street, freshly fitted out with auto-belays, top ropes, a lead wall, a big bouldering wall, a pizza oven and a gear shop. The crowd loves it. Now make it pay.',
+    lot: { w: 40, h: 32, plot: 4, startPlots: [1, 2, 3, 4, 5].flatMap((z) => [1, 2, 3, 4, 5, 6].map((x) => [x, z] as [number, number])), plotCost: 9000, rent: 0.55 },
+    money: 42150, rep: 2.4, members: 85, difficulty: 1, preset: 'hackney', research: ['r_ropes', 'r_autobelay', 'r_fingerboard', 'r_strength', 'r_cafe', 'r_features', 'r_holds2', 'r_volumes', 'r_lead', 'r_events', 'r_retail'],
     objectives: [
       { label: 'Fit 2 customer toilets', kind: 'objects', target: 2, param: 'toilet', star: 1 },
       { label: 'Reach 130 active members', kind: 'members', target: 130, star: 2 },
-      { label: 'Build a Lead wall', kind: 'walls_disc', target: 1, param: 'lead', star: 3 },
+      { label: 'Host 3 guest nights or comps', kind: 'bigEvents', target: 3, star: 3 },
       { label: 'Have 2 profitable months', kind: 'profitableMonths', target: 2, star: 4 },
       { label: 'Reach a 4-star reputation', kind: 'stars', target: 4, star: 5 },
     ],

@@ -2,7 +2,7 @@
 // so costs, validation and messaging are consistent.
 import type { Sim } from './sim';
 import type { StaffRole, ZoneType, Staff, Prices, ClassSlot } from './types';
-import { OBJ_BY_ID } from '../content/objects';
+import { OBJ_BY_ID, SHOP_ITEMS, onShelf } from '../content/objects';
 import { WALL_BY_ID, HOLD_SETS } from '../content/walls';
 import { CLASS_BY_ID, EVENT_BY_ID, ROLE_BY_ID } from '../content/progression';
 import { ZONE_BY_ID } from '../content/objects';
@@ -316,7 +316,11 @@ export function eventRequirements(sim: Sim, type: string): { ok: boolean; missin
   for (const n of def.needs) {
     const [k, v] = n.split(':');
     const num = +(v ?? 1);
-    if (k === 'boulder' && st.walls.filter((w) => WALL_BY_ID[w.type].discipline === 'boulder').length < num) missing.push(`${num} bouldering walls`);
+    if (k === 'boulder' && st.walls.filter((w) => WALL_BY_ID[w.type].discipline === 'boulder').length < num) missing.push(num > 1 ? `${num} bouldering walls` : 'A bouldering wall');
+    const disc = (d: string[]) => st.walls.filter((w) => d.includes(WALL_BY_ID[w.type].discipline));
+    if (k === 'roped' && !disc(['toprope', 'lead', 'autobelay']).length) missing.push('A roped wall');
+    if (k === 'lead' && !disc(['lead']).length) missing.push('A lead wall');
+    if (k === 'autobelay' && disc(['autobelay']).reduce((n, w) => n + w.routes.length, 0) < num) missing.push(`${num} auto-belay lines`);
     if (k === 'setter' && st.staff.filter((s) => s.role === 'setter').length < num) missing.push(`${num} route setter${num > 1 ? 's' : ''}`);
     if (k === 'instructor' && !st.staff.some((s) => s.role === 'instructor')) missing.push('An instructor');
     if (k === 'comp_boulder' && !st.walls.some((w) => w.type === 'b_comp')) missing.push('Competition Boulder Wall');
@@ -338,6 +342,18 @@ export function bookEvent(sim: Sim, type: string, daysAhead: number, hour: numbe
   if (!sim.canAfford(def.cost)) return fail('Not enough money');
   sim.expense('Events', def.cost);
   st.events.push({ id: st.nextId++, type, day, hour, status: 'booked' });
+  return { ok: true };
+}
+
+/** Player tops up a shop fixture straight away. */
+export function restockShelf(sim: Sim, id: number): Result {
+  const o = sim.st.objects.find((x) => x.id === id), sells = o && OBJ_BY_ID[o.type].sells;
+  if (!o || !sells) return fail('Nothing to restock');
+  const n = sells.slots - onShelf(o), cost = n * SHOP_ITEMS[sells.item].cost;
+  if (n <= 0) return fail('Already full');
+  if (!sim.canAfford(cost)) return fail('Not enough money');
+  sim.expense('Stock', cost);
+  o.stock = sells.slots; sim.stockVersion++;
   return { ok: true };
 }
 

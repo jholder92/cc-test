@@ -127,8 +127,15 @@ export const WALL_TYPES: WallTypeDef[] = [
     id: 'l_lead', name: 'Lead Wall (Overhanging)', discipline: 'lead', group: 'Roped',
     relief: { tile: 2.5, rows: [0, 3.5, 9.5, 13.5], h: [[0, 0], [0, 0.2], [0.45, 0], [0, 0.3]] },
     profile: [v(3.5, 0), v(6, 15), v(4, 28)], minW: 5, maxW: 16, defW: 7.5, fallZone: 3.5, costPerM: 7800, upkeepPerM: 6.5, laneWidth: 2.5,
-    appeal: 1.35, gradeRange: [3, 15], research: 'r_lead', style: 'free',
+    appeal: 1.35, gradeRange: [2, 15], research: 'r_lead', style: 'free',
     desc: 'Steepening 13 m lead wall with quickdraws. Attracts serious sport climbers.',
+  },
+  {
+    id: 'l_feature', name: 'Feature Lead Wall', discipline: 'lead', group: 'Roped',
+    relief: { tile: 2.4, rows: [0, 2.2, 5.6, 8.6], h: [[0, 0, 0], [0.1, 0, 0.2], [0, 0.6, 0.1], [0.4, 0, 0.25]] },
+    profile: [v(2.2, 0), v(3.4, 13), v(3.0, 24)], minW: 4, maxW: 14, defW: 6, fallZone: 3, costPerM: 5600, upkeepPerM: 5, laneWidth: 2.0,
+    appeal: 1.4, gradeRange: [1.5, 13], research: 'r_lead', style: 'free',
+    desc: 'An 8 m steepening lead wall that fits a normal warehouse. Quickdraws, real falls and routes from gentle to fierce.',
   },
   {
     id: 'l_comp', name: 'Competition Lead Wall', discipline: 'lead', group: 'Roped',

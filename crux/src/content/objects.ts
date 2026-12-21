@@ -26,6 +26,8 @@ export interface ObjDef {
   energy?: number;                 // daily energy units
   water?: number;
   height?: number;
+  /** retail fixtures: what they sell and how many fit on display */
+  sells?: { item: 'shoes' | 'harness' | 'chalk'; slots: number };
 }
 
 const s = (x: number, z: number, yaw: number, kind: UseSpot['kind'] = 'stand', h?: number): UseSpot => ({ x, z, yaw, kind, h });
@@ -49,16 +51,18 @@ export const OBJECTS: ObjDef[] = [
   { id: 'fountain', name: 'Water Fountain', cat: 'Hygiene', w: 1, d: 1, cost: 450, upkeep: 0.3, spots: [s(0.5, 1.2, Math.PI)], provides: ['water'], comfort: 0.3, desc: 'Free water refills. Climbers get thirsty.', water: 1 },
   // Café
   { id: 'cafe_counter', name: 'Café Counter', cat: 'Café', w: 4, d: 2, cost: 4800, upkeep: 6, zone: ['cafe'], research: 'r_cafe', spots: [s(1.2, 2.4, Math.PI), s(2.8, 2.4, Math.PI), s(2, 0.45, 0, 'staff')], provides: ['coffee', 'food'], capacity: 2, staffRole: 'cafe', appeal: 0.4, desc: 'Coffee, smoothies and snacks. Needs café staff. Big secondary revenue.', energy: 8 },
+  { id: 'pizza_counter', name: 'Wood-Fired Pizza Counter', cat: 'Café', w: 4, d: 2, cost: 7800, upkeep: 8, zone: ['cafe'], research: 'r_cafe', spots: [s(1.1, 2.4, Math.PI), s(2.7, 2.4, Math.PI), s(2.0, 0.5, 0, 'staff')], provides: ['pizza'], capacity: 2, staffRole: 'chef', appeal: 0.7, energy: 4, desc: 'A domed oven and prep counter. The pizza chef stretches, tops and bakes to order. Needs a pizza chef and tables nearby.' },
   { id: 'vending', name: 'Vending Machine', cat: 'Café', w: 1, d: 1, cost: 1500, upkeep: 1, spots: [s(0.5, 1.3, Math.PI)], provides: ['snack'], capacity: 1, desc: 'Drinks and snacks without staff. Lower margin than a café.', energy: 2 },
   { id: 'table', name: 'Café Table', cat: 'Café', w: 2, d: 2, cost: 520, upkeep: 0.4, zone: ['cafe', 'social', 'lobby', 'spectator'], spots: [s(1, 0.15, 0, 'sit', 0.46), s(1, 1.85, Math.PI, 'sit', 0.46), s(0.15, 1, Math.PI / 2, 'sit', 0.46), s(1.85, 1, -Math.PI / 2, 'sit', 0.46)], provides: ['eat', 'seat', 'social'], capacity: 4, comfort: 0.5, desc: 'Four seats around a table for eating and socialising.' },
   { id: 'sofa', name: 'Lounge Sofa', cat: 'Seating', w: 3, d: 1, cost: 1100, upkeep: 0.5, spots: [s(0.6, 0.45, 0, 'sit', 0.42), s(1.5, 0.45, 0, 'sit', 0.42), s(2.4, 0.45, 0, 'sit', 0.42)], provides: ['seat', 'social'], capacity: 3, comfort: 0.8, appeal: 0.2, desc: 'Comfortable social seating. Great near the bouldering for spectating friends.' },
   { id: 'bleacher', name: 'Spectator Stand', cat: 'Events', w: 4, d: 3, cost: 3600, upkeep: 1, research: 'r_events', spots: [s(0.6, 0.6, 0, 'sit', 0.45), s(1.6, 0.6, 0, 'sit', 0.45), s(2.6, 0.6, 0, 'sit', 0.45), s(3.5, 0.6, 0, 'sit', 0.45), s(0.6, 1.5, 0, 'sit', 0.9), s(1.6, 1.5, 0, 'sit', 0.9), s(2.6, 1.5, 0, 'sit', 0.9), s(3.5, 1.5, 0, 'sit', 0.9), s(0.8, 2.4, 0, 'sit', 1.35), s(2, 2.4, 0, 'sit', 1.35), s(3.2, 2.4, 0, 'sit', 1.35)], provides: ['spectate', 'seat'], capacity: 11, desc: 'Tiered seating for competitions and events.' },
   // Retail
-  { id: 'shop_shelf', name: 'Gear Display', cat: 'Retail', w: 2, d: 1, cost: 1600, upkeep: 0.5, zone: ['retail'], research: 'r_retail', spots: [s(1, 1.4, Math.PI)], provides: ['browse'], capacity: 2, appeal: 0.2, desc: 'Shoes, chalk and harnesses on display. Needs a shop counter nearby.' },
-  { id: 'shop_counter', name: 'Shop Counter', cat: 'Retail', w: 2, d: 1, cost: 1900, upkeep: 1, zone: ['retail'], research: 'r_retail', spots: [s(1, 1.4, Math.PI), s(1, -0.4, 0, 'staff')], provides: ['buy'], capacity: 1, staffRole: 'retail', desc: 'Sells climbing gear. Needs a retail assistant.', energy: 1 },
+  { id: 'shop_shelf', name: 'Climbing Shoe Wall', cat: 'Retail', w: 2, d: 1, cost: 1600, upkeep: 0.5, zone: ['retail'], research: 'r_retail', spots: [s(0.6, 1.4, Math.PI), s(1.4, 1.4, Math.PI)], provides: ['browse', 'sell_shoes'], capacity: 2, appeal: 0.25, sells: { item: 'shoes', slots: 15 }, desc: 'Fifteen pairs on display. Shoppers take a pair, try them on and buy them at the till. Needs a shop counter.' },
+  { id: 'shop_harness', name: 'Harness Display', cat: 'Retail', w: 2, d: 1, cost: 1400, upkeep: 0.4, zone: ['retail'], research: 'r_retail', spots: [s(0.6, 1.4, Math.PI), s(1.4, 1.4, Math.PI)], provides: ['browse', 'sell_harness'], capacity: 2, appeal: 0.25, sells: { item: 'harness', slots: 10 }, desc: 'Ten harnesses on pegs. People step into one, check the fit in the mirror and take it to the till.' },
+  { id: 'shop_chalk', name: 'Chalk & Accessories', cat: 'Retail', w: 2, d: 1, cost: 900, upkeep: 0.3, zone: ['retail'], research: 'r_retail', spots: [s(0.6, 1.4, Math.PI), s(1.4, 1.4, Math.PI)], provides: ['browse', 'sell_chalk'], capacity: 2, appeal: 0.2, sells: { item: 'chalk', slots: 24 }, desc: 'Chalk bags, chalk balls, brushes and tape. Cheap, quick to sell and always needed.' },
+  { id: 'shop_counter', name: 'Shop Till', cat: 'Retail', w: 2, d: 2, cost: 1900, upkeep: 1, zone: ['retail'], research: 'r_retail', spots: [s(1, 2.35, Math.PI), s(1, 0.45, 0, 'staff')], provides: ['buy'], capacity: 1, staffRole: 'retail', desc: 'Sells climbing gear. Needs a retail assistant.', energy: 1 },
   // Training
-  { id: 'fingerboard', name: 'Fingerboard Station', cat: 'Training', w: 2, d: 2, cost: 650, upkeep: 0.4, research: 'r_fingerboard', spots: [s(1, 1.0, Math.PI)], provides: ['hang'], capacity: 1, desc: 'Hangboard for finger strength. Advanced climbers love it.' },
-  { id: 'mezzanine', name: 'Hangboard Mezzanine', cat: 'Training', w: 5, d: 4, cost: 4800, upkeep: 1.2, research: 'r_fingerboard', appeal: 0.5, spots: [s(1.35, 3.86, Math.PI), s(3.35, 3.86, Math.PI), { ...s(1.35, 0.76, Math.PI), y: 2.72 }, { ...s(3.35, 0.76, Math.PI), y: 2.72 }], provides: ['hang'], capacity: 4, desc: 'Two-storey timber training tower: hangboards on both levels, rung board and mats.' },
+  { id: 'fingerboard', name: 'Hangboard Frame', cat: 'Training', w: 2, d: 2, cost: 650, upkeep: 0.4, research: 'r_fingerboard', spots: [s(1, 1.0, Math.PI)], provides: ['hang'], capacity: 1, desc: 'Hangboard for finger strength. Advanced climbers love it.' },
   { id: 'pullup', name: 'Pull-up Rig', cat: 'Training', w: 3, d: 2, cost: 1400, upkeep: 0.6, research: 'r_strength', spots: [s(0.75, 1, Math.PI), s(2.25, 1, Math.PI)], provides: ['hang', 'strength'], capacity: 2, desc: 'Bars and rings for strength work.' },
   { id: 'weights', name: 'Weights Area', cat: 'Training', w: 3, d: 2, cost: 2600, upkeep: 1, research: 'r_strength', spots: [s(0.8, 1, 0), s(2.2, 1, 0)], provides: ['strength'], capacity: 2, desc: 'Dumbbells, kettlebells and a bench for conditioning.' },
   { id: 'stretch_mat', name: 'Stretching Mats', cat: 'Training', w: 2, d: 2, cost: 240, upkeep: 0.2, walkable: true, spots: [s(0.5, 1, 0, 'stand'), s(1.5, 1, 0, 'stand')], provides: ['warmup'], capacity: 2, desc: 'A dedicated warm-up space. Reduces injuries and congestion on the walls.' },
@@ -94,3 +98,12 @@ export const ZONES: ZoneDef[] = [
   { id: 'physio', name: 'Physio Room', color: '#2f6f73', floor: 'wood', desc: 'Recovery and treatment.', research: 'r_recovery' },
 ];
 export const ZONE_BY_ID: Record<string, ZoneDef> = Object.fromEntries(ZONES.map((z) => [z.id, z]));
+
+export type ShopItem = 'shoes' | 'harness' | 'chalk';
+export const SHOP_ITEMS: Record<ShopItem, { name: string; cost: number; want: number }> = {
+  shoes: { name: 'Climbing shoes', cost: 62, want: 1 },
+  harness: { name: 'Harness', cost: 38, want: 0.9 },
+  chalk: { name: 'Chalk & accessories', cost: 8, want: 2.2 },
+};
+/** Items a fixture is showing right now. */
+export const onShelf = (o: { type: string; stock?: number }) => { const d = OBJ_BY_ID[o.type]?.sells; return d ? Math.max(0, Math.min(d.slots, o.stock ?? d.slots)) : 0; };

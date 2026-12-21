@@ -1,9 +1,10 @@
 // Procedural furniture and fixtures. Each object type is modelled once from
 // coloured primitives merged into a single vertex-coloured mesh, then drawn
 // with instances, so even large gyms stay cheap to render.
-import { Mesh, MeshBuilder, PBRMaterial, Color3, Scene, VertexBuffer, VertexData, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
+import { Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Color3, Scene, VertexBuffer, VertexData, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
 import type { MatLib } from '../engine/materials';
-import { OBJ_BY_ID } from '../content/objects';
+import { OBJ_BY_ID, onShelf } from '../content/objects';
+import { easeOutBack, smooth } from '../util/math';
 import type { PlacedObject } from '../sim/types';
 import { localToWorldXZ, rotYaw } from '../climbing/wallGeometry';
 
@@ -307,83 +308,88 @@ function model(pb: PB, id: string) {
       }
       pb.bar(0, W, 1.75, D - 0.05, 0.025, STEEL_L);
       break;
-    case 'shop_shelf':
-      pb.box(0.05, 0, 0.05, W - 0.05, 1.9, 0.12, WOOD_D);
-      for (let k = 0; k < 4; k++) {
-        const y = 0.25 + k * 0.42;
-        pb.box(0.08, y, 0.12, W - 0.08, y + 0.03, 0.5, WHITE);
-        for (let i = 0; i < 5; i++) pb.box(0.15 + i * 0.36, y + 0.03, 0.18, 0.4 + i * 0.36, y + 0.12 + (i % 2) * 0.12, 0.45, [[0.9, 0.3, 0.2], [0.2, 0.3, 0.6], [0.95, 0.85, 0.3], [0.2, 0.6, 0.4], [0.1, 0.1, 0.1]][(i + k) % 5] as C);
-      }
-      break;
-    case 'shop_counter':
-      pb.box(0.05, 0, 0.1, W - 0.05, 1.0, 0.8, WOOD);
-      pb.box(0.0, 1.0, 0.05, W, 1.05, 0.85, [0.2, 0.2, 0.22]);
-      pb.box(1.3, 1.05, 0.25, 1.7, 1.3, 0.5, BLACK);
-      pb.box(0.1, 0.15, 0.8, W - 0.1, 0.9, 0.82, [0.15, 0.55, 0.4]);
-      break;
-    case 'fingerboard': {
-      // Both tiers stay inside the existing 2 m training footprint.
-      // The usable lower rail retains the original hang target at 2.25 m.
-      for(const x of [0.08,1.92])for(const z of [0.12,1.84]){
-        pb.box(x-0.063,0,z-0.063,x+0.063,4.89,z+0.063,WOOD_D);
-        pb.box(x-0.074,0,z-0.074,x+0.074,0.19,z+0.074,STEEL);
-      }
-      for(const x of [0.08,1.92]){
-        pb.box(x-0.046,3.39,0.08,x+0.046,3.46,1.88,WOOD);
-        pb.box(x-0.058,4.83,0.08,x+0.058,4.96,1.88,WOOD_D);
-      }
-      for(const z of [0.12,1.84]){
-        for(const y of [2.43,4.83])pb.box(0,y,z-0.071,W,y+0.13,z+0.071,WOOD_D);
-        for(const y of [2.97,3.39])pb.box(0.05,y,z-0.035,1.95,y+0.075,z+0.035,WOOD);
-        pb.box(0.95,2.5,z-0.04,1.04,3.45,z+0.04,WOOD_D);
-      }
-      for(let i=0;i<12;i++)pb.box(0.01,2.54,0.055+i*0.154,1.99,2.64,0.202+i*0.154,WOOD);
-      for(let i=0;i<10;i++) pb.bar(0.125,1.87,0.31+0.226*i,0.125,0.033,WOOD);
-      for(const y of [0,2.53]){
-        pb.box(0.08,2.29+y,0.565,1.92,2.445+y,0.715,WOOD_D);
-        pb.box(0.3,2.048+y,0.628,1.70,2.34+y,0.757,[0.85,0.68,0.47]);
-        for(let j=0;j<3;j++) for(let i=0;i<5;i++){
-          const x=0.448+0.277*i;
-          pb.oval(x,2.1+y+0.088*j,0.763,0.206,0.048,0.018,WOOD_D);
-        }
-      }
-      pb.box(0.2,0,0.37,1.8,0.04,1.71,FABRIC);
+    case 'shop_shelf': {
+      // birch back panel with sloped ledges; the shoes on it are the real stock
+      const H = 2.05;
+      pb.box(0.03, 0, 0.04, W - 0.03, H, 0.09, [0.86, 0.7, 0.49]);
+      for (const x of [0.03, W - 0.09]) pb.box(x, 0, 0.04, x + 0.06, H, 0.5, WOOD_D);
+      pb.box(0.03, 0, 0.04, W - 0.03, 0.34, 0.56, WOOD_D); pb.box(0.01, 0.34, 0.02, W - 0.01, 0.39, 0.6, WOOD);
+      for (let i = 0; i < 4; i++) { const x = 0.12 + i * 0.45, c: C = [[0.86, 0.46, 0.26], [0.92, 0.88, 0.78], [0.24, 0.46, 0.5], [0.92, 0.88, 0.78]][i] as C; pb.box(x, 0.39, 0.12, x + 0.38, 0.53, 0.42, c); pb.box(x - 0.004, 0.49, 0.116, x + 0.384, 0.535, 0.424, [c[0] * 0.86, c[1] * 0.86, c[2] * 0.86]); }
+      for (let k = 0; k < 3; k++) { const y = 0.76 + k * 0.4; pb.box(0.09, y - 0.03, 0.09, W - 0.09, y, 0.42, WOOD); pb.box(0.09, y, 0.4, W - 0.09, y + 0.02, 0.42, OAK); }
+      pb.box(0.09, 1.86, 0.09, W - 0.09, 2.02, 0.13, [0.15, 0.33, 0.38]);
+      for (let i = 0; i < 9; i++) pb.box(0.62 + i * 0.09, 1.905, 0.13, 0.68 + i * 0.09, 1.975, 0.137, [0.95, 0.88, 0.74]);
       break;
     }
-    case 'mezzanine': {
-      // Heavy timber frame: hangboards under the front beam, a decked upper tier with
-      // a second pair on a plywood backboard, railings, ladder and a rung board below.
-      const D1 = 2.72, TOP = D1 + 2.55, T = 0.13, F = 3.5;
-      const posts: [number, number][] = [[0.15, 0.2], [W - 0.15, 0.2], [0.15, F], [W - 0.15, F]];
-      for (const [x, z] of posts) pb.box(x - T, 0, z - T, x + T, TOP, z + T, BEAM);
-      for (const y of [D1 - 0.3, TOP - 0.02]) {
-        for (const z of [0.2, F]) pb.box(0, y, z - 0.1, W, y + 0.26, z + 0.1, BEAM);
-        for (const x of [0.15, W - 0.15]) pb.box(x - 0.1, y, 0.2, x + 0.1, y + 0.26, F, BEAM);
+    case 'shop_harness': {
+      for (const x of [0.05, W - 0.11]) { pb.box(x, 0, 0.3, x + 0.06, 2.0, 0.36, BLACK); pb.box(x - 0.01, 0, 0.06, x + 0.07, 0.06, 0.72, BLACK); }
+      pb.box(0.05, 0.06, 0.29, W - 0.05, 2.0, 0.315, [0.86, 0.7, 0.49]);
+      for (const y of [1.84, 1.05]) { pb.bar(0.08, W - 0.08, y, 0.46, 0.018, STEEL_L); for (const x of [0.2, 1, 1.8]) pb.box(x - 0.012, y - 0.014, 0.31, x + 0.012, y + 0.014, 0.46, STEEL); }
+      pb.box(0.4, 1.9, 0.315, 1.6, 2.13, 0.35, [0.86, 0.42, 0.24]);
+      for (let i = 0; i < 9; i++) pb.box(0.56 + i * 0.1, 1.975, 0.35, 0.62 + i * 0.1, 2.05, 0.356, [0.96, 0.91, 0.8]);
+      break;
+    }
+    case 'shop_chalk': {
+      const H = 1.5;
+      pb.box(0.03, 0, 0.05, W - 0.03, H, 0.09, [0.86, 0.7, 0.49]);
+      for (const x of [0.03, W - 0.09]) pb.box(x, 0, 0.05, x + 0.06, H, 0.56, WOOD_D);
+      for (let k = 0; k < 4; k++) { const y = 0.16 + k * 0.34; pb.box(0.06, y - 0.035, 0.07, W - 0.06, y, 0.54 - k * 0.04, WOOD); pb.box(0.06, y, 0.525 - k * 0.04, W - 0.06, y + 0.045, 0.54 - k * 0.04, OAK); }
+      pb.box(0.0, H, 0.03, W, H + 0.045, 0.5, WOOD);
+      pb.cyl(0.34, 0.27, H + 0.045, H + 0.2, 0.1, [0.9, 0.86, 0.78], 14); pb.cyl(0.6, 0.27, H + 0.045, H + 0.16, 0.08, [0.24, 0.46, 0.5], 14);
+      for (let i = 0; i < 6; i++) pb.oval(1.6 + Math.sin(i * 2.4) * 0.06, H + 0.24, 0.27 + Math.cos(i * 2.4) * 0.06, 0.09, 0.24, 0.09, GREEN, 0.4, i * 1.3);
+      pb.cyl(1.6, 0.27, H + 0.045, H + 0.16, 0.08, [0.71, 0.42, 0.3], 14, 0.1);
+      break;
+    }
+    case 'shop_counter': {
+      pb.box(0.06, 0, 0.98, W - 0.06, 0.98, 1.72, [0.28, 0.46, 0.47]);
+      for (let i = 0; i < 15; i++) pb.box(0.1 + i * 0.122, 0.07, 1.72, 0.17 + i * 0.122, 0.95, 1.742, [0.24, 0.41, 0.42]);
+      pb.box(0, 0.98, 0.92, W, 1.05, 1.82, [0.87, 0.74, 0.56]);
+      pb.box(0.4, 1.17, 1.24, 0.86, 1.47, 1.27, [0.13, 0.14, 0.16]); pb.box(0.43, 1.2, 1.225, 0.83, 1.44, 1.24, [0.62, 0.82, 0.86]); pb.box(0.6, 1.05, 1.26, 0.66, 1.25, 1.3, STEEL); pb.box(0.48, 1.05, 1.18, 0.78, 1.07, 1.38, STEEL);
+      pb.box(1.06, 1.05, 1.52, 1.19, 1.1, 1.71, STEEL); pb.box(1.08, 1.1, 1.54, 1.17, 1.104, 1.6, [0.62, 0.82, 0.86]);
+      pb.box(1.42, 1.05, 1.38, 1.86, 1.2, 1.7, OAK); for (let i = 0; i < 10; i++) pb.oval(1.48 + (i % 5) * 0.08, 1.22, 1.46 + Math.floor(i / 5) * 0.15, 0.07, 0.07, 0.11, [[0.86, 0.46, 0.26], [0.3, 0.55, 0.5], [0.93, 0.78, 0.4]][i % 3] as C);
+      for (let i = 0; i < 3; i++) pb.box(1.5, 0.3 + i * 0.012, 1.05, 1.8, 0.31 + i * 0.012, 1.3, [0.86, 0.46, 0.26]);
+      break;
+    }
+    case 'pizza_counter': {
+      // stone plinth with a clay dome oven on the left, chef's bench behind a tiled counter
+      const CLAY: C = [0.82, 0.58, 0.42], STONE: C = [0.72, 0.67, 0.6];
+      pb.box(0.08, 0, 0.06, 1.34, 0.92, 1.26, STONE); pb.box(0.04, 0.92, 0.03, 1.42, 1.0, 1.3, [0.82, 0.78, 0.71]);
+      for (let r = 0; r < 5; r++) for (let i = 0; i < 6; i++) pb.box(0.09 + i * 0.21 + (r % 2) * 0.06, 0.05 + r * 0.175, 1.255, 0.27 + i * 0.21 + (r % 2) * 0.04, 0.2 + r * 0.175, 1.268, [0.66 + ((i * 3 + r) % 4) * 0.03, 0.6, 0.53]);
+      pb.sphere(0.7, 1.0, 0.66, 0.6, CLAY, 0.92, 18);
+      // arch of firebricks round the mouth (+x), dark throat
+      for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI, y = 1.02 + Math.sin(a) * 0.3, z = 0.66 + Math.cos(a) * 0.31; pb.oval(1.27, y, z, 0.2, 0.125, 0.125, i % 2 ? [0.7, 0.36, 0.25] : [0.78, 0.44, 0.31]); }
+      pb.box(1.12, 1.0, 0.43, 1.268, 1.24, 0.89, [0.05, 0.03, 0.025]); pb.oval(1.2, 1.2, 0.66, 0.14, 0.26, 0.5, [0.05, 0.03, 0.025]);
+      pb.cyl(0.62, 0.62, 1.45, 3.1, 0.095, STEEL, 16); pb.cyl(0.62, 0.62, 1.5, 1.58, 0.15, CLAY, 16, 0.11); pb.cyl(0.62, 0.62, 3.1, 3.18, 0.15, STEEL, 16);
+      for (let i = 0; i < 7; i++) pb.bar(0.2, 1.05, 0.1 + (i > 3 ? 0.12 : 0), 0.2 + (i % 4) * 0.15, 0.06, [0.5, 0.36, 0.24], 8);
+      // front counter
+      pb.box(0.04, 0, 1.36, W - 0.04, 1.0, 1.92, [0.93, 0.89, 0.8]);
+      for (let r = 0; r < 4; r++) for (let i = 0; i < 20; i++) pb.box(0.06 + i * 0.195, 0.09 + r * 0.225, 1.92, 0.235 + i * 0.195, 0.295 + r * 0.225, 1.932, (i + r) % 5 === 0 ? [0.8, 0.36, 0.24] : (i * 3 + r) % 7 === 0 ? [0.24, 0.46, 0.5] : [0.94, 0.91, 0.84]);
+      pb.box(0, 1.0, 1.3, W, 1.06, 1.99, [0.87, 0.74, 0.56]);
+      for (const x of [2.1, W - 0.12]) pb.box(x, 1.06, 1.56, x + 0.02, 1.38, 1.9, STEEL_L);
+      pb.box(2.1, 1.37, 1.54, W - 0.1, 1.39, 1.92, GLASS);
+      const pie = (x: number, y: number, z: number) => { pb.cyl(x, z, y, y + 0.012, 0.19, [0.55, 0.4, 0.28], 18); pb.cyl(x, z, y + 0.012, y + 0.035, 0.165, [0.8, 0.52, 0.26], 20); pb.cyl(x, z, y + 0.035, y + 0.04, 0.142, [0.95, 0.76, 0.38], 20); for (let k = 0; k < 7; k++) pb.cyl(x + Math.cos(k * 2.1) * (0.04 + (k % 3) * 0.035), z + Math.sin(k * 2.1) * (0.04 + (k % 3) * 0.035), y + 0.04, y + 0.047, 0.022, k % 3 ? [0.72, 0.2, 0.13] : [0.3, 0.5, 0.22], 8); };
+      for (const x of [2.42, 2.94, 3.46]) pie(x, 1.06, 1.72);
+      pb.box(1.0, 1.06, 1.6, 1.16, 1.28, 1.63, [0.13, 0.14, 0.16]); pb.box(0.4, 1.06, 1.5, 0.62, 1.09, 1.78, WHITE);
+      // bench, flour, bowls and the menu board on the back wall
+      pb.box(2.62, 0, 0.06, W - 0.06, 0.86, 0.62, WOOD_D); pb.box(2.58, 0.86, 0.03, W - 0.03, 0.92, 0.68, [0.92, 0.89, 0.84]);
+      for (const [x, c] of [[2.82, [0.75, 0.2, 0.14]], [3.1, [0.96, 0.9, 0.72]], [3.38, [0.35, 0.53, 0.24]]] as [number, C][]) { pb.cyl(x, 0.34, 0.92, 1.0, 0.08, STEEL_L, 14, 0.115); pb.cyl(x, 0.34, 0.985, 0.995, 0.105, c, 14); }
+      pb.oval(3.7, 1.02, 0.34, 0.24, 0.24, 0.2, [0.93, 0.88, 0.78]);
+      pb.box(1.75, 1.45, 0.03, W - 0.1, 2.42, 0.07, OAK); pb.box(1.8, 1.5, 0.06, W - 0.15, 2.37, 0.082, [0.13, 0.16, 0.16]);
+      pb.box(2.3, 2.2, 0.082, 3.4, 2.28, 0.088, [0.95, 0.76, 0.42]);
+      for (let r = 0; r < 5; r++) for (const x of [1.95, 2.95]) { pb.box(x, 1.6 + r * 0.11, 0.082, x + 0.45 + ((r * 7) % 3) * 0.06, 1.63 + r * 0.11, 0.087, [0.9, 0.88, 0.8]); pb.box(x + 0.72, 1.6 + r * 0.11, 0.082, x + 0.8, 1.63 + r * 0.11, 0.087, [0.95, 0.76, 0.42]); }
+      break;
+    }
+    case 'fingerboard': {
+      // one free-standing timber goalpost: two boards at hanging height over a mat
+      for (const x of [0.12, W - 0.12]) {
+        pb.box(x - 0.065, 0, 0.52, x + 0.065, 2.86, 0.65, BEAM); pb.box(x - 0.075, 0, 0.12, x + 0.075, 0.1, 1.72, WOOD_D);
+        pb.strut(x, 0.08, 1.32, x, 1.02, 0.63, 0.085, BEAM); pb.strut(x, 0.08, 0.2, x, 0.62, 0.53, 0.07, BEAM);
       }
-      const brace = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => pb.strut(x0, y0, z0, x1, y1, z1, 0.13, BEAM);
-      for (const y of [D1 - 0.28, TOP]) for (const [x, sx] of [[0.15, 1], [W - 0.15, -1]]) { brace(x, y - 0.7, F, x + sx * 0.7, y, F); brace(x, y - 0.7, F, x, y, F - 0.7); }
-      for (let i = 0; i < 17; i++) pb.box(0.05 + i * (W - 0.1) / 17, D1 - 0.05, 0.1, 0.05 + (i + 1) * (W - 0.1) / 17 - 0.012, D1, F + 0.12, i % 3 ? WOOD : [0.76, 0.58, 0.39]);
-      // railings
-      for (const y of [D1 + 0.5, D1 + 0.95]) { pb.box(0.2, y, F - 0.04, W - 0.2, y + 0.08, F + 0.04, BEAM); pb.box(W - 0.19, y, 0.2, W - 0.11, y + 0.08, F, BEAM); pb.box(0.11, y, 1.2, 0.19, y + 0.08, F, BEAM); }
-      for (let i = 1; i < 6; i++) pb.box(i * W / 6 - 0.035, D1, F - 0.035, i * W / 6 + 0.035, D1 + 1, F + 0.035, BEAM);
-      for (let i = 1; i < 4; i++) pb.box(W - 0.185, D1, i * F / 4 - 0.035, W - 0.115, D1 + 1, i * F / 4 + 0.035, BEAM);
-      const board = (x: number, y: number, z: number) => {
-        pb.box(x - 0.52, y - 0.17, z - 0.09, x + 0.52, y + 0.19, z, [0.86, 0.7, 0.49]);
-        for (let r = 0; r < 3; r++) for (let i = 0; i < 4 + (r % 2); i++) pb.oval(x - 0.37 + (i + (r % 2 ? 0 : 0.5)) * 0.185, y - 0.09 + r * 0.115, z + 0.002, 0.15, 0.05, 0.02, OAK);
-      };
-      for (const x of [1.35, 3.35]) board(x, 2.22, F + 0.11);
-      pb.box(2.5, D1, 0.16, W - 0.3, TOP - 0.1, 0.22, [0.85, 0.71, 0.5]); pb.box(0.2, D1 + 2.12, 0.3, 2.5, D1 + 2.32, 0.42, BEAM);
-      for (const x of [1.35, 3.35]) board(x, D1 + 2.22, 0.5);
-      for (const x of [1.35, 3.35]) for (const d of [-0.3, 0.3]) pb.box(x + d - 0.05, D1 + 2.1, 0.22, x + d + 0.05, D1 + 2.35, 0.42, BEAM);
-      // rung board on the back wall, lower tier
-      pb.box(2.75, 0.5, 0.36, W - 0.35, 2.35, 0.42, [0.84, 0.69, 0.47]);
-      for (let r = 0; r < 6; r++) for (const x of [2.95, 3.75]) pb.box(x, 0.68 + r * 0.27, 0.42, x + 0.62, 0.75 + r * 0.27, 0.49, WOOD);
-      // ladder
-      for (const x of [2.1, 2.6]) pb.box(x, 0, 0.5, x + 0.06, D1 + 0.9, 0.56, BEAM);
-      for (let y = 0.3; y < D1 + 0.7; y += 0.31) pb.bar(2.11, 2.65, y, 0.53, 0.022, WOOD, 8);
-      pb.box(1.5, 0.0, 1.1, 2.4, 0.035, 2.9, [0.3, 0.36, 0.45]); pb.box(3.0, 0.0, 1.1, 3.9, 0.035, 2.9, [0.3, 0.36, 0.45]);
-      pb.box(2.0, D1, 2.2, 3.1, D1 + 0.12, 2.55, [0.24, 0.27, 0.31]); pb.cyl(0.6, 2.6, D1, D1 + 0.36, 0.13, STEEL_L, 14, 0.16);
-      for (const [x, z, r] of [[4.2, 2.6, 0.13], [1.5, 2.9, 0.13]]) pb.kettlebell(x, z, r, D1);
+      pb.box(0, 2.72, 0.5, W, 2.88, 0.67, BEAM); pb.box(0.1, 1.98, 0.555, W - 0.1, 2.56, 0.615, [0.86, 0.71, 0.5]);
+      for (const x of [0.32, 1.68]) pb.strut(x, 2.4, 0.585, x + (x < 1 ? -0.17 : 0.17), 2.75, 0.585, 0.07, BEAM);
+      pb.box(0.36, 2.06, 0.615, 1.64, 2.36, 0.735, [0.83, 0.65, 0.43]); pb.box(0.36, 2.36, 0.615, 1.64, 2.4, 0.7, [0.76, 0.58, 0.38]);
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) pb.oval(0.5 + 0.25 * i, 2.115 + r * 0.09, 0.737, 0.19, 0.046, 0.02, OAK);
+      pb.box(0.24, 0, 0.72, 1.76, 0.06, 1.95, [0.24, 0.42, 0.47]);
+      pb.cyl(1.78, 0.32, 0, 0.3, 0.13, STEEL_L, 14, 0.15); pb.cyl(1.78, 0.32, 0.29, 0.3, 0.13, WHITE, 14);
       break;
     }
     case 'noticeboard':
@@ -466,14 +472,60 @@ function model(pb: PB, id: string) {
   }
 }
 
+// ---------------- goods on the shelves ----------------
+const GOODS = 5;
+function goods(pb: PB, kind: string) {
+  const [item, n] = kind.split(':'), i = +n;
+  if (item === 'shoes') {
+    const c = ([[0.9, 0.42, 0.2], [0.22, 0.5, 0.75], [0.93, 0.74, 0.26], [0.3, 0.6, 0.42], [0.68, 0.24, 0.28]] as C[])[i];
+    for (const d of [-0.062, 0.062]) {
+      pb.oval(d, 0.036, 0, 0.09, 0.045, 0.25, [0.12, 0.13, 0.14]); pb.oval(d, 0.062, -0.012, 0.086, 0.078, 0.22, c); pb.oval(d, 0.1, -0.058, 0.066, 0.07, 0.1, [c[0] * 0.75, c[1] * 0.75, c[2] * 0.75]);
+      for (const z of [0.0, 0.035]) pb.box(d - 0.044, 0.085 - z * 0.4, z - 0.01, d + 0.044, 0.1 - z * 0.4, z + 0.012, [0.12, 0.13, 0.14]);
+    }
+  } else if (item === 'harness') {
+    const c = ([[0.86, 0.42, 0.22], [0.2, 0.46, 0.62], [0.2, 0.22, 0.25], [0.32, 0.55, 0.42], [0.62, 0.24, 0.3]] as C[])[i];
+    pb.box(-0.005, -0.09, -0.005, 0.005, 0.02, 0.005, STEEL_L);
+    pb.torus(0, -0.23, 0, 0.27, 0.05, [0.16, 0.18, 0.21]); pb.torus(0, -0.23, 0.02, 0.27, 0.022, c);
+    for (const d of [-0.075, 0.075]) { pb.torus(d, -0.47, 0.01, 0.15, 0.036, [0.16, 0.18, 0.21]); pb.torus(d, -0.47, 0.026, 0.15, 0.016, c); }
+    pb.box(-0.014, -0.42, 0.015, 0.014, -0.33, 0.03, c); pb.box(0.09, -0.3, 0.02, 0.15, -0.2, 0.024, WHITE);
+  } else {
+    if (i === 0 || i === 1) { const c = ([[0.24, 0.5, 0.53], [0.86, 0.46, 0.26]] as C[])[i]; pb.cyl(0, 0, 0, 0.15, 0.06, c, 16, 0.069); pb.flat(0, 0.15, 0, 0.13, 0.022, [0.94, 0.91, 0.84]); pb.oval(0, 0.075, 0.063, 0.05, 0.05, 0.02, [0.94, 0.91, 0.84]); }
+    else if (i === 2) { pb.cyl(0, 0, 0, 0.16, 0.064, [0.95, 0.93, 0.88], 16); pb.cyl(0, 0, 0.16, 0.185, 0.067, [0.86, 0.42, 0.22], 16); pb.cyl(0, 0, 0.04, 0.115, 0.0655, [0.2, 0.42, 0.46], 16); }
+    else if (i === 3) for (let k = 0; k < 3; k++) pb.flat(0.0, 0.022 + k * 0.042, 0, 0.1, 0.044, [[0.94, 0.9, 0.82], [0.86, 0.46, 0.26], [0.94, 0.9, 0.82]][k] as C);
+    else { pb.cyl(0, 0, 0, 0.1, 0.045, STEEL, 12); for (let k = 0; k < 5; k++) { pb.cyl(Math.cos(k * 1.3) * 0.024, Math.sin(k * 1.3) * 0.024, 0.03, 0.22, 0.007, WOOD, 6); pb.oval(Math.cos(k * 1.3) * 0.026, 0.23, Math.sin(k * 1.3) * 0.026, 0.024, 0.04, 0.024, BLACK); } }
+  }
+}
+/** Where each item sits on its fixture: x, y, z and which design. */
+function slotsFor(type: string): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  if (type === 'shop_shelf') for (let k = 0; k < 3; k++) for (let i = 0; i < 5; i++) out.push([0.24 + i * 0.38, 0.762 + k * 0.4, 0.26, (i * 2 + k) % GOODS]);
+  if (type === 'shop_harness') for (let k = 0; k < 2; k++) for (let i = 0; i < 5; i++) out.push([0.26 + i * 0.37, 1.82 - k * 0.79, 0.5, (i + k * 2) % GOODS]);
+  if (type === 'shop_chalk') for (let k = 0; k < 4; k++) for (let i = 0; i < 6; i++) out.push([0.22 + i * 0.312, 0.163 + k * 0.34, 0.33 - k * 0.02, k === 0 ? 2 : k === 1 ? (i % 2 ? 3 : 2) : k === 2 ? i % 2 : i % 3 ? i % 2 : 4]);
+  return out;
+}
+
+interface Pop { m: InstancedMesh; t: number }
+
 export class PropRenderer {
   private src = new Map<string, Mesh>();
   private inst = new Map<number, InstancedMesh>();
   private mat: PBRMaterial;
   private sig = new Map<number, string>();
+  private goodsSrc = new Map<string, Mesh>();
+  private stock = new Map<number, InstancedMesh[]>();
+  private glow = new Map<number, Mesh>();
+  private glowMat: StandardMaterial;
+  private pops: Pop[] = [];
+  private first = true;
+  private time = 0;
+  /** called where something has just been built */
+  onBuilt: ((x: number, z: number, w: number, d: number) => void) | null = null;
   constructor(private scene: Scene, private shadow: ShadowGenerator, mats:MatLib) {
     this.mat = mats.get('joinery');
+    const g = this.glowMat = new StandardMaterial('embers', scene);
+    g.disableLighting = true; g.emissiveColor = new Color3(1, 0.48, 0.12); g.alpha = 0.9;
   }
+  reset() { this.first = true; }
   source(type: string) {
     let s = this.src.get(type);
     if (!s) {
@@ -484,8 +536,17 @@ export class PropRenderer {
       s.receiveShadows = true;
       s.isPickable = true;
       s.setEnabled(false);
-
       this.src.set(type, s);
+    }
+    return s;
+  }
+  private good(kind: string) {
+    let s = this.goodsSrc.get(kind);
+    if (!s) {
+      const pb = new PB(this.scene);
+      goods(pb, kind);
+      s = pb.build('goods_' + kind); s.material = this.mat; s.receiveShadows = true; s.isPickable = false; s.setEnabled(false);
+      this.goodsSrc.set(kind, s);
     }
     return s;
   }
@@ -496,21 +557,60 @@ export class PropRenderer {
       const sig = `${o.type}|${o.x}|${o.z}|${o.rot}`;
       let m = this.inst.get(o.id);
       if (m && this.sig.get(o.id) === sig) continue;
+      const def = OBJ_BY_ID[o.type];
       if (!m) {
         m = this.source(o.type).createInstance('obj' + o.id);
         m.metadata = { kind: 'object', id: o.id };
         m.isPickable = true;
         this.shadow.addShadowCaster(m,false);
         this.inst.set(o.id, m);
+        for (const [x, y, z, k] of slotsFor(o.type)) {
+          const g = this.good(`${def.sells!.item}:${k}`).createInstance('good');
+          g.parent = m; g.position.set(x, y, z); g.isPickable = false; g.rotation.y = def.sells!.item === 'shoes' ? 0.25 * Math.sin(x * 9 + y) : 0;
+          this.shadow.addShadowCaster(g);
+          const list = this.stock.get(o.id); if (list) list.push(g); else this.stock.set(o.id, [g]);
+        }
+        if (o.type === 'pizza_counter') {
+          const g = MeshBuilder.CreateDisc('fire', { radius: 0.2, tessellation: 20, arc: 0.5, sideOrientation: Mesh.DOUBLESIDE }, this.scene);
+          g.material = this.glowMat; g.parent = m; g.position.set(1.273, 1.01, 0.66); g.rotation.y = -Math.PI / 2; g.isPickable = false; this.glow.set(o.id, g);
+        }
       }
-      const def = OBJ_BY_ID[o.type];
+      if (!this.first) { this.pops.push({ m, t: 0 }); const r = o.rot % 2 ? [def.d, def.w] : [def.w, def.d]; this.onBuilt?.(o.x + r[0] / 2, o.z + r[1] / 2, r[0], r[1]); }
       const p = localToWorldXZ({ x: o.x, z: o.z, rot: o.rot, w: def.w, d: def.d }, 0, 0);
       m.position.set(p.x, 0, p.z);
       m.rotation.y = rotYaw(o.rot);
       m.setEnabled(true);
       this.sig.set(o.id, sig);
     }
-    for (const [id, m] of this.inst) if (!keep.has(id)) { m.dispose(); this.inst.delete(id); this.sig.delete(id); }
+    for (const [id, m] of this.inst) if (!keep.has(id)) { m.dispose(false); this.inst.delete(id); this.sig.delete(id); this.stock.delete(id); this.glow.delete(id); }
+    this.pops = this.pops.filter((q) => !q.m.isDisposed());
+    this.first = false;
+    this.restock(objs);
+  }
+  /** Show exactly as many goods on each fixture as are in stock. */
+  restock(objs: PlacedObject[]) {
+    for (const o of objs) {
+      const list = this.stock.get(o.id);
+      if (!list) continue;
+      const n = onShelf(o);
+      list.forEach((g, i) => {
+        const on = i < n;
+        if (g.isEnabled(false) !== on) g.setEnabled(on);
+      });
+    }
+  }
+  /** Things drop into place with a small bounce; the oven flickers. */
+  step(dt: number) {
+    this.time += dt;
+    if (this.glow.size) { const f = 0.82 + 0.1 * Math.sin(this.time * 9) + 0.08 * Math.sin(this.time * 23.7); this.glowMat.emissiveColor.set(f, 0.46 * f, 0.1 * f); for (const g of this.glow.values()) g.scaling.y = 0.82 + 0.16 * Math.sin(this.time * 7.3); }
+    for (const p of this.pops) {
+      p.t += dt;
+      const k = Math.min(1, p.t / 0.5), e = easeOutBack(k);
+      p.m.scaling.set(0.72 + 0.28 * e, Math.max(0.02, e), 0.72 + 0.28 * e);
+      p.m.position.y = (1 - smooth(k * 1.6)) * 0.5;
+      if (k >= 1) { p.m.scaling.setAll(1); p.m.position.y = 0; }
+    }
+    this.pops = this.pops.filter((q) => q.t < 0.5);
   }
   mesh(id: number) { return this.inst.get(id); }
   /** Ghost preview mesh (non-instanced clone). */

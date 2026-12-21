@@ -1,29 +1,30 @@
 // GameView: connects the simulation to the 3D scene. Owns the engine, camera,
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
-import { Color3, Matrix, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, TransformNode, Vector3, type AbstractEngine, type InstancedMesh, type AbstractMesh } from '@babylonjs/core';
+import { Color3, Matrix, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, TransformNode, Vector3, type AbstractEngine, type AbstractMesh } from '@babylonjs/core';
 import { Contact } from '../engine/contact';
 import { createEngine } from '../engine/engine';
 import { setupScene, type SceneRig } from '../engine/sceneSetup';
 import { CameraController, DOLLY } from '../engine/camera';
 import { createMaterials, type MatLib } from '../engine/materials';
-import { autoAnchor, ropeAnchor } from '../world/padding';
+import { Ropes } from '../world/ropes';
+import { Effects } from '../world/fx';
 import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
 import { PropRenderer } from '../world/props';
 import { CharacterView } from '../character/characterView';
-import { generateAppearance } from '../character/appearance';
+import { generateAppearance, guestAppearance } from '../character/appearance';
 import type { Sim } from '../sim/sim';
-import type { Agent } from '../sim/agentTypes';
+import { GROUND_PHASES, type Agent } from '../sim/agentTypes';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
-import { wallFootprint, wallFrame, wallPoint, wallNormal, wallBase } from '../climbing/wallFrame';
+import { wallFootprint } from '../climbing/wallFrame';
 import { localToWorldXZ, rotYaw, worldSize } from '../climbing/wallGeometry';
 import { canPlaceObject, canPlaceWall, objWorldRect, wallWorldRect } from '../sim/layout';
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
 import { voxelise } from '../world/lightScene';
-import { ROLE_BY_ID } from '../content/progression';
+import { GUESTS, ROLE_BY_ID } from '../content/progression';
 
 export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: number } | { kind: 'wall'; id: number } | null;
 
@@ -50,12 +51,11 @@ export class GameView {
   private ghostBad!: StandardMaterial;
   private layoutSeen = -1;
   private routeSeen = -1;
-  private ropeSrc!: Mesh;
-  private tapeSrc!: Mesh;
-  private tapes: InstancedMesh[] = [];
-  private biner!: Mesh;
-  private biners: InstancedMesh[] = [];
-  private ropes: InstancedMesh[] = [];
+  private stockSeen = -1;
+  ropes!: Ropes;
+  fx!: Effects;
+  private fxSeen = new Map<number, string>();
+  private partySeen = new WeakMap<object, number>();
   /** soft contact shadow under every grounded person (one thin-instanced draw) */
   private feet: Mesh | null = null;
   private feetBuf = new Float32Array(16 * 64);
@@ -64,6 +64,8 @@ export class GameView {
   quality: 'low' | 'medium' | 'high' = 'medium';
   kind: string = '';
   fps = 60;
+  /** advance everything but skip drawing (used when stepping through animation by hand) */
+  dry = false;
   onFrame: (() => void) | null = null;
   private time = 0;
   private createdThisFrame = 0;
@@ -88,21 +90,9 @@ export class GameView {
     this.rig.setQuality(quality, this.cam.cam);
     this.ghostOk = new StandardMaterial('ghostOk', scene); this.ghostOk.diffuseColor = new Color3(0.3, 0.9, 0.5); this.ghostOk.emissiveColor = new Color3(0.1, 0.4, 0.2); this.ghostOk.alpha = 0.45;
     this.ghostBad = new StandardMaterial('ghostBad', scene); this.ghostBad.diffuseColor = new Color3(0.95, 0.3, 0.25); this.ghostBad.emissiveColor = new Color3(0.5, 0.1, 0.1); this.ghostBad.alpha = 0.45;
-    this.ropeSrc = MeshBuilder.CreateCylinder('rope', { height: 1, diameter: 0.03, tessellation: 5 }, scene);
-    this.ropeSrc.material = this.mats.get('rope');
-    this.ropeSrc.isPickable = false;
-    this.ropeSrc.setEnabled(false);
-    this.tapeSrc=MeshBuilder.CreateCylinder('auto line',{height:1, diameter:0.028,tessellation:8},scene);
-    this.tapeSrc.material=this.mats.get('webbing');
-    this.tapeSrc.isPickable=false;
-    this.tapeSrc.setEnabled(false);
-    // carabiner on the belay loop: a stretched ring with a straight spine
-    this.biner = MeshBuilder.CreateTorus('carabiner', { diameter: 0.06, thickness: 0.009, tessellation: 14 }, scene);
-    this.biner.scaling.set(0.72, 1, 1.25);
-    this.biner.bakeCurrentTransformIntoVertices();
-    this.biner.material = this.mats.get('steelLight');
-    this.biner.isPickable = false;
-    this.biner.setEnabled(false);
+    this.ropes = new Ropes(scene, this.rig.shadow);
+    this.fx = new Effects(scene);
+    this.props.onBuilt = (x, z, w, d) => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.fx.puff(x + i * w * 0.45, 0.1, z + j * d * 0.45, 9, 0.5, 0.3); };
     this.setSim(sim);
     window.addEventListener('resize', () => engine.resize());
   }
@@ -111,7 +101,7 @@ export class GameView {
     this.sim = sim;
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
-    this.layoutSeen = -1; this.routeSeen = -1; this.litSeen = '';
+    this.layoutSeen = -1; this.routeSeen = -1; this.litSeen = ''; this.props.reset();
     const st = sim.st;
     this.cam.bounds = { minX: 0, maxX: st.lot.w, minZ: 0, maxZ: st.lot.h };
     let x0 = st.lot.w, x1 = 0, z0 = st.lot.h, z1 = 0;
@@ -140,6 +130,8 @@ export class GameView {
       this.walls.sync(st.walls);
       this.overlaySeen = '';
     }
+    if (this.stockSeen !== sim.stockVersion) { this.stockSeen = sim.stockVersion; this.props.restock(st.objects); }
+    this.props.step(Math.min(dt, 0.05));
     if (this.routeSeen !== sim.routeVersion) { this.routeSeen = sim.routeVersion; this.walls.markHoldsDirty(); this.walls.sync(st.walls); }
     const ov = this.overlayMode + sim.layoutVersion + (this.ghost || this.rectPreview ? 'g' : '');
     if (ov !== this.overlaySeen) {
@@ -164,19 +156,21 @@ export class GameView {
     this.building.setNight(night);
     // characters
     this.syncCharacters(dt * (sim.paused ? 0 : sim.speed));
-    this.updateRopes();
+    const step = dt * (sim.paused ? 0 : sim.speed);
+    this.updateRopes(step);
+    this.updateEffects(step);
     this.updateGhost();
     this.updateSelection();
     this.updateRect();
     this.onFrame?.();
-    this.rig.scene.render();
+    if (!this.dry) this.rig.scene.render();
     this.fps = this.engine.getFps();
   }
 
   private syncCharacters(dt: number) {
     const sim = this.sim;
     const camPos = this.cam.cam.position;
-    const world = { wall: (id: number) => sim.wall(id), time: this.time, shadow: this.rig.shadow };
+    const world = { wall: (id: number) => sim.wall(id), agent: (id: number) => sim.byId.get(id), time: this.time, shadow: this.rig.shadow };
     this.createdThisFrame = 0;
     const seen = new Set<number>();
     for (const a of sim.agents) {
@@ -221,7 +215,7 @@ export class GameView {
       if (!a.visible) continue;
       const v = this.views.get(a.id);
       if (!v) continue;
-      if (a.anim === 'climb' && a.climb && a.climb.phase !== 'approach') continue; // on the wall
+      if (a.anim === 'climb' && a.climb && !GROUND_PHASES.has(a.climb.phase)) continue; // on the wall
       v.pelvisWorld(p);
       const sitting = a.anim === 'sit' || a.anim === 'eat' || a.anim === 'matsit' || a.anim === 'desk';
       const k = sitting ? 0.42 : 0.3;
@@ -240,7 +234,8 @@ export class GameView {
     const sim = this.sim;
     const ai = a.ai as any;
     let ap;
-    if (ai.staff) ap = ai.staff.appearance ?? generateAppearance(ai.staff.id * 13 + 5, { staffColor: ROLE_BY_ID[ai.staff.role].color });
+    if (a.guest && GUESTS[a.guest]) ap = guestAppearance(GUESTS[a.guest].look);
+    else if (ai.staff) ap = ai.staff.appearance ?? generateAppearance(ai.staff.id * 13 + 5, { staffColor: ROLE_BY_ID[ai.staff.role].color });
     else {
       const p = ai.person;
       ap = generateAppearance(p.appearanceSeed, { female: p.female, age: p.age });
@@ -251,106 +246,30 @@ export class GameView {
     return v;
   }
 
-  private updateRopes() {
-    const sim = this.sim;
-    const inUse = new Set<number>();
-    let ropes=0,tapes=0,biners=0;
-    const clip = (at: V3, toward: V3, nrm: V3) => {
-      let m = this.biners[biners++];
-      if (!m) { m = this.biner.createInstance('biner' + biners); m.isPickable = false; this.biners.push(m); }
-      m.setEnabled(true);
-      // long axis along the rope, gate facing out from the climber
-      const d = V3.sub(toward, at, new V3()).normalize();
-      m.position.set(at.x + d.x * 0.03, at.y + d.y * 0.03, at.z + d.z * 0.03);
-      m.lookAt(new Vector3(toward.x, toward.y, toward.z), 0, 0, 0);
-      m.rotate(new Vector3(0, 0, 1), Math.atan2(nrm.x, nrm.z) * 0 + Math.PI / 2);
-    };
-    /** Rope from the belay loop to the anchor, bent around the chest and past the head instead of through them. */
-    const route = (h: V3, anchor: V3, v: CharacterView, f: ReturnType<typeof wallFrame>, u: number, base: V3) => {
-      const s = (v as any).rig?.layout?.scaleY ?? 1;
-      const at = (y: number) => wallNormal(f, u, Math.max(0, Math.min(f.length, y - base.y)));
-      const chest = v.jointWorld(3, new V3());
-      const head = v.jointWorld(5, new V3()).addScaled(new V3(0, 1, 0), 0.12 * s);
-      const pts: V3[] = [h];
-      const bodies: [V3, number, boolean][] = [[chest, 0.17 * s, false], [head, 0.27 * s, true]];
-      for (const [c, r, side] of bodies) {
-        if (c.y <= pts[pts.length - 1].y + 0.05 || c.y >= anchor.y) continue;
-        const a0 = pts[pts.length - 1];
-        // distance from the body to the straight rope
-        const ab = V3.sub(anchor, a0, new V3()); const t = Math.max(0, Math.min(1, V3.sub(c, a0, new V3()).dot(ab) / Math.max(1e-6, ab.dot(ab))));
-        const q = a0.clone().addScaled(ab, t);
-        if (Math.hypot(q.x - c.x, q.y - c.y, q.z - c.z) > r + 0.02) continue;
-        const n = at(c.y);
-        const wp = c.clone().addScaled(n, -(side ? r * 0.55 : r + 0.025));
-        if (side) { const right = new V3(n.z, 0, -n.x).normalize(); wp.addScaled(right, r * 0.85); }
-        pts.push(wp);
-      }
-      pts.push(anchor);
-      return pts;
-    };
-    const seg = (a: V3, b: V3, tape=false) => {
-      const pool=tape?this.tapes:this.ropes;
-      const index=tape?tapes++:ropes++;
-      let m = pool[index];
-      if (!m) {
-        m=(tape?this.tapeSrc:this.ropeSrc).createInstance('line'+index);
-        m.isPickable=false;
-        this.rig.shadow.addShadowCaster(m);
-        pool.push(m);
-      }
-      m.setEnabled(true);
-      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-      const len = Math.hypot(dx, dy, dz) || 0.001;
-      m.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-      m.scaling.set(1, len, 1);
-      // align +Y with the segment
-      const yaw = Math.atan2(dx, dz);
-      const pitch = Math.acos(Math.max(-1, Math.min(1, dy / len)));
-      m.rotation.set(pitch, yaw, 0);
-    };
-    for (const a of sim.agents) {
+  private updateRopes(dt: number) { this.walls.setClipped(this.ropes.update(this.sim, this.views, dt)); }
+
+  /** Chalk clouds, mat dust and confetti follow what people are doing. */
+  private updateEffects(dt: number) {
+    const sim = this.sim, p = this.footTmp;
+    this.fx.step(sim.paused ? 0 : sim.speed);
+    if (dt > 0) for (const a of sim.agents) {
       const c = a.climb;
-      if (!c || !c.roped || a.anim !== 'climb') continue;
+      if (!c || !a.visible || a.anim !== 'climb') continue;
       const v = this.views.get(a.id);
-      const w = sim.wall(c.wallId);
-      const rr = sim.routeById(c.routeId);
-      if (!v || !w || !rr) continue;
-      const f = wallFrame(w);
-      const u = (rr.r.lane[0] + rr.r.lane[1]) / 2;
-      const anchor = c.auto ? autoAnchor(f,u) : ropeAnchor(f, u);
-      const h = v.harnessWorld.lenSq() > 0 ? v.harnessWorld.clone() : wallBase(f, u, new V3(), 0.42).addScaled(new V3(0, 1, 0), 1);
-      const foot = wallBase(f, u, new V3(), 0.42);
-      // before the pose has caught up (first frame, or a stale value from the last climb)
-      // the harness can be metres away: keep the rope on this lane instead of swinging wide
-      let near = 1e9;
-      for (let k = 0; k <= 10; k++) { const p = wallPoint(f, u, (f.length * k) / 10); near = Math.min(near, Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z)); }
-      const far = near > 2.2;
-      if (c.phase === 'approach' || c.phase === 'mount' || far) { h.copy(foot); h.y += 0.95; }
-      if (WALL_BY_ID[w.type].discipline === 'lead' && !c.topped && c.phase !== 'lower' && c.phase !== 'land') {
-        // lead: rope runs up through clipped quickdraws only
-        const clipped = rr.r.beta.slice(0, c.step).filter((b) => b.clip !== undefined).length;
-        let last = h;
-        const qds = rr.r.quickdraws.slice(0, clipped).map((s) => wallPoint(f, u + 0.18, s).addScaled(wallNormal(f, u, s), 0.06)).reverse();
-        clip(h, qds[0] ?? anchor, wallNormal(f, u, Math.max(0, h.y - foot.y)));
-        for (const q of qds) { seg(last, q); last = q; }
-        const b = sim.byId.get(c.belayerId);
-        if (b) { const bv = this.views.get(b.id); if (bv) seg(last, bv.jointWorld(13, new V3())); }
-        continue;
-      }
-      const path = route(h, anchor, v, f, u, foot);
-      for (let k = 0; k + 1 < path.length; k++) seg(path[k], path[k + 1], c.auto);
-      clip(h, path[1], wallNormal(f, u, Math.max(0, h.y - foot.y)));
-      inUse.add(rr.r.id);
-      if (!c.auto) {
-        const b = sim.byId.get(c.belayerId);
-        const bv = b ? this.views.get(b.id) : null;
-        if (bv) seg(anchor, bv.jointWorld(13, new V3()).addScaled(new V3(0, 0, 0), 0));
-      }
+      if (!v) continue;
+      const k = c.t / Math.max(0.05, c.dur), mark = c.phase === 'chalkup' ? (k > 0.82 ? 3 : k > 0.7 ? 2 : k > 0.63 ? 1 : 0) : c.phase === 'chalk' ? (k > 0.64 ? 1 : 0) : c.phase === 'fall' || c.phase === 'jump' ? (v.pelvisWorld(p).y < 0.95 && c.t > 0.2 ? 1 : 0) : 0;
+      const id = c.phase + mark;
+      if (this.fxSeen.get(a.id) === id) continue;
+      this.fxSeen.set(a.id, id);
+      if (!mark) continue;
+      if (c.phase === 'chalkup') { v.palmWorld(1, p); this.fx.puff(p.x, p.y + 0.04, p.z, 9, 0.09, 0.4); }
+      else if (c.phase === 'chalk') { v.palmWorld(-1, p); const q = v.palmWorld(1); if (q.distTo(v.pelvisWorld()) < p.distTo(v.pelvisWorld())) p.copy(q); this.fx.puff(p.x, p.y, p.z, 6, 0.07, 0.1); }
+      else this.fx.puff(p.x, 0.4, p.z, 14, 0.7, 0.3);
     }
-    this.walls.setClipped(inUse);
-    for (let i = ropes; i < this.ropes.length; i++) this.ropes[i].setEnabled(false);
-    for (let i=tapes;i<this.tapes.length;i++) this.tapes[i].setEnabled(false);
-    for (let i = biners; i < this.biners.length; i++) this.biners[i].setEnabled(false);
+    for (const e of sim.events) if (e.venue) {
+      const n = this.partySeen.get(e) ?? 0;
+      if (e.confetti > n) { this.partySeen.set(e, e.confetti); for (const s of [-1, 1]) this.fx.confetti(e.venue.x + e.venue.nz * s * 2.6, 0.6, e.venue.z - e.venue.nx * s * 2.6); }
+    }
   }
 
   // ------------------------------------------------------------ build ghost

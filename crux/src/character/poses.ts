@@ -16,6 +16,10 @@ export interface PoseCtx {
   variant: number;
   carry: string;
   ability: number;      // 0..1 for style differences
+  k: number;            // 0..1 through a timed action
+  turn: number;         // turning on the spot: step phase (0 = not turning)
+  partnerSide: number;  // -1 / 1: which side a partner is on
+  jolt: number;         // 0..1 belayer being pulled up by a fall
 }
 
 const qa = new Q(), qb = new Q();
@@ -35,23 +39,28 @@ export function armFK(rig: Rig, side: number, pitch: number, abd: number, elbow:
 function upTilt(x: number, z: number) { return new V3(x, 1, z).normalize(); }
 function fwdYaw(yaw: number) { return new V3(Math.sin(yaw), 0, Math.cos(yaw)); }
 
-/** Standing base: pelvis, torso and planted feet. */
+/** Standing base. Weight rests on one hip and shifts to the other every few seconds. */
 export function stand(rig: Rig, c: PoseCtx, o: { lean?: number; crouch?: number; sway?: number; stance?: number; yaw?: number; chestYaw?: number; side?: number } = {}) {
   const s = rig.layout.scaleY;
   const sw = o.sway ?? 1;
   const n = c.seed * 13.7;
-  const shift = noise1(c.time * 0.18, n) * 0.022 * s * sw;
-  const breathe = Math.sin(c.time * 1.6 + n) * 0.003;
+  // -1 = left hip loaded, 1 = right; lingers at the ends
+  const w = Math.tanh(noise1(c.time * 0.085, n) * 5) * clamp(sw, 0, 1);
+  const rate = Math.abs(Math.tanh(noise1(c.time * 0.085 + 0.02, n) * 5) - Math.tanh(noise1(c.time * 0.085 - 0.02, n) * 5));
+  const drift = noise1(c.time * 0.3, n + 7) * 0.006 * s * sw;
+  const breathe = Math.sin(c.time * 1.55 + n);
   const crouch = o.crouch ?? 0;
-  const pel = new V3(shift + (o.side ?? 0), rig.restPelvis.y - 0.012 * s - crouch, 0.0);
-  const yaw = (o.yaw ?? 0) + noise1(c.time * 0.11, n + 3) * 0.05 * sw;
+  const pel = new V3(w * 0.036 * s + drift + (o.side ?? 0), rig.restPelvis.y - (0.012 + Math.abs(w) * 0.006) * s - crouch + breathe * 0.0012, 0);
+  const yaw = (o.yaw ?? 0) + w * 0.05 + noise1(c.time * 0.11, n + 3) * 0.04 * sw;
   const lean = o.lean ?? 0;
-  rig.torso(pel, upTilt(-shift * 1.2, 0), fwdYaw(yaw), upTilt(shift * 0.6, 0.04 + lean + breathe), fwdYaw(yaw + (o.chestYaw ?? 0)));
-  const st = (o.stance ?? 1) * 0.1 * s;
-  const ankleY = 0.085 * s;
+  rig.torso(pel, upTilt(-w * 0.055, 0), fwdYaw(yaw), upTilt(w * 0.028, 0.03 + lean + breathe * 0.006), fwdYaw(yaw + (o.chestYaw ?? 0) - w * 0.04));
+  const st = (o.stance ?? 1) * 0.1 * s, ankleY = 0.085 * s;
   for (const side of [-1, 1]) {
-    tv.set(side * st + side * 0.01 * s, ankleY, side < 0 ? 0.02 * s : -0.01 * s);
-    rig.legIK(side, tv, new V3(side * 0.15, 0, 1), new V3(side * 0.12, -0.12, 1).normalize());
+    const free = clamp(-w * side, 0, 1);               // unloaded leg relaxes forward and out
+    const step = Math.max(0, Math.sin(c.turn + (side > 0 ? Math.PI : 0))) * (c.turn ? 1 : 0);
+    const shuffle = free * clamp(rate * 6, 0, 1) * 0.02;
+    tv.set(side * (st + (0.012 + free * 0.035) * s), ankleY + (step * 0.055 + shuffle) * s, (side < 0 ? 0.015 : -0.01) * s + free * 0.055 * s);
+    rig.legIK(side, tv, new V3(side * (0.15 + free * 0.18), 0, 1), new V3(side * (0.16 + free * 0.12), -0.12 - step * 0.3, 1).normalize());
   }
 }
 
@@ -78,59 +87,71 @@ export function lookAt(rig: Rig, c: PoseCtx, weight = 1, fallback?: V3) {
 export function poseIdle(rig: Rig, c: PoseCtx) {
   stand(rig, c);
   const v = c.variant % 4;
-  if (v === 1) {
-    // hands on hips
-    const s = rig.layout.scaleY;
-    for (const side of [-1, 1]) {
-      tv.set(side * 0.17 * s, rig.restPelvis.y + 0.06 * s, 0.02 * s);
-      rig.armIK(side, tv, new V3(side, -0.2, -0.6), new V3(0, -1, 0.3).normalize(), new V3(-side, 0, 0));
-    }
-  } else if (v === 2) {
-    // arms crossed
-    const s = rig.layout.scaleY;
-    for (const side of [-1, 1]) {
-      tv.set(-side * 0.1 * s, rig.restPelvis.y + 0.33 * s + side * 0.015, 0.18 * s);
-      rig.armIK(side, tv, new V3(side, -0.5, 0.2), new V3(-side, 0.1, 0).normalize(), new V3(0, 0, -1));
-    }
-  } else relaxedArms(rig, c);
+  if (v === 1) { hips(rig, -1); hips(rig, 1); } else if (v === 2) crossArms(rig); else if (v === 3) { hips(rig, 1); armFK(rig, -1, -0.05, 0.09, 0.2); } else relaxedArms(rig, c);
   lookAt(rig, c, 0.8);
 }
+
+/** Length of one step at a given speed, in metres. */
+export const strideOf = (v: number, s: number) => clamp(v * lerp(0.5, 0.42, smooth((v - 1.9) / 0.7)), 0.1, lerp(0.78, 1.1, smooth((v - 1.9) / 0.7))) * s;
 
 export function poseWalk(rig: Rig, c: PoseCtx) {
   const s = rig.layout.scaleY;
   const v = clamp(c.speed, 0, 4);
-  const run = v > 2.2;
-  const L = clamp(v * (run ? 0.42 : 0.5), 0.12, run ? 1.1 : 0.78) * s;
+  const run = smooth((v - 1.9) / 0.7);
+  // everyone has their own gait: stride width, bounce, arm swing, posture
+  const q = (k: number) => noise1(c.seed * 5.1 + k * 7.7, 3);
+  const go = smooth(v / 0.55);
+  const L = strideOf(v, s);
   const ph = c.phase;
-  const bob = (run ? 0.03 : 0.016) * s;
-  const pel = new V3(-0.018 * s * Math.sin(ph), rig.restPelvis.y - (run ? 0.05 : 0.022) * s - bob * Math.cos(2 * ph), 0);
-  const pyaw = 0.09 * Math.sin(ph);
-  const lean = 0.03 + v * 0.035;
-  rig.torso(pel, upTilt(0.02 * Math.sin(ph), lean * 0.3), fwdYaw(pyaw), upTilt(-0.01 * Math.sin(ph), lean), fwdYaw(-pyaw * 0.8));
+  const bob = lerp(0.017 + q(1) * 0.006, 0.034, run) * s * go;
+  const roll = (0.05 + q(2) * 0.025) * go, sway = (0.021 + q(3) * 0.008) * s * go;
+  // the body is highest over the standing leg and falls into each step
+  const pel = new V3(-sway * Math.sin(ph), rig.restPelvis.y - lerp(0.02, 0.05, run) * s - bob * Math.cos(2 * ph + 0.35), 0.012 * s * Math.sin(2 * ph));
+  const pyaw = (0.1 + q(4) * 0.03) * Math.sin(ph) * go;
+  const lean = 0.02 + v * 0.03 + q(5) * 0.02;
+  rig.torso(pel, upTilt(roll * Math.sin(ph), lean * 0.35), fwdYaw(pyaw), upTilt(-roll * 0.45 * Math.sin(ph), lean + 0.012 * Math.cos(2 * ph)), fwdYaw(-pyaw * 1.15));
   const ankleY = 0.085 * s;
+  const width = 0.078 + q(6) * 0.016;
   for (const side of [-1, 1]) {
     let p = (ph + (side > 0 ? Math.PI : 0)) % (Math.PI * 2);
     if (p < 0) p += Math.PI * 2;
-    let z: number, y: number, toePitch = -0.12;
+    let z: number, y: number, toe: number;
     if (p < Math.PI) {
+      // stance: heel strike, flat, then peel off the toes
       const u = p / Math.PI;
       z = L / 2 - u * L;
-      y = ankleY + (u > 0.7 ? (u - 0.7) * 0.12 * s : 0);
-      toePitch = u > 0.7 ? -0.12 - (u - 0.7) * 1.2 : -0.12;
+      const strike = 1 - smooth(u / 0.16), peel = smooth((u - 0.62) / 0.38);
+      y = ankleY + strike * 0.012 * s + peel * 0.062 * s * go;
+      z += peel * 0.035 * s * go;
+      toe = -0.12 + strike * 0.42 * go - peel * 0.95 * go;
     } else {
+      // swing: knee leads, foot clears the floor early and reaches late
       const u = (p - Math.PI) / Math.PI;
-      z = -L / 2 + smooth(u) * L;
-      y = ankleY + Math.sin(u * Math.PI) * (run ? 0.16 : 0.075) * s;
-      toePitch = lerp(-0.4, 0.15, u);
+      const e = u < 0.5 ? 2.2 * u * u : 1 - 1.8 * (1 - u) ** 2;
+      z = -L / 2 + clamp(e, 0, 1) * L + (1 - u) * 0.035 * s * go;
+      const lift = Math.sin(Math.PI * u ** 0.72);
+      y = ankleY + (1 - smooth(u / 0.5)) * 0.062 * s * go + lift * lerp(0.062, 0.2, run) * s * go;
+      toe = lerp(-1.07, 0.3, smooth(u / 0.8)) * go - 0.12 * (1 - go);
     }
-    tv.set(side * 0.095 * s, y, z);
-    rig.legIK(side, tv, new V3(side * 0.1, 0, 1), new V3(side * 0.08, toePitch, 1).normalize());
+    tv.set(side * width * s - pel.x * 0.25, y, z);
+    rig.legIK(side, tv, new V3(side * 0.12, 0, 1), new V3(side * (0.09 + q(7) * 0.05), toe, 1).normalize());
   }
-  const A = run ? 0.75 : 0.22 + v * 0.14;
-  const handBusy = c.carry === 'cup' || c.carry === 'phone' || c.carry === 'mop' || c.carry === 'clipboard';
-  armFK(rig, -1, -A * Math.sin(ph), 0.1, (run ? 1.4 : 0.25) + Math.max(0, -Math.sin(ph)) * 0.3);
-  if (handBusy) carryArm(rig, c); else armFK(rig, 1, A * Math.sin(ph), 0.1, (run ? 1.4 : 0.25) + Math.max(0, Math.sin(ph)) * 0.3);
-  lookAt(rig, c, 0.5, new V3(0, -0.12, 1));
+  const A = lerp(0.24 + v * 0.17 + q(8) * 0.1, 0.8, run) * go;
+  const swing = (side: number) => {
+    const x = side * Math.sin(ph), lag = side * Math.sin(ph - 0.55);
+    armFK(rig, side, x * A + 0.06, 0.1 + 0.03 * Math.abs(x), lerp(0.26, 1.35, run) + Math.max(0, lag) * 0.42 * go);
+  };
+  if (c.carry === 'box') boxArms(rig);
+  else {
+    if (c.carry === 'bag') armFK(rig, -1, -0.04 * Math.sin(ph), 0.1, 0.08); else swing(-1);
+    if (['cup', 'phone', 'mop', 'clipboard', 'pizza', 'shoes', 'harness', 'chalk', 'mic', 'trophy'].includes(c.carry)) carryArm(rig, c); else swing(1);
+  }
+  lookAt(rig, c, 0.5, new V3(q(9) * 0.2, -0.1, 1));
+}
+
+export function boxArms(rig: Rig) {
+  const s = rig.layout.scaleY;
+  for (const side of [-1, 1]) { tv.set(side * 0.19 * s, rig.pelvisPos.y + 0.13 * s, 0.27 * s); rig.armIK(side, tv, new V3(side, -0.7, -0.5), new V3(-side * 0.2, 0, 1).normalize(), new V3(-side, 0.3, 0).normalize()); }
 }
 
 function carryArm(rig: Rig, c: PoseCtx) {
@@ -155,23 +176,61 @@ export function posePhone(rig: Rig, c: PoseCtx) {
   rig.look(new V3(0.02, -0.75, 0.6), 1);
 }
 
+/** Conversation. variant 10 speaks, 11 listens, 12 laughs; anything else decides for itself. */
 export function poseTalk(rig: Rig, c: PoseCtx) {
-  stand(rig, c, { sway: 1.2 });
   const s = rig.layout.scaleY;
   const n = c.seed * 4.7;
-  const g = (k: number) => noise1(c.time * 1.3, n + k);
-  const speaking = noise1(c.time * 0.35, n + 40) > -0.1;
-  if (speaking) {
+  const g = (k: number, f = 1.1) => noise1(c.time * f, n + k);
+  const mode = c.variant >= 10 ? c.variant : noise1(c.time * 0.3, n + 40) > 0 ? 10 : 11;
+  let nod = 0;
+  if (mode === 12) {
+    const h = Math.sin(c.t * 17) * Math.exp(-c.t * 0.35), back = smooth(c.t / 0.35);
+    stand(rig, c, { sway: 1, lean: -0.13 * back + h * 0.02, chestYaw: g(1) * 0.15 });
+    if (n % 2 > 1) {
+      tv.set(0.05 * s, rig.restPelvis.y + 0.2 * s + h * 0.012, 0.18 * s);
+      rig.armIK(1, tv, new V3(1, -0.4, -0.3), new V3(-1, 0.1, 0.2).normalize(), new V3(0, 0, -1));
+      armFK(rig, -1, -0.12, 0.16, 0.5);
+    } else relaxedArms(rig, c, 2);
+    nod = 0.16 * back + h * 0.06;
+  } else if (mode === 10) {
+    // gestures come in phrases: raise, beat a few times, drop
+    const ph = c.time * 0.42 + n, i = Math.floor(ph), u = ph - i;
+    const on = smooth(u / 0.16) * (1 - smooth((u - 0.78) / 0.2));
+    const which = Math.abs(Math.floor(noise1(i * 3.3, n) * 6)) % 3; // one hand, the other, both
+    const beat = Math.sin(c.time * 5.4 + n) * 0.028;
+    stand(rig, c, { sway: 1.1, lean: 0.05 * on, chestYaw: (which === 0 ? -0.1 : which === 1 ? 0.1 : 0) * on + g(8, 0.5) * 0.06 });
     for (const side of [-1, 1]) {
-      tv.set(side * (0.17 + g(side) * 0.07) * s, rig.restPelvis.y + (0.17 + g(side + 3) * 0.1) * s, (0.2 + g(side + 7) * 0.06) * s);
-      rig.armIK(side, tv, new V3(side, -0.6, -0.5), new V3(side * 0.3, 0.3, 1).normalize(), new V3(-side * 0.4, 0.6, 0).normalize());
+      const use = which === 2 || (which === 0) === (side > 0) ? on : on * 0.12;
+      const rest = new V3(side * 0.2, -0.07, 0.05), up = new V3(side * (0.18 + g(side + 2) * 0.09), 0.24 + g(side + 5) * 0.12 + beat, 0.3 + g(side + 9) * 0.06);
+      rest.lerp(up, use);
+      tv.set(rest.x * s, rig.restPelvis.y + rest.y * s, rest.z * s);
+      rig.armIK(side, tv, new V3(side, -0.6, -0.5), new V3(side * 0.25, lerp(-0.95, 0.3, use), lerp(0.15, 1, use)).normalize(), new V3(-side * lerp(1, 0.4, use), 0.7 * use, 0).normalize());
     }
-  } else relaxedArms(rig, c);
-  const nod = Math.sin(c.time * 4) * 0.05 * (speaking ? 1 : 0.3);
-  if (c.look) {
-    const d = V3.sub(c.look, rig.joint(B.head), new V3());
-    d.y += nod; rig.look(d, 1);
-  } else rig.look(new V3(0, nod, 1), 1);
+    nod = Math.sin(c.time * 3.1 + n) * 0.045 + beat;
+  } else {
+    stand(rig, c, { sway: 1.3 });
+    const v = Math.floor(c.seed * 1.37) % 4;
+    if (c.carry === 'cup') { carryArm(rig, c); armFK(rig, -1, -0.05, 0.09, 0.2); }
+    else if (v === 0) crossArms(rig);
+    else if (v === 1) hips(rig, 1), armFK(rig, -1, -0.05, 0.09, 0.2);
+    else relaxedArms(rig, c);
+    // nods arrive in little bursts
+    nod = Math.sin(c.time * 6.5) * 0.09 * smooth(clamp(g(30, 0.5) * 3 - 0.6, 0, 1));
+  }
+  if (c.look) { const d = V3.sub(c.look, rig.joint(B.head), new V3()).normalize(); d.y += nod; d.x += g(50, 0.4) * 0.12; rig.look(d, 1); }
+  else rig.look(new V3(g(51, 0.3) * 0.3, nod, 1), 1);
+}
+export function crossArms(rig: Rig) {
+  const s = rig.layout.scaleY;
+  for (const side of [-1, 1]) {
+    tv.set(-side * 0.1 * s, rig.pelvisPos.y + (0.33 + side * 0.012) * s, 0.18 * s);
+    rig.armIK(side, tv, new V3(side, -0.5, 0.2), new V3(-side, 0.1, 0).normalize(), new V3(0, 0, -1));
+  }
+}
+function hips(rig: Rig, side: number) {
+  const s = rig.layout.scaleY;
+  tv.set(rig.pelvisPos.x + side * 0.165 * s, rig.pelvisPos.y + 0.07 * s, 0.02 * s);
+  rig.armIK(side, tv, new V3(side, -0.15, -0.55), new V3(-side * 0.2, -1, 0.35).normalize(), new V3(-side, 0, 0));
 }
 
 export function poseDrink(rig: Rig, c: PoseCtx) {
@@ -274,6 +333,15 @@ export function poseSit(rig: Rig, c: PoseCtx) {
     tv.set(-0.06 * s, c.seatH + 0.4 * s, 0.29 * s);
     rig.armIK(-1, tv, new V3(-1, -1, -0.2), new V3(0.5, 0.4, 0.4).normalize(), new V3(0.4, 0.5, -0.4).normalize());
     rig.look(new V3(0, -0.8, 0.6), 1);
+    return;
+  }
+  if (c.carry === 'pizza') {
+    const b = (c.t + c.seed * 3) % 4.4, bite = b > 2.8 ? Math.sin(((b - 2.8) / 1.6) * Math.PI) : 0;
+    tv.set((0.1 - bite * 0.05) * s, c.seatH + lerp(0.38, 0.68, bite) * s, lerp(0.36, 0.17, bite) * s);
+    rig.armIK(1, tv, new V3(1, -0.5, -0.1), new V3(-0.4, 0.4 + bite, 0.5).normalize(), new V3(-1, 0, 0));
+    tv.set(-0.12 * s, c.seatH + 0.34 * s, 0.36 * s);
+    rig.armIK(-1, tv, new V3(-1, -0.5, -0.5), new V3(0.4, 0, 1).normalize(), new V3(0, -1, 0));
+    if (bite < 0.1 && c.look) lookAt(rig, c, 0.9); else rig.look(new V3(Math.sin(c.time * 0.5 + c.seed) * 0.35, lerp(-0.45, -0.05, bite), 1), 1);
     return;
   }
   if (v === 2) {
@@ -418,19 +486,19 @@ export function poseClean(rig: Rig, c: PoseCtx) {
   rig.look(new V3(sweep * 0.3, -0.9, 1), 1);
 }
 
+/** Belaying: brake hand never leaves the rope; the guide hand feeds or takes in. */
 export function poseBelay(rig: Rig, c: PoseCtx) {
   const s = rig.layout.scaleY;
-  stand(rig, c, { stance: 1.35, lean: -0.08, sway: 0.4, chestYaw: -0.12 });
-  const feed = Math.sin(c.time * 2.4 + c.seed) * 0.5 + 0.5;
-  // guide hand up on the rope, brake hand low by the hip
-  tv.set(-0.02 * s, rig.restPelvis.y + (0.55 + feed * 0.12) * s, 0.28 * s);
+  const low = c.variant === 3;
+  const pull = c.jolt;
+  stand(rig, c, { stance: 1.35, lean: -0.06 - pull * 0.14, sway: 0.5, chestYaw: -0.12, crouch: low ? 0.05 * s : -pull * 0.02 });
+  const cyc = (c.time * (low ? 0.9 : 0.55) + c.seed) % 1;
+  const reach = low ? 0.5 + 0.5 * Math.sin(cyc * Math.PI * 2) : cyc < 0.35 ? smooth(cyc / 0.35) : 1 - smooth((cyc - 0.35) / 0.4);
+  tv.set(-0.03 * s, rig.pelvisPos.y + (0.4 + reach * 0.24 + pull * 0.12) * s, (0.24 + reach * 0.06) * s);
   rig.armIK(-1, tv, new V3(-1, -0.5, -0.4), new V3(0.1, 1, 0.2).normalize(), new V3(0.6, 0, -0.6).normalize());
-  tv.set(0.14 * s, rig.restPelvis.y - (0.05 + feed * 0.08) * s, 0.16 * s);
+  tv.set((0.13 + (1 - reach) * 0.06) * s, rig.pelvisPos.y - (0.02 + (1 - reach) * 0.13 + pull * 0.06) * s, (0.17 - (1 - reach) * 0.07) * s);
   rig.armIK(1, tv, new V3(1, 0, -0.6), new V3(0, -1, 0.2).normalize(), new V3(-1, 0, 0));
-  if (c.look) {
-    const d = V3.sub(c.look, rig.joint(B.head), new V3());
-    rig.look(d, 1);
-  } else rig.look(new V3(0, 1.2, 0.5), 1);
+  if (c.look) rig.look(V3.sub(c.look, rig.joint(B.head), new V3()), 1); else rig.look(new V3(0, 1.2, 0.5), 1);
 }
 
 export function poseInstruct(rig: Rig, c: PoseCtx) {
@@ -469,8 +537,9 @@ function poseTalkArms(rig: Rig, c: PoseCtx) {
 
 export function poseCheer(rig: Rig, c: PoseCtx) {
   const s = rig.layout.scaleY;
-  const cyc = (c.t * 1.3 + c.seed) % 10;
-  stand(rig, c, { sway: 0.8 });
+  const cyc = c.variant === 1 ? (c.t * 0.9 + c.seed) % 3.4 : (c.t * 1.3 + c.seed) % 10;
+  const hop = c.variant === 1 && c.seed % 3 > 1.4 ? Math.max(0, Math.sin(c.t * 8.5)) * 0.035 * s : 0;
+  stand(rig, c, { sway: 0.8, crouch: -hop });
   if (cyc < 2.5) {
     // clapping
     const clap = Math.abs(Math.sin(c.t * 9)) * 0.06 * s;
@@ -598,4 +667,4 @@ export function poseRecover(rig: Rig, c: PoseCtx) {
   }
   rig.look(new V3(0, 0.5, 1), 0.6);
 }
-void tv2;
+void tv2; void qb;

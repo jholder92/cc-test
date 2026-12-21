@@ -1,17 +1,18 @@
 // Day cycle: demand & arrivals, staff shifts, classes and events, and the
 // end-of-day close (economy, memberships, reputation, progression).
-import type { Sim, Visit, ClassRT, EventRT } from './sim';
+import type { Sim, Visit, ClassRT } from './sim';
 import type { Person, GameState } from './types';
 import { DAY_OPEN, DAY_CLOSE } from './types';
 import { emptyDay, makePerson } from './create';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
-import { CLASS_BY_ID, EVENT_BY_ID, SCENARIO_BY_ID } from '../content/progression';
+import { CLASS_BY_ID, SCENARIO_BY_ID } from '../content/progression';
 import { clamp } from '../util/math';
 import { ownedArea } from './layout';
 import { routeFreshness } from '../climbing/routes';
 import { bandOf } from '../climbing/grades';
-import { competitorLife, spectatorLife, gymCapacity } from './behaviours';
+import { gymCapacity } from './behaviours';
+import { launchEvent } from './events';
 import { dailyProgress } from './progress';
 import { wallLanes, settingCost } from './setting';
 import { RNG } from '../util/math';
@@ -62,7 +63,7 @@ export function demandModel(sim: Sim) {
   return { casual, factors: { reputation: repF, price: priceF, weekday: dow, season, marketing: mkt, competition: comp, variety, base } };
 }
 
-function newVisit(sim: Sim, p: Person, minute: number, extra: Partial<Visit> = {}): Visit {
+export function newVisit(sim: Sim, p: Person, minute: number, extra: Partial<Visit> = {}): Visit {
   const budget = p.membership !== 'none' ? sim.rng.range(130, 230) : sim.rng.range(100, 175);
   return {
     arriveMin: minute, budget, energy: 0.6 + p.fitness * 0.4, thirst: sim.rng.range(0, 0.3), bladder: sim.rng.range(0, 0.4), hunger: sim.rng.range(0, 0.4),
@@ -204,9 +205,6 @@ export function minuteTick(sim: Sim) {
     if (m < ev.hour * 60 - 25) continue;
     launchEvent(sim, ev.id);
   }
-  for (const e of sim.events) {
-    if (m >= e.endMin) finishEvent(sim, e);
-  }
 }
 
 function launchClass(sim: Sim, slotId: number) {
@@ -245,80 +243,6 @@ function launchClass(sim: Sim, slotId: number) {
     cl.students.push(a.id);
   }
   for (const id of cl.students) { const a = sim.byId.get(id); if (a) (a.ai as any).group = cl.students.filter((x) => x !== id); }
-}
-
-function launchEvent(sim: Sim, id: number) {
-  const st = sim.st;
-  const ev = st.events.find((e) => e.id === id)!;
-  const def = EVENT_BY_ID[ev.type];
-  ev.status = 'running';
-  const startMin = Math.max(st.minute, ev.hour * 60);
-  const rt: EventRT = { bookingId: id, type: ev.type, startMin, endMin: startMin + def.duration, competitors: [], spectators: [], scores: new Map() };
-  sim.events.push(rt);
-  const comp = ev.type.startsWith('bloc') || ev.type.startsWith('lead');
-  const att = Math.round(def.attendance * clamp(0.45 + st.reputation * 0.15, 0.3, 1.2) * sim.rng.range(0.85, 1.1));
-  const competitors = comp ? Math.min(28, Math.round(att * 0.3)) : Math.min(40, att);
-  const spectators = comp ? Math.min(45, att - competitors) : 0;
-  const gid = st.nextId++;
-  const level = ev.type === 'lead_national' ? 13 : ev.type === 'bloc_regional' ? 9 : 5;
-  for (let i = 0; i < competitors; i++) {
-    const p = makePerson(st, sim.rng, 'regular', { groupId: gid });
-    p.ability = clamp(sim.rng.gauss(level, 2), 2, 16.5);
-    p.belayCert = true; p.canLead = true;
-    st.people.push(p); sim.persons.set(p.id, p);
-    const v = newVisit(sim, p, startMin, { event: ev.type, budget: def.duration, paid: true });
-    const a = sim.spawnCustomer(p, v);
-    if (comp) a.ai.gen = competitorLife(sim, a, rt.endMin - 10, id);
-    rt.competitors.push(a.id);
-    if (sim.agents.length > 165) break;
-  }
-  for (let i = 0; i < spectators && sim.agents.length < 168; i++) {
-    const p = makePerson(st, sim.rng, 'casual', { groupId: gid });
-    st.people.push(p); sim.persons.set(p.id, p);
-    const v = newVisit(sim, p, startMin, { event: ev.type, budget: def.duration, paid: true });
-    const a = sim.spawnCustomer(p, v);
-    a.ai.gen = spectatorLife(sim, a, rt.endMin);
-    rt.spectators.push(a.id);
-  }
-  const ticketRev = (competitors + spectators) * def.ticket + (ev.type === 'corporate' ? 2800 : 0);
-  sim.income('Events', ticketRev);
-  (rt as any).revenue = ticketRev;
-  (rt as any).attendance = att;
-  sim.notify('good', `${def.name} has started`, `${att} people are taking part. Doors are open!`);
-}
-
-function finishEvent(sim: Sim, e: EventRT) {
-  const st = sim.st;
-  const ev = st.events.find((x) => x.id === e.bookingId);
-  if (!ev || ev.status !== 'running') { sim.events = sim.events.filter((x) => x !== e); return; }
-  const def = EVENT_BY_ID[e.type];
-  const comp = e.type.startsWith('bloc') || e.type.startsWith('lead');
-  // rating from route quality, crowding and facilities
-  const routes = st.walls.flatMap((w) => w.routes);
-  const q = routes.length ? routes.reduce((s, r) => s + r.quality * (0.5 + routeFreshness(r, st.day) * 0.5), 0) / routes.length : 0.3;
-  const seats = st.objects.filter((o) => OBJ_BY_ID[o.type].provides.includes('spectate')).reduce((s, o) => s + (OBJ_BY_ID[o.type].capacity ?? 0), 0);
-  const seatF = comp ? clamp(seats / Math.max(10, e.spectators.length), 0.3, 1) : 1;
-  const setF = sim.has('r_compsetting') ? 1.15 : 1;
-  const rating = clamp((0.45 + q * 0.5) * seatF * setF * sim.rng.range(0.9, 1.1), 0.1, 1);
-  // the same kind of event again soon after excites people less
-  const last = (st.flags as any)['lastEv:' + e.type] as number | undefined;
-  const novelty = last === undefined ? 1 : clamp((st.day - last) / 28, 0.15, 1);
-  (st.flags as any)['lastEv:' + e.type] = st.day;
-  const repBase = def.rep * (rating - 0.35) * 1.6;
-  const repGain = repBase > 0 ? repBase * novelty : repBase;
-  st.reputation = clamp(st.reputation + repGain, 0, 5);
-  ev.status = 'done';
-  ev.result = { attendance: (e as any).attendance ?? 0, revenue: (e as any).revenue ?? 0, rep: repGain, rating };
-  sim.count('event:' + e.type);
-  if (comp && rating > 0.4) { st.stats.compsHosted++; }
-  let winner = '';
-  if (e.scores.size) {
-    const best = [...e.scores.entries()].sort((a, b) => b[1] - a[1])[0];
-    const wa = sim.byId.get(best[0]);
-    winner = wa ? ` Winner: ${(wa.ai as any).person?.name} (${best[1]} pts).` : '';
-  }
-  sim.notify(rating > 0.55 ? 'good' : 'warn', `${def.name} finished`, `Rated ${Math.round(rating * 100)}%. Reputation ${repGain >= 0 ? '+' : ''}${repGain.toFixed(2)}★.${winner}`);
-  sim.events = sim.events.filter((x) => x !== e);
 }
 
 // ------------------------------------------------------------------ end of day

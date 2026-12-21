@@ -9,10 +9,13 @@ import { OBJ_BY_ID } from '../content/objects';
 import { RNG, clamp, dampAngle } from '../util/math';
 import { customerLife, staffLife } from './behaviours';
 import { startDay, endDay, minuteTick, type Arrival } from './daily';
+import { stepEvent } from './events';
 import type { Route } from '../climbing/routes';
+import type { Huddle } from './social';
+import type { EventRT } from './events';
 
 export const MIN_PER_SEC = 1;       // game minutes per simulated second at 1x
-export const MAX_AGENTS = 170;
+export const MAX_AGENTS = 180;
 
 export type Gen = Generator<void, any, void>;
 
@@ -35,6 +38,8 @@ export interface AgentAI {
   busyWith?: number;
   leaving?: boolean;
   noProgress?: number;     // seconds spent walking without getting anywhere
+  vip?: boolean;           // event performer: the crowd makes way
+  arriveR?: number;        // how close counts as arrived
   walkFails?: number;      // consecutive failed walks
 }
 
@@ -61,7 +66,7 @@ export interface ClassRT {
   slotId: number; type: string; instructor: number; wallId: number; students: number[];
   phase: 'gather' | 'brief' | 'climb' | 'done'; startMin: number; endMin: number; revenue: number;
 }
-export interface EventRT { bookingId: number; type: string; startMin: number; endMin: number; competitors: number[]; spectators: number[]; scores: Map<number, number> }
+export type { EventRT } from './events';
 
 export interface SimListener {
   message?(m: GameMessage): void;
@@ -90,6 +95,9 @@ export class Sim {
   desks = new Map<number, DeskRT>();       // obj id -> desk/counter runtime
   classes: ClassRT[] = [];
   events: EventRT[] = [];
+  huddles: Huddle[] = [];
+  /** bumped whenever something leaves or returns to a shop shelf */
+  stockVersion = 0;
   arrivals: Arrival[] = [];
   listeners: SimListener[] = [];
   occupancyNow = 0;
@@ -131,7 +139,7 @@ export class Sim {
     }
     for (const o of this.st.objects) {
       const def = OBJ_BY_ID[o.type];
-      if (def.provides.includes('checkin') || def.provides.includes('coffee') || def.provides.includes('buy') || def.provides.includes('checkin_self')) {
+      if (def.provides.includes('checkin') || def.provides.includes('coffee') || def.provides.includes('pizza') || def.provides.includes('buy') || def.provides.includes('checkin_self')) {
         if (!this.desks.has(o.id)) this.desks.set(o.id, { staff: -1, queue: [], serving: -1, serveT: 0 });
       }
     }
@@ -184,6 +192,7 @@ export class Sim {
     const i = this.agents.indexOf(a);
     if (i >= 0) this.agents.splice(i, 1);
     this.byId.delete(a.id);
+    for (const h of this.huddles) { const j = h.members.indexOf(a.id); if (j >= 0) h.members.splice(j, 1); }
     for (const [k, v] of this.reservations) if (v === a.id) this.reservations.delete(k);
     for (const [k, v] of this.routeUse) if (v === a.id) this.routeUse.delete(k);
     for (const q of this.routeQueue.values()) { const j = q.indexOf(a.id); if (j >= 0) q.splice(j, 1); }
@@ -240,6 +249,10 @@ export class Sim {
     return null;
   }
   wallOpen(w: ClimbWall) { return !(w.closedUntil && w.closedUntil > this.absMinute()); }
+  /** Walls are kept clear while an event is using them. */
+  heldForEvent(wallId: number, visitor?: string) {
+    return this.events.some((e) => e.venue?.wallId === wallId && (['final', 'race', 'demo', 'podium'].includes(e.phase) || (e.phase === 'qualifying' && visitor !== e.type) || (e.phase === 'welcome' || e.phase === 'talk')));
+  }
   absMinute() { return this.st.day * 1440 + this.st.minute; }
 
   // ---------------------------------------------------------------- main loop
@@ -287,6 +300,7 @@ export class Sim {
         }
       }
     }
+    for (const e of [...this.events]) stepEvent(this, e, dt);
     this.move(dt);
     this.serveDesks(dt);
     this.occupancyNow = this.agents.filter((a) => a.kind === 'customer').length;
@@ -319,6 +333,9 @@ export class Sim {
     }
     const ids: number[] = [];
     const ags: Agent[] = [];
+    // on show nights most regulars either have a ticket or stay away
+    const show = this.st.events.find((e) => e.day === this.st.day && (e.status === 'booked' || e.status === 'running'));
+    if (show && this.st.minute > show.hour * 60 - 70 && this.rng.chance(0.72)) return;
     for (const v of ar.people) {
       const a = this.spawnCustomer(v.p, v.visit);
       ids.push(a.id); ags.push(a);
@@ -380,7 +397,7 @@ export class Sim {
         let dx = tx - a.x, dz = tz - a.z;
         const d = Math.hypot(dx, dz);
         const last = (a.pathIdx + 1) * 2 >= a.path.length;
-        if (d < (last ? 0.12 : 0.45)) {
+        if (d < (last ? ai.arriveR ?? 0.12 : 0.45)) {
           a.pathIdx++;
           if (a.pathIdx * 2 >= a.path.length) { a.path = []; a.pathIdx = 0; ai.arrived = true; }
           continue;
@@ -390,7 +407,8 @@ export class Sim {
         let sx = 0, sz = 0;
         const cx = Math.floor(a.x), cz = Math.floor(a.z);
         let crowd = 0;
-        for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
+        // performers get waved through; the crowd makes way
+        if (!ai.vip) for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
           const l = this.hash.get(((cx + ox) << 16) ^ (cz + oz));
           if (!l) continue;
           for (const id of l) {

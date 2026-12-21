@@ -4,9 +4,19 @@
 export type AnimKind =
   | 'idle' | 'walk' | 'sit' | 'talk' | 'phone' | 'stretch' | 'shoes' | 'harness' | 'drink' | 'desk' | 'deskStaff'
   | 'climb' | 'belay' | 'matsit' | 'hang' | 'clean' | 'instruct' | 'cheer' | 'spectate' | 'barista' | 'strength'
-  | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover';
+  | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover'
+  | 'mime' | 'mirror' | 'pizza' | 'selfie' | 'present' | 'wave' | 'podium' | 'highfive' | 'restock' | 'sign' | 'take' | 'wait_order';
 
-export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land';
+export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land'
+  // on the ground, still attached to the climb
+  | 'tiein' | 'check' | 'chalkup' | 'clipin' | 'untie' | 'clipout'
+  // on the wall
+  | 'chalk' | 'take';
+
+/** Phases where the climber is standing at the base. */
+export const GROUND_PHASES = new Set<ClimbPhase>(['approach', 'tiein', 'check', 'chalkup', 'clipin', 'untie', 'clipout']);
+/** Phases where a partner rope is not yet, or no longer, tied to the climber. */
+export const UNTIED = new Set<ClimbPhase>(['approach', 'chalkup', 'clipin', 'clipout']);
 
 export interface ClimbSession {
   wallId: number;
@@ -26,6 +36,13 @@ export interface ClimbSession {
   topped?: boolean;
   /** populated by the view on release so the sim and other views can use it */
   releaseY?: number;
+  /** lead: quickdraws clipped so far */
+  clips?: number;
+  /** s position the climber came off at */
+  fallFrom?: number;
+  /** tempo multiplier on every movement (speed races) */
+  tempo?: number;
+  tied?: boolean;            // knot finished
   flash?: boolean;
   setter?: boolean;      // route setter working on the wall
 }
@@ -47,7 +64,7 @@ export interface Agent {
   seatH: number;
   look: { x: number; y: number; z: number } | null;
   climb: ClimbSession | null;
-  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard';
+  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard' | 'pizza' | 'box' | 'shoes' | 'harness' | 'chalk' | 'trophy' | 'mic' | 'brush';
   shoes: 'street' | 'climb';
   harness: boolean;
   chalk: boolean;
@@ -55,6 +72,10 @@ export interface Agent {
   bubble: string | null; // floating thought icon key
   bubbleT: number;
   visible: boolean;
+  belaying?: number;     // agent id of the climber on this agent's rope
+  guest?: string;        // visiting climber id
+  star?: number;         // podium place 1..3
+  ladder?: number;       // height of the step the agent is standing on
   selected?: boolean;
   /** simulation-private behaviour state */
   ai: any;
