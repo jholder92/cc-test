@@ -74,6 +74,41 @@ export function createMaterials(scene: Scene): MatLib {
     return m;
   };
 
+  // ---- photographic PBR sets (Poly Haven, CC0): albedo, OpenGL normal, roughness ----
+  const texCache = new Map<string, Texture>();
+  const T = (file: string, scale: number, linear = false) => {
+    const key = file + '|' + scale;
+    let t = texCache.get(key);
+    if (!t) {
+      t = new Texture('tex/' + file, scene, { noMipmap: false, samplingMode: Texture.TRILINEAR_SAMPLINGMODE });
+      t.uScale = scale; t.vScale = scale;
+      t.anisotropicFilteringLevel = 8;
+      if (linear) t.gammaSpace = false;
+      texCache.set(key, t);
+    }
+    return t;
+  };
+  /** scale: texture repeats per UV unit (most batch UVs run 0.5 per metre). */
+  const photo = (name: string, set: string, o: { scale?: number; tint?: Color3; rough?: number; metal?: number; env?: number; bump?: number }) => {
+    const sc = o.scale ?? 1;
+    const m = new PBRMaterial(name, scene);
+    m.albedoTexture = T(set + '.webp', sc);
+    m.bumpTexture = T(set + '_n.webp', sc, true);
+    m.bumpTexture.level = o.bump ?? 1;
+    m.invertNormalMapY = true;
+    m.metallicTexture = T(set + '_r.webp', sc, true);
+    m.useRoughnessFromMetallicTextureGreen = true;
+    m.useMetallnessFromMetallicTextureBlue = false;
+    m.useRoughnessFromMetallicTextureAlpha = false;
+    m.useAmbientOcclusionFromMetallicTextureRed = false;
+    m.albedoColor = o.tint ?? new Color3(1, 1, 1);
+    m.roughness = o.rough ?? 1;
+    m.metallic = o.metal ?? 0;
+    m.environmentIntensity = o.env ?? 0.5;
+    cache.set(name, m);
+    return m;
+  };
+
   // ---- plywood climbing panel: grain, panel seams and T-nut grid ----
   const plyDraw: Draw = (ctx, S) => {
     ctx.fillStyle = '#d8d8d8'; ctx.fillRect(0, 0, S, S);
@@ -109,8 +144,8 @@ export function createMaterials(scene: Scene): MatLib {
       ctx.beginPath(); ctx.arc(x, y, S / 200, 0, Math.PI * 2); ctx.fill();
     }
   };
-  const plyAlb = canvasTex(scene, 'plyA', 1024, plyDraw);
-  const plyN = normalFromHeight(scene, 'plyN', 512, plyH, 3);
+  const plyAlb = canvasTex(scene, 'plyA', 2048, plyDraw);
+  const plyN = normalFromHeight(scene, 'plyN', 1024, plyH, 3);
 
   // ---- bouldering mats ----
   const matDraw: Draw = (ctx, S) => {
@@ -132,7 +167,7 @@ export function createMaterials(scene: Scene): MatLib {
     const g2 = ctx.createLinearGradient(0, 0, 14, 0); g2.addColorStop(0, '#000'); g2.addColorStop(1, '#fff');
     ctx.fillStyle = g2; ctx.fillRect(0, 0, 14, S);
   };
-  mk('mat', { albedo: canvasTex(scene, 'matA', 512, matDraw), normal: normalFromHeight(scene, 'matN', 256, matH, 4), rough: 0.92, env: 0.25 });
+  mk('mat', { albedo: canvasTex(scene, 'matA', 1024, matDraw), normal: normalFromHeight(scene, 'matN', 512, matH, 4), rough: 0.92, env: 0.25 });
 
   // ---- floors ----
   const concrete = canvasTex(scene, 'concA', 512, (ctx, S) => {
@@ -144,7 +179,7 @@ export function createMaterials(scene: Scene): MatLib {
       ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
     }
   });
-  mk('floor_concrete', { albedo: concrete, rough: 0.55, env: 0.6 });
+  photo('floor_concrete', 'concrete', { scale: 0.6, rough: 0.75, env: 0.55, tint: new Color3(1.75, 1.74, 1.7) });
   const wood = canvasTex(scene, 'woodA', 512, (ctx, S) => {
     const plank = S / 8;
     for (let i = 0; i < 8; i++) {
@@ -160,18 +195,21 @@ export function createMaterials(scene: Scene): MatLib {
       const cut = hash2(i, 74) * S; ctx.fillRect(cut, i * plank, 2, plank);
     }
   });
-  mk('floor_wood', { albedo: wood, rough: 0.5, env: 0.6 });
+  photo('floor_wood', 'wood', { scale: 0.8, rough: 0.75, env: 0.6 });
   const tile = canvasTex(scene, 'tileA', 256, (ctx, S) => {
     ctx.fillStyle = '#d9dcdc'; ctx.fillRect(0, 0, S, S);
     speckle(ctx, S, 'rgba(0,0,0,0)', 400, ['#c9cccc', '#e6e8e8'], 1.2, 81);
     ctx.fillStyle = '#9ea3a4';
     for (let i = 0; i < 4; i++) { ctx.fillRect(0, (i * S) / 4, S, 2); ctx.fillRect((i * S) / 4, 0, 2, S); }
   });
-  mk('floor_tile', { albedo: tile, rough: 0.25, env: 0.8 });
+  photo('floor_tile', 'tiles', { scale: 1, rough: 0.6, env: 0.8, tint: new Color3(1.25, 1.25, 1.25) });
+  void tile;
   const rubber = canvasTex(scene, 'rubA', 256, (ctx, S) => speckle(ctx, S, '#3a3d42', 1800, ['#e2503c', '#3c79c8', '#e8e8e8', '#2b2d31'], 1.2, 91));
-  mk('floor_rubber', { albedo: rubber, rough: 0.9, env: 0.3 });
+  photo('floor_rubber', 'rubber', { scale: 0.5, rough: 1, env: 0.3 });
+  void rubber;
   const carpet = canvasTex(scene, 'carA', 256, (ctx, S) => speckle(ctx, S, '#4b4f5a', 3000, ['#565b67', '#41454f', '#5e6370'], 1, 101));
-  mk('floor_carpet', { albedo: carpet, rough: 1, env: 0.2 });
+  photo('floor_carpet', 'carpet', { scale: 1, rough: 1, env: 0.2, tint: new Color3(0.75, 0.8, 0.95) });
+  void carpet;
 
   // ---- building envelope ----
   const brick = canvasTex(scene, 'brickA', 512, (ctx, S) => {
@@ -184,14 +222,16 @@ export function createMaterials(scene: Scene): MatLib {
       ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
     }
   });
-  mk('brick', { albedo: brick, rough: 0.9, env: 0.3 });
+  photo('brick', 'brick', { scale: 1.3, rough: 1, env: 0.3 });
+  void brick;
   const cladding = canvasTex(scene, 'cladA', 256, (ctx, S) => {
     const g = ctx.createLinearGradient(0, 0, S / 8, 0);
     g.addColorStop(0, '#5d6670'); g.addColorStop(0.5, '#7a838e'); g.addColorStop(1, '#5d6670');
     ctx.fillStyle = g;
     for (let i = 0; i < 8; i++) { ctx.save(); ctx.translate((i * S) / 8, 0); ctx.fillRect(0, 0, S / 8, S); ctx.restore(); }
   });
-  mk('cladding', { albedo: cladding, rough: 0.45, metal: 0.6, env: 0.7 });
+  photo('cladding', 'cladding', { scale: 0.5, rough: 0.8, metal: 0.55, env: 0.7, tint: new Color3(0.72, 0.76, 0.8) });
+  void cladding;
   const brickP = canvasTex(scene, 'brickP', 512, (ctx, S) => {
     ctx.fillStyle = '#c9c7c2'; ctx.fillRect(0, 0, S, S);
     const bh = S / 16, bw = S / 6;
@@ -202,9 +242,10 @@ export function createMaterials(scene: Scene): MatLib {
       ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
     }
   });
-  mk('brickPaint', { albedo: brickP, rough: 0.92, env: 0.35 });
+  photo('brickPaint', 'paintbrick', { scale: 1, rough: 1, env: 0.35, tint: new Color3(1.12, 1.11, 1.08) });
+  void brickP;
   mk('glassDark', { color: new Color3(0.08, 0.1, 0.12), rough: 0.1, metal: 0.3, env: 1 });
-  mk('plaster', { color: new Color3(0.86, 0.85, 0.82), rough: 0.85, env: 0.4 });
+  photo('plaster', 'plaster', { scale: 0.5, rough: 1, env: 0.4, tint: new Color3(1.55, 1.53, 1.48), bump: 0.5 });
   mk('steel', { color: new Color3(0.16, 0.17, 0.19), rough: 0.4, metal: 0.85, env: 0.9 });
   mk('steelLight', { color: new Color3(0.6, 0.62, 0.65), rough: 0.35, metal: 0.9, env: 0.9 });
   mk('wood', { albedo: wood, rough: 0.55, env: 0.5 });
@@ -218,11 +259,16 @@ export function createMaterials(scene: Scene): MatLib {
   mk('rope', { color: new Color3(0.9, 0.32, 0.18), rough: 0.8 });
   mk('ropeBlue', { color: new Color3(0.15, 0.45, 0.85), rough: 0.8 });
   mk('hold', { color: new Color3(1, 1, 1), rough: 0.78, env: 0.4 });
-  mk('volume', { albedo: plyAlb, color: new Color3(1, 1, 1), rough: 0.82, env: 0.4 });
+  photo('volume', 'plywood', { scale: 1.5, rough: 1, env: 0.4 });
   mk('led', { color: new Color3(1, 1, 1), rough: 0.3 });
   const led = cache.get('led')!; led.emissiveColor = new Color3(1, 0.96, 0.88); led.emissiveIntensity = 1.6;
-  mk('ground', { albedo: concrete, color: new Color3(0.55, 0.57, 0.5), rough: 0.95, env: 0.2 });
-  mk('grass', { color: new Color3(0.28, 0.38, 0.22), rough: 1, env: 0.1 });
+  photo('ground', 'asphalt', { scale: 1, rough: 1, env: 0.25 });
+  photo('road', 'asphalt', { scale: 1, rough: 1, env: 0.25, tint: new Color3(0.7, 0.7, 0.72) });
+  photo('paving', 'paving', { scale: 1, rough: 1, env: 0.3 });
+  photo('grass', 'grass', { scale: 100, rough: 1, env: 0.15, tint: new Color3(0.8, 1.25, 0.5) });
+  mk('foliage', { color: new Color3(0.2, 0.32, 0.14), rough: 0.9, env: 0.15 });
+  photo('plywood', 'plywood', { scale: 1, rough: 1, env: 0.4 });
+  void concrete;
   mk('ceramic', { color: new Color3(0.95, 0.95, 0.95), rough: 0.15, env: 0.8 });
   mk('chrome', { color: new Color3(0.8, 0.8, 0.82), rough: 0.12, metal: 1, env: 1 });
 

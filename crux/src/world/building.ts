@@ -1,7 +1,9 @@
 // The building shell and its surroundings: outdoor site, floors per zone,
 // exterior walls with camera-aware cutaway, partitions, doors, windows,
 // roof structure, lighting rigs, entrance and signage.
-import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, Scene, StandardMaterial, TransformNode, Vector3, VertexData, type ShadowGenerator } from '@babylonjs/core';
+import { Color3, DynamicTexture, InstancedMesh, Mesh, MeshBuilder, PBRMaterial, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type ShadowGenerator } from '@babylonjs/core';
+import { CarPark } from './cars';
+import { RNG } from '../util/math';
 import type { GameState } from '../sim/types';
 import { exteriorEdges, entrancePoints, isOwned, plotsW } from '../sim/layout';
 import { ZONE_BY_ID } from '../content/objects';
@@ -58,8 +60,12 @@ export class BuildingRenderer {
   roofVisible = false;
   cutaway = true;
   private lights: Mesh | null = null;
+  private cars: CarPark;
+  private trees: InstancedMesh[] = [];
+  private treeSrc: Mesh | null = null;
   constructor(private scene: Scene, private mats: MatLib, private shadow?: ShadowGenerator) {
     this.root = new TransformNode('building', scene);
+    this.cars = new CarPark(scene, shadow);
     this.buildSite();
   }
 
@@ -70,6 +76,44 @@ export class BuildingRenderer {
     g.position.set(40, -0.02, 30);
     g.material = this.mats.get('grass');
     g.receiveShadows = true; g.isPickable = false;
+  }
+
+  /** A street tree: tapered trunk and a canopy of jittered, overlapping leaf clumps. */
+  private treeTemplate() {
+    if (this.treeSrc) return this.treeSrc;
+    const s = this.scene;
+    const parts: Mesh[] = [];
+    const trunk = MeshBuilder.CreateCylinder('trunk', { height: 2.8, diameterTop: 0.14, diameterBottom: 0.26, tessellation: 10 }, s);
+    trunk.position.y = 1.4;
+    const r = new RNG(77);
+    const clumps: Mesh[] = [];
+    for (let i = 0; i < 9; i++) {
+      const c = MeshBuilder.CreateIcoSphere('clump', { radius: 0.75 + r.next() * 0.45, subdivisions: 2 }, s);
+      const pos = c.getVerticesData(VertexBuffer.PositionKind)!;
+      for (let v = 0; v < pos.length; v += 3) {
+        const j = 0.82 + r.next() * 0.3;
+        pos[v] *= j; pos[v + 1] *= j * 0.85; pos[v + 2] *= j;
+      }
+      c.updateVerticesData(VertexBuffer.PositionKind, pos);
+      const a = (i / 9) * Math.PI * 2 + r.next() * 0.5, d = i === 0 ? 0 : 0.55 + r.next() * 0.45;
+      c.position.set(Math.cos(a) * d, 3.3 + r.next() * 0.9 + (i === 0 ? 0.6 : 0), Math.sin(a) * d);
+      c.convertToFlatShadedMesh();
+      const n = c.getTotalVertices();
+      const col: number[] = [];
+      for (let v = 0; v < n; v++) { const l = 0.75 + r.next() * 0.35; col.push(0.2 * l, 0.33 * l, 0.13 * l, 1); }
+      c.setVerticesData(VertexBuffer.ColorKind, col);
+      clumps.push(c);
+    }
+    const tc: number[] = [];
+    for (let v = 0; v < trunk.getTotalVertices(); v++) tc.push(0.3, 0.24, 0.18, 1);
+    trunk.setVerticesData(VertexBuffer.ColorKind, tc);
+    parts.push(trunk, ...clumps);
+    const t = Mesh.MergeMeshes(parts, true, true)!;
+    const m = new PBRMaterial('treeMat', s); m.albedoColor = new Color3(1, 1, 1); m.roughness = 0.85; m.metallic = 0; m.environmentIntensity = 0.3;
+    t.material = m; t.useVertexColors = true; t.isPickable = false; t.receiveShadows = true;
+    t.setEnabled(false);
+    this.treeSrc = t;
+    return t;
   }
 
   rebuild(st: GameState) {
@@ -91,17 +135,17 @@ export class BuildingRenderer {
     pm.material = this.mats.get('ground');
     pm.receiveShadows = true; pm.isPickable = true; pm.metadata = { kind: 'ground' };
     this.meshes.push(pm);
-    // road along the front of the lot
-    const road = MeshBuilder.CreateGround('road', { width: W + 120, height: 9 }, s);
-    road.position.set(W / 2, -0.01, H + 6);
-    const rm = new PBRMaterial('roadMat', s); rm.albedoColor = new Color3(0.13, 0.13, 0.14); rm.roughness = 0.9; rm.metallic = 0;
-    road.material = rm; road.receiveShadows = true; road.isPickable = false; road.parent = this.root;
-    this.meshes.push(road);
-    for (let x = -50; x < W + 60; x += 6) {
-      const l = MeshBuilder.CreateGround('lane', { width: 2.6, height: 0.15 }, s);
-      l.position.set(x, 0, H + 6); l.material = this.mats.get('white'); l.isPickable = false; l.parent = this.root;
-      this.meshes.push(l);
-    }
+    // road along the front of the lot, with a pavement between it and the lot
+    const road = new Batch();
+    road.quad([-60, 0, H + 1.6], [-60, 0, H + 10.5], [W + 60, 0, H + 10.5], [W + 60, 0, H + 1.6], 0, 1, 0, 0.25);
+    const rm = road.build('road', s, this.root); rm.position.y = -0.012; rm.material = this.mats.get('road');
+    rm.receiveShadows = true; rm.isPickable = false; this.meshes.push(rm);
+    const walk = new Batch();
+    walk.box(-60, -0.02, H, W + 60, 0.08, H + 1.6, 0.5);
+    const wm = walk.build('pavement', s, this.root); wm.material = this.mats.get('paving'); wm.receiveShadows = true; wm.isPickable = false; this.meshes.push(wm);
+    const lanes = new Batch();
+    for (let x = -50; x < W + 60; x += 6) lanes.box(x - 1.3, -0.008, H + 6 - 0.075, x + 1.3, 0.0, H + 6 + 0.075, 1);
+    const lm = lanes.build('lanes', s, this.root); lm.material = this.mats.get('white'); lm.isPickable = false; this.meshes.push(lm);
     // ---------- floors per zone material
     const batches = new Map<string, Batch>();
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
@@ -233,23 +277,20 @@ export class BuildingRenderer {
     const sm = new StandardMaterial('signMat', s); sm.diffuseTexture = tex; sm.emissiveTexture = tex; sm.emissiveColor = new Color3(0.6, 0.6, 0.6); sm.specularColor = new Color3(0, 0, 0);
     sign.material = sm; sign.parent = this.root; sign.isPickable = false;
     this.meshes.push(sign);
-    // ---------- outdoor dressing: trees and parked cars beside the building
-    const decor = new Batch(), leaves: Mesh[] = [];
+    // ---------- outdoor dressing: street trees and parked cars beside the building
+    this.cars.clear();
+    for (const t of this.trees) t.dispose();
+    this.trees = [];
     let k = 0;
+    const tree = this.treeTemplate();
     for (let x = 2; x < W - 2; x += 7) {
-      for (const z of [H + 1.2]) {
-        if (Math.abs(x - dx) < 4) continue;
-        decor.box(x - 0.12, 0, z - 0.12, x + 0.12, 2.2, z + 0.12, 1);
-        const t = MeshBuilder.CreateSphere('tree', { diameter: 2.6, segments: 6 }, s);
-        t.scaling.y = 1.15; t.position.set(x, 3.2, z); t.isPickable = false; t.parent = this.root;
-        t.material = this.mats.get('grass'); this.shadow?.addShadowCaster(t);
-        leaves.push(t); this.meshes.push(t);
-        k++;
-      }
+      if (Math.abs(x - dx) < 4) continue;
+      const t = tree.createInstance('tree' + k);
+      t.position.set(x, 0, H + 1.0); t.rotation.y = k * 1.7; t.scaling.setAll(0.85 + ((k * 37) % 10) / 30);
+      t.isPickable = false; this.trees.push(t); this.shadow?.addShadowCaster(t);
+      k++;
     }
-    const carCols = ['#b7322c', '#2a4d7a', '#d9d6cf', '#2b2b2e', '#6f7a83', '#c9a227'];
     let ci = 0;
-    const carMats = carCols.map((c, i) => { const mm = new PBRMaterial('car' + i, s); mm.albedoColor = Color3.FromHexString(c); mm.roughness = 0.3; mm.metallic = 0.55; return mm; });
     const lines = new Batch();
     for (let z = 1.5; z < H - 5; z += 6) for (let x = 1; x < W - 2; x += 2.7) {
       const fx = Math.floor(x), fz = Math.floor(z);
@@ -258,18 +299,12 @@ export class BuildingRenderer {
       if (blocked || Math.hypot(x - ep.outside.x, z - ep.outside.z) < 7) continue;
       lines.box(x - 0.05, 0.005, z, x + 0.05, 0.012, z + 5, 1);
       if (((fx * 7 + fz * 13 + ci) % 3) === 0) { ci++; continue; }
-      const cx3 = x + 1.35, cz3 = z + 2.5;
-      const body = MeshBuilder.CreateBox('car', { width: 1.75, height: 0.62, depth: 4.1 }, s);
-      body.position.set(cx3, 0.5, cz3);
-      const cab = MeshBuilder.CreateBox('cab', { width: 1.55, height: 0.5, depth: 2.1 }, s);
-      cab.position.set(cx3, 1.05, cz3 - 0.15);
-      body.material = carMats[ci++ % carMats.length];
-      cab.material = this.mats.get('glassDark');
-      for (const m of [body, cab]) { m.parent = this.root; m.isPickable = false; this.meshes.push(m); }
-      this.shadow?.addShadowCaster(body);
+      // nose in or reversed in, slightly off-centre like real parking
+      const flip = ((fx * 3 + fz) % 4) === 0;
+      this.cars.add(x + 1.35 + (((fx * 13) % 7) - 3) * 0.03, z + 2.5 + (flip ? -0.15 : 0.15), (flip ? Math.PI : 0) + (((fx + fz) % 5) - 2) * 0.012, fx * 131 + fz * 17);
+      ci++;
     }
     const lmesh = lines.build('bays', s, this.root); lmesh.material = this.mats.get('white'); lmesh.isPickable = false; this.meshes.push(lmesh);
-    const dm = decor.build('trunks', s, this.root); dm.material = this.mats.get('woodDark'); dm.isPickable = false; this.meshes.push(dm);
     void k; void plotsW;
     this.applyCutaway(this.lastCam.x, this.lastCam.z);
   }
