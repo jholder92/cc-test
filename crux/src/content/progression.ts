@@ -101,6 +101,7 @@ export interface ScenarioDef {
   research: string[];
   objectives: { label: string; kind: string; target: number; param?: string; star: number }[];
   marketDemand: number; priceTolerance: number; abilityMix: number; // >1 skews experienced
+  catchment: number; // how many people nearby could ever become members (scaled by reputation)
   sandbox?: boolean;
   unlockAfter?: string;
   style: string;
@@ -110,7 +111,7 @@ export const SCENARIOS: ScenarioDef[] = [
   {
     id: 'local', name: 'The Local Wall', subtitle: 'Scenario 1', style: 'industrial',
     desc: 'A small, slightly tired bouldering centre on an industrial estate. Old holds, worn mats, a loyal but shrinking crowd. Modernise it and turn a profit.',
-    lot: { w: 48, h: 32, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2]], plotCost: 14000, rent: 0.55 },
+    lot: { w: 64, h: 40, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3]], plotCost: 14000, rent: 0.22 },
     money: 42000, rep: 1.2, members: 45, difficulty: 1, preset: 'local', research: [],
     objectives: [
       { label: 'Reach 80 active members', kind: 'members', target: 80, star: 1 },
@@ -119,26 +120,26 @@ export const SCENARIOS: ScenarioDef[] = [
       { label: 'Reach 200 active members', kind: 'members', target: 200, star: 4 },
       { label: 'Reach a 3-star reputation', kind: 'stars', target: 3, star: 5 },
     ],
-    marketDemand: 1, priceTolerance: 1, abilityMix: 1,
+    catchment: 300, marketDemand: 1, priceTolerance: 1, abilityMix: 1,
   },
   {
     id: 'urban', name: 'Urban Climbing Destination', subtitle: 'Scenario 2', style: 'urban', unlockAfter: 'local',
     desc: 'A converted warehouse in the city centre. Rent is steep and space is tight, but customers will pay for a premium experience.',
-    lot: { w: 32, h: 32, plot: 8, startPlots: [[1, 1], [2, 1], [1, 2], [2, 2]], locked: [[0, 0], [3, 0], [0, 3], [3, 3]], plotCost: 38000, rent: 1.6 },
+    lot: { w: 40, h: 40, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3], [3, 3]], locked: [[0, 0], [4, 0], [0, 4], [4, 4]], plotCost: 38000, rent: 0.95 },
     money: 90000, rep: 1.5, members: 30, difficulty: 1.1, preset: 'urban', research: ['r_cafe'],
     objectives: [
-      { label: 'Reach 150 active members', kind: 'members', target: 150, star: 1 },
-      { label: 'Build a café and sell 300 drinks', kind: 'cafe_total', target: 300, star: 2 },
-      { label: 'Reach £60k cash', kind: 'money', target: 60000, star: 3 },
-      { label: 'Reach a 3-star reputation', kind: 'stars', target: 3, star: 4 },
-      { label: 'Reach 400 active members', kind: 'members', target: 400, star: 5 },
+      { label: 'Reach 250 active members', kind: 'members', target: 250, star: 1 },
+      { label: 'Sell 3,000 café orders', kind: 'cafe_total', target: 3000, star: 2 },
+      { label: 'Have 3 profitable months', kind: 'profitableMonths', target: 3, star: 3 },
+      { label: 'Reach a 3.5-star reputation', kind: 'stars', target: 3.5, star: 4 },
+      { label: 'Reach 550 active members', kind: 'members', target: 550, star: 5 },
     ],
-    marketDemand: 1.5, priceTolerance: 1.45, abilityMix: 1.1,
+    catchment: 650, marketDemand: 1.5, priceTolerance: 1.45, abilityMix: 1.1,
   },
   {
     id: 'mega', name: 'The Mega Gym', subtitle: 'Scenario 3', style: 'modern', unlockAfter: 'urban',
     desc: 'A huge out-of-town site with room for everything: bouldering, lead, training, café and retail. Managing complexity is the challenge.',
-    lot: { w: 72, h: 48, plot: 12, startPlots: [[1, 1], [2, 1], [1, 2], [2, 2]], plotCost: 30000, rent: 0.45 },
+    lot: { w: 84, h: 60, plot: 12, startPlots: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3], [3, 3]], plotCost: 30000, rent: 0.2 },
     money: 160000, rep: 1.0, members: 0, difficulty: 1.15, preset: 'empty', research: ['r_ropes'],
     objectives: [
       { label: 'Build 3 different wall disciplines', kind: 'disciplines', target: 3, star: 1 },
@@ -147,43 +148,43 @@ export const SCENARIOS: ScenarioDef[] = [
       { label: 'Reach 800 active members', kind: 'members', target: 800, star: 4 },
       { label: 'Reach a 4-star reputation', kind: 'stars', target: 4, star: 5 },
     ],
-    marketDemand: 1.25, priceTolerance: 1.05, abilityMix: 1,
+    catchment: 1150, marketDemand: 1.25, priceTolerance: 1.05, abilityMix: 1,
   },
   {
     id: 'comp', name: 'Competition Centre', subtitle: 'Scenario 4', style: 'modern', unlockAfter: 'mega',
     desc: 'Backed by the federation, build a high-performance centre. Attract elite athletes, employ specialist coaches and host major competitions.',
-    lot: { w: 64, h: 40, plot: 8, startPlots: [[2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2]], plotCost: 26000, rent: 0.6 },
+    lot: { w: 72, h: 48, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3]], plotCost: 26000, rent: 0.24 },
     money: 210000, rep: 2.0, members: 60, difficulty: 1.2, preset: 'comp', research: ['r_ropes', 'r_holds2', 'r_fingerboard'],
     objectives: [
       { label: 'Have 8 elite-grade routes', kind: 'routes_band', target: 8, param: 'elite', star: 1 },
-      { label: 'Host a competition', kind: 'compsHosted', target: 1, star: 2 },
+      { label: 'Host a Regional Bouldering Championship', kind: 'event', target: 1, param: 'bloc_regional', star: 2 },
       { label: 'Two professional athlete visits', kind: 'proVisits', target: 2, star: 3 },
-      { label: 'Host 3 competitions', kind: 'compsHosted', target: 3, star: 4 },
+      { label: 'Host the National Lead Championship', kind: 'event', target: 1, param: 'lead_national', star: 4 },
       { label: 'Reach a 4.5-star reputation', kind: 'stars', target: 4.5, star: 5 },
     ],
-    marketDemand: 0.95, priceTolerance: 1.15, abilityMix: 1.8,
+    catchment: 520, marketDemand: 0.95, priceTolerance: 1.15, abilityMix: 1.8,
   },
   {
     id: 'community', name: 'Community Project', subtitle: 'Scenario 5', style: 'scandi', unlockAfter: 'local',
     desc: 'A charity-backed centre in a town without a climbing wall. Tight budget, but grants reward inclusive programmes for beginners, schools and families.',
-    lot: { w: 48, h: 32, plot: 8, startPlots: [[1, 1], [2, 1], [1, 2], [2, 2]], plotCost: 9000, rent: 0.3 },
+    lot: { w: 56, h: 40, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2]], plotCost: 9000, rent: 0.2 },
     money: 26000, rep: 0.8, members: 10, difficulty: 0.95, preset: 'community', research: [],
     objectives: [
       { label: 'Run 10 classes', kind: 'classesRun', target: 10, star: 1 },
       { label: 'Have 12 beginner routes', kind: 'routes_band', target: 12, param: 'beginner', star: 2 },
-      { label: 'Average satisfaction 75%', kind: 'satisfaction', target: 0.75, star: 3 },
+      { label: 'Average satisfaction 70%', kind: 'satisfaction', target: 0.7, star: 3 },
       { label: 'Reach 150 active members', kind: 'members', target: 150, star: 4 },
       { label: 'Complete 3 community contracts', kind: 'contracts_tag', target: 3, param: 'Community', star: 5 },
     ],
-    marketDemand: 0.8, priceTolerance: 0.75, abilityMix: 0.55,
+    catchment: 240, marketDemand: 0.8, priceTolerance: 0.75, abilityMix: 0.55,
   },
   {
     id: 'sandbox', name: 'Sandbox', subtitle: 'Free Build', style: 'industrial', sandbox: true,
     desc: 'Build the gym of your dreams with configurable money, unlocks and difficulty.',
-    lot: { w: 64, h: 48, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [1, 2], [2, 2], [3, 2], [4, 2], [1, 3], [2, 3], [3, 3], [4, 3]], plotCost: 10000, rent: 0.4 },
+    lot: { w: 80, h: 56, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3], [6, 3]], plotCost: 10000, rent: 0.27 },
     money: 500000, rep: 2, members: 40, difficulty: 1, preset: 'local', research: [],
     objectives: [],
-    marketDemand: 1.2, priceTolerance: 1.1, abilityMix: 1,
+    catchment: 1000, marketDemand: 1.2, priceTolerance: 1.1, abilityMix: 1,
   },
 ];
 export const SCENARIO_BY_ID: Record<string, ScenarioDef> = Object.fromEntries(SCENARIOS.map((s) => [s.id, s]));

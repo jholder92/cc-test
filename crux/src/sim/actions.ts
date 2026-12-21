@@ -166,6 +166,21 @@ export function cyclePartition(sim: Sim, x: number, z: number, dir: 0 | 1, mode:
   return { ok: true };
 }
 
+export const SHOE_PAIR_COST = 45;
+/** Add rental pairs to a shoe rack (up to 60 per rack). */
+export function buyShoes(sim: Sim, id: number, pairs: number): Result {
+  const o = sim.st.objects.find((x) => x.id === id);
+  if (!o || o.type !== 'shoe_rack') return fail('Not a shoe rack');
+  const cur = o.stock ?? 10;
+  const n = Math.min(pairs, 60 - cur);
+  if (n <= 0) return fail('This rack is full (60 pairs)');
+  const cost = n * SHOE_PAIR_COST;
+  if (!sim.canAfford(cost)) return fail('Not enough money');
+  sim.expense('Equipment', cost);
+  o.stock = cur + n;
+  return { ok: true };
+}
+
 export function buyPlot(sim: Sim, px: number, pz: number): Result {
   const st = sim.st;
   const i = pz * plotsW(st) + px;

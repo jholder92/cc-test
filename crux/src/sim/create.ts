@@ -272,11 +272,15 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
   const preset = PRESETS[sc.preset] ?? PRESETS.empty;
   const ox = Math.min(...sc.lot.startPlots.map((p) => p[0])) * sc.lot.plot;
   const oz = Math.min(...sc.lot.startPlots.map((p) => p[1])) * sc.lot.plot;
+  // the preset sits at the back-left of the starting building; any extra depth becomes open
+  // floor in front of it, so the entrance moves out to the real front wall
+  const startDepth = (Math.max(...sc.lot.startPlots.map((p) => p[1])) + 1) * sc.lot.plot - oz;
+  const extraZ = preset.entrance.side === 2 ? Math.max(0, startDepth - (preset.entrance.z + 1)) : 0;
   const sandbox = sc.sandbox ? (opts.sandbox ?? { infiniteMoney: false, allUnlocked: false, difficulty: 1 }) : undefined;
   const st: GameState = {
     version: SAVE_VERSION, scenarioId, gymName: opts.gymName ?? defaultGymName(sc.id), seed, rngState: 0,
     day: 0, minute: 6 * 60 + 50, money: sc.money, loan: 0,
-    lot: { w: sc.lot.w, h: sc.lot.h, plotSize: sc.lot.plot, plotCost, owned, locked, rentPerM2: sc.lot.rent, buildingStyle: sc.style, entrance: { x: preset.entrance.x + ox, z: preset.entrance.z + oz, side: preset.entrance.side } },
+    lot: { w: sc.lot.w, h: sc.lot.h, plotSize: sc.lot.plot, plotCost, owned, locked, rentPerM2: sc.lot.rent, buildingStyle: sc.style, entrance: { x: preset.entrance.x + ox, z: preset.entrance.z + oz + extraZ, side: preset.entrance.side } },
     zones: new Array(sc.lot.w * sc.lot.h).fill('none'), floors: [],
     objects: [], walls: [], partitions: [], staff: [], people: [], ledger: [],
     today: emptyDay(0), prices: defaultPrices(sc),
@@ -293,7 +297,10 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
   st.rngState = rng.state;
   if (sandbox?.allUnlocked) st.research.done = [];
   const warnings: string[] = [];
-  for (const zr of preset.zones) zonesRect(st, zr.z, zr.x0 + ox, zr.z0 + oz, zr.x1 + ox, zr.z1 + oz);
+  // the reception area moves forward with the entrance so the desk greets people at the door
+  const recep = preset.zones.find((zr) => zr.z === 'reception');
+  const inRecep = (x: number, z: number) => !!recep && x >= recep.x0 && x < recep.x1 && z >= recep.z0 && z < recep.z1;
+  for (const zr of preset.zones) { const dz = zr === recep ? extraZ : 0; zonesRect(st, zr.z, zr.x0 + ox, zr.z0 + oz + dz, zr.x1 + ox, zr.z1 + oz + dz); }
   for (const p of preset.parts) {
     const doors = new Set((p.doors ?? []).map(([x, z]) => `${x + ox},${z + oz}`));
     if (p.x0 === p.x1) for (let z = p.z0; z < p.z1; z++) st.partitions.push({ x: p.x0 + ox, z: z + oz, dir: 1, door: doors.has(`${p.x0 + ox},${z + oz}`) || undefined });
@@ -305,7 +312,8 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
     const cw: ClimbWall = { id: st.nextId++, type: w.t, x: w.x + ox, z: w.z + oz, rot: w.r, width: w.w, color: w.c ?? WALL_PALETTES[0].color, condition: 1 - (preset.wear ?? 0) * 0.6, safety: 0.9, routes: [], builtDay: -(w.age ?? 0) * 10, usesToday: 0, lastInspectDay: 0 };
     st.walls.push(cw);
   }
-  for (const o of preset.objs) {
+  for (const o0 of preset.objs) {
+    const o = inRecep(o0.x, o0.z) ? { ...o0, z: o0.z + extraZ } : o0;
     const chk = canPlaceObject(st, o.t, o.x + ox, o.z + oz, o.r);
     if (!chk.ok) { warnings.push(`obj ${o.t}@${o.x},${o.z}: ${chk.reason}`); continue; }
     st.objects.push(newObject(st, o.t, o.x + ox, o.z + oz, o.r, preset.wear ?? 0));

@@ -9,6 +9,7 @@ import { BANDS, bandOf } from '../../climbing/grades';
 import { routeFreshness } from '../../climbing/routes';
 import { applicants } from '../../sim/create';
 import { activeMembers } from '../../sim/progress';
+import { marketPotential } from '../../sim/behaviours';
 import { settingCost, wallLanes } from '../../sim/setting';
 import * as A from '../../sim/actions';
 import { money, pct, Bar, Slider, initials, rgbCss, Stars } from '../common';
@@ -102,6 +103,7 @@ export function PeoplePanel({ ctx }: { ctx: Ctx }) {
     {tab === 'overview' && <>
       <div className="kpis">
         <div className="kpi"><div className="l">Active members</div><div className="v">{activeMembers(st)}</div><div className="d dim">{Object.entries(byType).map(([k, v]) => `${v} ${k}`).join(' · ')}</div></div>
+        <div className="kpi" title="How many people nearby would ever join at your current reputation. Better reputation and marketing grow it."><div className="l">Local market</div><div className="v">{Math.round(activeMembers(st) / marketPotential(sim) * 100)}%</div><div className="d dim">of ~{Math.round(marketPotential(sim))} potential members</div></div>
         <div className="kpi"><div className="l">Joined · 7 days</div><div className="v good">+{joins}</div></div>
         <div className="kpi"><div className="l">Cancelled · 7 days</div><div className={`v ${quits > joins ? 'bad' : ''}`}>−{quits}</div></div>
         <div className="kpi"><div className="l">Visits today</div><div className="v">{st.today.visitors}</div><div className="d dim">peak {st.today.peakOccupancy} inside</div></div>

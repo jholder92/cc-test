@@ -45,6 +45,9 @@ export class Rig {
   armLen: number; foreLen: number; thighLen: number; shinLen: number;
   layout: JointLayout;
   restAnkle = [Math.PI / 2, Math.PI / 2];
+  /** set by the mopping pose: where the mop head touches the floor and the handle direction */
+  mopHead: V3 | null = null;
+  mopDir = new V3(0, 1, 0);
 
   constructor(layout: JointLayout) {
     this.layout = layout;
@@ -87,6 +90,7 @@ export class Rig {
   }
 
   reset() {
+    this.mopHead = null;
     for (let b = 0; b < BONE_COUNT; b++) this.local[b].identity();
     this.pelvisPos.copy(this.restPelvis);
     this.fk();

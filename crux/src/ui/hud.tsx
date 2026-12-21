@@ -20,7 +20,7 @@ export function TopBar({ ctx }: { ctx: Ctx }) {
     <div className="topbar">
       <div className="seg" style={{ cursor: 'pointer' }} onClick={() => ctx.openPanel('finance')} title="Open finances">
         <span className="lbl">Cash</span>
-        <span className={`val ${st.money < 0 ? 'bad' : ''}`}>{st.sandbox?.infiniteMoney ? '∞' : moneyK(st.money)}</span>
+        <span className={`val ${st.money < 0 ? 'bad' : ''}`}>{st.sandbox?.infiniteMoney || st.cheatMoney ? '∞' : moneyK(st.money)}</span>
       </div>
       <div className="seg">
         <span className="lbl">{DAYS[st.day % 7]} · Day {st.day + 1}</span>

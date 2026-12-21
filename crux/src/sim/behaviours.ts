@@ -6,13 +6,15 @@ import type { ClimbWall, Person, PlacedObject } from './types';
 import { DAY_CLOSE } from './types';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
-import { CLASS_BY_ID } from '../content/progression';
+import { CLASS_BY_ID, SCENARIO_BY_ID } from '../content/progression';
+import { activeMembers } from './progress';
 import { spotWorld, entrancePoints, zoneAt, type SpotW } from './layout';
 import { wallFrame, wallBase, wallPoint, wallNormal } from '../climbing/wallFrame';
 import { moveSuccessChance, routeFreshness, contactsAt, type Route } from '../climbing/routes';
 import { perceivedGrade, setWall, wallLanes } from './setting';
 import { clamp, angleDiff } from '../util/math';
 import { V3 } from '../util/math';
+import { NAV_RES } from './nav';
 
 type G<T = void> = Generator<void, T, void>;
 
@@ -38,8 +40,9 @@ export function* walkTo(sim: Sim, a: Agent, x: number, z: number, timeout = 90):
   if (Math.hypot(a.x - x, a.z - z) < 0.2) { ai.arrived = true; return true; }
   ai.arrived = false;
   ai.goal = { x, z };
+  if (!sim.nav.walkableW(a.x, a.z)) sim.unstick(a);
   const path = sim.nav.findPath(a.x, a.z, x, z);
-  if (!path) { ai.goal = null; return false; }
+  if (!path) { ai.goal = null; return walkFailed(sim, a, x, z); }
   a.path = path; a.pathIdx = 0;
   setAnim(a, 'walk');
   let t = 0, repaths = 0;
@@ -50,14 +53,34 @@ export function* walkTo(sim: Sim, a: Agent, x: number, z: number, timeout = 90):
       ai.stuck = 0;
       repaths++;
       const p2 = sim.nav.findPath(a.x, a.z, x, z);
-      if (!p2 || repaths > 6) { a.path = []; ai.goal = null; setAnim(a, 'idle'); return false; }
+      if (!p2 || repaths > 6) { a.path = []; ai.goal = null; setAnim(a, 'idle'); return walkFailed(sim, a, x, z); }
       a.path = p2; a.pathIdx = 0;
     }
-    if (t > timeout) { a.path = []; ai.goal = null; setAnim(a, 'idle'); return false; }
+    if (t > timeout) { a.path = []; ai.goal = null; setAnim(a, 'idle'); return walkFailed(sim, a, x, z); }
   }
   ai.goal = null;
+  ai.walkFails = 0;
   setAnim(a, 'idle');
   return true;
+}
+
+export const RACK_DEFAULT_PAIRS = 10;
+export function rackFree(o: { stock?: number; out?: number }) { return (o.stock ?? RACK_DEFAULT_PAIRS) - (o.out ?? 0); }
+
+/** Repeated failures mean the agent is boxed in: hop it to a free cell near the goal, and send customers home. */
+function walkFailed(sim: Sim, a: Agent, x: number, z: number): false {
+  const ai = a.ai as AgentAI;
+  ai.walkFails = (ai.walkFails ?? 0) + 1;
+  if (a.kind === 'customer' && ai.walkFails >= 4) ai.leaving = true;
+  if (ai.walkFails >= 3) {
+    const here = sim.nav.findPath(a.x, a.z, x, z);
+    if (!here) {
+      const c = sim.nav.nearestWalkable(x, z, 12) ?? sim.nav.nearestWalkable(a.x, a.z, 20);
+      if (c) { a.x = (c[0] + 0.5) * NAV_RES; a.z = (c[1] + 0.5) * NAV_RES; a.y = sim.nav.heightAt(a.x, a.z); }
+    }
+    ai.walkFails = 0;
+  }
+  return false;
 }
 
 /** Walk to (near) a spot then step into it precisely. */
@@ -154,12 +177,20 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
   // ---------- rentals
   const ownGear = p.membership !== 'none' || p.visits > 6 || p.kind === 'pro';
   if (!ownGear) {
-    const sp = sim.findSpot('shoehire', a);
+    const racks = sim.st.objects.filter((o) => o.type === 'shoe_rack');
+    const inStock = racks.some((o) => rackFree(o) > 0);
+    const sp = inStock ? sim.findSpot('shoehire', a) : null;
     if (sp) {
       yield* useSpot(sim, a, sp.o, sp.i, 'browse', 3, { task: 'Renting shoes' });
-      sim.income('Shoe hire', sim.st.prices.shoeHire, sp.o);
-      v.spent += sim.st.prices.shoeHire;
-    } else { sat(v, 'facilities', -0.08); thought(a, v, 'No rental shoes? I had to borrow some.', 'sad'); }
+      // take a pair from whichever rack still has one
+      const rack = rackFree(sp.o) > 0 ? sp.o : racks.find((o) => rackFree(o) > 0);
+      if (rack) {
+        rack.out = (rack.out ?? 0) + 1; v.rentedFrom = rack.id;
+        sim.income('Shoe hire', sim.st.prices.shoeHire, sp.o);
+        v.spent += sim.st.prices.shoeHire;
+      } else { sat(v, 'facilities', -0.08); thought(a, v, 'Every pair of rental shoes was already out.', 'sad'); }
+    } else if (racks.length) { sat(v, 'facilities', -0.08); thought(a, v, 'Every pair of rental shoes was already out.', 'sad'); }
+    else { sat(v, 'facilities', -0.08); thought(a, v, 'No rental shoes? I had to borrow some.', 'sad'); }
   }
   // ---------- changing
   ai.task = 'Getting changed';
@@ -247,7 +278,7 @@ function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
   const fwd = { x: Math.sin(w.yaw), z: Math.cos(w.yaw) };
   let waited = 0;
   let lastPos = -1;
-  const svc = 3.2 + (v.firstVisit ? 2.5 : 0) + (v.classId !== undefined ? 1 : 0);
+  const svc = 1.8 + (v.firstVisit ? 2.2 : 0) + (v.classId !== undefined ? 0.8 : 0);
   while (true) {
     const pos = d.queue.indexOf(a.id);
     if (pos < 0) return false;
@@ -300,6 +331,11 @@ function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
   sim.st.stats.totalVisitors++;
   sim.count('visitors');
   return true;
+}
+/** How many members this gym's catchment can support at its current reputation. */
+export function marketPotential(sim: Sim) {
+  const st = sim.st;
+  return SCENARIO_BY_ID[st.scenarioId].catchment * (0.55 + clamp(st.reputation, 0, 5) * 0.13) * (sim.has('r_marketing') ? 1.05 : 1) * (1 - st.competitorPressure * 0.3);
 }
 function priceTol(sim: Sim) {
   const sc = sim.st.scenarioId;
@@ -840,6 +876,7 @@ export function finishVisit(sim: Sim, a: Agent, p: Person, v: Visit) {
   if ((v as any).finished) return;
   (v as any).finished = true;
   const st = sim.st;
+  if (v.rentedFrom !== undefined) { const r = st.objects.find((o) => o.id === v.rentedFrom); if (r) r.out = Math.max(0, (r.out ?? 0) - 1); v.rentedFrom = undefined; }
   // environmental factors measured at exit
   sat(v, 'cleanliness', -st.floorDirt * 0.12);
   const appeal = st.objects.reduce((s, o) => s + (OBJ_BY_ID[o.type].appeal ?? 0), 0) + st.walls.reduce((s, w) => s + WALL_BY_ID[w.type].appeal * 0.1, 0);
@@ -860,13 +897,15 @@ export function finishVisit(sim: Sim, a: Agent, p: Person, v: Visit) {
   if (p.membership === 'none' && p.kind !== 'pro' && v.classId === undefined && !v.event) {
     const price = st.prices.member;
     const attract = Math.exp(-Math.max(0, price / (58 * priceTol(sim)) - 1) * 2.2 * p.priceSens);
-    let chance = clamp((s - 0.58) * 0.5, 0, 0.2) * attract * (p.visits > 1 ? 1.5 : 0.7) * (sim.has('r_membership') ? 1.2 : 1);
+    // the local market saturates: most nearby climbers who'd join already have
+    const room = clamp(1 - activeMembers(st) / marketPotential(sim), 0, 1);
+    let chance = clamp((s - 0.58) * 0.5, 0, 0.2) * attract * room * (p.visits > 1 ? 1.5 : 0.7) * (sim.has('r_membership') ? 1.2 : 1);
     if (p.kind === 'family') chance *= 0.5;
     if (sim.rng.next() < chance) joinMembership(sim, p);
   }
   if (v.classId !== undefined) {
     const cl = sim.classes.find((c) => c.slotId === v.classId);
-    if (cl?.type === 'intro' && sim.rng.next() < clamp((s - 0.5) * 0.8, 0, 0.35)) joinMembership(sim, p);
+    if (cl?.type === 'intro' && p.membership === 'none' && sim.rng.next() < clamp((s - 0.5) * 0.8, 0, 0.35) * clamp(1 - activeMembers(st) / marketPotential(sim), 0, 1)) joinMembership(sim, p);
     if (cl?.type === 'belay') p.belayCert = true;
     if (cl?.type === 'lead_course') p.canLead = true;
   }
@@ -1179,22 +1218,33 @@ function* setterWork(sim: Sim, a: Agent): G {
   (ai as any).settingWall = undefined;
 }
 
+// staff skip objects they couldn't walk to for a while, instead of retrying forever
+const unreachableUntil = new WeakMap<PlacedObject, number>();
+function unreachable(sim: Sim, o: PlacedObject) { return (unreachableUntil.get(o) ?? -1) > sim.time; }
+function markUnreachable(sim: Sim, o: PlacedObject) {
+  const first = !unreachableUntil.has(o);
+  unreachableUntil.set(o, sim.time + 900);
+  if (first) sim.notify('warn', `Staff can't reach the ${OBJ_BY_ID[o.type].name}`, 'Something is blocking its access side, so it can\'t be cleaned or repaired. Move it or clear the way.', objCenterXZ(o));
+}
+function objCenterXZ(o: PlacedObject) { const w = spotWorld(o, 0); return { x: w.x, z: w.z }; }
+
 function* cleanerWork(sim: Sim, a: Agent): G {
   const ai = a.ai as AgentAI;
   const s = ai.staff!;
   const st = sim.st;
   let worst: PlacedObject | null = null;
-  for (const o of st.objects) if (OBJ_BY_ID[o.type].spots.length && (!worst || o.dirt > worst.dirt)) worst = o;
+  for (const o of st.objects) if (OBJ_BY_ID[o.type].spots.length && !unreachable(sim, o) && (!worst || o.dirt > worst.dirt)) worst = o;
   const eff = (0.6 + s.skill * 0.5) * (s.traits.includes('meticulous') ? 1.2 : 1);
   if (worst && worst.dirt > 0.22 && worst.dirt > st.floorDirt) {
     const w = spotWorld(worst, 0);
     ai.task = `Cleaning ${OBJ_BY_ID[worst.type].name}`;
     if (yield* walkTo(sim, a, w.x + Math.sin(w.yaw) * 0.3, w.z + Math.cos(w.yaw) * 0.3, 60)) {
       faceTo(a, w.x - Math.sin(w.yaw), w.z - Math.cos(w.yaw));
-      yield* act(sim, a, 'clean', 7 / eff, { carry: 'mop' });
+      // surfaces are wiped down by hand; the mop is only for floors
+      yield* act(sim, a, 'clean', 7 / eff, { carry: 'none', variant: 1 });
       worst.dirt = clamp(worst.dirt - 0.7 * eff, 0, 1);
       s.experience += 2;
-    }
+    } else markUnreachable(sim, worst);
     return;
   }
   if (st.floorDirt > 0.08) {
@@ -1202,7 +1252,16 @@ function* cleanerWork(sim: Sim, a: Agent): G {
     if (pt) {
       ai.task = 'Mopping the floor';
       if (yield* walkTo(sim, a, pt.x, pt.z, 50)) {
-        yield* act(sim, a, 'clean', 8, { carry: 'mop' });
+        // mop in overlapping passes, stepping backwards between them
+        a.carry = 'mop';
+        for (let pass = 0; pass < 3; pass++) {
+          yield* act(sim, a, 'clean', 2.6, { carry: 'mop', variant: 0 });
+          const bx = a.x - Math.sin(a.yaw) * 0.6, bz = a.z - Math.cos(a.yaw) * 0.6;
+          if (!sim.nav.walkableW(bx, bz)) break;
+          const yaw = a.yaw;
+          yield* walkTo(sim, a, bx, bz, 8);
+          a.yaw = yaw;
+        }
         st.floorDirt = clamp(st.floorDirt - 0.045 * eff, 0, 1);
         s.experience += 1.5;
       }
@@ -1220,7 +1279,9 @@ function* maintenanceWork(sim: Sim, a: Agent): G {
   const s = ai.staff!;
   const st = sim.st;
   const eff = (0.6 + s.skill * 0.5) * (s.traits.includes('meticulous') ? 1.2 : 1);
-  const broken = st.objects.find((o) => o.broken) ?? st.objects.filter((o) => o.condition < 0.7).sort((x, y) => x.condition - y.condition)[0];
+  // decor with no use-spot (plants, murals) is fixed in place without a visit
+  for (const o of st.objects) if (!OBJ_BY_ID[o.type].spots.length && (o.broken || o.condition < 0.7)) { o.broken = false; o.condition = 1; }
+  const broken = st.objects.find((o) => o.broken && !unreachable(sim, o)) ?? st.objects.filter((o) => o.condition < 0.7 && !unreachable(sim, o)).sort((x, y) => x.condition - y.condition)[0];
   const wallDue = st.walls.filter((w) => w.safety < 0.85 || st.day - w.lastInspectDay >= 7 || w.condition < 0.7).sort((x, y) => x.safety - y.safety)[0];
   if (wallDue && (!broken || wallDue.safety < 0.75)) {
     const f = wallFrame(wallDue);
@@ -1245,7 +1306,7 @@ function* maintenanceWork(sim: Sim, a: Agent): G {
       broken.broken = false;
       broken.condition = clamp(broken.condition + 0.45 * eff, 0, 1);
       s.experience += 3;
-    }
+    } else markUnreachable(sim, broken);
     return;
   }
   ai.task = 'Routine checks';

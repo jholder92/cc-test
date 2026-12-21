@@ -389,15 +389,33 @@ export function poseBarista(rig: Rig, c: PoseCtx) {
   lookAt(rig, c, 0.8, new V3(turn, -0.4, 1));
 }
 
+/** Mopping (variant 0) or wiping a surface by hand (variant 1). */
 export function poseClean(rig: Rig, c: PoseCtx) {
   const s = rig.layout.scaleY;
+  if (c.variant === 1) {
+    stand(rig, c, { lean: 0.22, stance: 1.15, sway: 0.2 });
+    const a = c.t * 3.1;
+    tv.set(0.05 * s + Math.cos(a) * 0.12 * s, 0.98 * s + Math.sin(a) * 0.07 * s, 0.42 * s);
+    rig.armIK(1, tv, new V3(1, -0.6, -0.4), new V3(0, -0.2, 1).normalize(), new V3(0, -1, 0));
+    tv.set(-0.22 * s, 0.95 * s, 0.36 * s);
+    rig.armIK(-1, tv, new V3(-1, -0.6, -0.4), new V3(0, -0.2, 1).normalize(), new V3(0, -1, 0));
+    rig.look(new V3(0, -0.5, 1), 1);
+    rig.mopHead = null;
+    return;
+  }
   const sweep = Math.sin(c.t * 2.2);
-  stand(rig, c, { lean: 0.18, chestYaw: sweep * 0.25, stance: 1.3, sway: 0.3 });
-  const mop = new V3(sweep * 0.25 * s, 0.85 * s, 0.32 * s);
-  rig.armIK(1, mop, new V3(1, -0.4, -0.6), new V3(0, 0.3, 1).normalize(), new V3(-1, 0, 0));
-  tv.copy(mop).add(new V3(-0.04 * s, -0.25 * s, 0.05 * s));
-  rig.armIK(-1, tv, new V3(-1, -0.5, -0.3), new V3(0.1, 0.2, 1).normalize(), new V3(1, 0, 0));
-  rig.look(new V3(sweep * 0.3, -0.8, 1), 1);
+  stand(rig, c, { lean: 0.2, chestYaw: sweep * 0.22, stance: 1.3, sway: 0.3 });
+  // the mop head rests on the floor in front and sweeps side to side;
+  // both hands hold the handle, which leans back toward the body
+  const head = new V3(sweep * 0.32 * s, 0.03, 0.62 * s);
+  const top = new V3(0.06 * s + sweep * 0.08 * s, 1.18 * s, 0.2 * s);
+  const dir = V3.sub(top, head, new V3()).normalize();
+  rig.mopHead = head.clone(); rig.mopDir = dir.clone();
+  tv.copy(head).addScaled(dir, 1.08 * s);
+  rig.armIK(1, tv, new V3(1, -0.4, -0.5), dir.clone().scale(-1), new V3(-1, 0, 0));
+  tv.copy(head).addScaled(dir, 0.72 * s);
+  rig.armIK(-1, tv, new V3(-1, -0.5, -0.3), dir.clone().scale(-1), new V3(1, 0, 0));
+  rig.look(new V3(sweep * 0.3, -0.9, 1), 1);
 }
 
 export function poseBelay(rig: Rig, c: PoseCtx) {

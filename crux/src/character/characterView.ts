@@ -62,6 +62,7 @@ function props(scene: Scene) {
 
 const tq = new Quaternion();
 const _q = new Q(), _q2 = new Q(), _v = new V3();
+const UPV = new V3(0, 1, 0);
 
 interface PropDef { key: string; bone: number; pos: V3; rot: Q; node: TransformNode; inst: InstancedMesh }
 
@@ -342,6 +343,14 @@ export class CharacterView {
     }
     for (const p of this.propDefs) {
       if (!p.inst.isEnabled(false)) continue;
+      if (p.key === 'mop' && r.mopHead) {
+        // handle runs from the floor contact up through the hands
+        const h = r.mopHead, d = r.mopDir;
+        p.node.position.set(h.x + d.x * 0.68, h.y + d.y * 0.68, h.z + d.z * 0.68);
+        _q.setFromUnitVectors(UPV, d);
+        p.node.rotationQuaternion!.set(_q.x, _q.y, _q.z, _q.w);
+        continue;
+      }
       const q = r.wr[p.bone];
       _v.copy(p.pos).applyQ(q).add(r.wp[p.bone]);
       p.node.position.set(_v.x, _v.y, _v.z);

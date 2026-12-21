@@ -3,7 +3,7 @@
 import type { GameState, Person, Staff, PlacedObject, ClimbWall, GameMessage } from './types';
 import { DAY_OPEN, DAY_CLOSE } from './types';
 import type { Agent } from './agentTypes';
-import { NavGrid } from './nav';
+import { NavGrid, NAV_RES } from './nav';
 import { buildNav, entrancePoints, spotWorld, objectsProviding, objCenter } from './layout';
 import { OBJ_BY_ID } from '../content/objects';
 import { RNG, clamp, dampAngle } from '../util/math';
@@ -34,6 +34,8 @@ export interface AgentAI {
   climbDone?: boolean;
   busyWith?: number;
   leaving?: boolean;
+  noProgress?: number;     // seconds spent walking without getting anywhere
+  walkFails?: number;      // consecutive failed walks
 }
 
 export interface Visit {
@@ -50,6 +52,7 @@ export interface Visit {
   paid: boolean;
   waited: number;
   thoughts: string[];
+  rentedFrom?: number;   // rack the visitor's hire shoes came from
 }
 
 export interface DeskRT { staff: number; queue: number[]; serving: number; serveT: number }
@@ -155,11 +158,11 @@ export class Sim {
   }
   expense(cat: string, v: number) {
     if (v <= 0) return;
-    if (this.st.sandbox?.infiniteMoney) { this.st.today.expense[cat] = (this.st.today.expense[cat] ?? 0) + v; return; }
+    if (this.st.sandbox?.infiniteMoney || this.st.cheatMoney) { this.st.today.expense[cat] = (this.st.today.expense[cat] ?? 0) + v; return; }
     this.st.money -= v;
     this.st.today.expense[cat] = (this.st.today.expense[cat] ?? 0) + v;
   }
-  canAfford(v: number) { return this.st.sandbox?.infiniteMoney || this.st.money >= v; }
+  canAfford(v: number) { return !!(this.st.sandbox?.infiniteMoney || this.st.cheatMoney) || this.st.money >= v; }
   count(key: string, n = 1) { this.st.counters[key] = (this.st.counters[key] ?? 0) + n; }
   has(feature: string) { return !!this.st.sandbox?.allUnlocked || this.st.research.done.includes(feature); }
 
@@ -308,7 +311,12 @@ export class Sim {
   /** Bring an arrival (one person or a group) into the gym. */
   private admit(ar: Arrival) {
     const cust = this.agents.length;
-    if (cust + ar.people.length > MAX_AGENTS) { this.turnedAway += ar.people.length; return; }
+    if (cust + ar.people.length > MAX_AGENTS) {
+      // the gym is full: members who were turned away remember it
+      this.turnedAway += ar.people.length;
+      for (const v of ar.people) { v.p.satisfaction = clamp(v.p.satisfaction - 0.08, 0, 1); v.p.lastVisit = this.st.day; if (v.p.thoughts) v.p.thoughts.unshift('The gym was full, so I couldn\'t get in.'); }
+      return;
+    }
     const ids: number[] = [];
     const ags: Agent[] = [];
     for (const v of ar.people) {
@@ -404,13 +412,29 @@ export class Sim {
         const target = a.maxSpeed * (last ? clamp(d / 0.6, 0.35, 1) : 1) * (1 - clamp(crowd * 0.35, 0, 0.6));
         a.speed += (target - a.speed) * clamp(dt * 4, 0, 1);
         const nx = a.x + vx * a.speed * dt, nz = a.z + vz * a.speed * dt;
+        const px = a.x, pz = a.z;
+        let blocked = false;
         if (this.nav.walkableW(nx, nz) || !this.nav.walkableW(a.x, a.z)) { a.x = nx; a.z = nz; }
-        else if (this.nav.walkableW(nx, a.z)) a.x = nx;
-        else if (this.nav.walkableW(a.x, nz)) a.z = nz;
-        else ai.stuck += dt;
+        else if (Math.abs(vx) > 0.35 && this.nav.walkableW(nx, a.z)) a.x = nx;
+        else if (Math.abs(vz) > 0.35 && this.nav.walkableW(a.x, nz)) a.z = nz;
+        else {
+          // blocked head-on (a path hugging a cell edge, or pushed by the crowd): slide sideways
+          // toward whichever side is free, so the walker eases around the corner instead of stalling
+          blocked = true;
+          const step = Math.max(0.3, a.speed) * dt;
+          for (const side of [1, -1]) {
+            const px2 = a.x + (-vz * side) * step, pz2 = a.z + (vx * side) * step;
+            if (this.nav.walkableW(px2, pz2) && this.nav.walkableW(px2 + vx * 0.1 - vz * side * 0.1, pz2 + vz * 0.1 + vx * side * 0.1)) { a.x = px2; a.z = pz2; blocked = false; break; }
+          }
+          if (blocked) ai.stuck += dt;
+        }
         a.yaw = dampAngle(a.yaw, Math.atan2(vx, vz), 9, dt);
-        if (a.speed < 0.15) ai.stuck += dt; else ai.stuck = Math.max(0, ai.stuck - dt);
+        if (blocked || a.speed < 0.15) ai.stuck += dt; else ai.stuck = Math.max(0, ai.stuck - dt);
         if (a.anim !== 'walk') { a.anim = 'walk'; }
+        // watchdog: walking but not getting anywhere (wedged on a corner or in a crowd)
+        const moved = Math.hypot(a.x - px, a.z - pz);
+        ai.noProgress = moved < 0.15 * dt ? (ai.noProgress ?? 0) + dt : Math.max(0, (ai.noProgress ?? 0) - dt * 2);
+        if (ai.noProgress > 4) { ai.noProgress = 0; this.unstick(a); }
       } else {
         a.speed += (0 - a.speed) * clamp(dt * 6, 0, 1);
         if (a.speed < 0.02) a.speed = 0;
@@ -418,6 +442,24 @@ export class Sim {
       if (ai.lockY !== null) a.y = ai.lockY;
       else if (a.anim !== 'climb') { const fy = this.nav.heightAt(a.x, a.z); a.y += (fy - a.y) * clamp(dt * 10, 0, 1); }
     }
+  }
+
+  /** Step a wedged agent to the centre of the nearest free nav cell and drop its path so it re-plans. */
+  unstick(a: Agent) {
+    const ai = a.ai as AgentAI;
+    const c = this.nav.nearestWalkable(a.x, a.z, 10);
+    if (!c) return;
+    let [cx, cz] = c;
+    // if already in a free cell, try a neighbour in a random direction to break symmetric jams
+    if (Math.floor(a.x / NAV_RES) === cx && Math.floor(a.z / NAV_RES) === cz) {
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const d = dirs[this.rng.int(0, 3)];
+      if (this.nav.canStep(cx, cz, d[0], d[1])) { cx += d[0]; cz += d[1]; }
+    }
+    const tx = (cx + 0.5) * NAV_RES, tz = (cz + 0.5) * NAV_RES;
+    const dist = Math.hypot(tx - a.x, tz - a.z);
+    ai.stepping = { fx: a.x, fz: a.z, fy: a.y, tx, tz, ty: this.nav.heightAt(tx, tz), t: 0, dur: clamp(dist / 0.8, 0.2, 1.5) };
+    a.path = []; a.pathIdx = 0;
   }
 
   // ---------------------------------------------------------------- queries for UI

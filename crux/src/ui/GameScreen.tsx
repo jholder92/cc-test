@@ -93,7 +93,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
         setTimeout(() => setBanner(null), 3500);
         const s = sim.st;
         const stars = s.objectives.filter((o) => o.done).reduce((m, o) => Math.max(m, o.star), 0);
-        if (stars) recordScenarioStars(s.scenarioId, stars);
+        if (stars && !s.cheated && !s.sandbox) recordScenarioStars(s.scenarioId, stars);
         if (settingsRef.current.autosave) saveGame(s, 'auto');
       },
     });

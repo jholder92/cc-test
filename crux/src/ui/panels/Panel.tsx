@@ -29,7 +29,13 @@ export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: st
     case 'rep': body = <RepPanel ctx={ctx} />; break;
     case 'goals': body = <GoalsPanel ctx={ctx} />; break;
     case 'messages': body = <MessagesPanel ctx={ctx} />; break;
-    case 'settings': body = <><SettingsBody settings={ctx.settings} setSettings={ctx.setSettings} /><div className="row"><span className="spacer" /><button className="btn danger" onClick={ctx.exit}>Save & quit to menu</button></div></>; break;
+    case 'settings': body = <><SettingsBody settings={ctx.settings} setSettings={ctx.setSettings} />
+      <div className="card col">
+        <h4>Testing</h4>
+        <label className="row"><input type="checkbox" checked={!!ctx.sim.st.cheatMoney} onChange={(e) => { ctx.sim.st.cheatMoney = e.target.checked; if (e.target.checked) ctx.sim.st.cheated = true; }} /> Unlimited money</label>
+        <span className="dim" style={{ fontSize: 11 }}>Building and running costs are still recorded but never reduce your cash. A game that has used this doesn't earn scenario stars.</span>
+      </div>
+      <div className="row"><span className="spacer" /><button className="btn danger" onClick={ctx.exit}>Save & quit to menu</button></div></>; break;
     case 'save': body = <SavePanel ctx={ctx} />; break;
   }
   void tab;

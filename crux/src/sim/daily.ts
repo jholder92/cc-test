@@ -298,7 +298,12 @@ function finishEvent(sim: Sim, e: EventRT) {
   const seatF = comp ? clamp(seats / Math.max(10, e.spectators.length), 0.3, 1) : 1;
   const setF = sim.has('r_compsetting') ? 1.15 : 1;
   const rating = clamp((0.45 + q * 0.5) * seatF * setF * sim.rng.range(0.9, 1.1), 0.1, 1);
-  const repGain = def.rep * (rating - 0.35) * 1.6;
+  // the same kind of event again soon after excites people less
+  const last = (st.flags as any)['lastEv:' + e.type] as number | undefined;
+  const novelty = last === undefined ? 1 : clamp((st.day - last) / 28, 0.15, 1);
+  (st.flags as any)['lastEv:' + e.type] = st.day;
+  const repBase = def.rep * (rating - 0.35) * 1.6;
+  const repGain = repBase > 0 ? repBase * novelty : repBase;
   st.reputation = clamp(st.reputation + repGain, 0, 5);
   ev.status = 'done';
   ev.result = { attendance: (e as any).attendance ?? 0, revenue: (e as any).revenue ?? 0, rep: repGain, rating };
@@ -377,7 +382,7 @@ export function endDay(sim: Sim) {
   // ---------- wear & decay
   for (const o of st.objects) {
     o.condition = clamp(o.condition - 0.003 - o.usesToday * 0.0008, 0, 1);
-    if (!o.broken && o.condition < 0.3 && sim.rng.chance(0.08 + (0.3 - o.condition))) {
+    if (!o.broken && OBJ_BY_ID[o.type].spots.length && o.condition < 0.3 && sim.rng.chance(0.08 + (0.3 - o.condition))) {
       o.broken = true;
       sim.notify('warn', `${OBJ_BY_ID[o.type].name} broken`, 'It can\'t be used until a maintenance technician repairs it.', { x: o.x, z: o.z });
     }
@@ -453,7 +458,7 @@ function staffDaily(sim: Sim) {
   for (const s of [...st.staff]) {
     const market = 0.75 + s.skill * 0.6 + (s.level - 1) * 0.08;
     const pay = s.salary / (({ reception: 95, setter: 135, instructor: 110, coach: 160, cleaner: 80, maintenance: 120, cafe: 85, retail: 85, manager: 190 } as Record<string, number>)[s.role] * market);
-    let dm = (pay - 1) * 0.04 + (hasRoom ? 0.004 : -0.012) + (manager ? 0.006 : 0) + (hr ? 0.006 : 0) - s.fatigue * 0.02 + (st.reputation - 2.5) * 0.002;
+    let dm = (pay - 1) * 0.04 + (hasRoom ? 0.004 : -0.0065) + (manager ? 0.006 : 0) + (hr ? 0.006 : 0) - Math.max(0, s.fatigue - 0.6) * 0.03 + (st.reputation - 2.5) * 0.002 + (0.68 - s.morale) * 0.015;
     if (s.traits.includes('laidback')) dm = dm > 0 ? dm : dm * 0.5;
     if (s.traits.includes('ambitious') && pay < 1.05) dm -= 0.006;
     s.morale = clamp(s.morale + dm, 0, 1);

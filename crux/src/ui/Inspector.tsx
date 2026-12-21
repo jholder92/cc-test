@@ -109,7 +109,12 @@ function ObjectInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         {o.revenue > 0 && <><span>Revenue</span><span>{money(o.revenue)}</span></>}
         <span>Upkeep</span><span>{money(def.upkeep)}/day</span>
         {o.broken && <><span>Status</span><span className="bad">Broken — needs maintenance</span></>}
+        {o.type === 'shoe_rack' && <><span>Rental pairs</span><span>{(o.stock ?? 10) - (o.out ?? 0)} free · {o.out ?? 0} out · {o.stock ?? 10} owned</span></>}
       </div>
+      {o.type === 'shoe_rack' && <div className="row">
+        <button className="btn small" disabled={(o.stock ?? 10) >= 60} onClick={() => { const r = A.buyShoes(sim, id, 5); if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('cash'); }}>Buy 5 pairs ({money(5 * A.SHOE_PAIR_COST)})</button>
+        <button className="btn small" disabled={(o.stock ?? 10) >= 60} onClick={() => { const r = A.buyShoes(sim, id, 20); if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('cash'); }}>Buy 20 ({money(20 * A.SHOE_PAIR_COST)})</button>
+      </div>}
       <div className="row">
         <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: o.rot, isWall: false, type: o.type })}>Move</button>
         <span className="spacer" />

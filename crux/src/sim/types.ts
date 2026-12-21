@@ -18,6 +18,8 @@ export interface PlacedObject {
   uses: number;
   usesToday: number;
   revenue: number;
+  stock?: number;                      // rental racks: pairs owned
+  out?: number;                        // rental racks: pairs currently hired out
 }
 
 export interface ClimbWall {
@@ -220,6 +222,9 @@ export interface GameState {
   energyPrice: number;         // multiplier
   competitorPressure: number;  // 0..1
   sandbox?: { infiniteMoney: boolean; allUnlocked: boolean; difficulty: number };
+  /** testing toggle: spending never reduces cash (the game is marked and earns no stars) */
+  cheatMoney?: boolean;
+  cheated?: boolean;
   difficulty: number;          // 0.75 easy .. 1.3 hard
   holdSet: string;
   settingPolicy: { cadenceDays: number; gradeMix: number[]; auto: boolean };
