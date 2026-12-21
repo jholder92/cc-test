@@ -7,32 +7,39 @@
     "half": "3:55-3:58",
     "half race": "3:58",
     "tempo": "3:58-4:04",
-    "intervals": "3:45-3:55"
+    "intervals": "3:45-3:55",
+    "half pace": "3:58-4:02",
+    "1k reps": "3:48-3:52"
   },
   "sessions": {
-    "2027-01-07": {
-      "run": "hard 14 5K TEMPO",
+    "2027-01-05": {
+      "run": "hard 12 5K TEMPO",
       "steps": [
-        "5 km easy @ easy",
+        "4 km easy @ easy",
         "5 km tempo @ tempo",
-        "4 km easy @ easy"
+        "3 km easy @ easy"
+      ]
+    },
+    "2027-01-06": {
+      "run": "long 15 MLR COMMUTE",
+      "steps": [
+        "Leave about 7:40, at work by 9:05 @ easy",
+        "15 km canal run-commute @ easy"
       ]
     },
     "2027-01-12": {
-      "run": "hard 11 5x800M",
+      "run": "hard 12 5x1K TEMPO",
       "steps": [
         "15 min warm-up @ easy",
-        "5 x 800 m, 2 min walk @ intervals",
+        "5 x 1 km, 1 min jog @ tempo",
         "15 min cool-down @ easy"
       ]
     },
-    "2027-01-14": {
-      "run": "hard 14 5K MP + 2K T",
+    "2027-01-13": {
+      "run": "long 15 MLR COMMUTE",
       "steps": [
-        "5 km easy @ easy",
-        "5 km at MP @ marathon",
-        "2 km tempo @ tempo",
-        "2 km easy @ easy"
+        "Leave about 7:40, at work by 9:05 @ easy",
+        "15 km canal run-commute @ easy"
       ]
     },
     "2027-01-17": {
@@ -44,19 +51,18 @@
       ]
     },
     "2027-01-19": {
-      "run": "hard 12 5x4 MIN",
+      "run": "hard 13 3x10 MIN T",
       "steps": [
         "15 min warm-up @ easy",
-        "5 x 4 min, 2 min walk @ intervals",
+        "3 x 10 min, 2 min jog @ tempo",
         "15 min cool-down @ easy"
       ]
     },
-    "2027-01-21": {
-      "run": "hard 13 5K TEMPO",
+    "2027-01-20": {
+      "run": "long 16 MLR COMMUTE",
       "steps": [
-        "5 km easy @ easy",
-        "5 km tempo @ tempo",
-        "3 km easy @ easy"
+        "Leave about 7:35, at work by 9:05 @ easy",
+        "16 km canal run-commute @ easy"
       ]
     },
     "2027-01-24": {
@@ -72,29 +78,34 @@
       ]
     },
     "2027-01-26": {
-      "run": "hard 12 15' T + 8x1'",
+      "run": "hard 10 15 MIN T",
       "steps": [
-        "10 min warm-up @ easy",
+        "15 min warm-up @ easy",
         "15 min tempo @ tempo",
-        "5 min easy @ easy",
-        "8 x 1 min, 1 min easy @ intervals",
-        "10 min cool-down @ easy"
+        "15 min cool-down @ easy",
+        "6 x 20 s strides @ easy"
+      ]
+    },
+    "2027-01-27": {
+      "run": "long 14 MLR COMMUTE",
+      "steps": [
+        "Leave about 7:45, at work by 9:05 @ easy",
+        "14 km canal run-commute @ easy"
       ]
     },
     "2027-02-02": {
-      "run": "hard 13 10x2 MIN",
-      "steps": [
-        "20 min warm-up @ easy",
-        "10 x 2 min, 2 min easy @ intervals",
-        "20 min cool-down @ easy"
-      ]
-    },
-    "2027-02-04": {
-      "run": "hard 13 4x1600M",
+      "run": "hard 14 4x2K HM PACE",
       "steps": [
         "15 min warm-up @ easy",
-        "4 x 1600 m, 3 min easy @ tempo",
+        "4 x 2 km, 2 min jog @ half pace",
         "15 min cool-down @ easy"
+      ]
+    },
+    "2027-02-03": {
+      "run": "long 16 MLR COMMUTE",
+      "steps": [
+        "Leave about 7:35, at work by 9:05 @ easy",
+        "16 km canal run-commute @ easy"
       ]
     },
     "2027-02-07": {
@@ -106,27 +117,33 @@
       ]
     },
     "2027-02-09": {
-      "run": "hard 11 5x800M",
+      "run": "hard 15 3x3K HM PACE",
       "steps": [
         "15 min warm-up @ easy",
-        "5 x 800 m, 2 min walk @ intervals",
+        "3 x 3 km, 3 min jog @ half pace",
         "15 min cool-down @ easy"
       ]
     },
-    "2027-02-11": {
-      "run": "hard 15 5K TEMPO",
+    "2027-02-10": {
+      "run": "long 17 MLR COMMUTE",
       "steps": [
-        "5 km easy @ easy",
-        "5 km tempo @ tempo",
-        "5 km easy @ easy"
+        "Leave about 7:30, at work by 9:05 @ easy",
+        "17 km canal run-commute @ easy"
       ]
     },
     "2027-02-16": {
-      "run": "hard 12 5x1K",
+      "run": "hard 12 5x1K OPTIONAL",
       "steps": [
         "15 min warm-up @ easy",
-        "5 x 1 km, 2 min walk @ intervals",
+        "5 x 1 km, 2 min jog (green days only) @ 1k reps",
         "15 min cool-down @ easy"
+      ]
+    },
+    "2027-02-17": {
+      "run": "easy 10 RUN COMMUTE",
+      "steps": [
+        "Leave about 8:05, at work by 9:05 @ easy",
+        "10 km canal run-commute @ easy"
       ]
     },
     "2027-02-19": {
@@ -154,11 +171,18 @@
         "21.1 km race @ half race"
       ]
     },
+    "2027-03-03": {
+      "run": "easy 12 RUN COMMUTE",
+      "steps": [
+        "Leave about 7:55, at work by 9:05 @ easy",
+        "12 km canal run-commute @ easy"
+      ]
+    },
     "2027-03-04": {
-      "run": "hard 14 5x1600M",
+      "run": "hard 13 4x1600M T",
       "steps": [
         "15 min warm-up @ easy",
-        "5 x 1600 m, 2 min easy @ tempo",
+        "4 x 1600 m, 2 min jog @ tempo",
         "15 min cool-down @ easy"
       ]
     },
@@ -171,19 +195,18 @@
       ]
     },
     "2027-03-09": {
-      "run": "hard 13 5x4 MIN",
+      "run": "hard 13 4x2K TEMPO",
       "steps": [
         "15 min warm-up @ easy",
-        "5 x 4 min, 2 min walk @ intervals",
+        "4 x 2 km, 2 min jog @ tempo",
         "15 min cool-down @ easy"
       ]
     },
-    "2027-03-11": {
-      "run": "hard 15 5K TEMPO",
+    "2027-03-10": {
+      "run": "long 18 MLR COMMUTE",
       "steps": [
-        "5 km easy @ easy",
-        "5 km tempo @ tempo",
-        "5 km easy @ easy"
+        "Leave about 7:25, at work by 9:05 @ easy",
+        "18 km canal run-commute @ easy"
       ]
     },
     "2027-03-14": {
@@ -199,11 +222,18 @@
       ]
     },
     "2027-03-16": {
-      "run": "hard 14 4x8 MIN",
+      "run": "hard 14 7K TEMPO",
       "steps": [
-        "15 min warm-up @ easy",
-        "4 x 8 min, 2 min easy @ tempo",
-        "15 min cool-down @ easy"
+        "4 km easy @ easy",
+        "7 km tempo @ tempo",
+        "3 km easy @ easy"
+      ]
+    },
+    "2027-03-17": {
+      "run": "long 20 MLR COMMUTE",
+      "steps": [
+        "Leave about 7:10, at work by 9:05 @ easy",
+        "20 km canal run-commute @ easy"
       ]
     },
     "2027-03-21": {
@@ -217,46 +247,41 @@
       ]
     },
     "2027-03-23": {
-      "run": "hard 13 10x2 MIN",
+      "run": "hard 13 3x3K TEMPO",
       "steps": [
-        "20 min warm-up @ easy",
-        "10 x 2 min, 2 min walk @ intervals",
-        "20 min cool-down @ easy"
+        "15 min warm-up @ easy",
+        "3 x 3 km, 2 min jog @ tempo",
+        "15 min cool-down @ easy"
       ]
     },
-    "2027-03-25": {
-      "run": "hard 13 3K MP + 3K T",
+    "2027-03-24": {
+      "run": "long 19 MLR COMMUTE",
       "steps": [
-        "4 km easy @ easy",
-        "3 km at MP @ marathon",
-        "3 km tempo @ tempo",
-        "3 km easy @ easy"
+        "Leave about 7:20, at work by 9:05 @ easy",
+        "19 km canal run-commute @ easy"
       ]
     },
     "2027-03-28": {
-      "run": "long 32 16+5K MP",
+      "run": "long 29 DRESS 20K MP",
       "steps": [
         "6 km easy @ easy",
-        "16 km at MP @ marathon",
-        "4 km easy @ easy",
-        "5 km at MP @ marathon",
-        "1 km easy @ easy"
+        "20 km at MP @ marathon",
+        "3 km easy @ easy"
       ]
     },
     "2027-03-30": {
-      "run": "hard 11 5x800M",
+      "run": "hard 13 3x10 MIN T",
       "steps": [
         "15 min warm-up @ easy",
-        "5 x 800 m, 2 min walk @ intervals",
+        "3 x 10 min, 2 min jog @ tempo",
         "15 min cool-down @ easy"
       ]
     },
-    "2027-04-01": {
-      "run": "hard 13 3x10 MIN",
+    "2027-03-31": {
+      "run": "long 16 MLR COMMUTE",
       "steps": [
-        "15 min warm-up @ easy",
-        "3 x 10 min, 2 min easy @ tempo",
-        "15 min cool-down @ easy"
+        "Leave about 7:35, at work by 9:05 @ easy",
+        "16 km canal run-commute @ easy"
       ]
     },
     "2027-04-04": {
@@ -268,19 +293,18 @@
       ]
     },
     "2027-04-06": {
-      "run": "hard 12 6x800+400M",
+      "run": "hard 12 5x1K TEMPO",
       "steps": [
         "15 min warm-up @ easy",
-        "6 x 800 m, 2 min walk @ tempo",
+        "5 x 1 km, 1 min jog @ tempo",
         "15 min cool-down @ easy"
       ]
     },
-    "2027-04-08": {
-      "run": "hard 14 5K TEMPO",
+    "2027-04-07": {
+      "run": "long 13 MLR COMMUTE",
       "steps": [
-        "5 km easy @ easy",
-        "5 km tempo @ tempo",
-        "4 km easy @ easy"
+        "Leave about 7:50, at work by 9:05 @ easy",
+        "13 km canal run-commute @ easy"
       ]
     },
     "2027-04-14": {
