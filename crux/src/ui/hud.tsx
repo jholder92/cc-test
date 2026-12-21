@@ -133,3 +133,25 @@ export function ToolHint({ ctx }: { ctx: Ctx }) {
   }
   return <div className="toolhint">{body}</div>;
 }
+
+/** On-screen camera controls: rotate, tilt, zoom, recentre. */
+export function CameraPad({ ctx }: { ctx: Ctx }) {
+  const cam = ctx.view.cam;
+  const deg = ((-(cam.alpha - Math.PI / 2) * 180) / Math.PI) % 360;
+  const b = (label: string, title: string, fn: () => void) => <button title={title} onClick={() => { fn(); audio.play('click'); }}>{label}</button>;
+  return (
+    <div className="campad">
+      {b('↺', 'Rotate left (Q)', () => cam.turn(1))}
+      <button className="compass" title="Reset view" onClick={() => { cam.alpha = Math.round(cam.alpha / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; cam.beta = 0.9; }}>
+        <svg viewBox="0 0 24 24" style={{ transform: `rotate(${deg}deg)` }}><path d="M12 3l3 9h-6z" fill="var(--accent)" /><path d="M12 21l-3-9h6z" fill="currentColor" opacity=".5" /></svg>
+      </button>
+      {b('↻', 'Rotate right (E)', () => cam.turn(-1))}
+      <span className="sep" />
+      {b('⤒', 'Tilt up', () => cam.tilt(-1))}
+      {b('⤓', 'Tilt down', () => cam.tilt(1))}
+      <span className="sep" />
+      {b('+', 'Zoom in', () => cam.zoomBy(0.75))}
+      {b('−', 'Zoom out', () => cam.zoomBy(1.33))}
+    </div>
+  );
+}

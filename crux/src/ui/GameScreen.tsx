@@ -12,7 +12,7 @@ import * as A from '../sim/actions';
 import { saveGame, recordScenarioStars } from '../sim/save';
 import { audio } from '../audio/audio';
 import { V3 } from '../util/math';
-import { TopBar, Toolbar, MenuBar, Toasts, DilemmaModal, ToolHint, type PanelId } from './hud';
+import { TopBar, Toolbar, MenuBar, Toasts, DilemmaModal, ToolHint, CameraPad, type PanelId } from './hud';
 import { BuildDrawer } from './BuildDrawer';
 import { Inspector } from './Inspector';
 import { Panel } from './panels/Panel';
@@ -100,6 +100,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     view.init(canvasRef.current!, sim, settings.renderer, settings.quality).then(() => {
       if (disposed) { view.dispose(); return; }
       view.cam.edgeScroll = settings.edgeScroll;
+      view.cam.leftDragPans = () => toolRef.current.kind === 'select';
       view.cam.blockInput = () => document.activeElement instanceof HTMLInputElement;
       let last = performance.now();
       let audioT = 0;
@@ -261,12 +262,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
     const t = toolRef.current;
     const g = view.groundAt(sx, sy);
-    if (t.kind === 'select') {
-      const p = view.pick(sx, sy);
-      select(p);
-      if (p) audio.play('click');
-      return;
-    }
+    if (t.kind === 'select') return; // selection happens on pointer-up, so left-drag can pan
     if (!g) return;
     if (t.kind === 'object' && view.ghost) {
       const gh = view.ghost;
@@ -295,6 +291,13 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
   const onUp = (e: React.PointerEvent) => {
     const view = viewRef.current, sim = simRef.current; if (!view || !sim) return;
     const t = toolRef.current;
+    if (t.kind === 'select' && e.button === 0 && view.cam.lastDragDist < 6) {
+      const rect = canvasRef.current!.getBoundingClientRect();
+      const p = view.pick(e.clientX - rect.left, e.clientY - rect.top);
+      select(p);
+      if (p) audio.play('click');
+      return;
+    }
     if (t.kind === 'zone' && dragRef.current && e.button === 0) {
       const rect = canvasRef.current!.getBoundingClientRect();
       const g = view.groundAt(e.clientX - rect.left, e.clientY - rect.top);
@@ -347,6 +350,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
           {!drawer && selection && <Inspector ctx={ctx} />}
           {panel && <Panel ctx={ctx} id={panel.id} tab={panel.tab} close={() => setPanel(null)} />}
           <ToolHint ctx={ctx} />
+          <CameraPad ctx={ctx} />
           <Toasts toasts={toasts} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} ctx={ctx} />
           <DilemmaModal ctx={ctx} />
           {banner && <div className="daybanner">{banner}</div>}

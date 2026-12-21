@@ -1,7 +1,15 @@
-// Management-sim camera: three-quarter orbit with smooth pan / zoom / rotate,
-// edge scrolling, keyboard control and a follow mode for close inspection.
+// Management-sim camera: three-quarter orbit with smooth pan / zoom / rotate.
+//
+// Input map
+//   mouse   left-drag (select tool) pan · right-drag rotate+tilt · middle-drag pan
+//           Alt/Shift + left-drag rotate+tilt · wheel zoom · Shift+wheel rotate
+//   trackpad pinch zoom · two-finger horizontal swipe rotate · Safari rotate gesture
+//   touch   one finger pan · two fingers pinch-zoom, twist-rotate, move-pan
+//   keys    WASD/arrows pan · Q/E rotate · R/F tilt (when no tool) · +/- zoom
 import { ArcRotateCamera, Scene, Vector3 } from '@babylonjs/core';
 import { clamp, damp, dampAngle } from '../util/math';
+
+type Drag = { mode: 'pan' | 'rotate' | 'pending'; x: number; y: number; sx: number; sy: number; id: number };
 
 export class CameraController {
   cam: ArcRotateCamera;
@@ -12,50 +20,126 @@ export class CameraController {
   bounds = { minX: 0, maxX: 64, minZ: 0, maxZ: 48 };
   follow: (() => Vector3 | null) | null = null;
   keys = new Set<string>();
-  edgeScroll = true;
+  edgeScroll = false;
+  /** whether a plain left-drag should pan (true for the select tool) */
+  leftDragPans = () => true;
+  /** distance in px the last primary pointer travelled (used to tell clicks from drags) */
+  lastDragDist = 0;
   private mouse = { x: -1, y: -1, inside: false };
-  private drag: { btn: number; x: number; y: number } | null = null;
+  private drag: Drag | null = null;
+  private touches = new Map<number, { x: number; y: number }>();
+  private pinch: { d: number; a: number; cx: number; cy: number } | null = null;
   blockInput = () => false;
+  static readonly MIN_R = 3.5;
+  static readonly MAX_R = 160;
 
   constructor(scene: Scene, private canvas: HTMLCanvasElement) {
     const cam = new ArcRotateCamera('cam', this.alpha, this.beta, this.radius, this.target.clone(), scene);
-    cam.minZ = 0.3; cam.maxZ = 600; cam.fov = 0.72;
+    cam.minZ = 0.3; cam.maxZ = 900; cam.fov = 0.72;
     this.cam = cam;
+
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button === 1 || e.button === 2) { this.drag = { btn: e.button, x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); }
+      if (e.pointerType === 'touch') {
+        this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        canvas.setPointerCapture(e.pointerId);
+        if (this.touches.size === 1) { this.lastDragDist = 0; this.drag = { mode: this.leftDragPans() ? 'pending' : 'pending', x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, id: e.pointerId }; }
+        if (this.touches.size === 2) { this.drag = null; this.pinch = this.pinchState(); this.lastDragDist = 99; }
+        return;
+      }
+      if (e.button === 0) this.lastDragDist = 0;
+      let mode: Drag['mode'] | null = null;
+      if (e.button === 2) mode = 'rotate';
+      else if (e.button === 1) mode = 'pan';
+      else if (e.button === 0 && (e.altKey || e.shiftKey)) mode = 'rotate';
+      else if (e.button === 0) mode = 'pending';
+      if (mode) { this.drag = { mode, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); }
+      if (e.button === 1) e.preventDefault();
     });
-    canvas.addEventListener('pointerup', (e) => { if (this.drag && e.button === this.drag.btn) { this.drag = null; canvas.releasePointerCapture(e.pointerId); } });
+    const end = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        this.touches.delete(e.pointerId);
+        if (this.touches.size < 2) this.pinch = null;
+        if (this.touches.size === 0) this.drag = null;
+        return;
+      }
+      if (this.drag && this.drag.id === e.pointerId) { this.drag = null; try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ } }
+    };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
     canvas.addEventListener('pointermove', (e) => {
       this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.inside = true;
-      if (!this.drag) return;
-      const dx = e.clientX - this.drag.x, dy = e.clientY - this.drag.y;
-      this.drag.x = e.clientX; this.drag.y = e.clientY;
-      if (this.drag.btn === 2 && !e.shiftKey) { this.alpha -= dx * 0.006; this.beta = clamp(this.beta - dy * 0.005, 0.25, 1.42); }
-      else this.panScreen(-dx, dy);
+      if (e.pointerType === 'touch') {
+        if (!this.touches.has(e.pointerId)) return;
+        this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.touches.size >= 2 && this.pinch) {
+          const p = this.pinchState();
+          this.radius = clamp(this.radius * (this.pinch.d / Math.max(10, p.d)), CameraController.MIN_R, CameraController.MAX_R);
+          let da = p.a - this.pinch.a; if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2;
+          this.alpha -= da;
+          this.panScreen(-(p.cx - this.pinch.cx), -(p.cy - this.pinch.cy));
+          this.pinch = p;
+          return;
+        }
+      }
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      d.x = e.clientX; d.y = e.clientY;
+      this.lastDragDist = Math.max(this.lastDragDist, Math.hypot(e.clientX - d.sx, e.clientY - d.sy));
+      if (d.mode === 'pending') {
+        if (this.lastDragDist < 6 || !this.leftDragPans()) return;
+        d.mode = 'pan';
+      }
+      if (d.mode === 'rotate') this.rotateBy(dx * 0.006, dy * 0.005);
+      else this.panScreen(-dx, -dy);
     });
     canvas.addEventListener('pointerleave', () => { this.mouse.inside = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const k = Math.exp(e.deltaY * 0.0012);
-      this.radius = clamp(this.radius * k, 3.5, 140);
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      const dy = e.deltaY * unit, dx = e.deltaX * unit;
+      if (e.ctrlKey) { this.zoomBy(Math.exp(dy * 0.01)); return; }       // trackpad pinch
+      if (e.shiftKey && Math.abs(dx) < 1) { this.alpha -= dy * 0.004; this.follow = null; return; }
+      if (Math.abs(dx) > Math.abs(dy) * 0.6) { this.alpha -= dx * 0.004; return; } // horizontal swipe rotates
+      this.zoomBy(Math.exp(dy * 0.0012));
     }, { passive: false });
-    window.addEventListener('keydown', (e) => { if (!(e.target instanceof HTMLInputElement)) this.keys.add(e.key.toLowerCase()); });
+    // Safari trackpad gestures (pinch + rotate)
+    let gs = { scale: 1, rotation: 0 };
+    canvas.addEventListener('gesturestart', ((e: any) => { e.preventDefault(); gs = { scale: e.scale, rotation: e.rotation }; }) as EventListener);
+    canvas.addEventListener('gesturechange', ((e: any) => {
+      e.preventDefault();
+      this.zoomBy(gs.scale / Math.max(0.01, e.scale));
+      this.alpha -= ((e.rotation - gs.rotation) * Math.PI) / 180;
+      gs = { scale: e.scale, rotation: e.rotation };
+    }) as EventListener);
+    window.addEventListener('keydown', (e) => { if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) this.keys.add(e.key.toLowerCase()); });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => { this.keys.clear(); this.drag = null; this.touches.clear(); this.pinch = null; });
   }
 
+  private pinchState() {
+    const [a, b] = [...this.touches.values()];
+    return { d: Math.hypot(b.x - a.x, b.y - a.y), a: Math.atan2(b.y - a.y, b.x - a.x), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+  }
+
+  rotateBy(da: number, db: number) { this.alpha -= da; this.beta = clamp(this.beta - db, 0.28, 1.45); }
+  zoomBy(k: number) { this.radius = clamp(this.radius * k, CameraController.MIN_R, CameraController.MAX_R); }
+  /** Rotate by a quarter turn (on-screen buttons). */
+  turn(dir: 1 | -1) { this.alpha += (dir * Math.PI) / 4; }
+  tilt(dir: 1 | -1) { this.beta = clamp(this.beta + dir * 0.18, 0.28, 1.45); }
+
   panScreen(dx: number, dy: number) {
-    const k = this.radius * 0.0016;
+    // pixels → metres scales with distance and viewport height
+    const k = (this.radius * 1.1) / Math.max(300, this.canvas.clientHeight);
     const fx = Math.cos(this.alpha), fz = Math.sin(this.alpha);
-    // camera right vector on the ground plane
-    // right = (-fz, fx), forward (away from camera) = (-fx, -fz)
-    this.target.x += (-fz * dx - fx * dy) * k;
-    this.target.z += (fx * dx - fz * dy) * k;
+    // camera right on ground = (-fz, fx); screen-up on ground = (-fx, -fz)
+    this.target.x += (-fz * dx + fx * dy) * k;
+    this.target.z += (fx * dx + fz * dy) * k;
     this.follow = null;
   }
 
-  focus(x: number, z: number, radius?: number) { this.target.set(x, 0, z); if (radius) this.radius = radius; }
+  focus(x: number, z: number, radius?: number) { this.target.set(x, 0, z); if (radius) this.radius = radius; this.follow = null; }
 
   update(dt: number) {
     if (!this.blockInput()) {
@@ -73,14 +157,13 @@ export class CameraController {
       }
       if (mx || mz) {
         this.follow = null;
-        // forward on screen = toward the camera target from the camera = -(fx,fz)
         this.target.x += (-fx * mz - fz * mx) * sp;
         this.target.z += (-fz * mz + fx * mx) * sp;
       }
       if (this.keys.has('q')) this.alpha += dt * 1.6;
       if (this.keys.has('e')) this.alpha -= dt * 1.6;
-      if (this.keys.has('=') || this.keys.has('+')) this.radius = clamp(this.radius * (1 - dt * 1.5), 3.5, 140);
-      if (this.keys.has('-')) this.radius = clamp(this.radius * (1 + dt * 1.5), 3.5, 140);
+      if (this.keys.has('=') || this.keys.has('+')) this.zoomBy(1 - dt * 1.5);
+      if (this.keys.has('-')) this.zoomBy(1 + dt * 1.5);
     }
     if (this.follow) {
       const p = this.follow();
@@ -94,10 +177,9 @@ export class CameraController {
     c.beta = damp(c.beta, this.beta, 10, dt);
     c.radius = damp(c.radius, this.radius, 9, dt);
     const tgt = c.target;
-    tgt.x = damp(tgt.x, this.target.x, 10, dt);
+    tgt.x = damp(tgt.x, this.target.x, 12, dt);
     tgt.y = damp(tgt.y, this.target.y + (this.radius < 12 ? 1.0 : 0.3), 10, dt);
-    if ((window as any).__camY !== undefined) tgt.y = (window as any).__camY;
-    tgt.z = damp(tgt.z, this.target.z, 10, dt);
+    tgt.z = damp(tgt.z, this.target.z, 12, dt);
     c.target = tgt;
   }
 }

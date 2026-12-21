@@ -11,6 +11,7 @@ import { BuildingRenderer } from '../world/building';
 import { PropRenderer } from '../world/props';
 import { CharacterView } from '../character/characterView';
 import { generateAppearance } from '../character/appearance';
+import { avatarLib } from '../character/avatars';
 import type { Sim } from '../sim/sim';
 import type { Agent } from '../sim/agentTypes';
 import { OBJ_BY_ID } from '../content/objects';
@@ -66,6 +67,7 @@ export class GameView {
     this.rig = setupScene(engine);
     const scene = this.rig.scene;
     this.cam = new CameraController(scene, canvas);
+    void avatarLib.ensure(scene);
     this.mats = createMaterials(scene);
     this.walls = new WallRenderer(scene, this.mats, this.rig.shadow);
     this.building = new BuildingRenderer(scene, this.mats, this.rig.shadow);
@@ -150,7 +152,9 @@ export class GameView {
       let v = this.views.get(a.id);
       if (!v) {
         if (this.createdThisFrame >= 3) continue;
-        v = this.makeView(a);
+        const nv = this.makeView(a);
+        if (!nv) continue;
+        v = nv;
         this.views.set(a.id, v);
         this.createdThisFrame++;
       }
@@ -173,7 +177,9 @@ export class GameView {
       const p = ai.person;
       ap = generateAppearance(p.appearanceSeed, { female: p.female, age: p.age });
     }
-    const v = new CharacterView(this.rig.scene, ap, a.id, this.rig.shadow);
+    const av = avatarLib.pick(ap.seed, ap.body.female, ap.body.age);
+    if (!av) return null;
+    const v = new CharacterView(this.rig.scene, ap, a.id, av, this.rig.shadow);
     v.ability = ai.person ? Math.min(1, ai.person.ability / 12) : 0.6;
     void sim;
     return v;

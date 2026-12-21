@@ -193,23 +193,9 @@ export class BuildingRenderer {
     const pm2 = part.build('partitions', s, this.root); pm2.material = this.mats.get('plaster'); pm2.receiveShadows = true; pm2.isPickable = false; this.meshes.push(pm2); this.shadow?.addShadowCaster(pm2);
     const pg = partGlass.build('partGlass', s, this.root); pg.material = this.mats.get('glass'); pg.isPickable = false; this.meshes.push(pg);
     const fr = frames.build('frames', s, this.root); fr.material = this.mats.get('black'); fr.isPickable = false; this.meshes.push(fr);
-    // ---------- roof structure: steel trusses and light rigs
-    const truss = new Batch(), lights = new Batch();
+    // (no ceiling trusses or light rigs: they only blocked the view from above)
     let bx0 = W, bx1 = 0, bz0 = H, bz1 = 0;
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (isOwned(st, x, z)) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x + 1); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z + 1); }
-    for (let x = bx0 + 4; x < bx1; x += 6) {
-      let z = bz0;
-      while (z < bz1) {
-        if (!isOwned(st, x, z)) { z++; continue; }
-        let z2 = z; while (z2 < bz1 && isOwned(st, x, z2)) z2++;
-        truss.box(x - 0.06, BH - 0.32, z, x + 0.06, BH - 0.05, z2, 1);
-        for (let lz = z + 2; lz < z2 - 1; lz += 4) lights.box(x - 0.5, BH - 0.75, lz - 0.12, x + 0.5, BH - 0.68, lz + 0.12, 1);
-        z = z2;
-      }
-    }
-    const tm = truss.build('truss', s, this.root); tm.material = this.mats.get('steelLight'); tm.isPickable = false; this.meshes.push(tm);
-    const lm = lights.build('lights', s, this.root); lm.material = this.mats.get('led'); lm.isPickable = false; this.meshes.push(lm);
-    this.lights = lm;
     // roof (hidden while the cutaway is active)
     const roof = new Batch();
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (isOwned(st, x, z)) roof.box(x, BH, z, x + 1, BH + 0.25, z + 1, 0.25, 0b000001);

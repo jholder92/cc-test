@@ -201,6 +201,9 @@ export class ClimbAnimator {
         const d = V3.sub(P[l], sh, new V3());
         const dl = d.len();
         if (dl > reach) pel.addScaled(d, ((dl - reach) / dl) * (moving === l ? 0.85 : 1));
+        // good technique: hang on long arms and let the legs do the bending
+        const straight = reach * (overhang > 0.15 ? 0.93 : 0.86) * (0.92 + ability * 0.08);
+        if (l !== moving && dl < straight) pel.addScaled(d, -((straight - dl) / Math.max(0.05, dl)) * 0.45);
       }
       for (let l = 2; l < 4; l++) {
         if (free[l]) continue;
@@ -270,7 +273,8 @@ export class ClimbAnimator {
         tgt = pel.clone().addScaled(WUP, -(legR * 0.88)).addScaled(right, side * 0.12 * s + sw * 0.3).addScaled(n, 0.12 * s + sw);
         toe = WUP.clone().scale(-0.6).addScaled(n, -0.4).normalize();
       }
-      const pole = n.clone().scale(0.7 - overhang * 0.2).addScaled(right, side * 0.75).addScaled(up, 0.25 + overhang * 0.3);
+      // knees point out to the side and toward the wall (hips turned out), never behind the climber
+      const pole = n.clone().scale(-0.3).addScaled(right, side * 0.9).addScaled(up, 0.3 + overhang * 0.3);
       rig.legIK(side, this.toLocal(g, tgt, tl), this.dirLocal(g, pole), this.dirLocal(g, toe), this.dirLocal(g, up.clone().addScaled(n, 0.4).normalize()));
     }
     // ---------- head ----------
@@ -360,7 +364,7 @@ export class ClimbAnimator {
       const fs = Math.max(0.25, sp - 0.55 * s + st * 0.18 * s);
       const fp = wallPoint(g.frame, g.laneU + side * 0.15, fs).addScaled(wallNormal(g.frame, g.laneU, fs), 0.1 * s + Math.max(0, st) * 0.1 * s);
       if (fp.y < g.root.y + 0.085 * s) fp.y = g.root.y + 0.085 * s;
-      rig.legIK(side, this.toLocalP(g, fp), this.dirLocal(g, n.clone().addScaled(WUP, 0.6).addScaled(right, side * 0.3)), this.dirLocal(g, fwd.clone().addScaled(up, 0.2).normalize()));
+      rig.legIK(side, this.toLocalP(g, fp), this.dirLocal(g, WUP.clone().addScaled(n, -0.2).addScaled(right, side * 0.3)), this.dirLocal(g, fwd.clone().addScaled(up, 0.2).normalize()));
       // both hands on the rope in front of the chest
       const hp = pel.clone().addScaled(WUP, (0.42 + (side < 0 ? 0.12 : 0)) * s).addScaled(fwd, 0.18 * s).addScaled(right, side * 0.035);
       rig.armIK(side, this.toLocalP(g, hp), this.dirLocal(g, WUP.clone().scale(-1).addScaled(right, side)), this.dirLocal(g, WUP), this.dirLocal(g, right.clone().scale(-side)));

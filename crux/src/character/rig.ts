@@ -6,6 +6,30 @@ import { B, BONE_COUNT, PARENT, JointLayout } from './skeletonDef';
 
 const tmpV = [new V3(), new V3(), new V3(), new V3(), new V3(), new V3()];
 const tmpQ = [new Q(), new Q(), new Q()];
+const DEG = Math.PI / 180;
+
+/** Human joint ranges of motion used by the solver (radians). */
+export const LIM = {
+  spine: 55 * DEG,                  // total bend/twist between pelvis and ribcage
+  hipFlex: 135 * DEG, hipExt: 25 * DEG, hipAbd: 85 * DEG, hipAdd: 30 * DEG,
+  hipOut: 80 * DEG, hipIn: 35 * DEG,  // knee direction swing (hip external/internal rotation)
+  shOut: 110 * DEG, shIn: 40 * DEG,   // elbow direction swing (shoulder rotation)
+  kneeInner: 32 * DEG, elbowInner: 28 * DEG,
+  wrist: 75 * DEG,
+  dorsi: 25 * DEG, plantar: 50 * DEG,
+};
+
+/** Limit the angle between axis and dir; returns dir rotated toward axis if needed. */
+function coneClamp(axis: V3, dir: V3, maxAng: number, out: V3, isMin = false) {
+  const d = new V3().copy(dir).normalize();
+  const c = clamp(d.dot(axis), -1, 1);
+  const a = Math.acos(c);
+  if (isMin ? a >= maxAng : a <= maxAng) return out.copy(d);
+  const perp = d.addScaled(axis, -c);
+  if (perp.lenSq() < 1e-8) perp.set(0, 0, 1).addScaled(axis, -axis.z);
+  perp.normalize();
+  return out.copy(axis).scale(Math.cos(maxAng)).addScaled(perp, Math.sin(maxAng)).normalize();
+}
 
 export class Rig {
   restOff: V3[] = [];
@@ -20,6 +44,7 @@ export class Rig {
   wp: V3[] = [];
   armLen: number; foreLen: number; thighLen: number; shinLen: number;
   layout: JointLayout;
+  restAnkle = [Math.PI / 2, Math.PI / 2];
 
   constructor(layout: JointLayout) {
     this.layout = layout;
@@ -56,6 +81,8 @@ export class Rig {
     this.pelvisPos.copy(this.restPelvis);
     this.armLen = this.len[B.armL]; this.foreLen = this.len[B.foreL];
     this.thighLen = this.len[B.thighL]; this.shinLen = this.len[B.shinL];
+    this.restAnkle[0] = Math.acos(clamp(this.restDir[B.shinL].dot(this.restDir[B.footL]), -1, 1));
+    this.restAnkle[1] = Math.acos(clamp(this.restDir[B.shinR].dot(this.restDir[B.footR]), -1, 1));
     this.fk();
   }
 
@@ -116,6 +143,10 @@ export class Rig {
     this.local[B.pelvis].copy(qp);
     this.updateBone(B.pelvis);
     const qc = this.aimQ(B.chest, chestUp, chestFwd, new Q());
+    // the spine can bend and twist only so far between pelvis and ribcage
+    const rel = qp.clone().conj().mul(qc);
+    const ang = 2 * Math.acos(clamp(Math.abs(rel.w), 0, 1));
+    if (ang > LIM.spine) qc.copy(qp.clone().slerp(qc, LIM.spine / ang));
     const qs = qp.clone().slerp(qc, 0.5);
     this.setWorldRot(B.spine, qs);
     this.setWorldRot(B.chest, qc);
@@ -155,16 +186,77 @@ export class Rig {
     clavDir.addScaled(chestFwd, clamp(toT.dot(chestFwd) * 0.12, -0.05, 0.12)).normalize();
     this.aim(cl, clavDir, chestUp);
     this.updateFrom(cl);
-    this.twoBone(cl + 1, cl + 2, target, pole, false);
-    if (fingerDir && palmN) this.aim(cl + 3, fingerDir, palmN);
-    else this.updateBone(cl + 3);
+    const S = this.wp[cl + 1];
+    const dir = V3.sub(target, S, new V3()).normalize();
+    const p = this.limitPole(dir, pole, this.wr[B.chest], side, false);
+    this.twoBone(cl + 1, cl + 2, target, p, false);
+    if (fingerDir && palmN) {
+      // wrist: flexion/extension and deviation stay within ~75° of the forearm
+      const fore = new V3().copy(this.restDir[cl + 2]).applyQ(this.wr[cl + 2]);
+      this.aim(cl + 3, coneClamp(fore, fingerDir, LIM.wrist, tmpV[5]), palmN);
+    } else this.updateBone(cl + 3);
   }
 
   legIK(side: number, target: V3, pole: V3, toeDir?: V3, footUp?: V3) {
     const th = side < 0 ? B.thighL : B.thighR;
-    this.twoBone(th, th + 1, target, pole, true);
-    if (toeDir) this.aim(th + 2, toeDir, footUp ?? new V3(0, 1, 0));
-    else this.updateBone(th + 2);
+    const S = this.wp[th];
+    const pq = this.wr[B.pelvis];
+    const fwd = tmpV[3].set(0, 0, 1).applyQ(pq), up = tmpV[4].set(0, 1, 0).applyQ(pq), out = tmpV[5].set(side, 0, 0).applyQ(pq);
+    // hip range of motion: flexion 135°, extension 25°, abduction 85°, adduction 30°
+    const toT = V3.sub(target, S, new V3());
+    const dist = toT.len();
+    const d = toT.clone().scale(1 / Math.max(1e-6, dist));
+    const df = d.dot(fwd), du = d.dot(up), dout = d.dot(out);
+    let flex = Math.atan2(df, -du);
+    let abd = Math.asin(clamp(dout, -1, 1));
+    const flex2 = clamp(flex, -LIM.hipExt, LIM.hipFlex), abd2 = clamp(abd, -LIM.hipAdd, LIM.hipAbd);
+    let tgt = target;
+    if (flex2 !== flex || abd2 !== abd) {
+      flex = flex2; abd = abd2;
+      const c = Math.cos(abd);
+      const nd = new V3().addScaled(fwd, Math.sin(flex) * c).addScaled(up, -Math.cos(flex) * c).addScaled(out, Math.sin(abd)).normalize();
+      tgt = new V3().copy(S).addScaled(nd, dist);
+      d.copy(nd);
+    }
+    const p = this.limitPole(d, pole, pq, side, true);
+    this.twoBone(th, th + 1, tgt, p, true);
+    if (toeDir) {
+      // ankle: about 25° of dorsiflexion and 50° of plantarflexion from neutral
+      const shin = new V3().copy(this.restDir[th + 1]).applyQ(this.wr[th + 1]);
+      const neutral = this.restAnkle[side < 0 ? 0 : 1];
+      const a = Math.acos(clamp(shin.dot(new V3().copy(toeDir).normalize()), -1, 1));
+      let td = toeDir;
+      const lo = neutral - LIM.dorsi, hi = neutral + LIM.plantar;
+      if (a < lo || a > hi) td = coneClamp(shin, toeDir, a < lo ? lo : hi, new V3(), a < lo);
+      this.aim(th + 2, td, footUp ?? new V3(0, 1, 0));
+    } else this.updateBone(th + 2);
+  }
+
+  /**
+   * Constrain the bend direction of a knee or elbow. The neutral direction is
+   * where the joint points for this limb direction with no axial rotation
+   * (knee forward when standing, up when the hip is flexed; elbow back when the
+   * arm hangs, down when raised forward). Hip and shoulder rotation then allow a
+   * limited swing around the limb axis, mostly outward.
+   */
+  private limitPole(dir: V3, pole: V3, frame: Q, side: number, isLeg: boolean) {
+    const fwd = new V3(0, 0, 1).applyQ(frame), up = new V3(0, 1, 0).applyQ(frame), outw = new V3(side, 0, 0).applyQ(frame);
+    const th = Math.atan2(dir.dot(fwd), -dir.dot(up));
+    const N = isLeg
+      ? new V3().addScaled(fwd, Math.cos(th)).addScaled(up, Math.sin(th))
+      : new V3().addScaled(fwd, -Math.cos(th)).addScaled(up, -Math.sin(th));
+    N.addScaled(dir, -N.dot(dir));
+    if (N.lenSq() < 1e-6) N.copy(isLeg ? fwd : up.clone().scale(-1)).addScaled(dir, -(isLeg ? fwd : up).dot(dir) * (isLeg ? 1 : -1));
+    N.normalize();
+    const L = V3.cross(dir, N, new V3()).normalize();
+    const ref = isLeg ? outw : outw.clone().addScaled(up, -0.5);
+    if (L.dot(ref) < 0) L.scale(-1);
+    const pn = new V3().copy(pole).addScaled(dir, -pole.dot(dir));
+    if (pn.lenSq() < 1e-8) return N;
+    pn.normalize();
+    let phi = Math.atan2(pn.dot(L), pn.dot(N));
+    phi = isLeg ? clamp(phi, -LIM.hipIn, LIM.hipOut) : clamp(phi, -LIM.shIn, LIM.shOut);
+    return new V3().addScaled(N, Math.cos(phi)).addScaled(L, Math.sin(phi));
   }
 
   private twoBone(b1: number, b2: number, target: V3, pole: V3, isLeg: boolean) {
@@ -172,7 +264,9 @@ export class Rig {
     const l1 = this.len[b1], l2 = this.len[b2];
     const toT = V3.sub(target, S, new V3());
     let d = toT.len();
-    const maxD = (l1 + l2) * 0.9995, minD = Math.abs(l1 - l2) + 0.01;
+    // knees flex to ~150°, elbows to ~150°: the joint's inner angle never closes below ~30°
+    const inner = isLeg ? LIM.kneeInner : LIM.elbowInner;
+    const maxD = (l1 + l2) * 0.9995, minD = Math.sqrt(l1 * l1 + l2 * l2 - 2 * l1 * l2 * Math.cos(inner));
     d = clamp(d, minD, maxD);
     const dir = toT.normalize();
     const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);

@@ -1,6 +1,7 @@
 import './ui/styles.css';
 
 const params = new URLSearchParams(location.search);
+if (params.has('bench') || params.has('view')) document.getElementById('root')!.style.display = 'none';
 if (params.has('bench')) {
   const c = document.createElement('canvas');
   c.style.cssText = 'width:100vw;height:100vh;display:block';
