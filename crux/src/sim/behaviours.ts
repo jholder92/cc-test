@@ -220,6 +220,14 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
       if (ai.leaving || sim.st.minute > v.arriveMin + v.budget || sim.st.minute > DAY_CLOSE - 8) break;
       if (v.energy < 0.12) { thought(a, v, 'That was a solid session.'); break; }
       v.thirst += 0.06; v.bladder += 0.05; v.hunger += 0.04;
+      // a friend is waiting at a roped wall: make ourselves available to belay them
+      if (p.belayCert && partnerWaiting(sim, a)) {
+        (ai as any).interruptible = true;
+        ai.task = 'Going to belay';
+        let t = 0;
+        while (t < 1.5) { yield; t += sim.dt; if (ai.resumed) { ai.resumed = false; break; } }
+        (ai as any).interruptible = false;
+      }
       const choice = chooseActivity(sim, a, p, v);
       switch (choice) {
         case 'climb': {
@@ -391,6 +399,25 @@ function groupPartner(sim: Sim, a: Agent): Agent | null {
   return null;
 }
 
+/** Someone in this agent's group is standing at a roped wall waiting for a belayer. */
+function partnerWaiting(sim: Sim, a: Agent): boolean {
+  for (const id of (a.ai as AgentAI).group) {
+    const b = sim.byId.get(id);
+    if (b && (b.ai as AgentAI).task === 'Waiting for a belay partner') return true;
+  }
+  return false;
+}
+
+/** A belay-certified member of the climber's group who is still in the gym, free or not. */
+function hasBelayPartner(sim: Sim, a: Agent): boolean {
+  const ai = a.ai as AgentAI;
+  for (const id of ai.group) {
+    const b = sim.byId.get(id);
+    if (b && (b.ai as AgentAI).person?.belayCert && !(b.ai as AgentAI).leaving) return true;
+  }
+  return false;
+}
+
 export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: number): Pick | null {
   const ai = a.ai as AgentAI;
   let best: Pick | null = null;
@@ -408,8 +435,8 @@ export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: 
     else if (disc === 'boulder') dw = 0.4 + p.prefBoulder;
     else if (disc === 'training') dw = A > 5 ? 0.3 + p.prefTrain * 1.2 : 0;
     else if (disc === 'autobelay') dw = kid ? 0.5 : 0.25 + p.prefRope * 0.9;
-    else if (disc === 'toprope') dw = (p.belayCert && groupPartner(sim, a)) || onlyWall !== undefined ? 0.4 + p.prefRope * 1.3 : 0;
-    else if (disc === 'lead') dw = p.canLead && groupPartner(sim, a) ? 0.4 + p.prefRope * 1.4 : 0;
+    else if (disc === 'toprope') dw = hasBelayPartner(sim, a) || onlyWall !== undefined ? 0.4 + p.prefRope * 1.3 : 0;
+    else if (disc === 'lead') dw = p.canLead && (hasBelayPartner(sim, a) || onlyWall !== undefined) ? 0.4 + p.prefRope * 1.4 : 0;
     if (kid && disc !== 'kids' && disc !== 'boulder' && disc !== 'autobelay') dw = 0;
     if (dw <= 0) continue;
     if ((disc === 'autobelay' || disc === 'toprope' || disc === 'lead') && !a.harness && !sim.hasService('harness') && p.membership === 'none') continue;
@@ -452,11 +479,35 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   const f = wallFrame(w);
   const laneU = (r.lane[0] + r.lane[1]) / 2;
   const base = wallBase(f, laneU, new V3(), 0.42);
+  // partnered roped routes: wait at the wall for the belayer to come free.
+  // While waiting this climber can be pulled away to belay their partner first.
+  // The belayer is claimed as soon as they are free, so nobody else takes them.
+  let belayer: Agent | null = null;
+  const partnered = roped && !auto && !(ai as any).instructorBelay;
+  const release = () => { if (belayer && !(ai as any).instructorBelay) (belayer.ai as AgentAI).climbDone = true; };
+  if (partnered) {
+    if (!groupPartner(sim, a)) {
+      ai.task = 'Waiting for a belay partner';
+      const wp = wallBase(f, laneU + (sim.rng.chance(0.5) ? -1.2 : 1.2), new V3(), 2.3);
+      if (!(yield* walkTo(sim, a, wp.x, wp.z, 40))) return false;
+      faceTo(a, base.x, base.z);
+      setAnim(a, 'idle');
+      (ai as any).interruptible = true;
+      const got = yield* waitUntil(sim, () => !!groupPartner(sim, a), 90);
+      (ai as any).interruptible = false;
+      if (!got) { return false; }
+    }
+    belayer = groupPartner(sim, a);
+    if (!belayer) { return false; }
+    const bi = belayer.ai as AgentAI;
+    bi.climbDone = false;
+    bi.interrupt = belayFor(sim, belayer, a, w, r);
+  }
   // queue behind someone already on it
   ai.task = `Heading to ${r.name}`;
   if (sim.routeUse.has(r.id) && sim.routeUse.get(r.id) !== a.id) {
     let q = sim.routeQueue.get(r.id); if (!q) sim.routeQueue.set(r.id, (q = []));
-    if (q.length >= 2) return false;
+    if (q.length >= 2) { release(); return false; }
     q.push(a.id);
     const wp = wallBase(f, laneU + (sim.rng.chance(0.5) ? -0.9 : 0.9), new V3(), 2.1);
     yield* walkTo(sim, a, wp.x, wp.z, 40);
@@ -465,14 +516,13 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     const got = yield* waitUntil(sim, () => { a.look = wallPoint(f, laneU, 2.2); setAnim(a, a.animVar % 3 === 0 ? 'phone' : 'idle'); return !sim.routeUse.has(r.id) || !sim.byId.has(sim.routeUse.get(r.id)!); }, 25 + p.patience * 25);
     a.look = null;
     const i = q.indexOf(a.id); if (i >= 0) q.splice(i, 1);
-    if (!got) { sat(v, 'crowding', -0.03); thought(a, v, 'The walls are too crowded.', 'wait'); return false; }
+    if (!got) { release(); sat(v, 'crowding', -0.03); thought(a, v, 'The walls are too crowded.', 'wait'); return false; }
   }
-  if (!sim.wallOpen(w) || !w.routes.includes(r)) return false;
+  if (!sim.wallOpen(w) || !w.routes.includes(r)) { release(); return false; }
   sim.routeUse.set(r.id, a.id);
   const ok = yield* walkTo(sim, a, base.x, base.z, 60);
-  if (!ok || !w.routes.includes(r) || !sim.wallOpen(w)) { sim.routeUse.delete(r.id); return false; }
+  if (!ok || !w.routes.includes(r) || !sim.wallOpen(w)) { release(); sim.routeUse.delete(r.id); return false; }
   // harness for roped routes
-  let belayer: Agent | null = null;
   if (roped) {
     if (!a.harness) {
       if (p.membership === 'none' && sim.hasService('harness')) sim.income('Harness hire', sim.st.prices.harnessHire);
@@ -480,11 +530,9 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
       a.harness = true;
     }
     if (!auto) {
-      belayer = (ai as any).instructorBelay ? sim.byId.get((ai as any).instructorBelay) ?? null : groupPartner(sim, a);
-      if (!belayer) { sim.routeUse.delete(r.id); return false; }
+      if ((ai as any).instructorBelay) belayer = sim.byId.get((ai as any).instructorBelay) ?? null;
+      if (!belayer || !sim.byId.has(belayer.id)) { sim.routeUse.delete(r.id); return false; }
       const bi = belayer.ai as AgentAI;
-      bi.climbDone = false;
-      if (!(ai as any).instructorBelay) bi.interrupt = belayFor(sim, belayer, a, w, r);
       const ready = yield* waitUntil(sim, () => (bi as any).belayReady === a.id, 40);
       if (!ready) { bi.climbDone = true; sim.routeUse.delete(r.id); return false; }
     }
@@ -611,6 +659,15 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   // step back off the base so the next climber can start
   const back = wallBase(f, laneU + sim.rng.range(-0.4, 0.4), new V3(), 1.3);
   yield* walkTo(sim, a, back.x, back.z, 10);
+  // swap over: stay tied in for a moment so the belayer can take a turn
+  if (belayer && !(ai as any).instructorBelay && p.belayCert) {
+    ai.task = 'Swapping over';
+    faceTo(a, base.x, base.z);
+    (ai as any).interruptible = true;
+    let t = 0;
+    while (t < 14) { yield; t += sim.dt; if (ai.resumed) { ai.resumed = false; break; } }
+    (ai as any).interruptible = false;
+  }
   return sent;
 }
 

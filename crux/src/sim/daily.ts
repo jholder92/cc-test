@@ -112,12 +112,14 @@ export function scheduleArrivals(sim: Sim, from: number) {
       people.push({ p, visit: newVisit(sim, p, m) });
       n--;
     }
+    // some groups of friends come specifically to rope climb together
+    if (groupKind === 'friends' && rng.chance(0.4)) for (const { p } of people) if (p.age >= 13 && p.ability > 1) { p.belayCert = true; p.prefRope = Math.max(p.prefRope, rng.range(0.5, 1)); }
     out.push({ minute: m, people });
   }
   // pair up members who climb with friends (roped partners)
-  const memArr = out.filter((a) => a.people.length === 1 && a.people[0].p.membership !== 'none' && a.people[0].p.prefRope > 0.5 && a.people[0].p.belayCert);
+  const memArr = out.filter((a) => a.people.length === 1 && a.people[0].p.membership !== 'none' && a.people[0].p.prefRope > 0.35 && a.people[0].p.belayCert);
   for (let i = 0; i + 1 < memArr.length; i += 2) {
-    if (!rng.chance(0.6)) continue;
+    if (!rng.chance(0.8)) continue;
     const a = memArr[i], b = memArr[i + 1];
     b.minute = a.minute + rng.range(0, 3);
     a.people.push(...b.people);

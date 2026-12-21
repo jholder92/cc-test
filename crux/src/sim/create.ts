@@ -45,7 +45,7 @@ export function makePerson(st: GameState, rng: RNG, kind: Person['kind'], opts: 
     social: rng.range(0.1, 1), patience: rng.range(0.25, 1), fitness: rng.range(0.3, 1), spend: rng.range(0.1, 1), priceSens: rng.range(0.1, 1),
     membership: opts.membership ?? 'none', memberSince: st.day, visitsPerWeek: 0, loyalty: rng.range(0.2, 0.7), satisfaction: 0.7,
     lastVisit: -99, visits: 0, groupId: opts.groupId ?? 0, kind, thoughts: [], sends: 0,
-    canLead: ability > 6 && rng.chance(0.4), belayCert: ability > 2.5 && rng.chance(0.55),
+    canLead: ability > 6 && rng.chance(0.4), belayCert: (ability > 1.5 && rng.chance(0.65)) || (kind === 'regular' && rng.chance(0.8)),
   };
   p.visitsPerWeek = p.membership !== 'none' ? clamp(rng.gauss(2.1, 0.8), 0.6, 5) : rng.range(0.05, 0.4);
   if (kind === 'pro') { p.canLead = true; p.belayCert = true; p.prefTrain = rng.range(0.5, 1); }

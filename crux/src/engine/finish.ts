@@ -76,7 +76,7 @@ void main() {
 }`;
 
 /** Adds the two lens passes to the camera; returns them for disposal. */
-export function finish(camera: Camera, strength = 1) {
+export function finish(camera: Camera, strength = 1, tiltShift = false) {
   const lang = camera.getEngine().isWebGPU ? ShaderLanguage.WGSL : ShaderLanguage.GLSL;
   const pass = (name: string, horizontal: boolean) => {
     const pp = new PostProcess(name, 'miniLens', {
@@ -90,10 +90,11 @@ export function finish(camera: Camera, strength = 1) {
       // scale with resolution so the look is the same on hi-dpi screens
       const k = h / 900;
       e.setFloat2('dir', horizontal ? k / w : 0, horizontal ? 0 : k / h);
-      e.setFloat('strength', strength);
+      e.setFloat('strength', tiltShift ? strength : 0);
       e.setFloat('grade', horizontal ? 0 : 1);
     };
     return pp;
   };
-  return [pass('Lens blur H', true), pass('Lens blur V + grade', false)];
+  // The tilt-shift blur is off by default; only the grade and vignette run.
+  return tiltShift ? [pass('Lens blur H', true), pass('Lens blur V + grade', false)] : [pass('Grade', false)];
 }

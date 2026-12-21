@@ -48,7 +48,7 @@ const TYPES: CarType[] = [
   },
 ];
 
-const PAINTS = ['#b7322c', '#1f3d66', '#d9d6cf', '#1d1e21', '#6f7a83', '#f2f1ec', '#3b4a3a', '#8a1f1f', '#2e5f8a', '#9a9da1', '#c9a227', '#4a2f2a'];
+const PAINTS = ['#d23a32', '#3f78c4', '#e8e4da', '#f4f2ec', '#9aa3ab', '#7fb7a4', '#e2b93b', '#5c8a5a', '#c8c3b8', '#e07a3a', '#6d8fb3', '#b9b2a6'];
 
 function interp(c: Ctrl, t: number) {
   if (t <= c[0][0]) return c[0][1];
@@ -139,7 +139,10 @@ function buildBody(ct: CarType, scene: Scene) {
   if (panel.length > 1) { sideBand(panel, 1); sideBand(panel, -1); }
   // roof: centred band from roof edge to centre line, mirrored
   const roofC = roof.map((r) => ({ z: r.z, pts: r.pts.slice().reverse(), col: r.col }));
+  const roofI0 = idx.length;
   band(roofC.map((r) => ({ ...r, pts: r.pts })), pos, idx, col, uv);
+  // reversing the profile flips the winding: swap it back so roof and hood normals face up
+  for (let i = roofI0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
   // end caps (fan)
   const cap = (pts: Pt[], z: number, front: boolean) => {
     const full: Pt[] = [];
@@ -237,10 +240,10 @@ export class CarPark {
       const m = new PBRMaterial(name, s); m.albedoColor = c; m.roughness = rough; m.metallic = metal; extra?.(m); return m;
     };
     const mats: CarMats = {
-      paint: pbr('carPaint', new Color3(1, 1, 1), 0.28, 0.35, (m) => { m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.8; m.clearCoat.roughness = 0.05; m.environmentIntensity = 0.9; m.backFaceCulling = false; }),
-      glass: pbr('carGlass', new Color3(0.02, 0.025, 0.03), 0.04, 0.7, (m) => { m.environmentIntensity = 1.4; m.backFaceCulling = false; }),
-      rubber: pbr('carRubber', new Color3(0.035, 0.035, 0.04), 0.85, 0),
-      alloy: pbr('carAlloy', new Color3(0.62, 0.63, 0.65), 0.3, 0.9),
+      paint: pbr('carPaint', new Color3(1, 1, 1), 0.42, 0, (m) => { m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.35; m.clearCoat.roughness = 0.05; m.environmentIntensity = 0.9; m.backFaceCulling = false; }),
+      glass: pbr('carGlass', new Color3(0.32, 0.42, 0.46), 0.12, 0, (m) => { m.environmentIntensity = 1.4; m.backFaceCulling = false; }),
+      rubber: pbr('carRubber', new Color3(0.09, 0.09, 0.1), 0.85, 0),
+      alloy: pbr('carAlloy', new Color3(0.72, 0.73, 0.75), 0.4, 0),
       head: pbr('carHead', new Color3(0.9, 0.9, 0.88), 0.15, 0.2, (m) => { m.emissiveColor = new Color3(0.25, 0.25, 0.23); }),
       tail: pbr('carTail', new Color3(0.55, 0.04, 0.04), 0.2, 0.1, (m) => { m.emissiveColor = new Color3(0.25, 0.01, 0.01); }),
     };

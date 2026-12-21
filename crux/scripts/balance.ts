@@ -35,7 +35,7 @@ const STRATS: Record<string, Strategy> = {
 const RESEARCH_PLAN: Record<string, string[]> = {
   local: ['r_membership', 'r_marketing', 'r_cafe', 'r_ropes', 'r_events', 'r_features', 'r_showers', 'r_holds2', 'r_settools', 'r_social', 'r_steep', 'r_coaching', 'r_brand'],
   urban: ['r_membership', 'r_marketing', 'r_showers', 'r_features', 'r_holds2', 'r_events', 'r_steep', 'r_settools', 'r_brand', 'r_coaching', 'r_social', 'r_roof', 'r_autobelay'],
-  mega: ['r_membership', 'r_cafe', 'r_marketing', 'r_fingerboard', 'r_features', 'r_events', 'r_steep', 'r_showers', 'r_holds2', 'r_lead', 'r_autobelay', 'r_strength', 'r_coaching', 'r_retail', 'r_settools', 'r_brand', 'r_social', 'r_kids', 'r_volumes', 'r_campus', 'r_roof', 'r_recovery', 'r_sponsor', 'r_energy'],
+  mega: ['r_membership', 'r_ropes', 'r_cafe', 'r_marketing', 'r_fingerboard', 'r_features', 'r_events', 'r_steep', 'r_showers', 'r_holds2', 'r_lead', 'r_autobelay', 'r_strength', 'r_coaching', 'r_retail', 'r_settools', 'r_brand', 'r_social', 'r_kids', 'r_volumes', 'r_campus', 'r_roof', 'r_recovery', 'r_sponsor', 'r_energy'],
   comp: ['r_events', 'r_settools', 'r_analytics', 'r_grades', 'r_features', 'r_volumes', 'r_compwall', 'r_marketing', 'r_membership', 'r_cafe', 'r_lead', 'r_campus', 'r_coaching', 'r_youth', 'r_boards', 'r_perf', 'r_compsetting', 'r_complead', 'r_showers', 'r_brand', 'r_sponsor', 'r_steep', 'r_roof'],
   community: ['r_membership', 'r_kids', 'r_marketing', 'r_events', 'r_access', 'r_social', 'r_ropes', 'r_features', 'r_cafe'],
   sandbox: ['r_membership', 'r_marketing', 'r_cafe', 'r_ropes', 'r_events'],
@@ -319,6 +319,7 @@ function decide() {
 const t0 = Date.now();
 const doneDay: Record<string, number> = {};
 let lastDay = -1;
+const climbTally: Record<string, number> = {}; const seenAg = new Set<number>(); const grp = { solo: 0, grouped: 0, withCert: 0, kids: 0 };
 const dbgTasks = new Map<string, number>(); const dbgDone = new Set<number>();
 while (st.day < DAYS) {
   if (st.day !== lastDay) {
@@ -336,6 +337,8 @@ while (st.day < DAYS) {
     console.error('  ', [...dbgTasks.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + '=' + v).join(' | '));
     dbgTasks.clear();
   }
+  if (process.env.DEBUG_CLIMB) for (const a of sim.agents) if (a.kind === 'customer' && !seenAg.has(a.id)) { seenAg.add(a.id); const ai = a.ai as any; const pp = ai.person; if (!pp) continue; if (pp.age < 13) { grp.kids++; continue; } if (!ai.group?.length) grp.solo++; else { grp.grouped++; if (ai.group.some((id: number) => sim.byId.get(id) && (sim.byId.get(id)!.ai as any).person?.belayCert)) grp.withCert++; } }
+  if (process.env.DEBUG_CLIMB) for (const a of sim.agents) { const c = a.climb as any; if (c && !c._n) { c._n = 1; const w = st.walls.find((x) => x.id === c.wallId); const d = w ? WALL_BY_ID[w.type].discipline : '?'; climbTally[d] = (climbTally[d] ?? 0) + 1; } }
   peakToday = Math.max(peakToday, sim.occupancyNow);
   minMoney = Math.min(minMoney, st.money);
 }
@@ -355,5 +358,6 @@ const res = {
     const r = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v)]).sort((a, b) => (b[1] as number) - (a[1] as number)));
     return { income: r(inc), expense: r(exp), visitorsPerDay: Math.round(m.reduce((s, d) => s + d.visitors, 0) / Math.max(1, m.length)) }; })(),
 };
+if (process.env.DEBUG_CLIMB) console.error('CLIMBS', JSON.stringify(climbTally), JSON.stringify(grp), 'walls', JSON.stringify(st.walls.map((w) => w.type)));
 console.log('RESULT ' + JSON.stringify(res));
 void contractsDone;
