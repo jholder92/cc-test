@@ -10,6 +10,13 @@ import { setWall } from './setting';
 
 export const SAVE_VERSION = 1;
 
+/** Chance that a climber of this kind and ability is a competent lead climber. */
+export function leadChance(kind: string, ability: number) {
+  if (ability < 3) return 0;
+  const base = ability >= 6 ? 0.8 : ability >= 4.5 ? 0.6 : 0.35;
+  return kind === 'regular' || kind === 'pro' ? Math.min(0.9, base + 0.15) : base;
+}
+
 export function defaultPrices(s: ScenarioDef): Prices {
   const k = s.priceTolerance;
   const r = (v: number) => Math.round(v * (0.85 + 0.15 * k));
@@ -45,10 +52,11 @@ export function makePerson(st: GameState, rng: RNG, kind: Person['kind'], opts: 
     social: rng.range(0.1, 1), patience: rng.range(0.25, 1), fitness: rng.range(0.3, 1), spend: rng.range(0.1, 1), priceSens: rng.range(0.1, 1),
     membership: opts.membership ?? 'none', memberSince: st.day, visitsPerWeek: 0, loyalty: rng.range(0.2, 0.7), satisfaction: 0.7,
     lastVisit: -99, visits: 0, groupId: opts.groupId ?? 0, kind, thoughts: [], sends: 0,
-    canLead: ability > 6 && rng.chance(0.4), belayCert: (ability > 1.5 && rng.chance(0.65)) || (kind === 'regular' && rng.chance(0.8)),
+    canLead: leadChance(kind, ability) > rng.next(), belayCert: (ability > 1.5 && rng.chance(0.65)) || (kind === 'regular' && rng.chance(0.8)),
   };
   p.visitsPerWeek = p.membership !== 'none' ? clamp(rng.gauss(2.1, 0.8), 0.6, 5) : rng.range(0.05, 0.4);
   if (kind === 'pro') { p.canLead = true; p.belayCert = true; p.prefTrain = rng.range(0.5, 1); }
+  if (p.canLead) p.belayCert = true;
   return p;
 }
 

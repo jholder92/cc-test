@@ -1,7 +1,7 @@
 // Persistent saves in localStorage (compressed via a compact JSON form of
 // routes) with an autosave slot and manual slots.
 import type { GameState } from './types';
-import { SAVE_VERSION } from './create';
+import { SAVE_VERSION, leadChance } from './create';
 
 const PREFIX = 'crux.save.';
 export interface SaveMeta { slot: string; gymName: string; scenarioId: string; day: number; money: number; reputation: number; savedAt: number; members: number }
@@ -13,6 +13,14 @@ function migrate(st: any): GameState {
   st.history ??= { members: [], rep: [], money: [] };
   st.flags ??= {};
   st.settingPolicy.auto ??= true;
+  // older saves made almost nobody a lead climber: re-roll once with the current odds
+  if (!st.flags.leadOdds2) {
+    for (const p of st.people ?? []) {
+      const h = ((p.id * 2654435761) >>> 0) / 4294967296;
+      if (!p.canLead && h < leadChance(p.kind, p.ability)) { p.canLead = true; p.belayCert = true; }
+    }
+    st.flags.leadOdds2 = 1;
+  }
   st.version = SAVE_VERSION;
   return st as GameState;
 }

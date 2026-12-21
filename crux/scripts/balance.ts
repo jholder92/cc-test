@@ -56,7 +56,7 @@ const seed = +(process.argv[4] ?? 1);
 const DAYS = +(process.argv[5] ?? 336);
 const quiet = !!process.env.QUIET;
 
-const { st } = newGame(scen, { seed });
+const { st } = newGame(scen, { seed, sandbox: process.env.SANDBOX ? { infiniteMoney: true, allUnlocked: true, difficulty: 1 } : undefined });
 const sim = new Sim(st);
 let quits = 0; const origNotify = sim.notify.bind(sim); (sim as any).notify = (k: any, t: string, ...r: any[]) => { if (/ quit$/.test(t)) quits++; return (origNotify as any)(k, t, ...r); };
 for (const k of Object.keys(st.prices) as (keyof GameState['prices'])[]) st.prices[k] = Math.round(st.prices[k] * strat.priceMul);
@@ -187,7 +187,7 @@ function decide() {
   const plots = st.lot.owned.filter(Boolean).length;
   const wantWalls = Math.ceil(plots * strat.wallsPerPlot * (st.lot.plotSize / 8) ** 2 * 0.9);
   if (st.walls.length < wantWalls && st.day - lastWallFail > 3) {
-    const plan = WALL_PLAN[scen] ?? WALL_PLAN.local;
+    const plan = process.env.WALLS ? process.env.WALLS.split(',') : WALL_PLAN[scen] ?? WALL_PLAN.local;
     for (let tries = 0; tries < plan.length; tries++) {
       const t = plan[(wallIdx + tries) % plan.length];
       if (!A.unlockedWall(sim, t).ok) continue;

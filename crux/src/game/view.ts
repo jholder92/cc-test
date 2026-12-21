@@ -50,6 +50,8 @@ export class GameView {
   private ropeSrc!: Mesh;
   private tapeSrc!: Mesh;
   private tapes: InstancedMesh[] = [];
+  private biner!: Mesh;
+  private biners: InstancedMesh[] = [];
   private ropes: InstancedMesh[] = [];
   /** soft contact shadow under every grounded person (one thin-instanced draw) */
   private feet: Mesh | null = null;
@@ -90,6 +92,13 @@ export class GameView {
     this.tapeSrc.material=this.mats.get('webbing');
     this.tapeSrc.isPickable=false;
     this.tapeSrc.setEnabled(false);
+    // carabiner on the belay loop: a stretched ring with a straight spine
+    this.biner = MeshBuilder.CreateTorus('carabiner', { diameter: 0.06, thickness: 0.009, tessellation: 14 }, scene);
+    this.biner.scaling.set(0.72, 1, 1.25);
+    this.biner.bakeCurrentTransformIntoVertices();
+    this.biner.material = this.mats.get('steelLight');
+    this.biner.isPickable = false;
+    this.biner.setEnabled(false);
     this.setSim(sim);
     window.addEventListener('resize', () => engine.resize());
   }
@@ -235,7 +244,40 @@ export class GameView {
   private updateRopes() {
     const sim = this.sim;
     const inUse = new Set<number>();
-    let ropes=0,tapes=0;
+    let ropes=0,tapes=0,biners=0;
+    const clip = (at: V3, toward: V3, nrm: V3) => {
+      let m = this.biners[biners++];
+      if (!m) { m = this.biner.createInstance('biner' + biners); m.isPickable = false; this.biners.push(m); }
+      m.setEnabled(true);
+      // long axis along the rope, gate facing out from the climber
+      const d = V3.sub(toward, at, new V3()).normalize();
+      m.position.set(at.x + d.x * 0.03, at.y + d.y * 0.03, at.z + d.z * 0.03);
+      m.lookAt(new Vector3(toward.x, toward.y, toward.z), 0, 0, 0);
+      m.rotate(new Vector3(0, 0, 1), Math.atan2(nrm.x, nrm.z) * 0 + Math.PI / 2);
+    };
+    /** Rope from the belay loop to the anchor, bent around the chest and past the head instead of through them. */
+    const route = (h: V3, anchor: V3, v: CharacterView, f: ReturnType<typeof wallFrame>, u: number, base: V3) => {
+      const s = (v as any).rig?.layout?.scaleY ?? 1;
+      const at = (y: number) => wallNormal(f, u, Math.max(0, Math.min(f.length, y - base.y)));
+      const chest = v.jointWorld(3, new V3());
+      const head = v.jointWorld(5, new V3()).addScaled(new V3(0, 1, 0), 0.12 * s);
+      const pts: V3[] = [h];
+      const bodies: [V3, number, boolean][] = [[chest, 0.17 * s, false], [head, 0.27 * s, true]];
+      for (const [c, r, side] of bodies) {
+        if (c.y <= pts[pts.length - 1].y + 0.05 || c.y >= anchor.y) continue;
+        const a0 = pts[pts.length - 1];
+        // distance from the body to the straight rope
+        const ab = V3.sub(anchor, a0, new V3()); const t = Math.max(0, Math.min(1, V3.sub(c, a0, new V3()).dot(ab) / Math.max(1e-6, ab.dot(ab))));
+        const q = a0.clone().addScaled(ab, t);
+        if (Math.hypot(q.x - c.x, q.y - c.y, q.z - c.z) > r + 0.02) continue;
+        const n = at(c.y);
+        const wp = c.clone().addScaled(n, -(side ? r * 0.55 : r + 0.025));
+        if (side) { const right = new V3(n.z, 0, -n.x).normalize(); wp.addScaled(right, r * 0.85); }
+        pts.push(wp);
+      }
+      pts.push(anchor);
+      return pts;
+    };
     const seg = (a: V3, b: V3, tape=false) => {
       const pool=tape?this.tapes:this.ropes;
       const index=tape?tapes++:ropes++;
@@ -267,18 +309,27 @@ export class GameView {
       const u = (rr.r.lane[0] + rr.r.lane[1]) / 2;
       const anchor = c.auto ? autoAnchor(f,u) : wallPoint(f, u, f.length - 0.15).addScaled(wallNormal(f, u, f.length - 0.15), 0.08);
       const h = v.harnessWorld.lenSq() > 0 ? v.harnessWorld.clone() : wallBase(f, u, new V3(), 0.42).addScaled(new V3(0, 1, 0), 1);
-      if (c.phase === 'approach' || c.phase === 'mount') { h.copy(wallBase(f, u, new V3(), 0.42)); h.y += 0.95; }
+      const foot = wallBase(f, u, new V3(), 0.42);
+      // before the pose has caught up (first frame, or a stale value from the last climb)
+      // the harness can be metres away: keep the rope on this lane instead of swinging wide
+      let near = 1e9;
+      for (let k = 0; k <= 10; k++) { const p = wallPoint(f, u, (f.length * k) / 10); near = Math.min(near, Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z)); }
+      const far = near > 2.2;
+      if (c.phase === 'approach' || c.phase === 'mount' || far) { h.copy(foot); h.y += 0.95; }
       if (WALL_BY_ID[w.type].discipline === 'lead' && !c.topped && c.phase !== 'lower' && c.phase !== 'land') {
         // lead: rope runs up through clipped quickdraws only
         const clipped = rr.r.beta.slice(0, c.step).filter((b) => b.clip !== undefined).length;
         let last = h;
         const qds = rr.r.quickdraws.slice(0, clipped).map((s) => wallPoint(f, u + 0.18, s).addScaled(wallNormal(f, u, s), 0.06)).reverse();
+        clip(h, qds[0] ?? anchor, wallNormal(f, u, Math.max(0, h.y - foot.y)));
         for (const q of qds) { seg(last, q); last = q; }
         const b = sim.byId.get(c.belayerId);
         if (b) { const bv = this.views.get(b.id); if (bv) seg(last, bv.jointWorld(13, new V3())); }
         continue;
       }
-      seg(h, anchor,c.auto);
+      const path = route(h, anchor, v, f, u, foot);
+      for (let k = 0; k + 1 < path.length; k++) seg(path[k], path[k + 1], c.auto);
+      clip(h, path[1], wallNormal(f, u, Math.max(0, h.y - foot.y)));
       inUse.add(rr.r.id);
       if (!c.auto) {
         const b = sim.byId.get(c.belayerId);
@@ -289,6 +340,7 @@ export class GameView {
     this.walls.setClipped(inUse);
     for (let i = ropes; i < this.ropes.length; i++) this.ropes[i].setEnabled(false);
     for (let i=tapes;i<this.tapes.length;i++) this.tapes[i].setEnabled(false);
+    for (let i = biners; i < this.biners.length; i++) this.biners[i].setEnabled(false);
   }
 
   // ------------------------------------------------------------ build ghost

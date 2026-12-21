@@ -46,6 +46,8 @@ export class ClimbAnimator {
   releaseVel = new V3();
   lastPhase = '';
   hasPelvis = false;
+  /** the landing follows a lower-off, so it starts from the harness, not a fall */
+  landFromRope = false;
   freeFoot = [0, 0];
   private c = [0, 0, 0, 0];
   private c2 = [0, 0, 0, 0];
@@ -289,7 +291,8 @@ export class ClimbAnimator {
     const headW = pel.clone().addScaled(chestUp, 0.62 * s);
     const ld = V3.sub(lookW, headW, new V3());
     rig.look(this.dirLocal(g, ld), 1, this.dirLocal(g, chestUp.clone()));
-    this.harnessW.copy(pel).addScaled(n, 0.12 * s).addScaled(WUP, -0.03);
+    // belay loop: front of the harness, between the hips and the wall
+    this.harnessW.copy(pel).addScaled(n, -0.15 * s).addScaled(WUP, -0.05 * s);
     this.lastPhase = ph;
     return res;
   }
@@ -301,6 +304,7 @@ export class ClimbAnimator {
     if (this.lastPhase !== ph && ph !== 'land') {
       this.released.copy(this.pelvisW.lenSq() > 0 ? this.pelvisW : g.root.clone().addScaled(WUP, 1.5));
       sess.releaseY = this.released.y;
+      this.landFromRope = false;
     }
     if (ph !== 'land') this.lastPhase = ph;
     const n = wallNormal(g.frame, g.laneU, 1);
@@ -315,7 +319,7 @@ export class ClimbAnimator {
       pel.copy(this.released).addScaled(WUP, -0.5 * 9.81 * t * t).addScaled(n, (ph === 'jump' ? 0.45 : 0.6) * (t / T));
     } else {
       const lt = ph === 'land' ? sess.t : t - T;
-      pel.copy(this.released).addScaled(n, ph === 'jump' ? 0.45 : 0.6);
+      pel.copy(this.released).addScaled(n, this.landFromRope ? 0 : ph === 'jump' ? 0.45 : 0.6);
       crouch = lt < 0.15 ? smooth(lt / 0.15) : 1 - smooth((lt - 0.35) / 0.8) * (ph === 'jump' ? 1 : 0.4);
       pel.y = standY - crouch * 0.42 * s;
     }
@@ -371,5 +375,8 @@ export class ClimbAnimator {
     }
     rig.look(this.dirLocal(g, WUP.clone().scale(-0.7).addScaled(n, 1).addScaled(right, Math.sin(time * 0.5 + seed) * 0.5)), 1);
     this.harnessW.copy(pel).addScaled(fwd, 0.12 * s);
+    // the landing that follows starts from here
+    this.released.copy(pel); sess.releaseY = pel.y;
+    this.landFromRope = true; this.lastPhase = sess.phase;
   }
 }

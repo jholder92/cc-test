@@ -436,7 +436,7 @@ export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: 
     else if (disc === 'training') dw = A > 5 ? 0.3 + p.prefTrain * 1.2 : 0;
     else if (disc === 'autobelay') dw = kid ? 0.5 : 0.25 + p.prefRope * 0.9;
     else if (disc === 'toprope') dw = hasBelayPartner(sim, a) || onlyWall !== undefined ? 0.4 + p.prefRope * 1.3 : 0;
-    else if (disc === 'lead') dw = p.canLead && (hasBelayPartner(sim, a) || onlyWall !== undefined) ? 0.4 + p.prefRope * 1.4 : 0;
+    else if (disc === 'lead') dw = p.canLead && (hasBelayPartner(sim, a) || onlyWall !== undefined) ? 0.7 + p.prefRope * 1.8 : 0;
     if (kid && disc !== 'kids' && disc !== 'boulder' && disc !== 'autobelay') dw = 0;
     if (dw <= 0) continue;
     if ((disc === 'autobelay' || disc === 'toprope' || disc === 'lead') && !a.harness && !sim.hasService('harness') && p.membership === 'none') continue;

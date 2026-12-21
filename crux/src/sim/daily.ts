@@ -113,7 +113,7 @@ export function scheduleArrivals(sim: Sim, from: number) {
       n--;
     }
     // some groups of friends come specifically to rope climb together
-    if (groupKind === 'friends' && rng.chance(0.4)) for (const { p } of people) if (p.age >= 13 && p.ability > 1) { p.belayCert = true; p.prefRope = Math.max(p.prefRope, rng.range(0.5, 1)); }
+    if (groupKind === 'friends' && rng.chance(0.4)) for (const { p } of people) if (p.age >= 13 && p.ability > 1) { p.belayCert = true; p.prefRope = Math.max(p.prefRope, rng.range(0.5, 1)); if (p.ability > 3 && rng.chance(0.5)) p.canLead = true; }
     out.push({ minute: m, people });
   }
   // pair up members who climb with friends (roped partners)
