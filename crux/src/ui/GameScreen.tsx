@@ -12,7 +12,7 @@ import * as A from '../sim/actions';
 import { saveGame, recordScenarioStars } from '../sim/save';
 import { audio } from '../audio/audio';
 import { V3 } from '../util/math';
-import { TopBar, Toolbar, MenuBar, Toasts, DilemmaModal, ToolHint, CameraPad, type PanelId } from './hud';
+import { TopBar, CashBar, Objectives, RadialMenu, MenuBar, Toasts, DilemmaModal, ToolHint, CameraPad, type PanelId } from './hud';
 import { BuildDrawer } from './BuildDrawer';
 import { Inspector } from './Inspector';
 import { Panel } from './panels/Panel';
@@ -60,6 +60,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
   const [selection, setSelection] = useState<Selection>(null);
   const [panel, setPanel] = useState<{ id: PanelId; tab?: string } | null>(null);
   const [drawer, setDrawer] = useState<'build' | 'walls' | 'zones' | null>(null);
+  const [drawerCat, setDrawerCat] = useState<string | undefined>(undefined);
   const [toasts, setToasts] = useState<(GameMessage & { t: number })[]>([]);
   const [banner, setBanner] = useState<string | null>(null);
   const dragRef = useRef<{ x: number; z: number } | null>(null);
@@ -344,9 +345,13 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
         <div ref={tipRef} className="cursor-tip" style={{ display: 'none' }} />
         {ctx && <>
           <TopBar ctx={ctx} />
-          <Toolbar ctx={ctx} drawer={drawer} setDrawer={(d) => { setDrawer(d); if (d) setPanel(null); }} />
+          <CashBar ctx={ctx} />
+          {!panel && <Objectives ctx={ctx} />}
+          <RadialMenu ctx={ctx} drawer={drawer === 'walls' ? 'walls:' + (drawerCat ?? 'Bouldering') : drawer} panel={panel?.id ?? null}
+            setDrawer={(d, cat) => { setDrawer(d); setDrawerCat(cat); if (d) setPanel(null); }}
+            setPanel={(p) => { setPanel(p ? { id: p } : null); if (p) setDrawer(null); }} />
           <MenuBar ctx={ctx} panel={panel?.id ?? null} setPanel={(p) => { setPanel(p ? { id: p } : null); if (p) setDrawer(null); }} />
-          {drawer && <BuildDrawer ctx={ctx} mode={drawer} close={() => { setDrawer(null); setTool({ kind: 'select' }); }} />}
+          {drawer && <BuildDrawer key={drawer + (drawerCat ?? '')} ctx={ctx} mode={drawer} initialCat={drawerCat} close={() => { setDrawer(null); setTool({ kind: 'select' }); }} />}
           {!drawer && selection && <Inspector ctx={ctx} />}
           {panel && <Panel ctx={ctx} id={panel.id} tab={panel.tab} close={() => setPanel(null)} />}
           <ToolHint ctx={ctx} />

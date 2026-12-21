@@ -151,7 +151,7 @@ export function createMaterials(scene: Scene): MatLib {
   led.emissiveIntensity = 1.6;
   photo('ground', 'asphalt', { scale: 1, rough: 1, env: 0.25 });
   photo('road', 'asphalt', { scale: 1, rough: 1, env: 0.25, tint: new Color3(0.7, 0.7, 0.72) });
-  photo('paving', 'paving', { scale: 1, rough: 1, env: 0.3 });
+  photo('paving', 'paving', { scale: 1, rough: 1, env: 0.3, tint: new Color3(0.96, 1.0, 1.08) });
   photo('grass', 'grass', { scale: 100, rough: 1, env: 0.15, tint: new Color3(0.8, 1.25, 0.5) });
   mk('foliage', { color: new Color3(0.2, 0.32, 0.14), rough: 0.9, env: 0.15 });
   mk('ceramic', { color: new Color3(0.95, 0.95, 0.95), rough: 0.15, env: 0.8 });

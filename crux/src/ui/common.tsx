@@ -44,6 +44,8 @@ export const ICONS: Record<string, ReactNode> = {
   settings: <><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.8" />{P('M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1')}</>,
   save: <>{P('M5 3h11l3 3v15H5z')}{P('M8 3v5h7V3M8 21v-7h8v7')}</>,
   messages: <>{P('M4 5h16v11H8l-4 4z')}</>,
+  ropes: <>{P('M8 3c0 6 8 6 8 12s-4 6-4 6')}{P('M5 3h6')}<circle cx="12" cy="21" r="1.2" fill="currentColor" /></>,
+  hang: <>{P('M3 7h18v5H3z')}{P('M7 9.5h2M11 9.5h2M15 9.5h2')}{P('M5 12v4M19 12v4')}</>,
   pause: <>{P('M8 5v14M16 5v14')}</>,
   play: <path d="M7 5l12 7-12 7z" fill="currentColor" />,
   eye: <>{P('M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z')}<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.8" /></>,

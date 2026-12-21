@@ -1,7 +1,8 @@
 // GameView: connects the simulation to the 3D scene. Owns the engine, camera,
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
-import { Color3, Matrix, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Vector3, type AbstractEngine, type InstancedMesh, type AbstractMesh } from '@babylonjs/core';
+import { Color3, Matrix, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, TransformNode, Vector3, type AbstractEngine, type InstancedMesh, type AbstractMesh } from '@babylonjs/core';
+import { Contact } from '../engine/contact';
 import { createEngine } from '../engine/engine';
 import { setupScene, type SceneRig } from '../engine/sceneSetup';
 import { CameraController, DOLLY } from '../engine/camera';
@@ -50,6 +51,10 @@ export class GameView {
   private tapeSrc!: Mesh;
   private tapes: InstancedMesh[] = [];
   private ropes: InstancedMesh[] = [];
+  /** soft contact shadow under every grounded person (one thin-instanced draw) */
+  private feet: Mesh | null = null;
+  private feetBuf = new Float32Array(16 * 64);
+  private footTmp = new V3();
   private selBox: Mesh | null = null;
   quality: 'low' | 'medium' | 'high' = 'medium';
   kind: string = '';
@@ -96,10 +101,11 @@ export class GameView {
     this.layoutSeen = -1; this.routeSeen = -1;
     const st = sim.st;
     this.cam.bounds = { minX: 0, maxX: st.lot.w, minZ: 0, maxZ: st.lot.h };
-    let cx = 0, cz = 0, n = 0;
-    for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (st.lot.owned[Math.floor(z / st.lot.plotSize) * Math.floor(st.lot.w / st.lot.plotSize) + Math.floor(x / st.lot.plotSize)]) { cx += x; cz += z; n++; }
-    this.cam.focus(cx / n + 0.5, cz / n + 0.5, (Math.sqrt(n) * 1.12 + 8) * Math.max(1, 1.55 / this.engine.getAspectRatio(this.cam.cam)));
-    this.cam.alpha = 2.12; this.cam.beta = 0.94;
+    let x0 = st.lot.w, x1 = 0, z0 = st.lot.h, z1 = 0;
+    for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (st.lot.owned[Math.floor(z / st.lot.plotSize) * Math.floor(st.lot.w / st.lot.plotSize) + Math.floor(x / st.lot.plotSize)]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); }
+    // Hero framing: ~45° tilt from a front corner, the building filling the view.
+    this.cam.alpha = 2.12; this.cam.beta = 0.84;
+    this.cam.fitBox(x0, x1, z0, z1, 6.5, this.engine.getAspectRatio(this.cam.cam), 0.97);
     this.cam.cam.alpha = this.cam.alpha; this.cam.cam.beta = this.cam.beta; this.cam.cam.radius = this.cam.radius * DOLLY;
     this.cam.cam.target.copyFrom(this.cam.target); this.cam.cam.target.y = this.cam.focusHeight;
   }
@@ -131,6 +137,7 @@ export class GameView {
     // camera & cutaway
     this.cam.update(dt);
     const c = this.cam.cam;
+    this.rig.fitShadows(c.radius);
     this.building.applyCutaway(Math.cos(c.alpha), Math.sin(c.alpha));
     // time of day
     const minute = st.minute;
@@ -173,6 +180,41 @@ export class GameView {
       v.setOutline(this.selection?.kind === 'agent' && this.selection.id === a.id);
     }
     for (const [id, v] of this.views) if (!seen.has(id)) { v.dispose(); this.views.delete(id); }
+    this.updateFootShadows();
+  }
+
+  private updateFootShadows() {
+    if (!this.feet) {
+      const c = new Contact();
+      c.oval(0, 0, 0, 1, 1, 0.5);
+      const holder = new TransformNode('footShadows', this.rig.scene);
+      const m = c.build(holder);
+      const mat = new StandardMaterial('footShadowMat', this.rig.scene);
+      mat.disableLighting = true; mat.backFaceCulling = false; mat.emissiveColor = Color3.White();
+      mat.disableDepthWrite = true; mat.zOffset = -2;
+      m.material = mat;
+      m.alwaysSelectAsActiveMesh = true;
+      this.feet = m;
+    }
+    let n = 0;
+    const p = this.footTmp;
+    for (const a of this.sim.agents) {
+      if (!a.visible) continue;
+      const v = this.views.get(a.id);
+      if (!v) continue;
+      if (a.anim === 'climb' && a.climb && a.climb.phase !== 'approach') continue; // on the wall
+      v.pelvisWorld(p);
+      const sitting = a.anim === 'sit' || a.anim === 'eat' || a.anim === 'matsit' || a.anim === 'desk';
+      const k = sitting ? 0.42 : 0.3;
+      if ((n + 1) * 16 > this.feetBuf.length) { const b = new Float32Array(this.feetBuf.length * 2); b.set(this.feetBuf); this.feetBuf = b; }
+      const o = n * 16, f = this.feetBuf;
+      f.fill(0, o, o + 16);
+      f[o] = k; f[o + 5] = 1; f[o + 10] = k * 0.85; f[o + 15] = 1;
+      f[o + 12] = p.x; f[o + 13] = Math.max(0, a.y) + 0.018; f[o + 14] = p.z;
+      n++;
+    }
+    this.feet.thinInstanceSetBuffer('matrix', this.feetBuf.subarray(0, Math.max(1, n) * 16), 16, false);
+    this.feet.thinInstanceCount = n;
   }
 
   private makeView(a: Agent) {

@@ -26,18 +26,41 @@ Append a query to the local root URL. The reference hall is a staged scene made 
 | Character lineup | `?bench&solo=idle&n=5&seed=4&speed=0&tx=4.62&ty=0.91&tz=8&r=3.25&b=1.4&a=1.39` |
 | Gate and pads | `?bench&auto&solo=idle&speed=0&tx=21.52&ty=0.55&tz=2.52&r=4.76&b=1.04&a=1.15` |
 | Pad stitching and chalk | `?bench&solo=idle&speed=0&tx=10.15&ty=0.24&tz=4.61&r=4.22&b=1.01&a=1.98` |
+| Main isometric study | `?view=showcase&shot=iso&speed=0` |
+| Triangle pads and auto-belay | `?view=showcase&shot=pads&speed=0` |
+| Climber close-up | `?view=showcase&shot=climber&speed=0` |
 | Simulation in progress | `?view=urban&webgpu&t=600&speed=1` |
+
+Add `&webgl` to any query to force the WebGL2 path.
 
 Right-drag or use the orbit controls to inspect the models. Remove `&high` to use medium quality. Remove `&speed=0` to let pose animations run. Use `?bench` for moving climbing tests. The showcase holds people in assigned positions.
 
+## Render graph
+
+`src/engine/sceneSetup.ts` builds the passes in this order:
+
+1. **Shadows.** A 3-cascade `CascadedShadowGenerator` (2 on Low) with stabilised cascades, depth clamp, a 12% blend band and PCF filtering. Bias is slope-scaled and normal-offset from the world size of a shadow texel. `fitShadows()` follows the camera distance so close-ups keep sharp shadows. A single PCF `ShadowGenerator` is the fallback where CSM is unsupported.
+2. **Forward PBR.** Architecture, walls and volumes are flat-faceted. Characters and props use smooth normals. Holds, mats and furniture are instanced.
+3. **Ambient occlusion.** SSAO2 at half (Medium) or three-quarter (High) resolution. It sits on top of the baked seam and contact darkening in the procedural textures and the `Contact` decals. Foot contact ovals are drawn as one thin-instanced mesh under every standing or sitting visitor.
+4. **Fake global illumination.** Sun #FFF4E6 from (0.6, −0.8, −0.4), sky hemisphere #D6E4F0 with a warm ground colour, and a shadowless warm bounce light (#DFC6A6) from below the floor plane. All three follow the time of day.
+5. **Ropes and cables.** These are drawn as geometry by the wall renderer. There is no separate line pass.
+6. **Post chain.** MSAA ×4 and a half-float HDR target where available. Next come highlight-only bloom (threshold 0.92) and ACES tone mapping at exposure 1.32 and contrast 1.12. Last is the two-pass `miniLens` shader in `src/engine/finish.ts`, written in WGSL and GLSL: a separable 5-tap tilt-shift blur weighted towards the top band and lower-left corner, then a split-tone grade, ×1.08 saturation and a faint vignette. Its uniforms are `dir`, `strength` and `grade`. Babylon creates the bind groups; there are no hand-written bind group layouts.
+7. **HUD.** React DOM layered above the canvas, so text is never blurred. The objectives card can be collapsed, and its state is remembered.
+
+The probed capabilities are logged as `[render] …` and exposed as `window.__renderCaps`. They cover API, CSM, SSAO, half-float and float targets, MSAA, and notes on any fallback taken.
+
 ## Rendering notes
 
-- The camera has an 18° field of view. A distance conversion preserves the zoom units used by the controls. The normal gameplay camera starts higher than the hall study to keep the building grid easy to read.
-- The engine uses warm directional daylight, blue skylight and sand-coloured ground bounce. Shadow bias scales with the world size of a shadow texel. Medium uses a 2048² PCF map. High uses 4096² and enables SSAO2 when supported. Low reduces resolution and shadow refresh. The finishing shader applies a light grade, vignette and screen-edge blur after ACES. HTML controls remain sharp.
+- The camera has an 18° field of view and a 0.84 rad tilt. The gameplay camera calls `fitBox()` on the owned lot, so the gym fills the frame and the street stays a thin margin. Unowned land is light paving with a few parked cars rather than open tarmac.
 - Canvas generators supply mipmapped colour and linear roughness maps. The wood panels also have normal detail. Wall paint tints the birch and colours the perimeter trim. Hand and foot holds retain their simulation coordinates. Decorative volumes move or shrink to avoid covering usable holds and may be omitted where there is no clearance.
-- The procedural characters use the existing joint hierarchy, animation states and inverse kinematics. Their smooth skinned meshes include tapered clothing, shaped faces, footwear and rounded hair. The fingerboard pose accounts for the larger head and new grip depth.
-- Lighting, geometry and automatic cutaways are driven by the current layout. The street structures are decorative, have no gameplay footprint and cannot be picked.
+- The procedural characters use the existing joint hierarchy, animation states and inverse kinematics. Their smooth skinned meshes include tapered clothing, shaped faces, footwear and rounded hair.
+
+## Known limitations
+
+- Global illumination is approximated with a fill light. There are no light probes, compute GI or ray-traced reflections.
+- AO is SSAO2 rather than GTAO, and soft shadows are PCF rather than PCSS.
+- The pipeline is built on Babylon's engine-agnostic post-process API. It runs on WebGPU when the browser exposes an adapter and on WebGL2 otherwise. The WebGPU pixel output was not captured in testing (see below).
 
 ## Verification
 
-Run `npm run typecheck` and `npm run build`. The original balance script can be exercised with `npm run balance -- local balanced 3 7`. Visual checks used headless Chromium with software WebGPU. Test frame rate on the intended device, especially with High quality or a crowded gym. A desktop hardware GPU and every possible combination of layout, outfit and moving pose were outside the test coverage.
+Run `npm run typecheck` and `npm run build`. The original balance script can be exercised with `npm run balance -- local balanced 3 7`. Visual checks used headless Chromium on WebGL2 (SwiftShader). Software WebGPU crashes the headless browser in the test container, so WebGPU frames still need a check on real hardware. Test frame rate on the intended device, especially with High quality or a crowded gym. A desktop hardware GPU and every possible combination of layout, outfit and moving pose were outside the test coverage.

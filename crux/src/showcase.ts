@@ -157,6 +157,9 @@ export async function showcase(canvas: HTMLCanvasElement, q: URLSearchParams) {
   // Optional still-study angles use the regular orbit controls after load.
   const angles: Record<string, number[]> = {
     hall: [10, 4.9, 10, 60.84, 1.29, 2.34],
+    iso: [10.2, 2.2, 10.4, 74, 0.82, 2.2],
+    pads: [15.2, 0.6, 16.4, 11, 1.02, 2.5],
+    climber: [10.45, 0.9, 10.4, 7.5, 1.18, 2.3],
     training: [3.15, 2.42, 2.6, 20.34, 1.265, 2.04],
     ropes: [16.4, 3.75, 12.54, 26, 1.41, 2.64],
     boulder: [10, 2.3, 2.4, 20, 1.36, 1.9],

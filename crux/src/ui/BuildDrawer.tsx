@@ -22,9 +22,9 @@ function WallProfileIcon({ def }: { def: WallTypeDef }) {
   return <svg width="40" height="40" viewBox="0 0 40 40"><line x1="2" x2="38" y1="36.5" y2="36.5" stroke="var(--text-3)" /><polyline points={P} fill="none" stroke="var(--accent)" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" /></svg>;
 }
 
-export function BuildDrawer({ ctx, mode, close }: { ctx: Ctx; mode: 'build' | 'walls' | 'zones'; close: () => void }) {
+export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 'build' | 'walls' | 'zones'; close: () => void; initialCat?: string }) {
   const { sim } = ctx;
-  const [cat, setCat] = useState<string>(mode === 'walls' ? 'Bouldering' : 'Reception');
+  const [cat, setCat] = useState<string>(initialCat ?? (mode === 'walls' ? 'Bouldering' : 'Reception'));
   const [color, setColor] = useState(WALL_PALETTES[0].color);
   const t = ctx.tool;
   const title = mode === 'walls' ? 'Climbing walls' : mode === 'build' ? 'Facilities' : 'Rooms & layout';

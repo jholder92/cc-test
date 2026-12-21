@@ -150,7 +150,8 @@ export class BuildingRenderer {
     pave.quad([0, 0, 0], [0, 0, H], [W, 0, H], [W, 0, 0], 0, 1, 0, 0.25);
     const pm = pave.build('lot', s, this.root);
     pm.position.y = -0.005;
-    pm.material = this.mats.get('ground');
+    // unbuilt plots read as a pale paved yard so the warehouse carries the frame
+    pm.material = this.mats.get('paving');
     pm.receiveShadows = true; pm.isPickable = true; pm.metadata = { kind: 'ground' };
     this.meshes.push(pm);
     // road along the front of the lot, with a pavement between it and the lot
@@ -350,8 +351,9 @@ export class BuildingRenderer {
       let blocked = false;
       for (let ddz = -1; ddz <= 6; ddz++) for (let ddx = -1; ddx <= 3; ddx++) if (isOwned(st, fx + ddx, fz + ddz)) blocked = true;
       if (blocked || Math.hypot(x - ep.outside.x, z - ep.outside.z) < 7) continue;
+      // sparse parking: a few cars by the street, not a sea of them
+      if (z < H - 14 || ((fx * 7 + fz * 13 + ci) % 3) !== 0) { ci++; continue; }
       lines.box(x - 0.05, 0.005, z, x + 0.05, 0.012, z + 5, 1);
-      if (((fx * 7 + fz * 13 + ci) % 3) === 0) { ci++; continue; }
       // nose in or reversed in, slightly off-centre like real parking
       const flip = ((fx * 3 + fz) % 4) === 0;
       this.cars.add(x + 1.35 + (((fx * 13) % 7) - 3) * 0.03, z + 2.5 + (flip ? -0.15 : 0.15), (flip ? Math.PI : 0) + (((fx + fz) % 5) - 2) * 0.012, fx * 131 + fz * 17);

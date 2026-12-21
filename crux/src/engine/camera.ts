@@ -144,6 +144,27 @@ export class CameraController {
     this.follow = null;
   }
 
+  /** Hero framing: set target and zoom so a box (the building) fills the view
+   *  at the current alpha/beta, with a small margin for the HUD. */
+  fitBox(x0: number, x1: number, z0: number, z1: number, h: number, aspect: number, margin = 1.06) {
+    const a = this.alpha, b = this.beta;
+    const d = [Math.cos(a) * Math.sin(b), Math.cos(b), Math.sin(a) * Math.sin(b)];
+    const r = [-Math.sin(a), 0, Math.cos(a)];
+    const u = [d[1] * r[2] - d[2] * r[1], d[2] * r[0] - d[0] * r[2], d[0] * r[1] - d[1] * r[0]];
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, cy = h * 0.3;
+    let hu = 0, hr = 0;
+    for (const x of [x0, x1]) for (const y of [0, h]) for (const z of [z0, z1]) {
+      const v = [x - cx, y - cy, z - cz];
+      hr = Math.max(hr, Math.abs(v[0] * r[0] + v[1] * r[1] + v[2] * r[2]));
+      hu = Math.max(hu, Math.abs(v[0] * u[0] + v[1] * u[1] + v[2] * u[2]));
+    }
+    const t = Math.tan(this.cam.fov / 2);
+    const dist = Math.max(hu / t, hr / (t * aspect)) * margin;
+    this.target.set(cx, 0, cz);
+    this.radius = clamp(dist / DOLLY, CameraController.MIN_R, CameraController.MAX_R);
+    this.follow = null;
+  }
+
   focus(x: number, z: number, radius?: number) { this.target.set(x, 0, z); if (radius) this.radius = radius; this.follow = null; }
 
   update(dt: number) {
