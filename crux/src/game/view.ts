@@ -4,14 +4,14 @@
 import { Color3, Matrix, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Vector3, type AbstractEngine, type InstancedMesh, type AbstractMesh } from '@babylonjs/core';
 import { createEngine } from '../engine/engine';
 import { setupScene, type SceneRig } from '../engine/sceneSetup';
-import { CameraController } from '../engine/camera';
+import { CameraController, DOLLY } from '../engine/camera';
 import { createMaterials, type MatLib } from '../engine/materials';
+import { autoAnchor } from '../world/padding';
 import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
 import { PropRenderer } from '../world/props';
 import { CharacterView } from '../character/characterView';
 import { generateAppearance } from '../character/appearance';
-import { avatarLib } from '../character/avatars';
 import type { Sim } from '../sim/sim';
 import type { Agent } from '../sim/agentTypes';
 import { OBJ_BY_ID } from '../content/objects';
@@ -47,6 +47,8 @@ export class GameView {
   private layoutSeen = -1;
   private routeSeen = -1;
   private ropeSrc!: Mesh;
+  private tapeSrc!: Mesh;
+  private tapes: InstancedMesh[] = [];
   private ropes: InstancedMesh[] = [];
   private selBox: Mesh | null = null;
   quality: 'low' | 'medium' | 'high' = 'medium';
@@ -67,11 +69,10 @@ export class GameView {
     this.rig = setupScene(engine);
     const scene = this.rig.scene;
     this.cam = new CameraController(scene, canvas);
-    void avatarLib.ensure(scene);
     this.mats = createMaterials(scene);
     this.walls = new WallRenderer(scene, this.mats, this.rig.shadow);
     this.building = new BuildingRenderer(scene, this.mats, this.rig.shadow);
-    this.props = new PropRenderer(scene, this.rig.shadow);
+    this.props = new PropRenderer(scene, this.rig.shadow, this.mats);
     this.quality = quality;
     this.rig.setQuality(quality, this.cam.cam);
     this.ghostOk = new StandardMaterial('ghostOk', scene); this.ghostOk.diffuseColor = new Color3(0.3, 0.9, 0.5); this.ghostOk.emissiveColor = new Color3(0.1, 0.4, 0.2); this.ghostOk.alpha = 0.45;
@@ -80,6 +81,10 @@ export class GameView {
     this.ropeSrc.material = this.mats.get('rope');
     this.ropeSrc.isPickable = false;
     this.ropeSrc.setEnabled(false);
+    this.tapeSrc=MeshBuilder.CreateCylinder('auto line',{height:1, diameter:0.028,tessellation:8},scene);
+    this.tapeSrc.material=this.mats.get('webbing');
+    this.tapeSrc.isPickable=false;
+    this.tapeSrc.setEnabled(false);
     this.setSim(sim);
     window.addEventListener('resize', () => engine.resize());
   }
@@ -93,10 +98,10 @@ export class GameView {
     this.cam.bounds = { minX: 0, maxX: st.lot.w, minZ: 0, maxZ: st.lot.h };
     let cx = 0, cz = 0, n = 0;
     for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (st.lot.owned[Math.floor(z / st.lot.plotSize) * Math.floor(st.lot.w / st.lot.plotSize) + Math.floor(x / st.lot.plotSize)]) { cx += x; cz += z; n++; }
-    this.cam.focus(cx / n + 0.5, cz / n + 0.5, Math.sqrt(n) * 1.25 + 10);
-    this.cam.alpha = 1.05; this.cam.beta = 0.88;
-    this.cam.cam.alpha = this.cam.alpha; this.cam.cam.beta = this.cam.beta; this.cam.cam.radius = this.cam.radius;
-    this.cam.cam.target.copyFrom(this.cam.target);
+    this.cam.focus(cx / n + 0.5, cz / n + 0.5, (Math.sqrt(n) * 1.12 + 8) * Math.max(1, 1.55 / this.engine.getAspectRatio(this.cam.cam)));
+    this.cam.alpha = 2.12; this.cam.beta = 0.94;
+    this.cam.cam.alpha = this.cam.alpha; this.cam.cam.beta = this.cam.beta; this.cam.cam.radius = this.cam.radius * DOLLY;
+    this.cam.cam.target.copyFrom(this.cam.target); this.cam.cam.target.y = this.cam.focusHeight;
   }
 
   setQuality(q: 'low' | 'medium' | 'high') { this.quality = q; this.rig.setQuality(q, this.cam.cam); }
@@ -108,6 +113,8 @@ export class GameView {
     if (this.layoutSeen !== sim.layoutVersion) {
       this.layoutSeen = sim.layoutVersion;
       this.building.rebuild(st);
+      const { x, z, span } = this.building.shadowBounds;
+      this.rig.frameShadows(x, z, span);
       this.props.sync(st.objects);
       this.walls.markHoldsDirty();
       this.walls.sync(st.walls);
@@ -159,7 +166,7 @@ export class GameView {
         this.createdThisFrame++;
       }
       const d = Math.hypot(a.x - camPos.x, a.y - camPos.y, a.z - camPos.z);
-      const lod = d > 60 ? 2 : d > 30 ? 1 : 0;
+      const lod = d > 60 * DOLLY ? 2 : d > 30 * DOLLY ? 1 : 0;
       v.root.setEnabled(a.visible);
       if (!a.visible) continue;
       v.update(dt, a, world, lod);
@@ -177,21 +184,26 @@ export class GameView {
       const p = ai.person;
       ap = generateAppearance(p.appearanceSeed, { female: p.female, age: p.age });
     }
-    const av = avatarLib.pick(ap.seed, ap.body.female, ap.body.age);
-    if (!av) return null;
-    const v = new CharacterView(this.rig.scene, ap, a.id, av, this.rig.shadow);
+    const v = new CharacterView(this.rig.scene, ap, a.id, this.rig.shadow);
     v.ability = ai.person ? Math.min(1, ai.person.ability / 12) : 0.6;
     void sim;
     return v;
   }
 
-  private ropeTmp = new Vector3();
   private updateRopes() {
     const sim = this.sim;
-    let n = 0;
-    const seg = (a: V3, b: V3) => {
-      let m = this.ropes[n];
-      if (!m) { m = this.ropeSrc.createInstance('ropeI' + n); m.isPickable = false; this.ropes.push(m); }
+    const inUse = new Set<number>();
+    let ropes=0,tapes=0;
+    const seg = (a: V3, b: V3, tape=false) => {
+      const pool=tape?this.tapes:this.ropes;
+      const index=tape?tapes++:ropes++;
+      let m = pool[index];
+      if (!m) {
+        m=(tape?this.tapeSrc:this.ropeSrc).createInstance('line'+index);
+        m.isPickable=false;
+        this.rig.shadow.addShadowCaster(m);
+        pool.push(m);
+      }
       m.setEnabled(true);
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       const len = Math.hypot(dx, dy, dz) || 0.001;
@@ -201,7 +213,6 @@ export class GameView {
       const yaw = Math.atan2(dx, dz);
       const pitch = Math.acos(Math.max(-1, Math.min(1, dy / len)));
       m.rotation.set(pitch, yaw, 0);
-      n++;
     };
     for (const a of sim.agents) {
       const c = a.climb;
@@ -212,7 +223,7 @@ export class GameView {
       if (!v || !w || !rr) continue;
       const f = wallFrame(w);
       const u = (rr.r.lane[0] + rr.r.lane[1]) / 2;
-      const anchor = wallPoint(f, u, f.length - 0.15).addScaled(wallNormal(f, u, f.length - 0.15), 0.08);
+      const anchor = c.auto ? autoAnchor(f,u) : wallPoint(f, u, f.length - 0.15).addScaled(wallNormal(f, u, f.length - 0.15), 0.08);
       const h = v.harnessWorld.lenSq() > 0 ? v.harnessWorld.clone() : wallBase(f, u, new V3(), 0.42).addScaled(new V3(0, 1, 0), 1);
       if (c.phase === 'approach' || c.phase === 'mount') { h.copy(wallBase(f, u, new V3(), 0.42)); h.y += 0.95; }
       if (WALL_BY_ID[w.type].discipline === 'lead' && !c.topped && c.phase !== 'lower' && c.phase !== 'land') {
@@ -225,18 +236,17 @@ export class GameView {
         if (b) { const bv = this.views.get(b.id); if (bv) seg(last, bv.jointWorld(13, new V3())); }
         continue;
       }
-      seg(h, anchor);
-      if (c.auto) {
-        const dev = wallPoint(f, u, f.length - 0.4).addScaled(wallNormal(f, u, f.length - 0.4), 0.15);
-        void dev;
-      } else {
+      seg(h, anchor,c.auto);
+      inUse.add(rr.r.id);
+      if (!c.auto) {
         const b = sim.byId.get(c.belayerId);
         const bv = b ? this.views.get(b.id) : null;
         if (bv) seg(anchor, bv.jointWorld(13, new V3()).addScaled(new V3(0, 0, 0), 0));
       }
     }
-    for (let i = n; i < this.ropes.length; i++) this.ropes[i].setEnabled(false);
-    void this.ropeTmp;
+    this.walls.setClipped(inUse);
+    for (let i = ropes; i < this.ropes.length; i++) this.ropes[i].setEnabled(false);
+    for (let i=tapes;i<this.tapes.length;i++) this.tapes[i].setEnabled(false);
   }
 
   // ------------------------------------------------------------ build ghost

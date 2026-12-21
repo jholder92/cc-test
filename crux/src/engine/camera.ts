@@ -11,9 +11,13 @@ import { clamp, damp, dampAngle } from '../util/math';
 
 type Drag = { mode: 'pan' | 'rotate' | 'pending'; x: number; y: number; sx: number; sy: number; id: number };
 
+// Preserve the existing logical zoom scale used by controls, HUD and audio.
+export const DOLLY = Math.tan(0.72 / 2) / Math.tan(Math.PI / 20);
 export class CameraController {
   cam: ArcRotateCamera;
   target = new Vector3(20, 0, 14);
+  focusHeight = 1.6;
+  closeHeight = 1;
   alpha = -Math.PI / 4 - Math.PI / 2;
   beta = 0.95;
   radius = 38;
@@ -35,7 +39,8 @@ export class CameraController {
 
   constructor(scene: Scene, private canvas: HTMLCanvasElement) {
     const cam = new ArcRotateCamera('cam', this.alpha, this.beta, this.radius, this.target.clone(), scene);
-    cam.minZ = 0.3; cam.maxZ = 900; cam.fov = 0.72;
+    cam.minZ = 0.55; cam.maxZ = 700; cam.fov = Math.PI / 10;
+    cam.radius *= DOLLY;
     this.cam = cam;
 
     canvas.addEventListener('pointerdown', (e) => {
@@ -175,10 +180,10 @@ export class CameraController {
     const c = this.cam;
     c.alpha = dampAngle(c.alpha, this.alpha, 10, dt);
     c.beta = damp(c.beta, this.beta, 10, dt);
-    c.radius = damp(c.radius, this.radius, 9, dt);
+    c.radius = damp(c.radius, this.radius * DOLLY, 9, dt);
     const tgt = c.target;
     tgt.x = damp(tgt.x, this.target.x, 12, dt);
-    tgt.y = damp(tgt.y, this.target.y + (this.radius < 12 ? 1.0 : 0.3), 10, dt);
+    tgt.y = damp(tgt.y, this.target.y + (this.closeHeight + (this.focusHeight - this.closeHeight) * clamp((this.radius - 8) / 12, 0, 1)), 10, dt);
     tgt.z = damp(tgt.z, this.target.z, 12, dt);
     c.target = tgt;
   }

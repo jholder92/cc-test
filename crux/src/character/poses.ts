@@ -515,16 +515,17 @@ export function poseHang(rig: Rig, c: PoseCtx, boardH: number) {
   const hanging = cyc > 1 && cyc < 8;
   const J = rig.layout.joints;
   const shoulderAbovePelvis = J[B.armL].y - J[B.pelvis].y;
-  const reach = (rig.armLen + rig.foreLen) * 0.97 + rig.len[B.handL] * 0.45;
+  // Leave clearance for the rounded head between the arms and the board.
+  const reach = Math.sqrt(Math.max(0, (rig.armLen + rig.foreLen)**2 - (0.217*s)**2))+rig.len[B.handL]*0.35;
   if (hanging) {
-    const pull = c.ability > 0.5 ? Math.max(0, Math.sin((cyc - 1) * 1.1)) * 0.28 * s : 0;
+    const pull = c.ability > 0.5 ? Math.max(0, Math.sin((cyc - 1) * 1.1)) * 0.155 * s : 0;
     const py = boardH - reach - shoulderAbovePelvis + pull + Math.sin(c.time * 1.2) * 0.005;
     const pel = new V3(0, py, -0.02 * s);
     rig.torso(pel, new V3(0, 1, 0.05).normalize(), new V3(0, 0, 1), new V3(0, 1, 0.03).normalize(), new V3(0, 0, 1));
     for (const side of [-1, 1]) {
       tv.set(side * 0.1 * s, py - 0.42 * s, -0.22 * s);
       rig.legIK(side, tv, new V3(side * 0.1, 0, 1), new V3(0, -0.6, 0.6).normalize());
-      tv.set(side * 0.13 * s, boardH - 0.06, 0.1 * s);
+      tv.set(side * 0.295 * s, boardH - 0.075, 0.234);
       rig.armIK(side, tv, new V3(side, 0, -0.4), new V3(0, 1, 0.1).normalize(), new V3(0, 0, 1));
     }
     rig.look(new V3(0, 0.15, 1), 1);

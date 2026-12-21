@@ -4,12 +4,13 @@ import { Sim } from './sim/sim';
 import { GameView } from './game/view';
 
 export async function runViewTest(canvas: HTMLCanvasElement, q: URLSearchParams) {
+  if(q.get('view')==='showcase') return (await import('./showcase')).showcase(canvas,q);
   const { st } = newGame(q.get('view') || 'local', { seed: 3 });
   const sim = new Sim(st);
   const until = +(q.get('t') ?? 600);
   while (st.minute < until && st.day === 0) sim.update(0.1);
   const view = new GameView();
-  await view.init(canvas, sim, 'webgl', (q.get('q') as any) ?? 'medium');
+  await view.init(canvas, sim, q.has('webgpu') ? 'auto' : 'webgl', (q.get('q') as any) ?? 'medium');
   if (q.get('a')) view.cam.alpha = +q.get('a')!;
   if (q.get('b')) view.cam.beta = +q.get('b')!;
   if (q.get('r')) view.cam.radius = +q.get('r')!;

@@ -2,12 +2,11 @@
 import { MeshBuilder, Vector3 } from '@babylonjs/core';
 import { createEngine } from './engine/engine';
 import { setupScene } from './engine/sceneSetup';
-import { CameraController } from './engine/camera';
+import { CameraController, DOLLY } from './engine/camera';
 import { createMaterials } from './engine/materials';
 import { WallRenderer } from './world/wallRenderer';
 import { CharacterView } from './character/characterView';
 import { generateAppearance } from './character/appearance';
-import { avatarLib } from './character/avatars';
 import type { ClimbWall } from './sim/types';
 import type { Agent, AnimKind } from './sim/agentTypes';
 import { setRoute, emptyStats, type Route } from './climbing/routes';
@@ -16,19 +15,26 @@ import { wallFrame } from './climbing/wallFrame';
 import { RNG } from './util/math';
 
 export async function runBench(canvas: HTMLCanvasElement) {
-  const { engine } = await createEngine(canvas, 'webgl');
+  const { engine } = await createEngine(canvas, 'auto');
   const rig = setupScene(engine);
   const scene = rig.scene;
   const cam = new CameraController(scene, canvas);
   const q = new URLSearchParams(location.search);
   cam.target.set(+(q.get('tx') ?? 8), +(q.get('ty') ?? 0), +(q.get('tz') ?? 6));
-  cam.radius = +(q.get('r') ?? 11); cam.beta = +(q.get('b') ?? 1.2); cam.alpha = +(q.get('a') ?? -1.9);
-  rig.setQuality('medium', cam.cam);
-  if (q.get('ty')) (window as any).__camY = +q.get('ty')!;
-  await avatarLib.ensure(scene);
+  cam.radius = +(q.get('r') ?? 11); cam.beta = +(q.get('b') ?? 1.2); cam.alpha = +(q.get('a') ?? 1.65);
+  rig.setQuality(q.has('high')?'high':'medium', cam.cam);
+  if (q.has('ty')) {
+    cam.target.y=0;
+    cam.closeHeight=cam.focusHeight=+q.get('ty')!;
+  }
+  cam.cam.target.set(cam.target.x,cam.closeHeight,cam.target.z);
+  cam.cam.radius=cam.radius*DOLLY;
+  cam.cam.alpha=cam.alpha;cam.cam.beta=cam.beta;
+  rig.frameShadows(13,3,31);
   const mats = createMaterials(scene);
   const floor = MeshBuilder.CreateGround('floor', { width: 30, height: 30 }, scene);
   floor.position.set(10, 0, 10);
+  floor.setVerticesData('uv',Array.from(floor.getVerticesData('uv')!,x=>x*15));
   floor.material = mats.floor('concrete');
   floor.receiveShadows = true;
   const rng = new RNG(5);
@@ -51,6 +57,7 @@ export async function runBench(canvas: HTMLCanvasElement) {
   mkWall(2, 'b_overhang', 6, 0, 0, 6, '#2f6f73');
   mkWall(3, 'b_slab', 12, 0, 0, 5, '#e4e2dc');
   mkWall(4, 'b_roof', 17, 0, 0, 4, '#3b3f46');
+  if(q.has('auto')) mkWall(5, 'r_auto', 21, 0, 0, 7, '#c8a57a');
   const wr = new WallRenderer(scene, mats, rig.shadow);
   wr.sync(walls);
   const agents: Agent[] = [];
@@ -59,7 +66,7 @@ export async function runBench(canvas: HTMLCanvasElement) {
     const a: Agent = { id, kind: 'customer', personId: id, staffId: -1, x, z, y: 0, yaw, vx: 0, vz: 0, speed: 0, maxSpeed: 1.3, path: [], pathIdx: 0, anim, animVar: id, animT: 0, seatH: 0.45, look: null, climb: null, carry: 'none', shoes: 'climb', harness: false, chalk: true, talking: -1, bubble: null, bubbleT: 0, visible: true, ai: {}, ...extra };
     agents.push(a);
     const ap = generateAppearance(id * 31 + 7, q.get('female') ? { female: q.get('female') === '1' } : {});
-    const v = new CharacterView(scene, ap, id, avatarLib.pick(ap.seed, ap.body.female, ap.body.age)!, rig.shadow);
+    const v = new CharacterView(scene, ap, id, rig.shadow);
     v.ability = 0.6;
     views.push(v);
     return a;
@@ -102,7 +109,7 @@ export async function runBench(canvas: HTMLCanvasElement) {
       else if (c.phase === 'jump' && c.t >= c.dur) { c.phase = 'mount'; c.step = 0; c.t = 0; c.dur = 1; }
       else if (c.phase === 'mount' && c.t >= c.dur) { c.phase = 'move'; c.t = 0; c.dur = 1.1; }
     }
-    if (walker.anim === 'walk' && !q.get('solo')) { walker.x = 6 + Math.cos(time * 0.25) * 4; walker.z = 8 + Math.sin(time * 0.25) * 1.5;
+    if (walker?.anim === 'walk' && !q.get('solo')) { walker.x = 6 + Math.cos(time * 0.25) * 4; walker.z = 8 + Math.sin(time * 0.25) * 1.5;
     walker.yaw = Math.atan2(-Math.sin(time * 0.25) * 4, Math.cos(time * 0.25) * 1.5);
     }
     const tk = agents.find((a) => a.anim === 'talk'); if (tk) tk.look = { x: 12, y: 1.6, z: 8.5 };
@@ -111,5 +118,7 @@ export async function runBench(canvas: HTMLCanvasElement) {
     scene.render();
   });
   (window as any).__ready = true; (window as any).__scene = scene;
+  (window as any).__view = {engine,rig,cam,views,walls:wr};
+  (window as any).__sim = {agents, st: {walls}};
   void Vector3;
 }

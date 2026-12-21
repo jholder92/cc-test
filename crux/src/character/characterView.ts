@@ -1,12 +1,13 @@
 // Babylon binding for a simulated person: skinned mesh, skeleton, props, and
 // the per-frame animation driver that turns simulation state into a pose.
 import {
-  Color3, Color4, Mesh, MeshBuilder, PBRMaterial, Quaternion, Scene, Skeleton,
+  Bone, Matrix, Vector3, VertexData, Color3, Color4, Mesh, MeshBuilder, PBRMaterial, Quaternion, Scene, Skeleton,
   TransformNode, VertexBuffer, type AbstractMesh, type ShadowGenerator, InstancedMesh,
 } from '@babylonjs/core';
+import { Contact } from '../engine/contact';
 import { V3, Q, clamp, smooth } from '../util/math';
-import { B, type JointLayout } from './skeletonDef';
-import { SPINE1, type AvatarAsset } from './avatars';
+import { B, BONE_NAMES, PARENT } from './skeletonDef';
+import { buildHuman, shoeColors, type HumanGeometry } from './humanMesh';
 import type { Appearance } from './appearance';
 import { Rig, PoseSnapshot } from './rig';
 import * as P from './poses';
@@ -34,8 +35,11 @@ function props(scene: Scene) {
     m.setEnabled(false);
     return m;
   };
-  const chalk = MeshBuilder.CreateCylinder('chalkSrc', { height: 0.11, diameterTop: 0.1, diameterBottom: 0.09, tessellation: 12 }, scene);
-  const harness = MeshBuilder.CreateTorus('harnessSrc', { diameter: 0.33, thickness: 0.032, tessellation: 20 }, scene);
+  const bag=MeshBuilder.CreateCylinder('pouch',{height:0.14,diameterTop:0.134,diameterBottom:0.113,tessellation:16},scene);
+  const rim=MeshBuilder.CreateTorus('rim',{diameter:0.133,thickness:0.019,tessellation:16},scene);
+  rim.position.y=0.07;
+  const chalk=Mesh.MergeMeshes([bag,rim],true)!;
+  const harness = MeshBuilder.CreateTorus('harnessSrc', { diameter: 0.33, thickness: 0.048, tessellation: 20 }, scene);
   harness.scaling.set(1, 1, 0.72);
   harness.bakeCurrentTransformIntoVertices();
   const phone = MeshBuilder.CreateBox('phoneSrc', { width: 0.075, height: 0.15, depth: 0.01 }, scene);
@@ -49,7 +53,7 @@ function props(scene: Scene) {
   const badge = MeshBuilder.CreateBox('badgeSrc', { width: 0.065, height: 0.09, depth: 0.006 }, scene);
   propLib = {
     chalk: mk('chalk', chalk, new Color3(1, 1, 1), 0.85),
-    harness: mk('harness', harness, new Color3(0.12, 0.12, 0.13), 0.7),
+    harness: mk('harness', harness, new Color3(0.026, 0.024, 0.023), 0.7),
     phone: mk('phone', phone, new Color3(0.05, 0.05, 0.06), 0.3, 0.3),
     cup: mk('cup', cup, new Color3(0.95, 0.93, 0.9), 0.5),
     mop: mk('mop', mopM, new Color3(0.3, 0.55, 0.85), 0.6),
@@ -60,8 +64,8 @@ function props(scene: Scene) {
   return propLib;
 }
 
-const tq = new Quaternion();
-const _q = new Q(), _q2 = new Q(), _v = new V3();
+const tq = new Quaternion(), tp = new Vector3();
+const _q = new Q(), _v = new V3();
 const UPV = new V3(0, 1, 0);
 
 interface PropDef { key: string; bone: number; pos: V3; rot: Q; node: TransformNode; inst: InstancedMesh }
@@ -70,14 +74,11 @@ export class CharacterView {
   rig: Rig;
   root: TransformNode;
   ap: Appearance;
-  avatar: AvatarAsset;
-  private inst: TransformNode;
-  private nodes: TransformNode[] = [];
-  private meshes: AbstractMesh[] = [];
-  private skeletons: Skeleton[] = [];
-  private W: Q[] = [];
-  private P: V3[] = [];
-  private k: number;
+  private contact: Mesh;
+  private skin: Mesh;
+  private geo: HumanGeometry;
+  private skeleton: Skeleton;
+  private shoes = '';
   private snap = new PoseSnapshot();
   private blendT = 1;
   private blendDur = 0.3;
@@ -93,47 +94,41 @@ export class CharacterView {
   ability = 0.5;
   outlined = false;
 
-  constructor(scene: Scene, ap: Appearance, id: number, avatar: AvatarAsset, shadow?: ShadowGenerator) {
+  constructor(scene: Scene, ap: Appearance, id: number, shadow?: ShadowGenerator) {
     this.ap = ap;
-    this.avatar = avatar;
     this.seed = (ap.seed % 1000) / 37;
-    // scale the avatar toward the person's height, within a natural range
-    const want = ap.body.height;
-    const k = clamp(want / avatar.height, avatar.def.child ? 0.86 : 0.94, avatar.def.child ? 1.12 : 1.06);
-    this.k = k;
-    const L = avatar.layout;
-    const sc = (v: V3) => v.clone().scale(k);
-    const layout: JointLayout = {
-      joints: L.joints.map(sc), handTipL: sc(L.handTipL), handTipR: sc(L.handTipR), toeL: sc(L.toeL), toeR: sc(L.toeR),
-      headTop: sc(L.headTop), headCenter: sc(L.headCenter), scaleY: L.scaleY * k, scaleW: L.scaleW * k,
-    };
+    const geo = this.geo = buildHuman(ap);
+    const layout = geo.layout;
     this.rig = new Rig(layout);
     this.root = new TransformNode('char' + id, scene);
-    const res = avatar.container.instantiateModelsToScene((n) => n + '#' + id, false, { doNotInstantiate: true });
-    this.inst = res.rootNodes[0] as TransformNode;
-    this.inst.parent = this.root;
-    this.inst.scaling.set(k, k, -k);
-    this.skeletons = res.skeletons;
-    const byName = new Map<string, TransformNode>();
-    for (const n of this.inst.getDescendants(false)) {
-      if ((n as AbstractMesh).getTotalVertices) {
-        const m = n as AbstractMesh;
-        if (m.getTotalVertices() > 0) {
-          this.meshes.push(m);
-          m.isPickable = false;
-          m.alwaysSelectAsActiveMesh = true;
-          if (shadow) shadow.addShadowCaster(m, false);
-        }
-      }
-      byName.set(n.name, n as TransformNode);
+    const contact=new Contact();
+    contact.oval(0,0,0,0.38,0.3,0.25);
+    contact.oval(-0.108,0,0.04,0.13,0.21,0.35);
+    contact.oval(0.108,0,0.04,0.13,0.21,0.35);
+    this.contact=contact.build(this.root);
+    const skeleton = this.skeleton = new Skeleton('climber', 'rig' + id, scene);
+    for (let b = 0; b < BONE_NAMES.length; b++) {
+      const p = this.rig.restOff[b];
+      new Bone(BONE_NAMES[b], skeleton, skeleton.bones[PARENT[b]] ?? null, Matrix.Translation(p.x,p.y,p.z));
     }
-    for (const c of avatar.chain) {
-      const n = byName.get(c.name + '#' + id)!;
-      if (!n.rotationQuaternion) n.rotationQuaternion = new Quaternion();
-      this.nodes.push(n);
-      this.W.push(new Q());
-      this.P.push(new V3());
+    const mesh = this.skin = new Mesh('climber' + id, scene);
+    const data = new VertexData();
+    data.positions = geo.positions; data.normals = geo.normals; data.indices = geo.indices;
+    data.matricesIndices = geo.boneIdx; data.matricesWeights = geo.boneW;
+    data.applyToMesh(mesh);
+    mesh.setVerticesData(VertexBuffer.ColorKind, geo.colors, true);
+    mesh.skeleton = skeleton;
+    mesh.parent = this.root;
+    mesh.isPickable = false;
+    mesh.alwaysSelectAsActiveMesh = true;
+    mesh.receiveShadows = true;
+    let fabric = scene.getMaterialByName('climberFabric') as PBRMaterial | null;
+    if (!fabric) {
+      fabric = new PBRMaterial('climberFabric',scene);
+      fabric.roughness = 0.85; fabric.metallic = 0;
     }
+    mesh.material = fabric;
+    shadow?.addShadowCaster(mesh, false);
     // props, positioned each frame in the rig's bone frames
     const lib = props(scene);
     const s = layout.scaleY;
@@ -151,9 +146,21 @@ export class CharacterView {
       if (shadow && (key === 'chalk' || key === 'harness')) shadow.addShadowCaster(inst);
     };
     const girth = 0.92 + ap.body.build * 0.3;
-    add('chalk', B.pelvis, new V3(0.0, -0.03 * s, -0.16 * s * girth), new V3(0.2, 0, 0), ap.chalkBag);
+    add('chalk', B.pelvis, new V3(0.0, -0.063 * s, -0.185 * s), new V3(0.2, 0, 0), [0.125,0.152,0.184]);
     add('harness', B.pelvis, new V3(0, -0.045 * s, 0.0), new V3(0, 0, 0));
-    this.attach.harness.scaling.set(1.03 * s * girth * (ap.body.female ? 1.08 : 1), 1, 1.12 * s * girth);
+    this.attach.harness.scaling.set(1.39 * s, s, 1.39 * s);
+    for (const side of [-1,1]) {
+      const key = side < 0 ? 'strapL' : 'strapR';
+      const inst = lib.harness.createInstance(key+id);
+      inst.instancedBuffers.color = new Color4(1,1,1,1);
+      inst.isPickable = false;
+      inst.scaling.set(0.65*s,0.78*s,0.98*s);
+      const node = new TransformNode(key,scene);
+      node.parent = this.root; node.rotationQuaternion = new Quaternion();
+      inst.parent = node;
+      this.attach[key] = inst;
+      this.propDefs.push({key,bone:side<0?B.thighL:B.thighR,pos:new V3(side*0.002*s,-0.124*s,0),rot:new Q(),node,inst});
+    }
     add('phone', B.handR, new V3(-0.02, -0.09 * s, 0.01), new V3(0, Math.PI / 2, 0));
     add('cup', B.handR, new V3(-0.04, -0.08 * s, 0.03), new V3(0, 0, 0), [0.95, 0.93, 0.9]);
     add('mop', B.handR, new V3(-0.02, -0.08 * s, 0.0), new V3(0, 0, 0));
@@ -165,7 +172,8 @@ export class CharacterView {
   setOutline(on: boolean) {
     if (this.outlined === on) return;
     this.outlined = on;
-    for (const m of this.meshes) {
+    {
+      const m = this.skin;
       m.renderOutline = on;
       m.outlineColor = new Color3(1, 0.55, 0.2);
       m.outlineWidth = 0.008;
@@ -174,8 +182,7 @@ export class CharacterView {
 
   dispose() {
     for (const p of this.propDefs) { p.inst.dispose(); p.node.dispose(); }
-    this.inst.dispose(false, false);
-    for (const s of this.skeletons) s.dispose();
+    this.skeleton.dispose();
     this.root.dispose();
   }
 
@@ -196,8 +203,14 @@ export class CharacterView {
 
   /** Advance animation. lod: 0 full, 1 reduced, 2 frozen */
   update(dt: number, a: Agent, world: CharacterWorld, lod: number) {
-    if (lod >= 2) { this.skip++; if (this.skip % 6) return; dt *= 6; }
-    else if (lod === 1) { this.skip++; if (this.skip % 2) { this.lastT += dt; return; } dt += this.lastT; this.lastT = 0; }
+    if (this.shoes !== a.shoes) {
+      this.shoes = a.shoes;
+      const upper = a.shoes === 'street' ? this.ap.streetShoe : this.ap.climbShoe;
+      shoeColors(this.geo, this.geo.colors, upper, [0.16,0.17,0.19]);
+      this.skin.updateVerticesData(VertexBuffer.ColorKind, this.geo.colors);
+    }
+    if (this.curKey && lod >= 2) { this.skip++; if (this.skip % 6) return; dt *= 6; }
+    else if (this.curKey && lod === 1) { this.skip++; if (this.skip % 2) { this.lastT += dt; return; } dt += this.lastT; this.lastT = 0; }
     const rig = this.rig;
     const s = rig.layout.scaleY;
     // activity key: changes trigger a cross-fade from the previous pose
@@ -288,6 +301,9 @@ export class CharacterView {
     }
     this.root.position.set(rootX, rootY, rootZ);
     this.root.rotation.y = yaw;
+    const pel=rig.pelvisPos;
+    this.contact.position.set(pel.x,rootY>0.02?0.004:0.015,pel.z);
+    this.contact.setEnabled(pel.y<rig.restPelvis.y+0.19);
     // props
     const carry = a.anim === 'climb' ? 'none' : a.carry;
     this.attach.phone.setEnabled(carry === 'phone' || a.anim === 'phone' || a.anim === 'wait' || (a.anim === 'sit' && a.animVar % 5 === 1));
@@ -296,7 +312,7 @@ export class CharacterView {
     this.attach.drill.setEnabled(carry === 'drill');
     this.attach.clipboard.setEnabled(carry === 'clipboard' || a.anim === 'inspect');
     this.attach.chalk.setEnabled(a.chalk);
-    this.attach.harness.setEnabled(a.harness);
+    for (const name of ['harness','strapL','strapR']) this.attach[name].setEnabled(a.harness || !!a.climb?.roped);
     this.attach.badge.setEnabled(this.ap.top === 'staff');
     this.writeBones();
   }
@@ -307,39 +323,16 @@ export class CharacterView {
     return new V3(dx * c - dz * s, dy, dx * s + dz * c);
   }
 
-  /** Retarget the rig pose onto the avatar's Biped nodes, and place the props. */
+  /** The bind pose uses the same local bone frames as the IK solver. */
   private writeBones() {
     const r = this.rig;
-    const ch = this.avatar.chain;
-    const ik = 1 / this.k;
-    for (let i = 0; i < ch.length; i++) {
-      const c = ch[i];
-      const W = this.W[i], P = this.P[i];
-      const pW = c.parent < 0 ? null : this.W[c.parent];
-      const pP = c.parent < 0 ? null : this.P[c.parent];
-      if (c.bone >= 0) {
-        W.mulQ(r.wr[c.bone], c.align);
-        P.copy(r.wp[c.bone]).scale(ik);
-      } else if (c.bone === SPINE1) {
-        _q.copy(r.wr[B.spine]).slerp(r.wr[B.chest], 0.5);
-        W.mulQ(_q, c.align);
-        P.copy(c.restLocalP);
-        if (pW) P.applyQ(pW).add(pP!);
-      } else {
-        if (pW) W.mulQ(pW, c.restLocalQ); else W.copy(c.restLocalQ);
-        P.copy(c.restLocalP);
-        if (pW) P.applyQ(pW).add(pP!);
+    for (let b = 0; b < this.skeleton.bones.length; b++) {
+      const q = r.local[b], bone = this.skeleton.bones[b];
+      bone.setRotationQuaternion(tq.set(q.x, q.y, q.z, q.w));
+      if (b === B.pelvis) {
+        const p = r.pelvisPos;
+        bone.setPosition(tp.set(p.x,p.y,p.z));
       }
-      // local = parent^-1 * world, then mirror into glTF space
-      let lq: Q, lp: V3;
-      if (pW) {
-        _q2.copy(pW).conj();
-        lq = _q.mulQ(_q2, W);
-        lp = _v.copy(P).sub(pP!).applyQ(_q2);
-      } else { lq = _q.copy(W); lp = _v.copy(P); }
-      const n = this.nodes[i];
-      n.rotationQuaternion!.set(lq.x, -lq.y, -lq.z, lq.w);
-      n.position.set(-lp.x, lp.y, lp.z);
     }
     for (const p of this.propDefs) {
       if (!p.inst.isEnabled(false)) continue;

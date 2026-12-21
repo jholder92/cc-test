@@ -2,6 +2,8 @@
 // exterior walls with camera-aware cutaway, partitions, doors, windows,
 // roof structure, lighting rigs, entrance and signage.
 import { Color3, DynamicTexture, InstancedMesh, Mesh, MeshBuilder, PBRMaterial, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type ShadowGenerator } from '@babylonjs/core';
+import { Joinery, bay, terrace } from './warehouse';
+import { doubleDecker } from './props';
 import { CarPark } from './cars';
 import { RNG } from '../util/math';
 import type { GameState } from '../sim/types';
@@ -50,9 +52,11 @@ const FLOOR_OF: Record<string, string> = { none: 'concrete' };
 
 export class BuildingRenderer {
   root: TransformNode;
-  private meshes: Mesh[] = [];
-  private cutGroups: { full: Mesh; cut: Mesh; nx: number; nz: number }[] = [];
+  private meshes: (Mesh|InstancedMesh)[] = [];
+  private streets: {m:Mesh|InstancedMesh,nx:number,nz:number}[]=[];
+  private cutGroups: { full: Mesh; cut: Mesh; frame: Mesh; roof: Mesh; glazing: Mesh; nx: number; nz: number }[] = [];
   height = 7;
+  shadowBounds = { x: 0, z: 0, span: 35 };
   private zoneOverlay: Mesh | null = null;
   private gridOverlay: Mesh | null = null;
   private plotOverlay: Mesh | null = null;
@@ -69,12 +73,15 @@ export class BuildingRenderer {
     this.buildSite();
   }
 
-  /** Static surroundings: street, pavements, grass verges, trees and parked cars. */
+  /** Static surroundings: street, pavements, terraces, trees and parked cars. */
   private buildSite() {
     const s = this.scene;
     const g = MeshBuilder.CreateGround('site', { width: 400, height: 400 }, s);
     g.position.set(40, -0.02, 30);
-    g.material = this.mats.get('grass');
+    // Match the road's UV density across the 400 m backdrop.
+    const uv=g.getVerticesData(VertexBuffer.UVKind)!;
+    g.setVerticesData(VertexBuffer.UVKind,Array.from(uv,x=>x*100));
+    g.material = this.mats.get('road');
     g.receiveShadows = true; g.isPickable = false;
   }
 
@@ -91,7 +98,7 @@ export class BuildingRenderer {
       const c = MeshBuilder.CreateIcoSphere('clump', { radius: 0.75 + r.next() * 0.45, subdivisions: 2 }, s);
       const pos = c.getVerticesData(VertexBuffer.PositionKind)!;
       for (let v = 0; v < pos.length; v += 3) {
-        const j = 0.82 + r.next() * 0.3;
+        const j = 0.966 + r.next() * 0.056;
         pos[v] *= j; pos[v + 1] *= j * 0.85; pos[v + 2] *= j;
       }
       c.updateVerticesData(VertexBuffer.PositionKind, pos);
@@ -120,14 +127,25 @@ export class BuildingRenderer {
     for (const m of this.meshes) m.dispose();
     this.meshes = [];
     this.cutGroups = [];
+    this.streets=[];
     const s = this.scene;
     const W = st.lot.w, H = st.lot.h;
     // building height from tallest wall
     let tallest = 0;
     for (const w of st.walls) tallest = Math.max(tallest, wallFrame(w).height);
-    this.height = Math.max(6.5, Math.ceil(tallest + 1.6));
+    this.height = Math.max(6.5, Math.ceil(tallest + 0.96));
     const BH = this.height;
     // ---------- lot paving & car park
+    for(const [x,z,nx,nz,count] of [[-12,-4,0,1,Math.ceil((W+17)/5.4)],[W+4,0,-1,0,Math.ceil((H+5)/5.4)]]){
+      const m=terrace(x,z,nx,nz,count).build('terraces',s,this.root,this.mats);
+      this.meshes.push(m); this.streets.push({m,nx,nz});
+    }
+    const bus=doubleDecker(s,this.mats);
+    bus.position.set(W+2,0,H-4.93);
+    bus.parent=this.root;
+    this.meshes.push(bus);
+    this.streets.push({m:bus,nx:-1,nz:0});
+    this.shadow?.addShadowCaster(bus);
     const pave = new Batch();
     pave.quad([0, 0, 0], [0, 0, H], [W, 0, H], [W, 0, 0], 0, 1, 0, 0.25);
     const pm = pave.build('lot', s, this.root);
@@ -162,14 +180,17 @@ export class BuildingRenderer {
       this.meshes.push(m);
     }
     // ---------- exterior walls, grouped by facing for cutaway
-    const groups = new Map<string, { full: Batch; cut: Batch; glass: Batch; inner: Batch; innerCut: Batch; nx: number; nz: number }>();
+    const groups = new Map<string, { full: Batch; cut: Batch; glass: Batch; inner: Batch; innerCut: Batch; frame:Joinery; roof:Joinery; glazing:Batch; nx: number; nz: number }>();
     const T = 0.3;
     const edges = exteriorEdges(st);
-    let ei = 0;
+    const xs = edges.map(e => e.x), zs = edges.map(e => e.z);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    this.shadowBounds = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.hypot(x1 - x0, z1 - z0, BH) };
+
     for (const e of edges) {
       const nx = e.dir === 1 ? e.outsideSide : 0, nz = e.dir === 0 ? e.outsideSide : 0;
       const key = `${nx},${nz}`;
-      let g = groups.get(key); if (!g) groups.set(key, (g = { full: new Batch(), cut: new Batch(), glass: new Batch(), inner: new Batch(), innerCut: new Batch(), nx, nz }));
+      let g = groups.get(key); if (!g) groups.set(key, (g = { full: new Batch(), cut: new Batch(), glass: new Batch(), inner: new Batch(), innerCut: new Batch(), frame:new Joinery(), roof:new Joinery(), glazing:new Batch(), nx, nz }));
       // faces: bit 4 +z, 8 -z, 16 +x, 32 -x ; the inward face goes to the interior finish batch
       const inwardBit = nz > 0 ? 8 : nz < 0 ? 4 : nx > 0 ? 32 : 16;
       const outer = 0b111111 & ~inwardBit;
@@ -178,46 +199,66 @@ export class BuildingRenderer {
       let x0: number, x1: number, z0: number, z1: number;
       if (e.dir === 0) { x0 = e.x; x1 = e.x + 1; z0 = e.z + (nz > 0 ? 0 : -T); z1 = e.z + (nz > 0 ? T : 0); }
       else { z0 = e.z; z1 = e.z + 1; x0 = e.x + (nx > 0 ? 0 : -T); x1 = e.x + (nx > 0 ? T : 0); }
+      const win = !e.door && ((e.dir===0?e.x:e.z)%4 === 2) && BH > 5;
+      const upper=BH>9 && (nz?e.x:e.z)%4!==0;
+      const top=upper?BH-3.65:BH;
+      if(upper){
+        fullBox(g.full,g.inner,x0,BH-0.8,z0,x1,BH,z1);
+        g.glass.box(x0+Math.abs(nx)*0.12,top,z0+Math.abs(nz)*0.12,x1-Math.abs(nx)*0.12,BH-0.8,z1-Math.abs(nz)*0.12);
+      }
+      bay(g.frame,g.roof,win,e.x,e.z,nx,nz,BH);
+      const point=(u:number,d:number)=>[e.x+(nz?u:0)-nx*d,BH+0.53*d-0.013,e.z+(nx?u:0)-nz*d];
+      g.glazing.quad(point(0,0),point(0,4.1),point(1,4.1),point(1,0),nx*0.39,0.92,nz*0.39);
       if (e.door) {
-        fullBox(g.full, g.inner, x0, 2.6, z0, x1, BH, z1); fullBox(g.cut, g.innerCut, x0, 2.6, z0, x1, 2.9, z1);
+        fullBox(g.full, g.inner, x0, 2.6, z0, x1, top, z1); 
         continue;
       }
-      const win = (ei++ % 4 === 1) && BH > 5;
+
       if (win) {
-        fullBox(g.full, g.inner, x0, 0, z0, x1, 2.2, z1);
-        fullBox(g.full, g.inner, x0, 4.4, z0, x1, BH, z1);
+        fullBox(g.full, g.inner, x0, 0, z0, x1, 1.45, z1);
+        fullBox(g.full,g.inner,x0,4.79,z0,x1,top,z1);
+        for(let j=0;j<12;j++){
+          const a=j/12,b=(j+1)/12,h=4.28+Math.sqrt(0.25-((a+b)/2-0.5)**2);
+          fullBox(g.full,g.inner,x0+(nz?a:0),h,z0+(nx?a:0),nz?x0+b:x1,4.79,nx?z0+b:z1);
+        }
         const gx0 = x0 + (e.dir === 0 ? 0.05 : T * 0.4), gx1 = x1 - (e.dir === 0 ? 0.05 : T * 0.4);
         const gz0 = z0 + (e.dir === 1 ? 0.05 : T * 0.4), gz1 = z1 - (e.dir === 1 ? 0.05 : T * 0.4);
-        g.glass.box(gx0, 2.2, gz0, gx1, 4.4, gz1, 0.5);
-      } else fullBox(g.full, g.inner, x0, 0, z0, x1, BH, z1);
-      fullBox(g.cut, g.innerCut, x0, 0, z0, x1, 1.05, z1);
+        g.glass.box(gx0, 1.45, gz0, gx1, 4.77, gz1, 0.5);
+      } else fullBox(g.full, g.inner, x0, 0, z0, x1, top, z1);
+      fullBox(g.cut, g.innerCut, x0, 0, z0, x1, 0.14, z1);
     }
-    // corner posts
-    const posts = new Batch();
-    for (const e of edges) {
-      const ends = e.dir === 0 ? [[e.x, e.z], [e.x + 1, e.z]] : [[e.x, e.z], [e.x, e.z + 1]];
-      for (const [px, pz] of ends) {
-        const occ = [isOwned(st, px - 1, pz - 1), isOwned(st, px, pz - 1), isOwned(st, px - 1, pz), isOwned(st, px, pz)].filter(Boolean).length;
-        if (occ === 1 || occ === 3) posts.box(px - T, 0, pz - T, px + T, BH + 0.05, pz + T, 0.5);
-      }
-    }
-    const pmesh = posts.build('posts', s, this.root); pmesh.material = this.mats.get('cladding'); this.meshes.push(pmesh); pmesh.isPickable = false;
     for (const g of groups.values()) {
       const full = g.full.build('extFull', s, this.root);
       const cut = g.cut.build('extCut', s, this.root);
       const glass = g.glass.build('extGlass', s, this.root);
       const inner = g.inner.build('extInner', s, this.root);
       const innerCut = g.innerCut.build('extInnerCut', s, this.root);
-      full.material = this.mats.get(st.lot.buildingStyle === 'urban' ? 'brick' : 'cladding');
+      full.material = this.mats.get('brick');
       cut.material = full.material;
-      inner.material = this.mats.get(st.lot.buildingStyle === 'urban' || st.lot.buildingStyle === 'industrial' ? 'brickPaint' : 'plaster');
+      inner.material = this.mats.get('stock');
       innerCut.material = inner.material;
       glass.material = this.mats.get('glass');
       for (const m of [full, cut, glass, inner, innerCut]) { m.receiveShadows = true; m.isPickable = false; this.meshes.push(m); }
       this.shadow?.addShadowCaster(full);
       (full as any)._glass = glass; (full as any)._inner = inner; (cut as any)._inner = innerCut;
-      this.cutGroups.push({ full, cut, nx: g.nx, nz: g.nz });
+      const frame=g.frame.build('steel sashes',s,this.root,this.mats);
+      const roof=g.roof.build('queen post trusses',s,this.root,this.mats);
+      const glazing=g.glazing.build('skylights',s,this.root);
+      glazing.material=this.mats.get('glass'); glazing.isPickable=false;
+      this.shadow?.addShadowCaster(frame); this.shadow?.addShadowCaster(roof);
+      this.meshes.push(frame,roof,glazing);
+      this.cutGroups.push({ full, cut, frame,roof,glazing,nx: g.nx, nz: g.nz });
     }
+    // The open section still catches broken bands of skylight from the
+    // overhead purlins. Restrict the shadow proxy to owned floor cells.
+    const rafters=new Batch();
+    for(let z=0;z<H;z++) for(let x=0;x<W;x++) if(isOwned(st,x,z)){
+      if(x%6===0) rafters.box(x,BH,z,x+0.135,BH+0.16,z+1);
+
+    }
+    const mask=rafters.build('skylight shadows',s,this.root);
+    mask.material=this.mats.get('wood'); mask.layerMask=0; mask.isPickable=false;
+    this.meshes.push(mask); this.shadow?.addShadowCaster(mask);
     // ---------- partitions (interior walls)
     const part = new Batch(), partGlass = new Batch(), frames = new Batch();
     const PT = 0.1, PH = 2.7;
@@ -237,7 +278,7 @@ export class BuildingRenderer {
     const pm2 = part.build('partitions', s, this.root); pm2.material = this.mats.get('plaster'); pm2.receiveShadows = true; pm2.isPickable = false; this.meshes.push(pm2); this.shadow?.addShadowCaster(pm2);
     const pg = partGlass.build('partGlass', s, this.root); pg.material = this.mats.get('glass'); pg.isPickable = false; this.meshes.push(pg);
     const fr = frames.build('frames', s, this.root); fr.material = this.mats.get('black'); fr.isPickable = false; this.meshes.push(fr);
-    // (no ceiling trusses or light rigs: they only blocked the view from above)
+
     let bx0 = W, bx1 = 0, bz0 = H, bz1 = 0;
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) if (isOwned(st, x, z)) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x + 1); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z + 1); }
     // roof (hidden while the cutaway is active)
@@ -277,6 +318,8 @@ export class BuildingRenderer {
     const sm = new StandardMaterial('signMat', s); sm.diffuseTexture = tex; sm.emissiveTexture = tex; sm.emissiveColor = new Color3(0.6, 0.6, 0.6); sm.specularColor = new Color3(0, 0, 0);
     sign.material = sm; sign.parent = this.root; sign.isPickable = false;
     this.meshes.push(sign);
+    const entranceGroup=this.cutGroups.find(g=>g.nx===n.x && g.nz===n.z);
+    if(entranceGroup) for(const m of [sign,doors,canopy]) m.parent=entranceGroup.full;
     // ---------- outdoor dressing: street trees and parked cars beside the building
     this.cars.clear();
     for (const t of this.trees) t.dispose();
@@ -289,6 +332,16 @@ export class BuildingRenderer {
       t.position.set(x, 0, H + 1.0); t.rotation.y = k * 1.7; t.scaling.setAll(0.85 + ((k * 37) % 10) / 30);
       t.isPickable = false; this.trees.push(t); this.shadow?.addShadowCaster(t);
       k++;
+    }
+    for (const x of [-2.1,W+1.7,W*0.47]){
+      const treeBack = tree.createInstance('rear tree');
+      treeBack.position.set(x,0,-1.97);
+      treeBack.scaling.setAll(1.14);
+      treeBack.isPickable=false;
+      treeBack.parent=this.root;
+      this.streets.push({m:treeBack,nx:0,nz:1});
+      this.meshes.push(treeBack);
+      this.shadow?.addShadowCaster(treeBack);
     }
     let ci = 0;
     const lines = new Batch();
@@ -313,9 +366,14 @@ export class BuildingRenderer {
   /** Lower the walls that face the camera so the interior stays visible. */
   applyCutaway(camDirX: number, camDirZ: number) {
     this.lastCam = { x: camDirX, z: camDirZ };
+    for(const tree of this.trees) tree.setEnabled(!this.cutaway || camDirZ<0.15);
+    for(const {m,nx,nz} of this.streets) m.setEnabled(nx*camDirX+nz*camDirZ>0.1);
     for (const g of this.cutGroups) {
       const facing = g.nx * camDirX + g.nz * camDirZ > 0.15;
       const cut = this.cutaway && facing;
+      g.frame.setEnabled(!cut);
+      g.roof.setEnabled(!cut);
+      g.glazing.setEnabled(!cut);
       g.full.setEnabled(!cut);
       ((g.full as any)._glass as Mesh).setEnabled(!cut);
       ((g.full as any)._inner as Mesh).setEnabled(!cut);
