@@ -13,11 +13,11 @@
   },
   "sessions": {
     "2027-01-05": {
-      "run": "hard 12 5K TEMPO",
+      "run": "hard 12 4x5 MIN T",
       "steps": [
-        "4 km easy @ easy",
-        "5 km tempo @ tempo",
-        "3 km easy @ easy"
+        "15 min warm-up @ easy",
+        "4 x 5 min, 90 s jog @ tempo",
+        "15 min cool-down @ easy"
       ]
     },
     "2027-01-06": {
@@ -28,10 +28,10 @@
       ]
     },
     "2027-01-12": {
-      "run": "hard 12 5x1K TEMPO",
+      "run": "hard 12 3x8 MIN T",
       "steps": [
         "15 min warm-up @ easy",
-        "5 x 1 km, 1 min jog @ tempo",
+        "3 x 8 min, 2 min jog @ tempo",
         "15 min cool-down @ easy"
       ]
     },
@@ -78,10 +78,10 @@
       ]
     },
     "2027-01-26": {
-      "run": "hard 10 15 MIN T",
+      "run": "hard 10 2x10 MIN T",
       "steps": [
         "15 min warm-up @ easy",
-        "15 min tempo @ tempo",
+        "2 x 10 min, 2 min jog @ tempo",
         "15 min cool-down @ easy",
         "6 x 20 s strides @ easy"
       ]
@@ -195,10 +195,10 @@
       ]
     },
     "2027-03-09": {
-      "run": "hard 13 4x2K TEMPO",
+      "run": "hard 13 2x15 MIN T",
       "steps": [
         "15 min warm-up @ easy",
-        "4 x 2 km, 2 min jog @ tempo",
+        "2 x 15 min, 3 min jog @ tempo",
         "15 min cool-down @ easy"
       ]
     },
@@ -222,10 +222,10 @@
       ]
     },
     "2027-03-16": {
-      "run": "hard 14 7K TEMPO",
+      "run": "hard 14 8K TEMPO",
       "steps": [
-        "4 km easy @ easy",
-        "7 km tempo @ tempo",
+        "3 km easy @ easy",
+        "8 km tempo @ tempo",
         "3 km easy @ easy"
       ]
     },
@@ -293,10 +293,10 @@
       ]
     },
     "2027-04-06": {
-      "run": "hard 12 5x1K TEMPO",
+      "run": "hard 12 4x5 MIN T",
       "steps": [
         "15 min warm-up @ easy",
-        "5 x 1 km, 1 min jog @ tempo",
+        "4 x 5 min, 90 s jog @ tempo",
         "15 min cool-down @ easy"
       ]
     },

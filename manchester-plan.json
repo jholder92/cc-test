@@ -35,7 +35,7 @@
     "2027-01-03": "long 15",
 
     "2027-01-04": "rest",
-    "2027-01-05": "hard 12 5K TEMPO",
+    "2027-01-05": "hard 12 4x5 MIN T",
     "2027-01-06": "long 15 MLR COMMUTE",
     "2027-01-07": "easy 7 EASY + STRIDES",
     "2027-01-08": "rest",
@@ -43,7 +43,7 @@
     "2027-01-10": "long 20",
 
     "2027-01-11": "rest",
-    "2027-01-12": "hard 12 5x1K TEMPO",
+    "2027-01-12": "hard 12 3x8 MIN T",
     "2027-01-13": "long 15 MLR COMMUTE",
     "2027-01-14": "easy 8 EASY + STRIDES",
     "2027-01-15": "rest",
@@ -59,7 +59,7 @@
     "2027-01-24": "long 26 4+3+3K MP",
 
     "2027-01-25": "rest",
-    "2027-01-26": "hard 10 15 MIN T",
+    "2027-01-26": "hard 10 2x10 MIN T",
     "2027-01-27": "long 14 MLR COMMUTE",
     "2027-01-28": "easy 8",
     "2027-01-29": "rest",
@@ -107,7 +107,7 @@
     "2027-03-07": "long 28 LONG + 10K MP",
 
     "2027-03-08": "rest",
-    "2027-03-09": "hard 13 4x2K TEMPO",
+    "2027-03-09": "hard 13 2x15 MIN T",
     "2027-03-10": "long 18 MLR COMMUTE",
     "2027-03-11": "easy 9 EASY + STRIDES",
     "2027-03-12": "easy 5 RECOVERY",
@@ -115,7 +115,7 @@
     "2027-03-14": "long 32 3x5K MP",
 
     "2027-03-15": "rest",
-    "2027-03-16": "hard 14 7K TEMPO",
+    "2027-03-16": "hard 14 8K TEMPO",
     "2027-03-17": "long 20 MLR COMMUTE",
     "2027-03-18": "easy 9",
     "2027-03-19": "easy 6 RECOVERY",
@@ -139,7 +139,7 @@
     "2027-04-04": "long 28 LONG + 16K MP",
 
     "2027-04-05": "rest",
-    "2027-04-06": "hard 12 5x1K TEMPO",
+    "2027-04-06": "hard 12 4x5 MIN T",
     "2027-04-07": "long 13 MLR COMMUTE",
     "2027-04-08": "easy 10 EASY + STRIDES",
     "2027-04-09": "rest",
