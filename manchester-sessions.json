@@ -10,8 +10,8 @@
     "intervals": "3:45-3:55",
     "half pace": "3:58-4:02",
     "1k reps": "3:48-3:52",
-    "vo2max": "3:48-3:55",
-    "threshold": "3:58-4:04"
+    "vo2max": "4:00-4:08",
+    "threshold": "4:10-4:20"
   },
   "sessions": {
     "2026-12-30": {
@@ -22,10 +22,10 @@
       ]
     },
     "2026-12-31": {
-      "run": "hard 14 LT 25-30 MIN",
+      "run": "hard 14 LT 25 MIN",
       "steps": [
         "Easy warm-up, about 3-4 km @ easy",
-        "25-30 min continuous @ threshold",
+        "25 min continuous @ threshold",
         "Easy to finish @ easy"
       ]
     },
