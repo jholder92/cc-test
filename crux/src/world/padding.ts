@@ -25,9 +25,11 @@ export class Cushion {
       [h - r, 0, 0.85],
       [h - r * 0.3, r * 0.28, 0.93],
       [h, r, 0.96],
-      [h, r * 1.36, 1],
-      [h, r * 1.53, 0.95],
-      [h, r * 1.75, 1],
+      [h, r * 1.36, 0.8], // a piped seam where the top panel is stitched to the sides
+      [h + r * 0.12, r * 1.45, 1.12],
+      [h + r * 0.12, r * 1.55, 1.12],
+      [h, r * 1.66, 0.78],
+      [h, r * 1.85, 1],
       [h, r * 2, 1],
     ];
     const perp = (a: Point, b: Point) => new Vector3(a[1] - b[1], b[0] - a[0], 0).normalize();
@@ -167,14 +169,8 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
   const pot = new TransformNode('chalk pot', scene);
   pot.parent = frame;
   pot.position.set(w - 0.35, h, 0.5);
-  const pb = new PB(scene); pb.model('chalkpot', 0, 0, 0, { k: 1.35, tint: [0.34, 0.42, 0.5], yaw: w }); pb.oval(0, 0.235, 0, 0.215, 0.07, 0.215, [0.97, 0.97, 0.96]); pb.oval(0.03, 0.255, 0.02, 0.12, 0.06, 0.1, [0.97, 0.97, 0.96]);
-  const soft = pb.build('chalk'); soft.material = mats.get('joinery'); soft.parent = pot; soft.isPickable = false; soft.receiveShadows = true; shadow?.addShadowCaster(soft);
-  const loop = MeshBuilder.CreateTorus('pot loop', { diameter: 0.31, thickness: 0.012, tessellation: 18 }, scene);
-  loop.parent = pot;
-  loop.position.y = 0.26;
-  loop.rotation.x = -0.35;
-  loop.isPickable = false;
-  loop.material = mats.get('steelLight');
+  const pb = new PB(scene); const [main, trim] = ([[0x4a6f9c, 0xf0a63a], [0xc94f34, 0x2b3038], [0x2f7d74, 0xf1e6cf], [0x6b7078, 0xf0642e]] as const)[Math.floor(shift * 100) % 4]; pb.dyed('chalkpot', main, trim, 0, 0, 0, { k: 1.2, yaw: w });
+  const soft = pb.build('chalk'); soft.material = mats.get('volume'); soft.parent = pot; soft.isPickable = false; soft.receiveShadows = true; shadow?.addShadowCaster(soft);
   const spill = new Contact();
   spill.oval(-0.22, 0.003, -0.12, 0.225, 0.17, 0.091, true);
   spill.oval(0, 0.004, 0, 0.21, 0.18, 0.52);

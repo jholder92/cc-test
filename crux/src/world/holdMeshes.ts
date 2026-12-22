@@ -6,6 +6,7 @@ import { MOULDS } from '../climbing/moulds';
 import { mould } from './models';
 
 export const buildBean = (scene: Scene) => mould(scene, 'bean');
+export type Extra = 'bean' | 'volume_wedge' | 'volume_dome';
 export function buildHoldMesh(scene: Scene, shape: HoldShape) {
   if (shape !== 'rung') return mould(scene, shape as Parameters<typeof mould>[1]);
   const p: number[] = [], idx: number[] = [], n: number[] = [], colors: number[] = [], [w, h, d] = MOULDS.rung, S = 24;

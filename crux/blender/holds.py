@@ -1,4 +1,5 @@
 from kit import *
+import bmesh
 # half width, half height, how far it stands out: the same numbers the climbers' hands use
 SIZE = dict(jug=(.147, .083, .088), edge=(.137, .042, .041), crimp=(.091, .035, .038), pinch=(.051, .115, .067), pocket=(.106, .085, .07), foot=(.048, .038, .035), sloper=(.153, .108, .08))
 W = (1, 1, 1)
@@ -30,7 +31,38 @@ def build():
         t = -1 + i / 6; a = t * .8; r = .086 * max(.12, 1 - t * t) ** .42 * (1 - .16 * t); b.append(B((math.sin(a) * R, R * .86 - math.cos(a) * R, 0), (r, r, r * 1.1), W))
     ob = sculpt(b, .0062, .014, [bolt(.06, .0085)], ripple=lambda p: np.where(p[:, 2] < -.004, .1, 0)); mod(ob, 'SMOOTH', factor=.5, iterations=3); lo = lighter(ob, 1000); p = verts(lo); y0 = R * .86 - R
     tone = np.where((np.hypot(p[:, 0], p[:, 1]) < .0105) & (p[:, 2] < .08), .16, .95); export('bean', lo, np.repeat(tone[:, None], 3, 1), occlusion(lo, .12, 80), .36)
-    # a bolted plywood volume with sanded edges
-    reset(); c = [(-.32, -.195, -.007), (.286, -.158, -.007), (.103, .321, -.007), (.033, -.032, .182)]; ob = link('v', [P(*q) for q in c], [(0, 1, 3), (1, 2, 3), (2, 0, 3), (0, 2, 1)]); bpy.context.view_layer.objects.active = ob
-    active(ob); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT'); mod(ob, 'BEVEL', width=.0075, segments=3, limit_method='ANGLE', harden_normals=False); p = verts(ob); export('volume', ob, None, None, sharp=.35)
+    volumes()
     save('holds')
+
+# ---- plywood volumes: sanded edges, a grid of T-nuts, and a screw at every corner to pin them to the wall
+def solid(points):
+    bm = bmesh.new(); [bm.verts.new(P(*q)) for q in points]; bmesh.ops.convex_hull(bm, input=bm.verts); bmesh.ops.dissolve_limit(bm, angle_limit=.02, verts=bm.verts, edges=bm.edges)
+    me = bpy.data.meshes.new('volume'); bm.to_mesh(me); bm.free(); ob = bpy.data.objects.new('volume', me); bpy.context.collection.objects.link(ob); return ob
+def disc(at, n, r, lift, sides=12):
+    a = n.orthogonal().normalized(); b = n.cross(a); return [at + n * lift + (a * math.cos(k / sides * 6.28318) + b * math.sin(k / sides * 6.28318)) * r for k in range(sides)]
+def volume(name, points, pitch=.092):
+    reset(); ob = solid(points); faces = [([v.copy() for v in (ob.data.vertices[i].co for i in f.vertices)], f.normal.copy()) for f in ob.data.polygons]
+    mod(ob, 'BEVEL', width=.0085, segments=3, limit_method='ANGLE', harden_normals=False); mod(ob, 'TRIANGULATE')
+    n0 = len(ob.data.vertices); parts, tone = [ob], [np.ones(n0)]
+    # paint rubs thin along the edges, and gathers dirt where the skirt meets the wall
+    bpy.context.view_layer.update(); p = verts(ob); tone[0] = np.where(p[:, 2] < .003, .62, 1.0)
+    for f, n in faces:
+        if n.y < .12: continue
+        c = sum(f, Vector()) / len(f); u = max(((f[(k + 1) % len(f)] - f[k]) for k in range(len(f))), key=lambda e: e.length).normalized(); v = n.cross(u)
+        inside = lambda q, m: all(((f[(k + 1) % len(f)] - f[k]).cross(q - f[k])).normalized().dot(n) > 0 and ((f[(k + 1) % len(f)] - f[k]).normalized().cross(q - f[k])).length > m for k in range(len(f)))
+        spots = [(q, .0088) for i in range(-6, 7) for j in range(-6, 7) for q in [c + u * i * pitch + v * j * pitch] if inside(q, .036)]
+        for k in range(len(f)):
+            q = f[k] + (c - f[k]).normalized() * .034
+            if f[k].y < .03 and inside(q, .011) and all((q - s).length > .03 for s, _ in spots): spots.append((q, .0052))
+        for q, r in spots:
+            ring = disc(q, n, r * 1.45, .0006); hole = disc(q, n, r, .0010); vs = ring + hole; m = len(ring)
+            o = link('nut', vs, [tuple(range(m)), tuple(range(m, 2 * m))]); parts.append(o); tone.append(np.r_[np.full(m, .62 if r > .006 else .5), np.full(m, .1 if r > .006 else .34)])
+    c = np.concatenate(tone); ob = join(parts); export(name, ob, np.repeat(c[:, None], 3, 1), None, sharp=.35)
+def volumes():
+    skirt = lambda pts, h=.011: [(x, y, z) for x, y in pts for z in (-.007, h)]
+    volume('volume', skirt([(-.32, -.195), (.286, -.158), (.103, .321)]) + [(.01, -.045, .186), (.062, -.03, .186), (.04, .028, .182)])
+    # a long wedge, to be used as a ramp or a shelf
+    volume('volume_wedge', skirt([(-.33, -.15), (.33, -.15), (.29, .17), (-.29, .17)]) + [(-.27, -.105, .172), (.27, -.105, .172), (-.262, -.055, .172), (.262, -.055, .172)])
+    # a low six-sided dome
+    hexa = lambda r, a=0: [(r * math.cos(a + k * math.pi / 3), r * math.sin(a + k * math.pi / 3)) for k in range(6)]
+    volume('volume_dome', skirt(hexa(.325)) + [(x, y, .078) for x, y in hexa(.262)] + [(x, y, .134) for x, y in hexa(.128)])

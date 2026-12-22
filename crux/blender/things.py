@@ -21,10 +21,37 @@ def shoe():
     cut = [B((0, .1, -.05), (.021, .045, .037), INKY)]; st = [limb((s * .036, .04, z), (s * .012, .069, z), .0085, .0085, D) for s in (-1, 1) for z in (.022,)] + [limb((-.014, .069, .022), (.014, .069, .022), .0085, .0085, D)]
     ob = sculpt(b + st, .0034, .0045, cut); lo = lighter(ob, 1100); export('rock_shoe', lo, paint(lo, b + st, [(B((0, .09, -.05), (.026, .046, .043), INKY), .01)], jitter=0), occlusion(lo, .06, 40, floor=0), .45)
 def chalkpot():
-    """a soft bucket of chalk with its collar rolled down"""
-    reset(); r = lambda p: .004 * np.sin(np.arctan2(p[:, 2], p[:, 0]) * 9 + p[:, 1] * 30) * np.clip((p[:, 1] - .02) / .1, 0, 1) + creased(.004, 16)(p)
-    b = [Slab((0, .1, 0), (.1, .098, .1), W, .09)]; b += [limb((math.cos(a) * .092, .192, math.sin(a) * .092), (math.cos(a + .4) * .092, .192, math.sin(a + .4) * .092), .017, .017, D) for a in np.arange(0, 6.28, .3927)]
-    ob = sculpt(b, .0052, .008, [B((0, .235, 0), (.083, .1, .083), INKY)], ripple=r); lo = lighter(ob, 1500); export('chalkpot', lo, paint(lo, b, jitter=0), occlusion(lo, .08, 40, floor=0), .42)
+    """the big shared chalk bucket: soft canvas with a rolled fleece rim, webbing, two haul loops and a brush"""
+    reset(); k = Kit(); M, A = (1, 0, 0), (0, 1, 0); n = 56
+    sag = lambda a, y: 1 + .022 * math.sin(3 * a + .6) * min(1, y / .1) + .012 * math.sin(7 * a + 2 + y * 30) * min(1, y / .06) * (y < .2)
+    def soft(o):
+        for v in o.data.vertices:
+            x, z, y = v.co; a = math.atan2(z, x); m = sag(a, y); v.co.x = x * m; v.co.y = z * m * .96; v.co.z = y - .012 * math.sin(2 * a + 1) * max(0, y - .1) / .1
+        return o
+    soft(k.turned([(0, 0), (.086, 0), (.1, .006), (.106, .018), (.1075, .04), (.108, .08), (.109, .12), (.111, .16), (.113, .186)], (0, 0, 0), M, n))
+    soft(k.turned([(.1035, .012), (.1085, .014), (.1095, .03), (.1088, .034), (.106, .035)], (0, 0, 0), (0, .55, 0), n))
+    for y in (.098, .118): soft(k.turned([(.1085, y - .0016), (.1112, y), (.1085, y + .0016)], (0, 0, 0), A, n))
+    soft(k.turned([(.1085, .099), (.1106, .1), (.1108, .116), (.1085, .117)], (0, 0, 0), A, n))
+    fleece = (.93, .9, .84); soft(k.turned([(.111, .182), (.1175, .184), (.122, .192), (.1235, .202), (.121, .212), (.115, .218), (.108, .216), (.103, .208), (.1, .196), (.098, .17), (.096, .14)], (0, 0, 0), fleece, n))
+    # the chalk: a loose heap with a couple of blocks half buried in it
+    C = (.985, .985, .975); heap = [Blob((0, .128, 0), (.099, .034, .096), C), Blob((.03, .15, .02), (.05, .022, .045), C), Blob((-.04, .148, -.02), (.04, .02, .04), C), Slab((.035, .172, .012), (.026, .013, .02), C, .004, (.3, .5, .25)), Slab((-.03, .166, .034), (.024, .012, .019), C, .004, (-.25, -.7, .1)), Slab((-.022, .166, -.04), (.022, .012, .018), C, .004, (.2, .2, -.3))]
+    k.add(lighter(sculpt(heap, .0034, .006, ripple=lambda p: np.array([.0022 * noise.noise(Vector(q * 60)) for q in p])), 900), C)
+    # haul loops of doubled webbing, bar-tacked on
+    for sgn in (-1, 1):
+        for d in (0, .0028):
+            pts = [(sgn * (.1125 + d), .1, -.03), (sgn * (.1155 + d), .17, -.031), (sgn * (.131 + d), .222, -.026), (sgn * (.139 + d), .243, -.012), (sgn * (.1405 + d), .248, 0), (sgn * (.139 + d), .243, .012), (sgn * (.131 + d), .222, .026), (sgn * (.1155 + d), .17, .031), (sgn * (.1125 + d), .1, .03)]
+            v, f = [], []
+            for x, y, z in pts:
+                t = z / .031; v += [P(x, y, z - .009 * (1 - abs(t) * .0)), P(x, y, z + .009), P(x + sgn * .0026, y, z + .009), P(x + sgn * .0026, y, z - .009)]
+            for i in range(len(pts) - 1): f += [(i * 4 + a, i * 4 + (a + 1) % 4, i * 4 + 4 + (a + 1) % 4, i * 4 + 4 + a) for a in range(4)]
+            o = facing_out(link('loop', v, f + [(3, 2, 1, 0), tuple(len(v) - 4 + a for a in range(4))])); k.add(o, (0, .8, 0) if d else (0, .62, 0), .0008, 1)
+    # the brush, tucked through an elastic keeper
+    wood = (.78, .56, .33); k.rod((.05, .045, .1065), (.066, .19, .121), .0066, wood, .0058, 14, .002); k.rod((.0662, .192, .1212), (.0705, .23, .125), .0074, wood, .0088, 14, .003)
+    o = k.box(.059, .197, .127, .081, .229, .145, (.96, .93, .85), .003, 2); k.box(.043, .085, .1035, .068, .099, .1185, (.12, .13, .15), .003, 2)
+    # a little woven label
+    k.box(-.034, .052, .103, .002, .077, .1065, (.96, .94, .88), .0015, 1); k.box(-.028, .061, .1055, -.004, .068, .1073, (0, .7, 0), .0008, 1)
+    k.done('chalkpot', reach=.09, floor=0, dark=.42, sharp=.75)
+
 def leaf(at, yaw, lean, length, width, curl=1.1, N=9, fold=.28, wave=.0, tip=.5):
     """a blade with a midrib, arching under its own weight; seen from both sides"""
     v, f = [], []; a = lean; x = y = 0.0

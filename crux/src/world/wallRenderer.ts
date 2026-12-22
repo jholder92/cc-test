@@ -15,25 +15,27 @@ import type { ClimbWall } from '../sim/types';
 import { wallFrame, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
 import { rotYaw, surfaceLocal } from '../climbing/wallGeometry';
 import type { MatLib } from '../engine/materials';
-import { dyed, gearMetal, sculpted } from './models';
+import { dyed, gearMetal, mould, sculpted } from './models';
+import { beam } from './timber';
 import { GATE, gatePose, onGate } from '../climbing/belayGate';
 import type { ClimbSession } from '../sim/agentTypes';
 import { matField, belayDevice, ropeAnchor } from './padding';
 import { boltAt } from '../climbing/anchors';
-import { buildBean, buildHoldMesh } from './holdMeshes';
+import { buildHoldMesh, type Extra } from './holdMeshes';
 import { boardLayout, RUNGS, rungS } from '../climbing/boards';
 import { computeNormals, flipWinding } from '../character/humanMesh';
 
 interface WallVis { root: TransformNode; key: string; pick: Mesh }
 
 const holdColorCache = HOLD_COLORS.map(c => Color3.FromHexString(c.hex).toLinearSpace());
-const volumeColors = ['#2f6fa8','#c98a4a','#35658f'].map(c => Color3.FromHexString(c).toLinearSpace());
+const volumeColors = ['#2f6fa8', '#e8e2d3', '#c98a4a', '#3a4049', '#2f7d74', '#d7b98c', '#c9553a'].map(c => Color3.FromHexString(c).toLinearSpace());
 
 /** fixed board holds: yellow, black, white, bare wood, then the two LED-board resins; 10 and up are ordinary hold colours */
 const BOARD_TONES = ['#e2b52c', '#24262a', '#e9e6dc', '#c59a63', '#e8e3d2', '#d4593a'].map((c) => Color3.FromHexString(c).toLinearSpace());
 const SPRAY = [0, 1, 2, 3, 4, 5, 6, 9];
 const LEDS = { start: new Color3(0.1, 1.6, 0.35), hand: new Color3(0.12, 0.5, 2.6), foot: new Color3(1.9, 0.75, 0.1), top: new Color3(2.4, 0.12, 0.1) };
 
+const EXTRAS: Extra[] = ['bean', 'volume_wedge', 'volume_dome'], VOLUMES = ['volume', 'volume_wedge', 'volume_dome'] as const;
 const disciplineOf = (f: WallFrame) => f.def.discipline;
 
 /** Chalk as it really gets on a wall: finger drags, palm dabs and speckle, not a cloud. */
@@ -72,14 +74,14 @@ export class WallRenderer {
     for(const [id,gate] of this.gates) gate.setEnabled(!active.has(id));
   }
   private vis = new Map<number, WallVis>();
-  private holdSrc = new Map<HoldShape | 'bean', Mesh>();
+  private holdSrc = new Map<HoldShape | Extra, Mesh>();
   private bolt: Mesh; private hooks: Mesh; private draws: Mesh[];
   private holdsDirty = true;
   private all: ClimbWall[] = [];
   constructor(private scene: Scene, private mats: MatLib, private shadow?: ShadowGenerator) {
-    for (const s of [...HOLD_SHAPES, 'bean'] as const) {
-      const m = s === 'bean' ? buildBean(scene) : buildHoldMesh(scene, s);
-      m.material = s === 'volume' ? mats.get('volume') : mats.get('hold');
+    for (const s of [...HOLD_SHAPES, ...EXTRAS]) {
+      const m = EXTRAS.includes(s as Extra) ? mould(scene, s as Extra) : buildHoldMesh(scene, s as HoldShape);
+      m.material = s.startsWith('volume') ? mats.get('volume') : mats.get('hold');
       m.isPickable = false;
       m.thinInstanceEnablePicking = false;
       m.receiveShadows = true;
@@ -238,8 +240,9 @@ export class WallRenderer {
     const addQuad = (a: V3, b: V3, c: V3, d: V3) => {
       const k = sp.length / 3;
       sp.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z);
-      const x = V3.sub(a,b).len()/2.4, y = V3.sub(a,d).len()/2.4;
-      suv.push(0,0,x,0,x,y,0,y);
+      // lay the sheet flat: one grain running through, whatever shape each piece is cut to
+      const e = V3.sub(b, a), t = V3.sub(d, a), nn = V3.cross(e, t), lies = Math.abs(nn.y) > 0.6 * nn.len(), ax = Math.abs(nn.x) > Math.abs(nn.z);
+      for (const q of [a, b, c, d]) { const h = ax ? q.z : q.x; if (lies) suv.push(q.x / 2.4, q.z / 2.4); else suv.push(h / 2.4, q.y / 2.4); }
       si.push(k, k + 1, k + 2, k, k + 2, k + 3);
     };
     const tmp = [new V3(), new V3(), new V3(), new V3()];
@@ -319,9 +322,16 @@ export class WallRenderer {
     }
     // squared timber posts frame the rope walls
     if (disciplineOf(f) !== 'autobelay' && f.def.group === 'Roped') for (const u of [0, W]) {
-      const q = wallLocalToWorld(f, u, f.height / 2 + 0.1, (back + 0.06) / 2);
-      const post = MeshBuilder.CreateBox('post', { width: 0.26, height: f.height + 0.2, depth: 0.12 - back }, scene);
+      const q = wallLocalToWorld(f, u, f.height / 2 + 0.1, (back + 0.06) / 2), D = 0.12 - back;
+      const post = beam(scene, 0.26, f.height + 0.2, D, 0.018, (w.id * 0.37 + u) % 1, 'post');
       post.position.set(q.x, q.y, q.z); post.rotation.y = rotYaw(w.rot);
+      // bolted steel straps where it meets the floor, halfway up and at the head
+      const iron: Mesh[] = [];
+      for (const y of [f.matH + 0.32, f.height * 0.55, f.height - 0.12]) {
+        const strap = beam(scene, 0.276, 0.13, D + 0.016, 0.02, 0, 'strap'); strap.position.y = y - f.height / 2 - 0.1; iron.push(strap);
+        for (const bx of [-0.075, 0.075]) { const b = MeshBuilder.CreateSphere('coach bolt', { diameterX: 0.034, diameterY: 0.034, diameterZ: 0.02, segments: 6 }, scene); b.setVerticesData('color', new Array(b.getTotalVertices() * 4).fill(1)); b.position.set(bx, strap.position.y, D / 2 + 0.008); const b2 = b.clone('coach bolt'); b2.position.z *= -1; iron.push(b, b2); }
+      }
+      const steel = Mesh.MergeMeshes(iron, true, true)!; steel.material = this.mats.get('webbing'); steel.parent = root; steel.position.copyFrom(post.position); steel.rotation.y = post.rotation.y; steel.isPickable = false; steel.receiveShadows = true;
       post.material = this.mats.get('post'); post.parent = root; post.isPickable = false; post.receiveShadows = true;
       this.shadow?.addShadowCaster(post);
     }
@@ -530,8 +540,8 @@ export class WallRenderer {
   }
 
   private rebuildHolds(walls: ClimbWall[]) {
-    const buckets = new Map<HoldShape | 'bean', { m: number[]; c: number[] }>();
-    for (const s of [...HOLD_SHAPES, 'bean'] as const) buckets.set(s, { m: [], c: [] });
+    const buckets = new Map<HoldShape | Extra, { m: number[]; c: number[] }>();
+    for (const s of [...HOLD_SHAPES, ...EXTRAS]) buckets.set(s, { m: [], c: [] });
     const mtx = new Matrix(), q = new Quaternion(), sc = new Vector3(), tr = new Vector3();
     const rot = Matrix.Identity();
     const n = new V3(), up = new V3(), p = new V3();
@@ -607,11 +617,11 @@ export class WallRenderer {
           sc.set(k, k, k);
           tr.set(p.x, p.y, p.z);
           Matrix.ComposeToRef(sc, q, tr, mtx);
-          const b = buckets.get(h.shape)!;
+          const kind = r.id * 5 + r.holds.indexOf(h), b = buckets.get(h.volume ? VOLUMES[kind % 3] : h.shape)!;
           for (let i = 0; i < 16; i++) b.m.push(mtx.m[i]);
           if (h.shape === 'rung') b.c.push(0.75, 0.55, 0.35, 1);
           else if (h.volume) {
-            const v=volumeColors[(r.id+r.holds.indexOf(h))%3];
+            const v = volumeColors[(kind * 3 + w.id) % volumeColors.length];
             b.c.push(v.r,v.g,v.b,1);
           }
           else if (h.foot && (h.u * 97 + h.s * 53) % 1 < 0.7) {

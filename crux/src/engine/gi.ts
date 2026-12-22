@@ -447,7 +447,11 @@ float gymStrand = 0.5;
     float gFade = 1.0 - smoothstep(0.35, 1.0, max(gW.x, gW.y));
     if (gFade > 0.0) {
       vec2 q = gP * 95.0;
-      float c0 = gymNoise(q), cx = gymNoise(q + vec2(0.6, 0.0)), cy = gymNoise(q + vec2(0.0, 0.6));
+      // two sizes of grain, each turned its own way so the grid they come from never shows
+      mat2 gR1 = mat2(0.8, 0.6, -0.6, 0.8), gR2 = mat2(0.36, 0.93, -0.93, 0.36) * 1.87;
+      vec2 gX1 = q + vec2(0.45, 0.0), gY1 = q + vec2(0.0, 0.45);
+      float c0 = gymNoise(gR1 * q) * 0.6 + gymNoise(gR2 * q + 7.3) * 0.4;
+      float cx = gymNoise(gR1 * gX1) * 0.6 + gymNoise(gR2 * gX1 + 7.3) * 0.4, cy = gymNoise(gR1 * gY1) * 0.6 + gymNoise(gR2 * gY1 + 7.3) * 0.4;
       vec3 gX = gM.y > 0.6 ? vec3(1.0, 0.0, 0.0) : gM.x > gM.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
       vec3 gY = gM.y > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
       normalW = normalize(normalW - giFinish.w * gFade * (gX * (cx - c0) + gY * (cy - c0)));
