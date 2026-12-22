@@ -342,7 +342,7 @@ export function eventRequirements(sim: Sim, type: string): { ok: boolean; missin
   const st = sim.st;
   const missing: string[] = [];
   if (def.unlock && !sim.has(def.unlock)) missing.push(howToGet(def.unlock));
-  if (def.stars && st.reputation < def.stars) missing.push(`${def.stars}★ reputation`);
+  if (def.stars && st.reputation < def.stars && !st.sandbox?.allUnlocked) missing.push(`${def.stars}★ reputation`);
   for (const n of def.needs) {
     const [k, v] = n.split(':');
     const num = +(v ?? 1);
