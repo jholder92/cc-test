@@ -57,3 +57,8 @@ export function logoUrl(b: Brand, w = 192, h = 96) {
   const key = b.id + w + 'x' + h; let u = urls.get(key); if (u) return u;
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d')!; c.fillStyle = b.bg; c.fillRect(0, 0, w, h); drawLogo(c, b, w / 2, h / 2, w * 0.88, h * 0.76); urls.set(key, (u = cv.toDataURL())); return u;
 }
+/** Just the picture, for very small spaces. */
+export function markUrl(b: Brand, s = 80) {
+  const key = 'm' + b.id; let u = urls.get(key); if (u) return u;
+  const cv = document.createElement('canvas'); cv.width = cv.height = s; const c = cv.getContext('2d')!; c.fillStyle = b.bg; c.fillRect(0, 0, s, s); drawMark(c, b.mark, s / 2, s / 2, s * 0.78, b.ink, b.bg); urls.set(key, (u = cv.toDataURL())); return u;
+}

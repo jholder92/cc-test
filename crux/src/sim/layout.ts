@@ -77,6 +77,11 @@ function rectFree(st: GameState, occ: Int32Array, r: { x0: number; z0: number; x
   return { ok: true };
 }
 
+type Rect = { x0: number; z0: number; x1: number; z1: number };
+/** Does this bit of room wall run through the middle of a rectangle, rather than along its edge? */
+export const cutsThrough = (p: { x: number; z: number; dir: number }, r: Rect) => (p.dir === 0 ? p.z > r.z0 && p.z < r.z1 && p.x >= r.x0 && p.x < r.x1 : p.x > r.x0 && p.x < r.x1 && p.z >= r.z0 && p.z < r.z1);
+const roomWall = (st: GameState, r: Rect): PlaceCheck => (st.partitions.some((p) => cutsThrough(p, r)) ? { ok: false, reason: 'There’s a room wall in the way' } : { ok: true });
+
 export function canPlaceObject(st: GameState, type: string, x: number, z: number, rot: number, ignoreId = -1): PlaceCheck {
   const def = OBJ_BY_ID[type];
   if (!def) return { ok: false, reason: 'Unknown object' };
@@ -84,6 +89,7 @@ export function canPlaceObject(st: GameState, type: string, x: number, z: number
   const occ = buildOccupancy(st, ignoreId);
   const c = rectFree(st, occ, r);
   if (!c.ok) return c;
+  const cut = roomWall(st, r); if (!cut.ok) return cut;
   if (def.zone) {
     let okZone = false;
     for (let zz = r.z0; zz < r.z1; zz++) for (let xx = r.x0; xx < r.x1; xx++) if (def.zone.includes(st.zones[zz * st.lot.w + xx])) okZone = true;
@@ -121,6 +127,7 @@ export function canPlaceWall(st: GameState, type: string, x: number, z: number, 
   const occ = buildOccupancy(st, ignoreId);
   const c = rectFree(st, occ, r);
   if (!c.ok) return c;
+  const cut = roomWall(st, r); if (!cut.ok) return cut;
   // a strip in front of the fall zone must be reachable
   let reachable = 0;
   const total = width;

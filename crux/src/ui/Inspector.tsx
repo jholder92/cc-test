@@ -1,6 +1,6 @@
 import { BRANDS, OWN_LABEL } from '../content/brands';
 import { rangeOf } from '../sim/sponsors';
-import { logoUrl } from '../world/logos';
+import { markUrl } from '../world/logos';
 import { CRAVING_BY_ID } from '../content/town';
 import { WantIcon, answerWant } from './wants';
 import { bondsOf, faceOf } from '../sim/town';
@@ -128,8 +128,8 @@ function ObjectInspector({ ctx, id }: { ctx: Ctx; id: number }) {
       {def.sells && <div className="col" style={{ gap: 6 }}>
         <span className="muted">Whose name is on it</span>
         <div className="brands">{[undefined, ...BRANDS.filter((b) => b.stocks?.[def.sells!.item])].map((b) => { const r = rangeOf(sim, def.sells!.item, b?.id, SHOP_ITEMS[def.sells!.item]), on = (o.brand ?? '') === (b?.id ?? ''); return <button key={b?.id ?? 'own'} className={`opt brand ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { A.setBrand(sim, id, b?.id ?? ''); audio.play('click'); }}>
-          {b ? <img src={logoUrl(b, 120, 72)} alt="" width={54} height={32} /> : <span className="plain">Plain</span>}
-          <span style={{ flex: 1, minWidth: 0 }}><b>{b ? r.name : OWN_LABEL[def.sells!.item]}</b><span className="dim">{b ? r.note : 'No logo, no fuss, no surprises.'}</span></span><span className="dim" style={{ whiteSpace: 'nowrap' }}>{money(r.unit)} → {money(r.price)}</span></button>; })}</div>
+          {b ? <img src={markUrl(b)} alt="" width={38} height={38} /> : <span className="plain">Plain</span>}
+          <span style={{ flex: 1, minWidth: 0 }}><b>{b ? r.name : OWN_LABEL[def.sells!.item]}</b><span className="dim">{b ? `${b.name}. ${r.note}` : 'No logo, no fuss, no surprises.'}</span></span><span className="dim" style={{ whiteSpace: 'nowrap' }}>{money(r.unit)} → {money(r.price)}</span></button>; })}</div>
       </div>}
       {def.sells && <>
         <div className="bar" style={{ height: 6, borderRadius: 3, background: 'rgba(255,255,255,.1)', overflow: 'hidden' }}><div style={{ width: `${(onShelf(o) / def.sells.slots) * 100}%`, height: '100%', background: onShelf(o) < def.sells.slots * 0.3 ? 'var(--accent)' : 'var(--s1)' }} /></div>

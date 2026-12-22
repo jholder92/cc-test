@@ -7,7 +7,7 @@ import { OBJ_BY_ID, SHOP_ITEMS, onShelf } from '../content/objects';
 import { WALL_BY_ID, HOLD_SETS } from '../content/walls';
 import { CLASS_BY_ID, EVENT_BY_ID, GUESTS, ROLE_BY_ID } from '../content/progression';
 import { ZONE_BY_ID } from '../content/objects';
-import { tooTall, canPlaceObject, canPlaceWall, isOwned, plotsW, entranceCells } from './layout';
+import { tooTall, canPlaceObject, canPlaceWall, isOwned, plotsW, entranceCells, cutsThrough, objWorldRect, wallWorldRect } from './layout';
 import { newObject, newWall } from './create';
 import { setWall, settingCost, wallLanes } from './setting';
 import { clamp } from '../util/math';
@@ -171,6 +171,7 @@ export function cyclePartition(sim: Sim, x: number, z: number, dir: 0 | 1, mode:
   // must be inside the building on both sides
   const a = dir === 0 ? [x, z - 1] : [x - 1, z];
   if (!isOwned(st, x, z) || !isOwned(st, a[0], a[1])) return fail('Partitions go inside the building');
+  if (i < 0 && [...st.walls.map((w) => wallWorldRect(w)), ...st.objects.map((o) => objWorldRect(o, OBJ_BY_ID[o.type]))].some((r) => cutsThrough({ x, z, dir }, r))) return fail('Something is in the way');
   const cost = mode === 'window' ? 160 : mode === 'door' ? 220 : 90;
   if (!sim.canAfford(cost)) return fail('Not enough money');
   sim.expense('Construction', cost);

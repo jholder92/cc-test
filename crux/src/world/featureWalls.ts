@@ -72,7 +72,7 @@ function frostGlass(scene: Scene) {
     d[i] = 214 + 30 * k; d[i + 1] = 233 + 16 * k; d[i + 2] = 244 + 8 * k; d[i + 3] = 255 * (0.02 + 0.55 * k * k + 0.02 * n);
   }
   c.putImageData(im, 0, 0); t.update(); t.hasAlpha = true;
-  const m = new PBRMaterial('frost glass', scene); m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = 2; m.roughness = 0.08; m.metallic = 0; m.environmentIntensity = 0.8; m.backFaceCulling = false; m.forceDepthWrite = false;
+  const m = new PBRMaterial('frost glass', scene); m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = 2; m.roughness = 0.08; m.metallic = 0; m.environmentIntensity = 0.8; m.backFaceCulling = false; m.forceDepthWrite = false; m.useRadianceOverAlpha = m.useSpecularOverAlpha = false;
   return (frost = m);
 }
 

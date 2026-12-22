@@ -165,7 +165,7 @@ export function createMaterials(scene: Scene): MatLib {
   { const m = mk('snow', { color: new Color3(0.93, 0.96, 1), rough: 0.95, env: 0.6 }); m.emissiveColor = new Color3(0.05, 0.07, 0.09); }
   mk('coldPanel', { color: new Color3(0.83, 0.88, 0.9), rough: 0.36, env: 0.7 });
   { const m = mk('iceLight', { color: Color3.Black(), rough: 1 }); m.emissiveColor = new Color3(0.75, 0.95, 1.15); }
-  { const m = mk('stripCurtain', { color: new Color3(0.72, 0.88, 0.94), rough: 0.12, env: 1 }); m.alpha = 0.3; m.backFaceCulling = false; }
+  { const m = mk('stripCurtain', { color: new Color3(0.72, 0.88, 0.94), rough: 0.12, env: 1 }); m.alpha = 0.26; m.albedoColor = new Color3(0.1, 0.12, 0.13); m.emissiveColor = new Color3(0.52, 0.66, 0.72); m.useRadianceOverAlpha = m.useSpecularOverAlpha = false; }
   mk('ceramic', { color: new Color3(0.95, 0.95, 0.95), rough: 0.15, env: 0.8 });
   mk('chrome', { color: new Color3(0.8, 0.8, 0.82), rough: 0.12, metal: 1, env: 1 });
 
