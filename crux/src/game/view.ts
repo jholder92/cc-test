@@ -1,6 +1,7 @@
 // GameView: connects the simulation to the 3D scene. Owns the engine, camera,
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
+import { wallBrands } from '../sim/sponsors';
 import type { Body } from '../world/dropZones';
 import { HeatMap } from '../world/heatmap';
 import { LeakView } from '../world/leak';
@@ -112,6 +113,7 @@ export class GameView {
     this.fx = new Effects(scene);
     this.heat = new HeatMap(scene); this.falling = new Falling(scene); this.leak = new LeakView(scene, this.rig.shadow);
     this.dressing = new EventDressing(scene, this.mats, this.rig.shadow);
+    this.walls.brandFor = (id) => wallBrands(this.sim.st).get(id) ?? null;
     this.walls.onHit = (kind, x, y, z, k) => { if (kind === 'pool') this.fx.splash(x, y, z, k); else if (kind === 'pit') this.fx.puff(x, y + 0.2, z, 10, 0.8, 0.4); };
     this.props.busy = (id) => { const o = this.sim.st.objects.find((q) => q.id === id), who = o && this.sim.reservations.get(this.sim.spotKey(o, 0)), a = who !== undefined ? this.sim.byId.get(who) : undefined; return !!a && (a.anim === 'tread' || a.anim === 'dj' || a.anim === 'ring'); };
     this.walls.onBuilt = (w) => { const r = wallWorldRect(w); for (let i = 0; i < 7; i++) this.fx.puff(r.x0 + ((i + 0.5) / 7) * (r.x1 - r.x0), 0.2, r.z0 + ((i * 3 % 7 + 0.5) / 7) * (r.z1 - r.z0), 12, 1, 0.5); };
@@ -378,7 +380,7 @@ export class GameView {
       const room = this.walls.rooms.get(w.id), game = this.walls.games.get(w.id); if (!room && !game) continue;
       const f = wallFrame(w), loc = { x: 0, z: 0 };
       if (room) {
-        const r = wallWorldRect(w), near = sim.agents.filter((a) => a.visible && a.x > r.x0 - 1 && a.x < r.x1 + 1 && a.z > r.z0 - 1 && a.z < r.z1 + 1); room.step(d, near);
+        const r = wallWorldRect(w), near = sim.agents.filter((a) => a.visible && a.x > r.x0 - 1 && a.x < r.x1 + 1 && a.z > r.z0 - 1 && a.z < r.z1 + 1); room.step(d, near, sim.st.town?.penguin !== undefined);
         for (const a of near) if (a.x > r.x0 && a.x < r.x1 && a.z > r.z0 && a.z < r.z1 && Math.floor(this.breathT * 0.42 + a.id * 0.37) !== Math.floor(t0 * 0.42 + a.id * 0.37)) { const v = this.views.get(a.id); if (!v) continue; const q = v.headWorld(new V3()); this.fx.puff(q.x, q.y, q.z, 5, 0.03, 0.12); }
       }
       if (game) {

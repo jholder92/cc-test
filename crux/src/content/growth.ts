@@ -95,7 +95,7 @@ export const IMPROVEMENTS: Improvement[] = [
   { id: 'r_vip', name: 'Members’ Lounge', group: 'For customers', cost: 16000, grade: 4, after: 'r_membership', desc: 'Premium members will happily pay about 30% more.' },
   { id: 'r_marketing', name: 'Social Media', group: 'The business', cost: 4000, grade: 1, desc: 'Run campaigns, and get more out of what you spend on marketing.' },
   { id: 'r_brand', name: 'Your Own Brand', group: 'The business', cost: 7000, grade: 2, after: 'r_marketing', desc: 'T-shirts at the desk, a mural for the wall, and a reputation that fades more slowly.' },
-  { id: 'r_sponsor', name: 'Sponsorship', group: 'The business', cost: 9000, grade: 3, after: 'r_brand', desc: 'A brand pays you every day, and pays more as your reputation grows.' },
+  { id: 'r_sponsor', name: 'Sponsorship Manager', group: 'The business', cost: 9000, grade: 3, after: 'r_brand', desc: 'Somebody who enjoys long lunches. Room for one more sponsor at a time, and every new deal pays 20% more.' },
   { id: 'r_hr', name: 'Career Ladder', group: 'The business', cost: 6000, grade: 1, desc: 'Staff learn faster and are happier. Courses cost 25% less.' },
   { id: 'r_crm', name: 'Member Surveys', group: 'The business', cost: 6000, grade: 2, after: 'r_membership', desc: 'Find out who is thinking of leaving, and why.' },
   { id: 'r_finance', name: 'A Good Accountant', group: 'The business', cost: 7000, grade: 2, desc: 'Cheaper loans and tighter costs.' },

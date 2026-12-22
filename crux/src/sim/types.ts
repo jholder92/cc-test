@@ -20,6 +20,7 @@ export interface PlacedObject {
   usesToday: number;
   revenue: number;
   stock?: number;                      // rental racks: pairs owned; shop fixtures: items on display
+  brand?: string;                      // shop fixtures: whose range is on it (blank = plain)
   out?: number;                        // rental racks: pairs currently hired out
 }
 

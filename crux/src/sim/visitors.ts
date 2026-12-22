@@ -13,8 +13,10 @@ import { faceTo, finishVisit, setAnim, wait, walkTo, type G } from './behaviours
 import { announce, giveClips, post, town } from './town';
 import { wallBase, wallFrame } from '../climbing/wallFrame';
 import { V3, clamp } from '../util/math';
+import { NEWS } from '../content/brands';
+import { sponsoredBy } from './sponsors';
 
-export const CAMPAIGN = 'Just Stop Resin', CHANNEL = 'Wild Atlas';
+export const CAMPAIGN = NEWS.campaign, CHANNEL = NEWS.channel;
 export const plantCost = (st: GameState) => Math.round((900 + st.walls.reduce((n, w) => n + w.routes.length, 0) * 42) / 50) * 50;
 const FEE = (st: GameState) => Math.round((1400 + st.reputation * 650) / 50) * 50;
 
@@ -189,5 +191,5 @@ export function visitorsDaily(sim: Sim) {
     if (!t.protest.convert) sim.notify('info', 'The protest has packed up', 'The flask ran out. They may be back one day.');
     t.protest = undefined; t.quiet = st.day + 45;
   }
-  if (!t.protest && t.plant === undefined && st.day >= 14 && st.day >= (t.quiet ?? 0) && st.walls.length > 2 && !st.dilemmas.length && sim.rng.chance(0.07)) t.protest = { minute: sim.rng.int(11 * 60, 15 * 60), until: st.day + 3 };
+  if (!t.protest && t.plant === undefined && st.day >= 14 && st.day >= (t.quiet ?? 0) && st.walls.length > 2 && !sponsoredBy(st, 'pantagonia') && !st.dilemmas.length && sim.rng.chance(0.07)) t.protest = { minute: sim.rng.int(11 * 60, 15 * 60), until: st.day + 3 };
 }

@@ -1,3 +1,4 @@
+import { BRAND_BY_ID } from '../../content/brands';
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../GameScreen';
 import type { StaffRole, Staff } from '../../sim/types';
@@ -243,8 +244,8 @@ export function ProgrammePanel({ ctx }: { ctx: Ctx }) {
           return <button key={e.id} className={`item ev ${evType === e.id ? 'on' : ''}`} onClick={() => setEvType(e.id)}>
             <EventBadge e={e} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="row"><span className="name">{e.name}</span><span className="spacer" /><span className="price">{money(e.cost)}</span></div>
-              {g && <div className="dim" style={{ fontSize: 11.5 }}>{g.title}</div>}
+              <div className="row"><span className="name">{e.name}</span><span className="spacer" />{A.eventCost(sim, e.id) < e.cost && <span className="tag good">sponsor pays half</span>}<span className="price">{money(A.eventCost(sim, e.id))}</span></div>
+              {g && <div className="dim" style={{ fontSize: 11.5 }}>{g.title}{g.sponsor ? `, sponsored by ${BRAND_BY_ID[g.sponsor].name}` : ''}</div>}
               <div className="desc">{e.desc}</div>
               <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}><span className="tag">~{e.attendance} people</span>{e.ticket > 0 && <span className="tag">£{e.ticket} tickets</span>}<span className="tag">+{e.rep}★</span>{ran.length > 0 && <span className="tag good">best {Math.round(Math.max(...ran.map((x) => x.result!.rating)) * 100)}%</span>}{req.missing.map((m) => <span key={m} className="tag bad">{m}</span>)}</div>
             </div>

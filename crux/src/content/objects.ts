@@ -27,7 +27,7 @@ export interface ObjDef {
   water?: number;
   height?: number;
   /** retail fixtures: what they sell and how many fit on display */
-  sells?: { item: 'shoes' | 'harness' | 'chalk'; slots: number };
+  sells?: { item: ShopItem; slots: number };
 }
 
 const s = (x: number, z: number, yaw: number, kind: UseSpot['kind'] = 'stand', h?: number, y?: number): UseSpot => ({ x, z, yaw, kind, h, y: y || undefined });
@@ -75,6 +75,7 @@ export const OBJECTS: ObjDef[] = [
   { id: 'shop_shelf', name: 'Climbing Shoe Wall', cat: 'Retail', w: 2, d: 1, cost: 1600, upkeep: 0.5, zone: ['retail'], unlock: 'r_retail', spots: [s(0.6, 1.4, Math.PI), s(1.4, 1.4, Math.PI)], provides: ['browse', 'sell_shoes'], capacity: 2, appeal: 0.25, sells: { item: 'shoes', slots: 15 }, desc: 'Fifteen pairs on display. Shoppers take a pair, try them on and buy them at the till. Needs a shop counter.' },
   { id: 'shop_harness', name: 'Harness Display', cat: 'Retail', w: 2, d: 1, cost: 1400, upkeep: 0.4, zone: ['retail'], unlock: 'r_retail', spots: [s(0.6, 1.4, Math.PI), s(1.4, 1.4, Math.PI)], provides: ['browse', 'sell_harness'], capacity: 2, appeal: 0.25, sells: { item: 'harness', slots: 10 }, desc: 'Ten harnesses on pegs. People step into one, check the fit in the mirror and take it to the till.' },
   { id: 'shop_chalk', name: 'Chalk & Accessories', cat: 'Retail', w: 2, d: 1, cost: 900, upkeep: 0.3, zone: ['retail'], unlock: 'r_retail', spots: [s(0.6, 1.4, Math.PI), s(1.4, 1.4, Math.PI)], provides: ['browse', 'sell_chalk'], capacity: 2, appeal: 0.2, sells: { item: 'chalk', slots: 24 }, desc: 'Chalk bags, chalk balls, brushes and tape. Cheap, quick to sell and always needed.' },
+  { id: 'shop_clothes', name: 'Clothing Rail', cat: 'Retail', w: 2, d: 1, cost: 1100, upkeep: 0.3, zone: ['retail'], unlock: 'r_retail', spots: [s(0.6, 1.4, Math.PI), s(1.4, 1.4, Math.PI)], provides: ['browse', 'sell_clothes'], capacity: 2, appeal: 0.3, sells: { item: 'clothes', slots: 12 }, desc: 'Fleeces, hoodies and very serious jackets. Pick whose name is on them: click the rail once it’s built.' },
   { id: 'shop_counter', name: 'Shop Till', cat: 'Retail', w: 2, d: 2, cost: 1900, upkeep: 1, zone: ['retail'], unlock: 'r_retail', spots: [s(1, 2.35, Math.PI), s(1, 0.45, 0, 'staff')], provides: ['buy'], capacity: 1, staffRole: 'retail', desc: 'Sells climbing gear. Needs a retail assistant.', energy: 1 },
   // Training
   { id: 'fingerboard', name: 'Hangboard Frame', cat: 'Training', w: 2, d: 2, cost: 650, upkeep: 0.4, unlock: 'r_fingerboard', spots: [s(1, 1.0, Math.PI)], provides: ['hang'], capacity: 1, desc: 'Two wooden hangboards on a timber frame. Regulars do timed hangs; newcomers dangle off it and laugh.' },
@@ -134,11 +135,12 @@ export const ZONES: ZoneDef[] = [
 ];
 export const ZONE_BY_ID: Record<string, ZoneDef> = Object.fromEntries(ZONES.map((z) => [z.id, z]));
 
-export type ShopItem = 'shoes' | 'harness' | 'chalk';
+export type ShopItem = 'shoes' | 'harness' | 'chalk' | 'clothes';
 export const SHOP_ITEMS: Record<ShopItem, { name: string; cost: number; want: number }> = {
   shoes: { name: 'Climbing shoes', cost: 62, want: 1 },
   harness: { name: 'Harness', cost: 38, want: 0.9 },
   chalk: { name: 'Chalk & accessories', cost: 8, want: 2.2 },
+  clothes: { name: 'Clothes', cost: 26, want: 1.4 },
 };
 /** Items a fixture is showing right now. */
 export const onShelf = (o: { type: string; stock?: number }) => { const d = OBJ_BY_ID[o.type]?.sells; return d ? Math.max(0, Math.min(d.slots, o.stock ?? d.slots)) : 0; };

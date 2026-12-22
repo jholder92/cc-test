@@ -9,6 +9,10 @@ import { rotYaw } from '../climbing/wallGeometry';
 import { ROOM, crackAt, iceBump } from '../climbing/special';
 import type { ClimbWall } from '../sim/types';
 import { V3, RNG, clamp, hash2, smooth } from '../util/math';
+import type { Brand } from '../content/brands';
+import { finishOf } from '../engine/gi';
+import { drawLogo } from './logos';
+import { Penguin } from './penguin';
 
 interface Geo { p: number[]; n: number[]; c: number[]; i: number[] }
 const geo = (): Geo => ({ p: [], n: [], c: [], i: [] });
@@ -172,10 +176,13 @@ export class IceRoom {
     this.put(toMesh(g, 'snow', this.scene, uv, 1), 'snow', false);
   }
   /** curtains part for whoever walks through; the fans never stop */
-  step(dt: number, near: { x: number; z: number }[]) {
+  private pet: Penguin | null = null;
+  step(dt: number, near: { x: number; z: number }[], penguin = false) {
+    if (penguin !== !!this.pet) { this.pet?.dispose(); this.pet = penguin ? new Penguin(this.scene, this.mats, this.root, this.W, this.D, this.shadow) : null; }
     for (const f of this.fans) f.rotation.z += dt * 14;
     const o = this.root.position, a = this.root.rotation.y, ca = Math.cos(a), sa = Math.sin(a), T = ROOM.wall;
     const loc = near.map((q) => { const x = q.x - o.x, z = q.z - o.z; return { x: x * ca - z * sa, z: x * sa + z * ca - (this.D - T / 2) }; }).filter((q) => Math.abs(q.z) < 0.55);
+    if (this.pet) this.pet.step(dt, near.map((q) => { const x = q.x - o.x, z = q.z - o.z; return { x: x * ca - z * sa, z: x * sa + z * ca }; }));
     for (const s of this.strips) {
       let push = 0; for (const q of loc) { const d = Math.abs(q.x - s.x); if (d < 0.36) push += (1 - d / 0.36) * (q.z > 0 ? -1 : 1) * (0.62 - Math.abs(q.z)) * 1.5; }
       s.v += (-s.a * 34 - s.v * 3.4 + push * 40) * dt; s.a = clamp(s.a + s.v * dt, -1.2, 1.2); s.m.rotation.x = s.a;
@@ -235,4 +242,18 @@ export class GameWall {
     c.textAlign = 'center'; c.font = `800 ${0.17 * k}px system-ui, sans-serif`; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText(this.mode ? 'GRAB THE GHOSTLETS' : 'DOT DASH', A / 2, 0.16 * k); c.fillText(`BEST ${this.best}`, A / 2, 0.38 * k);
     this.tex.update(true);
   }
+}
+
+/** A sponsor's name along the top of a wall, on a timber frame, the way competitions do it. */
+export function sponsorBoard(scene: Scene, mats: MatLib, f: WallFrame, b: Brand, parent: TransformNode, shadow?: ShadowGenerator) {
+  const root = frameNode(scene, f, parent, 'sponsor'), W = f.pl.w, p = new V3(), o = wallLocalToWorld(f, W, 0, 0), a = rotYaw(f.pl.rot), ca = Math.cos(a), sa = Math.sin(a);
+  wallPoint(f, W / 2, f.length, p); const x = p.x - o.x, z = p.z - o.z, tz = x * sa + z * ca, h = 0.66, w = Math.min(W - 0.24, 9), y0 = p.y + 0.09;
+  const put = (m: Mesh, k: string | PBRMaterial) => { m.material = typeof k === 'string' ? mats.get(k) : k; m.parent = root; m.isPickable = false; m.receiveShadows = true; shadow?.addShadowCaster(m); return m; };
+  const box = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, k: string | PBRMaterial) => { const m = MeshBuilder.CreateBox('sb', { width: sx, height: sy, depth: sz }, scene); m.position.set(cx, cy, cz); return put(m, k); };
+  box(W / 2, y0 + h / 2, tz - 0.055, w + 0.08, h + 0.08, 0.05, 'laminate'); for (let i = 0; i <= Math.ceil(w / 2); i++) box(W / 2 - w / 2 + 0.15 + ((w - 0.3) * i) / Math.ceil(w / 2), y0 + 0.05, tz - 0.12, 0.07, h + 0.35, 0.08, 'laminate');
+  const H = 160, T = Math.min(2048, Math.round((H * w) / h)), t = new DynamicTexture('sponsor', { width: T, height: H }, scene, true), c = t.getContext() as unknown as CanvasRenderingContext2D;
+  c.fillStyle = b.bg; c.fillRect(0, 0, T, H); const n = Math.max(1, Math.round(w / 2.9)), cell = T / n;
+  for (let i = 0; i < n; i++) if (n > 2 && i % 2) { c.fillStyle = b.ink; c.textAlign = 'center'; c.textBaseline = 'middle'; let q = 52; do { c.font = `italic 700 ${q}px Georgia, serif`; q -= 2; } while (c.measureText(b.slogan).width > cell * 0.86 && q > 12); c.fillText(b.slogan, cell * (i + 0.5), H * 0.52); } else drawLogo(c, b, cell * (i + 0.5), H / 2, cell * 0.84, H * 0.72);
+  t.update(); t.anisotropicFilteringLevel = 8; const m = new PBRMaterial('sponsor', scene); m.albedoTexture = t; m.roughness = 0.62; m.metallic = 0; finishOf(m, { macro: 0.4 });
+  const face = MeshBuilder.CreatePlane('sponsor', { width: w, height: h }, scene); face.rotation.y = Math.PI; face.position.set(W / 2, y0 + h / 2, tz - 0.028); put(face, m); face.onDisposeObservable.add(() => { t.dispose(); m.dispose(); });
 }

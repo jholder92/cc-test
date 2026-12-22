@@ -286,7 +286,6 @@ export function endDay(sim: Sim) {
   let dues = 0;
   for (const p of st.people) if (p.membership !== 'none') dues += st.prices[MEMBER_PRICE_KEY[p.membership]] / 30;
   sim.income('Memberships', dues);
-  if (sim.has('r_sponsor')) sim.income('Sponsorship', Math.round(st.reputation * 70));
   if (sim.has('r_brand')) sim.income('Merchandise', Math.round(st.today.visitors * 0.4));
   const costs = dailyCosts(sim);
   for (const k in costs) sim.expense(k, costs[k]);

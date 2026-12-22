@@ -15,13 +15,17 @@ if (process.argv[4] !== 'keep') for (const w of [...st.walls].slice(6)) A.remove
 for (const w of WALL_TYPES.filter((w) => w.landing || w.room || w.game || w.style === 'crack' || w.id === 'b_wave')) { const e = spot((x, z, r) => A.buildWall(sim, w.id, x, z, r, Math.max(w.minW, 4), '#e8dcc4')); if (e) miss.push(`${w.id}: ${e}`); }
 for (const o of OBJECTS.filter((o) => (o.cat as string) === 'Extras')) { const e = spot((x, z, r) => A.buildObject(sim, o.id, x, z, r)); if (e) miss.push(`${o.id}: ${e}`); }
 console.log('could not place:', miss);
+process.argv.slice(5).forEach((e, i) => { const r = A.bookEvent(sim, e, i + 1, 17); if (!r.ok) console.log('cannot book', e, r.reason); });
+const phases: string[] = []; let was = '';
 const climbs: Record<string, number> = {}, tops: Record<string, number> = {}, seen = new WeakSet<object>(), stuck: Record<string, number> = {}, last = new Map<number, [number, number, number]>(); let n = 0; const t0 = Date.now();
 while (st.day < days && Date.now() - t0 < 55000) {
   sim.update(0.1); n++;
   for (const a of sim.agents) if (a.climb) { const w = sim.wall(a.climb.wallId); if (!w) continue; if (!seen.has(a.climb)) { seen.add(a.climb); climbs[w.type] = (climbs[w.type] ?? 0) + 1; } if (a.climb.phase === 'top' && !(a.climb as any).c) { (a.climb as any).c = 1; tops[w.type] = (tops[w.type] ?? 0) + 1; } }
+  for (const e of sim.events) { const k = `${e.name}: ${e.label}${e.now ? ` (${e.now})` : ''}${e.venue ? ` @${sim.wall(e.venue.wallId)?.type}` : ''}`; if (k !== was) phases.push(was = k); }
   if (n % 100 === 0) for (const a of sim.agents) { const l = last.get(a.id), t = String(a.ai.task); if (l && Math.hypot(l[0] - a.x, l[1] - a.z) < 0.05 && a.anim === 'walk') { l[2]++; if (l[2] === 4) stuck[t] = (stuck[t] ?? 0) + 1; } else last.set(a.id, [a.x, a.z, 0]); }
 }
 console.log(`day ${st.day} ${Math.floor(st.minute / 60)}h, ${sim.agents.length} people, ${((Date.now() - t0) / 1000).toFixed(0)}s, errors ${errs}`);
+if (phases.length) console.log(phases.join('\n')); console.log(st.events.map((e) => [e.type, e.status, JSON.stringify(e.result)]));
 console.log('climbs', climbs, 'tops', tops); console.log('stuck', stuck);
 console.log(Object.fromEntries(Object.entries(st.counters).filter(([k]) => /extra_|pints|bells|episodes|drops|ice/.test(k))));
 console.log(Object.fromEntries(Object.entries((st as any).today?.income ?? {}).slice(0, 30)));

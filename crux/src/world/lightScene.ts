@@ -8,7 +8,7 @@ import { ROOF_D } from './shell';
 
 const PLY: RGB = [0.78, 0.6, 0.36], BRICK: RGB = [0.52, 0.43, 0.37], CONCRETE: RGB = [0.4, 0.37, 0.33], TARMAC: RGB = [0.11, 0.135, 0.16];
 const WOOD: RGB = [0.46, 0.27, 0.14], VINYL: RGB = [0.055, 0.073, 0.12], WHITE: RGB = [0.8, 0.77, 0.7], PLASTER: RGB = [0.6, 0.58, 0.54];
-const HEIGHT: Record<string, number> = { plant: 0.5, toilet: 0, shower: 0, sink: 0, arcade: 0, bookshelf: 0, kiosk: 0, fountain: 0, rug: 0, yoga: 0, cowork: 0, sauna: 0, crash_pads: 0, hold_crates: 0.4, set_trolley: 0.6, bike_rack: 0, stools: 0, pots: 0, beanbags: 0.3, foosball: 0.8, tree: 0.4, lamp: 0, planter: 0.5,  stretch_mat: 0, weights: 0, pullup: 0, fingerboard: 0, pizza_counter: 1, shop_harness: 0, shop_chalk: 1.3, shop_counter: 0.6, rope_store: 0, table: 0, softplay: 0, bench: 0.4, sofa: 0.7, lockers: 1.9, shoe_rack: 1.7, shop_shelf: 1.5, vending: 1.8 };
+const HEIGHT: Record<string, number> = { plant: 0.5, shop_clothes: 0.6, slackline: 0.05, slide: 0, treadwall: 2.6, dj_booth: 1, podcast: 0, send_bell: 0, cold_plunge: 0.8, toilet: 0, shower: 0, sink: 0, arcade: 0, bookshelf: 0, kiosk: 0, fountain: 0, rug: 0, yoga: 0, cowork: 0, sauna: 0, crash_pads: 0, hold_crates: 0.4, set_trolley: 0.6, bike_rack: 0, stools: 0, pots: 0, beanbags: 0.3, foosball: 0.8, tree: 0.4, lamp: 0, planter: 0.5,  stretch_mat: 0, weights: 0, pullup: 0, fingerboard: 0, pizza_counter: 1, shop_harness: 0, shop_chalk: 1.3, shop_counter: 0.6, rope_store: 0, table: 0, softplay: 0, bench: 0.4, sofa: 0.7, lockers: 1.9, shoe_rack: 1.7, shop_shelf: 1.5, vending: 1.8 };
 
 /** shell: which outer walls stand, as '1'/'0' for +x, -x, +z, -z. */
 export function voxelise(st: GameState, H: number, shell: string) {

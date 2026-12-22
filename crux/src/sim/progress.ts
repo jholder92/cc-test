@@ -1,5 +1,6 @@
 // Progression: contracts, milestones, scenario objectives and
 // systemic events (dilemmas with trade-offs).
+import { HAPPENINGS, HAPPENING_BY_ID } from './happenings';
 import { CAMPAIGN, answerProtest, answerTv, tvOffer } from './visitors';
 import { easeBond, fixRoof, giveClips, worstPair } from './town';
 import type { Sim } from './sim';
@@ -252,8 +253,8 @@ const DILEMMAS: DilemmaDef[] = [
 function dilemmasDaily(sim: Sim) {
   const st = sim.st;
   st.dilemmas = st.dilemmas.filter((d) => d.expires > st.day);
-  if (st.dilemmas.length || st.day < 3 || !sim.rng.chance(0.16)) return;
-  const pool = DILEMMAS.filter((d) => d.weight(sim) > 0 && (st.flags['dl_' + d.id] ?? -99) < st.day - 20);
+  if (st.dilemmas.length || st.day < 3 || !sim.rng.chance(0.24)) return;
+  const pool = [...DILEMMAS, ...HAPPENINGS].filter((d) => d.weight(sim) > 0 && (st.flags['dl_' + d.id] ?? -99) < st.day - 20);
   if (!pool.length) return;
   const d = sim.rng.weighted(pool, pool.map((p) => p.weight(sim)));
   const made = d.make(sim);
@@ -325,6 +326,7 @@ export function resolveDilemma(sim: Sim, id: number, opt: number) {
       else sim.notify('info', 'They said “let’s talk at the bottom”', 'They’re fine. They’re having a coffee.');
       break;
     }
+    default: HAPPENING_BY_ID[d.defId]?.answer(sim, eff ?? '', d.data ?? {}); break;
     case 'supplier':
       if (eff === 'buy') { sim.expense('Holds & setting', Math.round(2000 + st.walls.length * 300)); for (const w of st.walls) for (const r of w.routes) r.quality = clamp(r.quality + 0.04, 0, 1); }
       break;

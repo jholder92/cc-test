@@ -1,10 +1,11 @@
 // Player commands. Every UI interaction that changes the game goes through here
 // so costs, validation and messaging are consistent.
+import { rangeOf, sponsoredBy } from './sponsors';
 import type { Sim } from './sim';
 import type { StaffRole, ZoneType, Staff, Prices, ClassSlot } from './types';
 import { OBJ_BY_ID, SHOP_ITEMS, onShelf } from '../content/objects';
 import { WALL_BY_ID, HOLD_SETS } from '../content/walls';
-import { CLASS_BY_ID, EVENT_BY_ID, ROLE_BY_ID } from '../content/progression';
+import { CLASS_BY_ID, EVENT_BY_ID, GUESTS, ROLE_BY_ID } from '../content/progression';
 import { ZONE_BY_ID } from '../content/objects';
 import { tooTall, canPlaceObject, canPlaceWall, isOwned, plotsW, entranceCells } from './layout';
 import { newObject, newWall } from './create';
@@ -336,6 +337,7 @@ export function eventRequirements(sim: Sim, type: string): { ok: boolean; missin
     if (k === 'roped' && !disc(['toprope', 'lead', 'autobelay']).length) missing.push('A roped wall');
     if (k === 'lead' && !disc(['lead']).length) missing.push('A lead wall');
     if (k === 'autobelay' && disc(['autobelay']).reduce((n, w) => n + w.routes.length, 0) < num) missing.push(`${num} auto-belay lines`);
+    if (k === 'drop' && !st.walls.some((w) => WALL_BY_ID[w.type].landing)) missing.push('A foam pit, airbag or pool wall');
     if (k === 'setter' && st.staff.filter((s) => s.role === 'setter').length < num) missing.push(`${num} route setter${num > 1 ? 's' : ''}`);
     if (k === 'instructor' && !st.staff.some((s) => s.role === 'instructor')) missing.push('An instructor');
     if (k === 'comp_boulder' && !st.walls.some((w) => w.type === 'b_comp')) missing.push('Competition Boulder Wall');
@@ -347,6 +349,11 @@ export function eventRequirements(sim: Sim, type: string): { ok: boolean; missin
   }
   return { ok: !missing.length, missing };
 }
+/** Sponsors look after their own: some events cost half when the right name is on the wall. */
+export function eventCost(sim: Sim, type: string) {
+  const d = EVENT_BY_ID[type], by = d.guest ? GUESTS[d.guest].sponsor : type === 'drop_night' ? 'tamebull' : undefined;
+  return Math.round(d.cost * (by && sponsoredBy(sim.st, by) ? 0.5 : 1));
+}
 export function bookEvent(sim: Sim, type: string, daysAhead: number, hour: number): Result {
   const def = EVENT_BY_ID[type];
   const req = eventRequirements(sim, type);
@@ -354,17 +361,22 @@ export function bookEvent(sim: Sim, type: string, daysAhead: number, hour: numbe
   const st = sim.st;
   const day = st.day + Math.max(1, daysAhead);
   if (st.events.some((e) => e.day === day && e.status === 'booked')) return fail('Another event is booked that day');
-  if (!sim.canAfford(def.cost)) return fail('Not enough money');
-  sim.expense('Events', def.cost);
+  const cost = eventCost(sim, type); if (!sim.canAfford(cost)) return fail('Not enough money');
+  sim.expense('Events', cost);
   st.events.push({ id: st.nextId++, type, day, hour, status: 'booked' });
   return { ok: true };
 }
 
+/** Choose whose range goes on a shelf. What's already on it is sent back. */
+export function setBrand(sim: Sim, id: number, brand: string) {
+  const o = sim.st.objects.find((x) => x.id === id), sells = o && OBJ_BY_ID[o.type].sells; if (!o || !sells || (o.brand ?? '') === brand) return;
+  sim.income('Stock returned', Math.round(onShelf(o) * rangeOf(sim, sells.item, o.brand, SHOP_ITEMS[sells.item]).unit * 0.8)); o.stock = 0; o.brand = brand || undefined; sim.stockVersion++; sim.layoutVersion++;
+}
 /** Player tops up a shop fixture straight away. */
 export function restockShelf(sim: Sim, id: number): Result {
   const o = sim.st.objects.find((x) => x.id === id), sells = o && OBJ_BY_ID[o.type].sells;
   if (!o || !sells) return fail('Nothing to restock');
-  const n = sells.slots - onShelf(o), cost = n * SHOP_ITEMS[sells.item].cost;
+  const n = sells.slots - onShelf(o), cost = n * rangeOf(sim, sells.item, o.brand, SHOP_ITEMS[sells.item]).unit;
   if (n <= 0) return fail('Already full');
   if (!sim.canAfford(cost)) return fail('Not enough money');
   sim.expense('Stock', cost);

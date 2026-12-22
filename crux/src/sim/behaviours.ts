@@ -1,5 +1,6 @@
 // Behaviour coroutines for customers, staff, classes and events. Each agent
 // runs a generator; `yield` hands control back for one simulation step.
+import { sponsoredBy } from './sponsors';
 import { extra, extrasFor, pint, ringBell } from './extras';
 import { CLIP_IN, CLIP_OUT, GATE_NEAR } from '../climbing/belayGate';
 import { standBase, standOff } from '../climbing/clearance';
@@ -229,7 +230,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
     while (guard++ < 60) {
       if (ai.leaving || sim.st.minute > v.arriveMin + v.budget || sim.st.minute > DAY_CLOSE - 12) break;
       if (v.energy < 0.12) { thought(a, v, 'That was a solid session.'); break; }
-      v.thirst += 0.06; v.bladder += 0.05; v.hunger += 0.04;
+      v.thirst += 0.06; v.bladder += 0.05; v.hunger += sponsoredBy(sim.st, 'cliffedge') ? 0.028 : 0.04;
       // a friend is waiting at a roped wall: make ourselves available to belay them
       if (p.belayCert && partnerWaiting(sim, a)) {
         (ai as any).interruptible = true;
@@ -818,7 +819,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   if (rating < 2) r.stats.complaints++;
   sat(v, 'routes', (rating - 3) * 0.012);
   if (fresh < 0.25 && sim.rng.chance(0.3)) crave(sim, a, v, 'fresh');
-  r.wear = clamp(r.wear + 0.0025 * (sim.has('r_holdwash') && sim.hasService('holdwash') ? 0.65 : 1) * (rule(sim, 'brush') ? 0.65 : 1), 0, 1);
+  r.wear = clamp(r.wear + 0.0025 * (sim.has('r_holdwash') && sim.hasService('holdwash') ? 0.65 : 1) * (rule(sim, 'brush') ? 0.65 : 1) * (w && WALL_BY_ID[w.type].discipline !== 'boulder' && sponsoredBy(sim.st, 'beige') ? 0.6 : 1), 0, 1);
   w.condition = clamp(w.condition - 0.0006 * (sim.has('r_padding') ? 0.6 : 1), 0, 1);
   if (roped) w.safety = clamp(w.safety - 0.0012 * (sim.has('r_safety') ? 0.6 : 1), 0, 1);
   sim.st.floorDirt = clamp(sim.st.floorDirt + 0.0007, 0, 1);

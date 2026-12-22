@@ -1,5 +1,8 @@
 // What turns the gym into a venue for the night: stage lights with visible beams,
 // feather flags with the event's name, bunting, speakers, and a podium for the finish.
+import { BRAND_BY_ID, type Brand } from '../content/brands';
+import { EVENT_BY_ID, GUESTS } from '../content/progression';
+import { drawLogo } from './logos';
 import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type ShadowGenerator } from '@babylonjs/core';
 import type { MatLib } from '../engine/materials';
 import type { EventRT } from '../sim/events';
@@ -12,6 +15,7 @@ const FLAGS = ['#e07a3a', '#f1e6cf', '#2f7f86', '#e8b04a', '#c94f38'];
 interface Beam { pivot: TransformNode; mat: StandardMaterial; side: number; at: Vector3 }
 interface Set { root: TransformNode; beams: Beam[]; podium: TransformNode; podT: number; mats: { dispose(): void }[]; t: number; stands: TransformNode[] }
 
+const sponsorOf = (type: string): Brand | undefined => { const g = EVENT_BY_ID[type]?.guest; return BRAND_BY_ID[g ? GUESTS[g].sponsor ?? '' : type === 'drop_night' ? 'tamebull' : '']; };
 export class EventDressing {
   private sets = new Map<EventRT, Set>();
   constructor(private scene: Scene, private mats: MatLib, private shadow: ShadowGenerator) {}
@@ -84,7 +88,7 @@ export class EventDressing {
     }
 
     // ---------- feather flags with the event name
-    const tex = this.flagTexture(e.name, e.format); own.push(tex);
+    const tex = this.flagTexture(e.name, e.format, sponsorOf(e.type)); own.push(tex);
     const fm = new PBRMaterial('flag', sc); fm.albedoTexture = tex; fm.roughness = 0.85; fm.metallic = 0; fm.backFaceCulling = false; own.push(fm);
     for (const s of [-1, 1]) {
       const q = fit(s * (half + 0.9), 1.1), g = new TransformNode('flag', sc); g.parent = root; g.position.set(q.x, 0, q.z); g.rotation.y = yaw; stands.push(g);
@@ -130,13 +134,14 @@ export class EventDressing {
     m.material = mat; m.parent = root; m.isPickable = false;
   }
 
-  private flagTexture(name: string, format: string) {
+  private flagTexture(name: string, format: string, by?: Brand) {
     const t = new DynamicTexture('flagTex', { width: 256, height: 1024 }, this.scene, true), x = t.getContext() as CanvasRenderingContext2D;
     const [bg, fg, hi] = format === 'guest' ? ['#1f4a56', '#f6ead2', '#e8a13a'] : format === 'speed' ? ['#c9502f', '#fff3dc', '#ffd27a'] : format === 'comp' ? ['#e0a03a', '#26323c', '#c9502f'] : ['#2f7f86', '#f6ead2', '#f0a35a'];
     x.fillStyle = bg; x.fillRect(0, 0, 256, 1024);
     x.fillStyle = hi; for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(0, 860 + i * 34); x.lineTo(256, 780 + i * 34); x.lineTo(256, 796 + i * 34); x.lineTo(0, 876 + i * 34); x.fill(); }
-    // peaks
-    x.beginPath(); x.moveTo(40, 235); x.lineTo(110, 120); x.lineTo(140, 165); x.lineTo(165, 130); x.lineTo(222, 235); x.closePath(); x.fill();
+    // whoever is paying, or some peaks
+    if (by) { x.fillStyle = by.bg; x.fillRect(0, 64, 256, 200); drawLogo(x, by, 128, 164, 216, 168); x.fillStyle = hi; } else {
+    x.beginPath(); x.moveTo(40, 235); x.lineTo(110, 120); x.lineTo(140, 165); x.lineTo(165, 130); x.lineTo(222, 235); x.closePath(); x.fill(); }
     x.save(); x.translate(150, 760); x.rotate(-Math.PI / 2); x.fillStyle = fg; x.textBaseline = 'middle';
     const words = name.replace(/^An Evening with /, '').toUpperCase(); let size = 74; x.font = `800 ${size}px system-ui, sans-serif`;
     while (x.measureText(words).width > 500 && size > 26) { size -= 2; x.font = `800 ${size}px system-ui, sans-serif`; }

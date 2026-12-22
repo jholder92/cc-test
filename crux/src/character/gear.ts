@@ -93,7 +93,7 @@ export function gear(scene: Scene): Record<string, Mesh> {
   make('mic', [col(cyl(0.15, 0.034, 0.024, 12), 0x202327), col(ball(0.052, 0.056, 0.052), 0x8f959b, 0, 0.09, 0), col(cyl(0.012, 0.042), 0xd0683a, 0, 0.064, 0)]);
   // ---------- placards, and a film crew's kit
   make('placard', [col(box(0.03, 1.25, 0.022), 0xc9a06a, 0, 0.22, 0), col(box(0.66, 0.47, 0.014), 0xefe6d2, 0, 0.98, 0.012)]);
-  const says = [['HOLDS ARE', 'MADE OF OIL'], ['JUGS', 'NOT DRUMS'], ['REAL ROCK', 'NOW!'], ['SEND IT', 'PLASTIC FREE'], ['CRIMP', 'DON’T PUMP'], ['THIS ROUTE', 'IS CRUDE']];
+  const says = [['HOLDS ARE', 'MADE OF OIL'], ['JUST HALT', 'OIL (AND RESIN)'], ['REAL ROCK', 'NOW!'], ['SEND IT', 'PLASTIC FREE'], ['CRIMP', 'DON’T PUMP'], ['THIS ROUTE', 'IS CRUDE']];
   const inks = ['#1d3f2c', '#c2401f', '#183a5c', '#1f7a4d', '#7a2350', '#222222'];
   says.forEach((l, i) => {
     const t = new DynamicTexture('placard', { width: 512, height: 356 }, scene, true), k = t.getContext() as CanvasRenderingContext2D;

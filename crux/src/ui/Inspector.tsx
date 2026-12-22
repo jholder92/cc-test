@@ -1,3 +1,6 @@
+import { BRANDS, OWN_LABEL } from '../content/brands';
+import { rangeOf } from '../sim/sponsors';
+import { logoUrl } from '../world/logos';
 import { CRAVING_BY_ID } from '../content/town';
 import { WantIcon, answerWant } from './wants';
 import { bondsOf, faceOf } from '../sim/town';
@@ -115,17 +118,23 @@ function ObjectInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         {o.revenue > 0 && <><span>Revenue</span><span>{money(o.revenue)}</span></>}
         <span>Upkeep</span><span>{money(def.upkeep)}/day</span>
         {o.broken && <><span>Status</span><span className="bad">Broken — needs maintenance</span></>}
-        {def.sells && <><span>On the shelf</span><span>{onShelf(o)} of {def.sells.slots} {SHOP_ITEMS[def.sells.item].name.toLowerCase()}</span><span>Sells for</span><span>{money(Math.round(SHOP_ITEMS[def.sells.item].cost * sim.st.prices.retailMarkup * 1.25))} <span className="dim">(costs you {money(SHOP_ITEMS[def.sells.item].cost)})</span></span></>}
+        {def.sells && <><span>On the shelf</span><span>{onShelf(o)} of {def.sells.slots} {SHOP_ITEMS[def.sells.item].name.toLowerCase()}</span><span>Sells for</span><span>{money(rangeOf(sim, def.sells.item, o.brand, SHOP_ITEMS[def.sells.item]).price)} <span className="dim">(costs you {money(rangeOf(sim, def.sells.item, o.brand, SHOP_ITEMS[def.sells.item]).unit)})</span></span></>}
         {o.type === 'shoe_rack' && <><span>Rental pairs</span><span>{(o.stock ?? 10) - (o.out ?? 0)} free · {o.out ?? 0} out · {o.stock ?? 10} owned</span></>}
       </div>
       {o.type === 'shoe_rack' && <div className="row">
         <button className="btn small" disabled={(o.stock ?? 10) >= 60} onClick={() => { const r = A.buyShoes(sim, id, 5); if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('cash'); }}>Buy 5 pairs ({money(5 * A.SHOE_PAIR_COST)})</button>
         <button className="btn small" disabled={(o.stock ?? 10) >= 60} onClick={() => { const r = A.buyShoes(sim, id, 20); if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('cash'); }}>Buy 20 ({money(20 * A.SHOE_PAIR_COST)})</button>
       </div>}
+      {def.sells && <div className="col" style={{ gap: 6 }}>
+        <span className="muted">Whose name is on it</span>
+        <div className="brands">{[undefined, ...BRANDS.filter((b) => b.stocks?.[def.sells!.item])].map((b) => { const r = rangeOf(sim, def.sells!.item, b?.id, SHOP_ITEMS[def.sells!.item]), on = (o.brand ?? '') === (b?.id ?? ''); return <button key={b?.id ?? 'own'} className={`opt brand ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { A.setBrand(sim, id, b?.id ?? ''); audio.play('click'); }}>
+          {b ? <img src={logoUrl(b, 120, 72)} alt="" width={54} height={32} /> : <span className="plain">Plain</span>}
+          <span style={{ flex: 1, minWidth: 0 }}><b>{b ? r.name : OWN_LABEL[def.sells!.item]}</b><span className="dim">{b ? r.note : 'No logo, no fuss, no surprises.'}</span></span><span className="dim" style={{ whiteSpace: 'nowrap' }}>{money(r.unit)} → {money(r.price)}</span></button>; })}</div>
+      </div>}
       {def.sells && <>
         <div className="bar" style={{ height: 6, borderRadius: 3, background: 'rgba(255,255,255,.1)', overflow: 'hidden' }}><div style={{ width: `${(onShelf(o) / def.sells.slots) * 100}%`, height: '100%', background: onShelf(o) < def.sells.slots * 0.3 ? 'var(--accent)' : 'var(--s1)' }} /></div>
         <div className="row">
-          <button className="btn small primary" disabled={onShelf(o) >= def.sells.slots} onClick={() => { const r = A.restockShelf(sim, id); if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('cash'); }}>Fill shelf now ({money((def.sells.slots - onShelf(o)) * SHOP_ITEMS[def.sells.item].cost)})</button>
+          <button className="btn small primary" disabled={onShelf(o) >= def.sells.slots} onClick={() => { const r = A.restockShelf(sim, id); if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('cash'); }}>Fill shelf now ({money((def.sells.slots - onShelf(o)) * rangeOf(sim, def.sells.item, o.brand, SHOP_ITEMS[def.sells.item]).unit)})</button>
           <span className="spacer" />
           <label className="row muted" style={{ gap: 6, cursor: 'pointer' }} title="Shop staff refill shelves from boxes when the till is quiet"><input type="checkbox" checked={sim.st.autoRestock !== false} onChange={(e) => { sim.st.autoRestock = e.target.checked; }} />Staff restock</label>
         </div>

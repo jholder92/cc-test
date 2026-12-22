@@ -1,6 +1,9 @@
 // Events as shows. A director coroutine moves each event through its phases (doors,
 // welcome, demo, qualifying, final, podium ...) while guests, competitors and the
 // crowd run behaviours that react to the current phase.
+import { BRAND_BY_ID } from '../content/brands';
+import { sponsoredBy } from './sponsors';
+import { post } from './town';
 import { standBase } from '../climbing/clearance';
 import type { Agent } from './agentTypes';
 import type { Sim, AgentAI, Visit, Gen } from './sim';
@@ -60,7 +63,8 @@ function pickVenue(sim: Sim, def: EventDef, guest?: GuestDef): Venue | null {
     else if (def.id.startsWith('bloc')) s += disc === 'boulder' ? 50 : 0;
     else if (guest?.style === 'power') s += disc === 'boulder' ? 50 : disc === 'training' ? 5 : 0;
     else if (guest) s += (disc === 'lead' ? 40 : disc === 'toprope' ? 25 : disc === 'autobelay' ? 18 : 0) + wallFrame(w).height * 0.6;
-    if (d.landing && !def.id.startsWith('drop')) s -= 40; // nobody can stand in front of a swimming pool
+    if (def.id.startsWith('drop')) s += d.landing ? 200 : 0;
+    else if (d.landing) s -= 40; // nobody can stand in front of a swimming pool
     if (d.comp) s += 8;
     return s;
   };
@@ -160,6 +164,11 @@ function* guestNight(sim: Sim, e: EventRT, g: GuestDef, crowd: number): Gen {
   setPhase(sim, e, 'welcome', `${g.name} arrives`, 45);
   e.cheerUntil = sim.time + 14;
   filmGuest(sim, e);
+  if (g.sponsor) {
+    const b = BRAND_BY_ID[g.sponsor], foe = b.sponsor?.rival;
+    post(sim, { who: b.name, text: g.sponsor === 'southface' ? `${g.name} is at ${sim.st.gymName} tonight. One of us goes up mountains. The other lies on the sunny side of them.` : `${g.name} is at ${sim.st.gymName} tonight. Please come. Please don’t buy anything.`, tone: 1, likes: 900 });
+    if (foe && sponsoredBy(sim.st, foe)) sim.notify('info', `${BRAND_BY_ID[foe].name} have noticed the guest list`, `Their rep has turned up in dark glasses and is standing behind a plant, counting ${b.short} jackets.`);
+  }
   yield* waitUntil(sim, () => (a.ai as any).onStage || !sim.byId.has(a.id), 45);
   setPhase(sim, e, 'talk', 'Stories from the wall', 30);
   while (!phaseOver(sim, e)) {
@@ -588,6 +597,8 @@ export function finishEvent(sim: Sim, e: EventRT) {
     if (joined) extra = ` ${joined} of the crowd joined up.`;
   }
   const winner = e.podium[0] ? ` Winner: ${e.podium[0].name}.` : '';
-  sim.notify(rating > 0.5 ? 'good' : 'warn', `${def.name}: ${Math.round(rating * 100)}% rating`, `${e.attendance} people came. Reputation ${rep >= 0 ? '+' : ''}${rep.toFixed(2)}★.${winner}${extra}`);
+  const fall = def.id.startsWith('drop') ? sim.agents.filter((a) => a.kind === 'customer' && a.ai.person && a.ai.person.id > 0) : [];
+  const fell = fall.length ? ` Best fall: ${sim.rng.pick(fall).ai.person!.name}, for ${sim.rng.pick(['a full turn, a scream and a wave to their mum', 'apologising on the way down', 'keeping hold of the hold', 'landing exactly like a dropped lasagne', 'finishing their sentence in mid-air'])}.` : '';
+  sim.notify(rating > 0.5 ? 'good' : 'warn', `${def.name}: ${Math.round(rating * 100)}% rating`, `${e.attendance} people came. Reputation ${rep >= 0 ? '+' : ''}${rep.toFixed(2)}★.${winner}${fell}${extra}`);
   void gymCapacity;
 }

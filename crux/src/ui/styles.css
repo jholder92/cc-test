@@ -418,3 +418,9 @@ tr.sel td { background: rgba(74,148,189,.1); }
 .scard.locked { opacity: 1; } .scard.locked .pic img { filter: grayscale(.45) brightness(.78); } .scard.locked h3, .scard.locked p, .scard.locked .sub { opacity: .75; }
 .modalpic { width: 100%; aspect-ratio: 15 / 6; object-fit: cover; border-radius: 10px; display: block; margin-bottom: 4px; flex: none; }
 @media (max-width: 760px) { .menu .wrap { padding-top: calc(56px + env(safe-area-inset-top, 0px)); } .menu .backdrop { height: 420px; } .scard { padding: 0 16px 16px !important; } .scard .pic { margin: 0 -16px 6px; } }
+
+.brands { display: flex; flex-direction: column; gap: 6px; }
+.opt.brand { display: flex; align-items: center; gap: 10px; text-align: left; padding: 7px 9px; }
+.opt.brand img { border-radius: 5px; flex: none; } .opt.brand b { display: block; font-size: 13px; } .opt.brand .dim { font-size: 11.5px; line-height: 1.3; }
+.opt.brand .plain { width: 56px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 5px; border: 1px dashed currentColor; opacity: .6; font-size: 11px; }
+.sponsor img { box-shadow: 0 1px 3px rgba(0,0,0,.25); }

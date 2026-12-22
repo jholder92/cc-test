@@ -3,6 +3,8 @@
 // All of it is plain data on GameState.town, created the first time it's needed so older saves
 // pick it up without a migration.
 import { visitorsDaily, visitorsTick } from './visitors';
+import { sponsorsDaily, type SponsorState } from './sponsors';
+import { happeningsDaily } from './happenings';
 import type { Sim, AgentAI, Visit } from './sim';
 import type { Agent } from './agentTypes';
 import { DAY_CLOSE, type GameState, type Person, type Staff } from './types';
@@ -42,6 +44,7 @@ export interface TownState {
   roof?: { patched?: boolean; sound: number };
   /** the plastic-holds protest, the nature channel, and the day the holds went plant-based */
   protest?: { minute: number; until: number; on?: number; told?: boolean; convert?: boolean }; quiet?: number; plant?: number;
+  sponsors?: SponsorState; /** the penguin goes home on this day */ penguin?: number;
   tv?: { day: number; fee: number; on?: boolean; done?: boolean };
 }
 
@@ -535,7 +538,7 @@ export function townDaily(sim: Sim) {
   for (const f of t.faces) if (!f.done && !f.gone && sim.persons.get(f.pid)?.membership === 'none') { f.gone = true; }
   t.faces = t.faces.filter((f) => !f.gone); if (t.faces.length > 16) t.faces.splice(t.faces.findIndex((f) => f.done), 1);
   if (sim.persons.size && t.critic.next === st.day && !t.draft) t.critic.who = undefined;
-  bondsDaily(sim); publishReview(sim); rivalsDaily(sim); newFace(sim); awardsNight(sim); offerChallenge(sim); visitorsDaily(sim);
+  bondsDaily(sim); publishReview(sim); rivalsDaily(sim); newFace(sim); awardsNight(sim); offerChallenge(sim); visitorsDaily(sim); sponsorsDaily(sim); happeningsDaily(sim);
   if (t.leak) { if (wetDay(st)) t.leak.worse = Math.min(4, t.leak.worse + 1); if (!st.dilemmas.some((d) => d.defId === 'leak')) t.leak.bucket = true; }
   t.weather.shift(); while (t.weather.length < 4) t.weather.push(rollWeather(st.day + 1 + t.weather.length, sim.rng, t.weather.at(-1)));
   sim.footfall.night(); sim.nextTannoy = 0;

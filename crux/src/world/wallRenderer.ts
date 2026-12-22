@@ -1,4 +1,4 @@
-import { GameWall, IceRoom, SLAB, crackFace } from './featureWalls';
+import { sponsorBoard, GameWall, IceRoom, SLAB, crackFace } from './featureWalls';
 import { isSpecial } from '../climbing/special';
 import { DropZone } from './dropZones';
 import type { Brand } from '../content/brands';
@@ -110,7 +110,7 @@ export class WallRenderer {
     for (const w of walls) {
       seen.add(w.id);
       const f = wallFrame(w);
-      const key = layout + f.key + '|' + w.color + '|' + w.routes.map(r=>r.id).join(',') + '|' + (f.def.landing ? this.brandFor?.(w.id)?.id : '');
+      const key = layout + f.key + '|' + w.color + '|' + w.routes.map(r=>r.id).join(',') + '|' + (this.brandFor?.(w.id)?.id ?? '');
       const v = this.vis.get(w.id);
       if (v && v.key === key) continue;
       if (v) v.root.dispose();
@@ -318,6 +318,7 @@ export class WallRenderer {
       t.material = this.mats.get(f.def.room ? 'coldPanel' : 'laminate'); t.parent = root; t.isPickable = false;
     }
 
+    const by = this.brandFor?.(w.id); if (by) sponsorBoard(scene, this.mats, f, by, root, this.shadow);
     // ---------- floor padding ----------
     const matH = f.matH;
     const padFront = f.pl.d - f.baseZ;

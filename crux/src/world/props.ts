@@ -9,6 +9,8 @@ import type { MatLib } from '../engine/materials';
 import { OBJ_BY_ID, onShelf } from '../content/objects';
 import { easeOutBack, smooth } from '../util/math';
 import type { PlacedObject } from '../sim/types';
+import { BRAND_BY_ID } from '../content/brands';
+import { drawLogo } from './logos';
 import { localToWorldXZ, rotYaw } from '../climbing/wallGeometry';
 
 export type C = [number, number, number];
@@ -493,6 +495,13 @@ function model(pb: PB, id: string) {
       pb.box(0.09, 1.86, 0.09, W - 0.09, 2.02, 0.13, [0.15, 0.33, 0.38]);
       break;
     }
+    case 'shop_clothes': {
+      for (const x of [0.07, W - 0.13]) { pb.box(x, 0, 0.12, x + 0.06, 1.98, 0.18, OAK); pb.box(x - 0.01, 0, 0.08, x + 0.07, 0.05, 0.8, OAK); pb.strut(x + 0.03, 0.05, 0.72, x + 0.03, 1.02, 0.17, 0.022, OAK); }
+      pb.box(0.07, 0.24, 0.13, W - 0.07, 0.28, 0.62, WOOD); pb.box(0.07, 1.62, 0.135, W - 0.07, 1.98, 0.165, [0.15, 0.33, 0.38]);
+      pb.bar(0.1, W - 0.1, 1.46, 0.45, 0.018, BLACK); for (const x of [0.12, W - 0.14]) pb.strut(x, 1.46, 0.16, x, 1.46, 0.47, 0.016, BLACK);
+      for (let i = 0; i < 3; i++) pb.box(0.2 + i * 0.6, 0.28, 0.2, 0.56 + i * 0.6, 0.42 + (i % 2) * 0.05, 0.54, ([[0.86, 0.46, 0.26], [0.92, 0.88, 0.78], [0.24, 0.46, 0.5]] as C[])[i]);
+      break;
+    }
     case 'shop_harness': {
       for (const x of [0.05, W - 0.11]) { pb.box(x, 0, 0.3, x + 0.06, 2.0, 0.36, BLACK); pb.box(x - 0.01, 0, 0.06, x + 0.07, 0.06, 0.72, BLACK); }
       pb.box(0.05, 0.06, 0.29, W - 0.05, 2.0, 0.315, [0.86, 0.7, 0.49]);
@@ -832,8 +841,18 @@ function model(pb: PB, id: string) {
 
 // ---------------- goods on the shelves ----------------
 const GOODS = 5;
+const rgb = (h: string): C => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 function goods(pb: PB, kind: string) {
-  const [item, n] = kind.split(':'), i = +n;
+  const [item, n, by] = kind.split(':'), i = +n, br = by ? BRAND_BY_ID[by] : undefined;
+  if (item === 'clothes') {
+    // a jacket on a hanger, side on to the room; a brand hangs in its own colours
+    const own = ([[0.86, 0.45, 0.25], [0.24, 0.46, 0.5], [0.9, 0.84, 0.72], [0.32, 0.36, 0.44], [0.93, 0.72, 0.28]] as C[])[i], A = br ? rgb(br.bg) : own, Bk = br ? rgb(br.ink) : own, c: C = br && i % 3 === 1 ? Bk : A, d: C = br ? (i % 3 === 1 ? A : Bk) : [own[0] * 0.75, own[1] * 0.75, own[2] * 0.75];
+    pb.torus(0, 0.005, 0, 0.045, 0.008, STEEL_L); pb.strut(0, -0.02, 0, 0, -0.07, 0, 0.007, STEEL_L);
+    pb.strut(0, -0.07, 0, 0, -0.12, 0.19, 0.012, WOOD); pb.strut(0, -0.07, 0, 0, -0.12, -0.19, 0.012, WOOD);
+    pb.pillow(-0.04, -0.72, -0.2, 0.04, -0.08, 0.2, c, 0.45); pb.pillow(-0.036, -0.6, 0.15, 0.036, -0.1, 0.27, c, 0.5); pb.pillow(-0.036, -0.6, -0.27, 0.036, -0.1, -0.15, c, 0.5);
+    pb.pillow(-0.044, -0.15, -0.09, 0.044, -0.045, 0.09, d, 0.5); pb.pillow(-0.043, -0.4, 0.05, 0.043, -0.33, 0.14, d, 0.3); pb.box(-0.003, -0.24, 0.27, 0.003, -0.14, 0.33, WHITE);
+    return;
+  }
   if (item === 'shoes') {
     const c = ([[0.9, 0.42, 0.2], [0.22, 0.5, 0.75], [0.93, 0.74, 0.26], [0.3, 0.6, 0.42], [0.68, 0.24, 0.28]] as C[])[i];
     for (const d of [-0.062, 0.062]) {
@@ -858,6 +877,7 @@ function slotsFor(type: string): [number, number, number, number][] {
   const out: [number, number, number, number][] = [];
   if (type === 'shop_shelf') for (let k = 0; k < 3; k++) for (let i = 0; i < 5; i++) out.push([0.24 + i * 0.38, 0.762 + k * 0.4, 0.26, (i * 2 + k) % GOODS]);
   if (type === 'shop_harness') for (let k = 0; k < 2; k++) for (let i = 0; i < 5; i++) out.push([0.26 + i * 0.37, 1.82 - k * 0.79, 0.5, (i + k * 2) % GOODS]);
+  if (type === 'shop_clothes') for (let i = 0; i < 12; i++) out.push([0.22 + i * 0.141, 1.475, 0.45, (i * 2) % GOODS]);
   if (type === 'shop_chalk') for (let k = 0; k < 4; k++) for (let i = 0; i < 6; i++) out.push([0.22 + i * 0.312, 0.163 + k * 0.34, 0.33 - k * 0.02, k === 0 ? 2 : k === 1 ? (i % 2 ? 3 : 2) : k === 2 ? i % 2 : i % 3 ? i % 2 : 4]);
   return out;
 }
@@ -865,6 +885,7 @@ function slotsFor(type: string): [number, number, number, number][] {
 /** Lettering: text, x, y, z, width, height, colour. */
 const SIGNS: Record<string, [string, number, number, number, number, number, string]> = {
   shop_shelf: ['CLIMBING SHOES', 1, 1.94, 0.136, 1.5, 0.12, '#f3e3c2'],
+  shop_clothes: ['WARM THINGS', 1, 1.8, 0.17, 1.1, 0.17, '#fbefd6'],
   shop_harness: ['HARNESSES', 1, 2.015, 0.356, 1.0, 0.15, '#fbefd6'],
   taproom: ['POUR YOUR OWN', 2, 2.26, 0.184, 2.3, 0.26, '#f5c270'],
   send_bell: ['SEND BELL', 0.3, 1.44, 0.503, 0.3, 0.09, '#fbefd6'],
@@ -906,6 +927,8 @@ const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: num
 };
 GLOWS.podcast = { x: 1.5, y: 2.36, z: 1.966, w: 1.0, h: 0.2, draw(c, W, H) { c.fillStyle = '#2a0d10'; c.fillRect(0, 0, W, H); c.fillStyle = '#ff5b4d'; c.shadowColor = '#ff2a1a'; c.shadowBlur = 26; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${H * 0.62}px system-ui, sans-serif`; c.fillText('ON AIR', W * 0.54, H * 0.53); c.beginPath(); c.arc(W * 0.16, H * 0.5, H * 0.17, 0, 7); c.fill(); } };
 GLOWS.taproom = { x: 0.306, y: 1.175, z: 1.22, w: 0.2, h: 0.2, yaw: -Math.PI / 2, draw(c, W, H) { c.fillStyle = '#0f3a40'; c.fillRect(0, 0, W, H); c.fillStyle = '#f5c270'; for (let i = 0; i < 6; i++) c.fillRect(W * 0.1, H * (0.12 + i * 0.13), W * (0.5 + (i % 3) * 0.13), H * 0.06); } };
+/** where a brand's name goes on a shop fixture: x, y, z, width, height */
+const LABEL: Record<string, [number, number, number, number, number]> = { shop_shelf: [1, 1.94, 0.136, 1.7, 0.16], shop_harness: [1, 2.015, 0.356, 1.16, 0.22], shop_clothes: [1, 1.8, 0.17, 1.4, 0.3], shop_chalk: [1, 1.68, 0.3, 0.7, 0.26] };
 GLOWS.shop_counter = { ...GLOWS.desk, x: 0.63, y: 1.32, z: 1.221, w: 0.41, h: 0.25 };
 /** Props that aren't painted timber or plastic. */
 const SPECIAL: Record<string, { rough: number; metal: number }> = { gold_biner: { rough: 0.22, metal: 0.85 }, mirrorball: { rough: 0.16, metal: 0.8 } };
@@ -993,6 +1016,13 @@ export class PropRenderer {
     }
     return m;
   }
+  private worn = new Map<number, string>(); private logos = new Map<string, Mesh>();
+  private logo(id: string, w: number, h: number) {
+    const key = `${id}|${w}`; let m = this.logos.get(key); if (m) return m;
+    const b = BRAND_BY_ID[id], H = 128, W = Math.round((H * w) / h), t = new DynamicTexture('logo', { width: W, height: H }, this.scene, true), c = t.getContext() as CanvasRenderingContext2D; c.fillStyle = b.bg; c.fillRect(0, 0, W, H); drawLogo(c, b, W / 2, H / 2, W * 0.9, H * 0.76); t.update(); t.anisotropicFilteringLevel = 8;
+    const mat = new PBRMaterial('logo', this.scene); mat.albedoTexture = t; mat.roughness = 0.6; mat.metallic = 0;
+    m = MeshBuilder.CreatePlane('logo', { width: w, height: h }, this.scene); m.material = mat; m.isPickable = false; m.setEnabled(false); this.logos.set(key, m); return m;
+  }
   private good(kind: string) {
     let s = this.goodsSrc.get(kind);
     if (!s) {
@@ -1008,24 +1038,27 @@ export class PropRenderer {
     let order = 0;
     for (const o of objs) {
       keep.add(o.id);
-      const sig = `${o.type}|${o.x}|${o.z}|${o.rot}`;
+      const sig = `${o.type}|${o.x}|${o.z}|${o.rot}|${o.brand ?? ''}`;
       let m = this.inst.get(o.id);
       if (m && this.sig.get(o.id) === sig) continue;
       const def = OBJ_BY_ID[o.type];
+      if (m && this.worn.get(o.id) !== (o.brand ?? '')) { m.dispose(false); this.inst.delete(o.id); this.stock.delete(o.id); m = undefined; }
       if (!m) {
+        this.worn.set(o.id, o.brand ?? '');
         m = this.source(o.type).createInstance('obj' + o.id);
         m.metadata = { kind: 'object', id: o.id };
         m.isPickable = true;
         this.shadow.addShadowCaster(m,false);
         this.inst.set(o.id, m);
         for (const [x, y, z, k] of slotsFor(o.type)) {
-          const g = this.good(`${def.sells!.item}:${k}`).createInstance('good');
+          const g = this.good(`${def.sells!.item}:${k}${def.sells!.item === 'clothes' && o.brand ? ':' + o.brand : ''}`).createInstance('good');
           g.parent = m; g.position.set(x, y, z); g.isPickable = false; g.rotation.y = def.sells!.item === 'shoes' ? 0.25 * Math.sin(x * 9 + y) : 0;
           this.shadow.addShadowCaster(g);
           const list = this.stock.get(o.id); if (list) list.push(g); else this.stock.set(o.id, [g]);
         }
         const sg = SIGNS[o.type];
-        if (sg && sg[0]) { const q = this.sign(o.type).createInstance('sign'); q.parent = m; q.position.set(sg[1], sg[2], sg[3]); q.rotation.y = Math.PI; q.isPickable = false; }
+        const lb = LABEL[o.type]; if (lb && o.brand) { const q = this.logo(o.brand, lb[3], lb[4]).createInstance('logo'); q.parent = m; q.position.set(lb[0], lb[1], lb[2]); q.rotation.y = Math.PI; q.isPickable = false; }
+        else if (sg && sg[0]) { const q = this.sign(o.type).createInstance('sign'); q.parent = m; q.position.set(sg[1], sg[2], sg[3]); q.rotation.y = Math.PI; q.isPickable = false; }
         const gl = GLOWS[o.type]; if (gl) { const q = this.lit(o.type).createInstance('glow'); q.parent = m; q.position.set(gl.x, gl.y, gl.z); q.rotation.y = gl.yaw ?? Math.PI; q.isPickable = false; }
         const mv = extraParts(this.scene, this.mats, o.type, m, this.shadow); if (mv) this.movers.set(o.id, mv);
         if (o.type === 'pizza_counter') {

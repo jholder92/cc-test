@@ -6,14 +6,18 @@ import { AWARDS, AWARD_EVERY, AWARD_NAME, CHALLENGES, CRAVING_BY_ID, MENU, PERKS
 import { MEET_COST, REPLY_COST, answerChallenge, buyPerk, buyPrize, challengeText, meetRival, fixRoof, needScore, outside, roofCosts, replyTo, setMenu, toggleRule, town, type Challenge } from '../../sim/town';
 import { CAMPAIGN, CHANNEL, answerProtest, plantCost } from '../../sim/visitors';
 import { DAYS } from '../../sim/types';
+import { BRAND_BY_ID, NEWS } from '../../content/brands';
+import { logoUrl } from '../../world/logos';
+import { dailyPay, dropSponsor, keeping, lateOk, payBack, signSponsor, sponsorSlots, sponsors, turnDown } from '../../sim/sponsors';
 import { gradeLabel } from '../../climbing/grades';
 import { activeMembers } from '../../sim/progress';
 import { Bar, Stars, clock, money } from '../common';
 import { ClipIcon, WantIcon, answerLabel, answerWant, showWho, temp } from '../wants';
 import { audio } from '../../audio/audio';
 
-type Tab = 'wants' | 'today' | 'feed' | 'faces' | 'rules' | 'rivals' | 'prizes';
-const TABS: [Tab, string][] = [['wants', 'Wants'], ['today', 'Today'], ['feed', 'The wall'], ['faces', 'Regulars'], ['rules', 'House rules'], ['rivals', 'Other gyms'], ['prizes', 'Rewards']];
+type Tab = 'wants' | 'today' | 'sponsors' | 'feed' | 'faces' | 'rules' | 'rivals' | 'prizes';
+const TABS: [Tab, string][] = [['wants', 'Wants'], ['today', 'Today'], ['sponsors', 'Sponsors'], ['feed', NEWS.feed], ['faces', 'Regulars'], ['rules', 'House rules'], ['rivals', 'Other gyms'], ['prizes', 'Rewards']];
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ago = (st: { day: number; minute: number }, d: number, m: number) => (d === st.day ? clock(m) : d === st.day - 1 ? 'yesterday' : `${st.day - d} days ago`);
 
 export function TownPanel({ ctx, tab: first }: { ctx: Ctx; tab?: string }) {
@@ -49,6 +53,26 @@ export function TownPanel({ ctx, tab: first }: { ctx: Ctx; tab?: string }) {
       <div className="card col"><h4>Challenge</h4>{c ? <ChallengeCard ctx={ctx} c={c} /> : <span className="muted">Nothing on at the moment. People get in touch every few days.</span>}</div>
       {t.past.length > 0 && <div className="card col"><h4>Recent challenges</h4>{t.past.slice(-5).reverse().map((p) => <div key={p.id} className="row"><span className={`tag ${p.status === 'won' ? 'good' : ''}`}>{p.status === 'won' ? 'Done' : 'Missed'}</span>{CHALLENGES[p.kind].title}<span className="spacer" /><span className="dim">day {p.day + 1}</span></div>)}</div>}
       <div className="card col"><h4>On the menu</h4>{(['coffee', 'pizza'] as const).map((k) => <div key={k} className="row" style={{ flexWrap: 'wrap' }}><span className="muted" style={{ width: 56 }}>{k === 'coffee' ? 'Coffee' : 'Pizza'}</span>{MENU[k].map(([name, cost], i) => <button key={name} className={`btn small ${t.menu[k] === i ? 'active' : ''}`} onClick={() => { setMenu(sim, k, i); audio.play('click'); }}>{name}{cost ? ` +£${cost.toFixed(2)}` : ''}</button>)}</div>)}<span className="dim">Better ingredients cost more per order, please people, and let you charge more before they mind.</span></div>
+    </>;
+  } else if (tab === 'sponsors') {
+    const s = sponsors(st), slots = sponsorSlots(sim), logo = (id: string) => <img src={logoUrl(BRAND_BY_ID[id], 160, 96)} alt="" width={80} height={48} style={{ borderRadius: 8, flex: 'none' }} />;
+    body = <>
+      <p className="muted lead">Brands pay you every day to hang their name on a wall. Room for {slots} at your grade, {s.deals.length} in use. Keep your side of the deal and there’s a bonus and a gold carabiner at the end.</p>
+      {s.deals.map((q) => { const b = BRAND_BY_ID[q.brand], d = b.sponsor!, k = keeping(sim, b, q.since), wait = !k.ok && lateOk(b); return <div key={q.brand} className="card col sponsor">
+        <div className="row">{logo(q.brand)}<div style={{ flex: 1, minWidth: 0 }}><b>{b.name}</b><div className="muted">“{b.slogan}”</div></div><div style={{ textAlign: 'right' }}><b>{money(q.pay)}</b><div className="dim">a day</div></div></div>
+        <div className="row"><span className={`tag ${k.ok ? 'good' : wait ? '' : 'warn'}`}>{k.ok ? 'Happy' : wait ? 'Still to do' : 'Not happy'}</span><span>{d.wants.text}</span><span className="spacer" />{k.now && <span className="dim">{k.now}</span>}</div>
+        <Bar v={clamp01((st.day - q.since) / d.days)} color="var(--accent-2)" />
+        <div className="row"><span className="muted">{Math.max(0, q.until - st.day)} days left. {d.perk}.</span><span className="spacer" /><button className="btn small ghost" onClick={() => act(dropSponsor(sim, q.brand))}>{payBack(sim, q) ? `End it (give back ${money(payBack(sim, q))})` : 'End it early'}</button></div>
+      </div>; })}
+      {!!s.offers.length && <h4>Offers</h4>}
+      {s.offers.map((o) => { const b = BRAND_BY_ID[o.brand], d = b.sponsor!, k = keeping(sim, b), foe = s.deals.find((q) => q.brand === d.rival || BRAND_BY_ID[q.brand].sponsor!.rival === b.id); return <div key={o.brand} className="card col sponsor">
+        <div className="row">{logo(o.brand)}<div style={{ flex: 1, minWidth: 0 }}><b>{b.name}</b><div className="muted">{b.makes}. “{b.slogan}”</div></div></div>
+        <div className="kv"><span>They pay</span><span>{money(d.signing)} now, {money(dailyPay(sim, b))} a day for {d.days} days</span><span>They want</span><span>{d.wants.text}{k.ok && d.wants.kind !== 'none' ? ' ✓' : ''}</span><span>You also get</span><span>{d.perk}</span></div>
+        {foe && <span className="warn">{BRAND_BY_ID[foe.brand].name} can’t stand them and will walk out if you sign.</span>}
+        <div className="row"><span className="dim">Answer by day {o.until + 1}</span><span className="spacer" /><button className="btn small" onClick={() => act(turnDown(sim, o.brand))}>Not for us</button><button className="btn small primary" disabled={!foe && s.deals.length >= slots} onClick={() => act(signSponsor(sim, o.brand), 'cash')}>{!foe && s.deals.length >= slots ? 'No room' : 'Sign'}</button></div>
+      </div>; })}
+      {!s.offers.length && !s.deals.length && <div className="card muted">No offers yet. Somebody will be in touch in the next day or two.</div>}
+      <p className="dim">Every brand in this game is made up, and a joke.</p>
     </>;
   } else if (tab === 'feed') {
     body = <>
