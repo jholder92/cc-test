@@ -12,14 +12,16 @@ import { saveGame, listSaves, loadGame, deleteSave } from '../../sim/save';
 import { StaffPanel, PeoplePanel, RoutesPanel, ProgrammePanel } from './Manage';
 import { ContractsPanel } from './Progress';
 import { GrowPanel } from './Grow';
+import { TownPanel } from './Town';
 import { SettingsBody } from './SettingsPanel';
 
-const TITLES: Record<PanelId, string> = { finance: 'Finances', staff: 'Staff', people: 'Climbers & members', grow: 'Grow your gym', contracts: 'Contracts', routes: 'Route setting', rep: 'Reputation & satisfaction', programme: 'Classes & events', goals: 'Goals & milestones', messages: 'Messages', settings: 'Settings', save: 'Save & load' };
-const WIDE = new Set<PanelId>(['finance', 'staff', 'people', 'routes']);
+const TITLES: Record<PanelId, string> = { town: 'Your town', finance: 'Finances', staff: 'Staff', people: 'Climbers & members', grow: 'Grow your gym', contracts: 'Contracts', routes: 'Route setting', rep: 'Reputation & satisfaction', programme: 'Classes & events', goals: 'Goals & milestones', messages: 'Messages', settings: 'Settings', save: 'Save & load' };
+const WIDE = new Set<PanelId>(['finance', 'staff', 'people', 'routes', 'town']);
 
 export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: string; close: () => void }) {
   let body;
   switch (id) {
+    case 'town': body = <TownPanel key={tab} ctx={ctx} tab={tab} />; break;
     case 'finance': body = <FinancePanel ctx={ctx} />; break;
     case 'staff': body = <StaffPanel ctx={ctx} />; break;
     case 'people': body = <PeoplePanel ctx={ctx} />; break;

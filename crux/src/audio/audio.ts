@@ -47,6 +47,11 @@ export class AudioEngine {
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 120;
     const hg = ctx.createGain(); hg.gain.value = 0.08;
     hum.connect(lp).connect(hg).connect(this.amb); hum.start();
+    // rain on the roof
+    const rain = ctx.createBufferSource(); rain.buffer = this.noise; rain.loop = true; rain.playbackRate.value = 2.6;
+    const rf = ctx.createBiquadFilter(); rf.type = 'highpass'; rf.frequency.value = 900;
+    this.rainGain = ctx.createGain(); this.rainGain.gain.value = 0;
+    rain.connect(rf).connect(this.rainGain).connect(this.amb); rain.start();
     this.nextBar = ctx.currentTime + 0.3;
     this.timer = window.setInterval(() => this.schedule(), 200);
   }
@@ -58,6 +63,9 @@ export class AudioEngine {
     this.sfx.gain.setTargetAtTime(v.sfx * 0.6, this.ctx.currentTime, 0.1);
     this.amb.gain.setTargetAtTime(v.ambience * 0.7, this.ctx.currentTime, 0.3);
   }
+
+  private rainGain: GainNode | null = null;
+  setRain(k: number) { if (this.ctx && this.rainGain) this.rainGain.gain.setTargetAtTime(this.paused ? 0 : k * 0.5, this.ctx.currentTime, 1.2); }
 
   setOccupancy(n: number) {
     this.occupancy = n;
@@ -157,6 +165,7 @@ export class AudioEngine {
       case 'rope': this.noiseHit(t, 700, 'bandpass', 0.16, 0.35, this.sfx); break;
       case 'horn': for (const n of [57, 61]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = this.hz(n + 12); const g = ctx.createGain(); this.env(g, t, 0.02, 0.05, 0.7); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + 0.8); } break;
       case 'crowd': for (let i = 0; i < 26; i++) this.noiseHit(t + Math.random() * 2.2, 900 + Math.random() * 1700, 'bandpass', 0.035 + Math.random() * 0.05, 0.05 + Math.random() * 0.05, this.sfx); this.noiseHit(t, 1000, 'bandpass', 0.16, 1.8, this.sfx); break;
+      case 'chime': for (const [i, n] of [[0, 79], [1, 76], [2, 72]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = this.hz(n); const g = ctx.createGain(); this.env(g, t + i * 0.24, 0.015, 0.1, 0.9); o.connect(g).connect(this.sfx); o.start(t + i * 0.24); o.stop(t + i * 0.24 + 0.95); } break;
       case 'thud': this.noiseHit(t, 160, 'lowpass', 0.4, 0.3, this.sfx); break;
       case 'cheer': this.noiseHit(t, 1200, 'bandpass', 0.12, 0.6, this.sfx); break;
       case 'drill': { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 180; const g = ctx.createGain(); this.env(g, t, 0.02, 0.05, 0.5); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + 0.55); break; }

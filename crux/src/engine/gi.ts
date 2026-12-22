@@ -299,7 +299,9 @@ float gymNoise(vec2 p) {
  *   coat: strength of a clear lacquer layer on top (car paint, resin holds, varnish)
  *   grit: depth of a fine cast texture, for polyurethane holds
  */
-export interface SurfaceFinish { macro?: number; polish?: number; coat?: number; grit?: number; scale?: number }
+export interface SurfaceFinish { macro?: number; polish?: number; coat?: number; grit?: number; scale?: number; /** out in the weather: gets wet, holds snow */ sky?: number; /** how well snow settles, when that differs from `sky` */ snow?: number }
+/** What has fallen on everything outdoors, 0..1. */
+export const ground = { wet: 0, snow: 0 };
 const finishes = new WeakMap<Material, SurfaceFinish>();
 export function finishOf<T extends Material>(m: T, f: SurfaceFinish) { finishes.set(m, { ...finishes.get(m), ...f }); return m; }
 
@@ -327,8 +329,9 @@ class GIPlugin extends MaterialPluginBase {
         { name: 'giBoxA', size: 4, type: 'vec4' },
         { name: 'giBoxB', size: 4, type: 'vec4' },
         { name: 'giFinish', size: 4, type: 'vec4' },
+        { name: 'giSky', size: 4, type: 'vec4' },
       ],
-      fragment: 'uniform vec4 giMin, giInv, giSize, giTint, giLamp, giUp, giDown, giPos, giBoxA, giBoxB, giFinish;',
+      fragment: 'uniform vec4 giMin, giInv, giSize, giTint, giLamp, giUp, giDown, giPos, giBoxA, giBoxB, giFinish, giSky;',
     };
   }
   override bindForSubMesh(ubo: UniformBuffer, _s: Scene, _e: AbstractEngine, _m: SubMesh) {
@@ -340,6 +343,7 @@ class GIPlugin extends MaterialPluginBase {
     v4('giUp', volume.up); v4('giDown', volume.down);
     v4('giPos', mirror.pos); v4('giBoxA', mirror.min); v4('giBoxB', mirror.max);
     ubo.updateFloat4('giFinish', f.macro ?? 0, f.polish ?? 0, f.coat ?? 0, f.grit ?? 0);
+    ubo.updateFloat4('giSky', ground.wet * (f.sky ?? 0), ground.snow * (f.snow ?? f.sky ?? 0), 0, 0);
     ubo.setTexture('giR', volume.tex[0]);
     ubo.setTexture('giG', volume.tex[1]);
     ubo.setTexture('giB', volume.tex[2]);
@@ -357,6 +361,7 @@ uniform highp sampler3D giB;
 uniform highp sampler3D giL;
 uniform highp samplerCube giCube;
 float gymTone = 0.0;
+float gymWet = 0.0;
 ${NOISE}
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
@@ -369,6 +374,22 @@ ${NOISE}
     float n1 = gymNoise(gP * 0.17 + 3.1), n2 = gymNoise(gP * 0.61 + 11.7), n3 = gymNoise(gP * vec2(2.3, 2.1));
     gymTone = (n1 - 0.5) * 1.1 + (n2 - 0.5) * 0.7 + (n3 - 0.5) * 0.3;
     surfaceAlbedo *= 1.0 + giFinish.x * gymTone;
+  }
+  if (giSky.x > 0.0) {
+    // damp all over, with standing water where the ground dips
+    gymWet = giSky.x * (0.35 + 0.65 * smoothstep(0.52, 0.68, gymNoise(vPositionW.xz * 0.42 + 5.0)) * step(0.6, vNormalW.y));
+    surfaceAlbedo *= 1.0 - 0.5 * giSky.x;
+  }
+  if (giSky.y > 0.0) {
+    // drifts with a crisp, crumbly edge. Each layer is turned so no grid shows through
+    vec2 gQ = vPositionW.xz, gR = mat2(0.8, 0.6, -0.6, 0.8) * gQ, gT = mat2(0.36, 0.93, -0.93, 0.36) * gQ;
+    float gF = 1.0 - smoothstep(0.03, 0.12, length(fwidth(gQ)));
+    float gS = gymNoise(gR * 0.33 + 1.7) * 0.5 + gymNoise(gT * 0.9 + 4.1) * 0.26 + gymNoise(gR * 2.7) * 0.15 + mix(0.5, gymNoise(gT * 9.0), gF) * 0.09;
+    float gE = gS - (0.86 - giSky.y * 1.02), gA = max(fwidth(gS), 0.006);
+    float gC = smoothstep(-gA, gA, gE) * smoothstep(0.42, 0.6, vNormalW.y);
+    // thin and slushy at the rim, deep and bright further in
+    vec3 gW = mix(vec3(0.6, 0.66, 0.74), vec3(0.83, 0.87, 0.93), smoothstep(0.0, 0.07, gE)) * (0.96 + 0.08 * gymNoise(gR * 1.3 + 9.0));
+    surfaceAlbedo = mix(surfaceAlbedo, gW, gC * 0.95);
   }
   if (giFinish.w > 0.0) {
     // cast grit: only worth drawing while a grain covers more than a pixel
@@ -406,7 +427,7 @@ ${NOISE}
   vec3 giS = max(vec3(0.0), vec3(r0.w, g0.w, b0.w) + vec3(dot(r0.xyz, giRf), dot(g0.xyz, giRf), dot(b0.xyz, giRf))) * giTint.rgb;
   giS = mix(giS, mix(giDown.rgb, giUp.rgb, smoothstep(-0.2, 0.6, giRf.y)), giFar);
   giS += max(0.0, l0.w + dot(l0.xyz, giRf)) * giLamp.rgb * (1.0 - giFar);
-  float giRough = clamp(roughness - giFinish.y * (0.16 + 0.45 * gymTone), 0.08, 1.0);
+  float giRough = clamp(roughness - giFinish.y * (0.16 + 0.45 * gymTone) - gymWet * 0.95, 0.08, 1.0);
   vec3 giCoat = giS;
   if (giTint.w > 0.5) {
     // indoors the picture is pinned to the walls of the room, so reflections line up with windows

@@ -268,7 +268,7 @@ export class CarPark {
     };
     // the paint colour comes from the per-instance colour buffer
     mats.paint.albedoColor = new Color3(1, 1, 1);
-    finishOf(mats.paint, { coat: 1 }); finishOf(mats.glass, { coat: 1 }); finishOf(mats.alloy, { polish: 0.4 });
+    finishOf(mats.paint, { coat: 1, snow: 0.8 }); finishOf(mats.glass, { coat: 1 }); finishOf(mats.alloy, { polish: 0.4 });
     this.lamps = [mats.head, mats.tail];
     this.built = TYPES.map((t) => buildType(t, s, mats));
   }

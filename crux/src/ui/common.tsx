@@ -41,6 +41,7 @@ export const ICONS: Record<string, ReactNode> = {
   routes: <>{P('M6 21c0-6 12-6 12-12V3')}<circle cx="6" cy="21" r="0.5" />{P('M15 6l3-3 3 3')}</>,
   rep: P('M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z'),
   programme: <>{P('M4 6h16v14H4z')}{P('M4 10h16M9 3v4M15 3v4')}</>,
+  town: <>{P('M3 21V11l5-3 5 3v10M13 21V6l4-3 4 3v15M2 21h20')}{P('M7 14h2M7 17.5h2M16.5 9h1.500M16.5 13h1.500M16.5 17h1.500')}</>,
   goals: <>{P('M5 21V4')}{P('M5 4h12l-2 4 2 4H5')}</>,
   settings: <><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.8" />{P('M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1')}</>,
   save: <>{P('M5 3h11l3 3v15H5z')}{P('M8 3v5h7V3M8 21v-7h8v7')}</>,

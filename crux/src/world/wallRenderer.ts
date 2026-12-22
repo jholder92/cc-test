@@ -1,3 +1,4 @@
+import { ropeHeap } from './ropes';
 import { Contact } from '../engine/contact';
 // Renders climbing walls: sculpted panel surfaces with thickness, structural
 // sides, padding, anchors, quickdraws, idle ropes and all route holds (thin
@@ -316,9 +317,8 @@ export class WallRenderer {
       const r = new RNG(w.id * 7 + 1);
       for (let k = 0; k < Math.max(1, Math.round(W / 5)); k++) {
         const c = wallLocalToWorld(f, W * (k + 0.55) / Math.max(1, Math.round(W / 5)) + r.range(-0.4, 0.4), matH, padFront - 1.0, new V3());
-        const path: Vector3[] = [];
-        for (let i = 0; i <= 90; i++) { const a = i * 0.42, q = 0.17 + 0.1 * Math.sin(i * 0.9) * Math.cos(i * 0.31) + 0.05 * Math.sin(i * 2.1); path.push(new Vector3(c.x + Math.cos(a) * q * 1.25, c.y + 0.02 + 0.05 * Math.abs(Math.sin(i * 0.77)), c.z + Math.sin(a) * q)); }
-        const coil = MeshBuilder.CreateTube('rope coil', { path, radius: 0.014, tessellation: 5 }, scene);
+        const path = ropeHeap(w.id * 1.7 + k * 2.9, 10, 0.19);
+        const coil = MeshBuilder.CreateTube('rope coil', { path, radius: 0.013, tessellation: 6 }, scene); coil.position.set(c.x, c.y, c.z);
         coil.material = this.mats.get(k % 2 ? 'ropeBlue' : 'ropeDark'); coil.parent = root; coil.isPickable = false; coil.receiveShadows = true;
         this.shadow?.addShadowCaster(coil);
       }

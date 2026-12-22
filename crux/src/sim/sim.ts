@@ -9,6 +9,7 @@ import { localToWorldXZ } from '../climbing/wallGeometry';
 import { OBJ_BY_ID } from '../content/objects';
 import { RNG, clamp, dampAngle } from '../util/math';
 import { customerLife, staffLife } from './behaviours';
+import { Footfall } from './footfall';
 import { startDay, endDay, minuteTick, type Arrival } from './daily';
 import { stepEvent } from './events';
 import type { Route } from '../climbing/routes';
@@ -21,6 +22,7 @@ export const MAX_AGENTS = 180;
 export type Gen = Generator<void, any, void>;
 
 export interface AgentAI {
+  tagline?: number;
   gen: Gen | null;
   interrupt: Gen | null;
   resumed: boolean;
@@ -59,6 +61,10 @@ export interface Visit {
   waited: number;
   thoughts: string[];
   rentedFrom?: number;   // rack the visitor's hire shoes came from
+  craves?: string[];     // things they wanted and couldn't have
+  critic?: boolean;      // writing a review, and not saying so
+  party?: number;        // challenge this visitor belongs to
+  feast?: boolean;       // here for the food
 }
 
 export interface DeskRT { staff: number; queue: number[]; serving: number; serveT: number }
@@ -105,6 +111,12 @@ export class Sim {
   todayQueueWait = 0;
   turnedAway = 0;
   nightFade = 0;
+  footfall!: Footfall;
+  /** what the speakers just said; n goes up each time */
+  tannoy: { text: string; n: number } | null = null;
+  nextTannoy = 0; closing = -1;
+  /** somewhere to throw confetti; n goes up each time */
+  party: { x: number; z: number; n: number } | null = null;
   private hash = new Map<number, number[]>();
   private dayEnded = false;
   constructor(st: GameState) {
@@ -114,6 +126,7 @@ export class Sim {
     this.nav = new NavGrid(st.lot.w, st.lot.h);
     for (const p of st.people) this.persons.set(p.id, p);
     this.rebuildLayout();
+    this.footfall = new Footfall(this);
     if (st.minute >= DAY_OPEN - 20 && st.minute < DAY_CLOSE) {
       startDay(this, true);
     }
@@ -283,6 +296,7 @@ export class Sim {
       a.animT += dt;
       if (a.climb) a.climb.t += dt;
       if (a.bubble) { a.bubbleT -= dt; if (a.bubbleT <= 0) a.bubble = null; }
+      if (a.want) { a.wantT = (a.wantT ?? 0) - dt; if (a.wantT <= 0 || a.climb) a.want = undefined; }
       const g = ai.interrupt ?? ai.gen;
       if (g) {
         let r: IteratorResult<void, any>;
@@ -305,6 +319,8 @@ export class Sim {
     if (this.occupancyNow > st.today.peakOccupancy) st.today.peakOccupancy = this.occupancyNow;
     // density for path costs (every ~0.5 s)
     if (((this.time * 2) | 0) !== (((this.time - dt) * 2) | 0)) this.updateDensity();
+    // closing time: finish what you're doing and head home (an event sees itself out)
+    if (st.minute >= DAY_CLOSE - 2) for (const a of this.agents) if (a.kind === 'customer') { const i = this.ai(a); if (!i.visit?.event || !this.events.some((e) => !e.done)) i.leaving = true; }
     // end of day
     if (st.minute >= DAY_CLOSE + 25 || (st.minute >= DAY_CLOSE + 2 && !this.agents.some((a) => a.kind !== 'staff'))) {
       for (const a of this.agents) this.ai(a).leaving = true;

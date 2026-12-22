@@ -15,6 +15,7 @@ import { bandOf } from '../climbing/grades';
 import { gymCapacity } from './behaviours';
 import { launchEvent } from './events';
 import { dailyProgress } from './progress';
+import { bondMorale, town, townDaily, townDemand, townTick } from './town';
 import { wallLanes, settingCost } from './setting';
 import { RNG } from '../util/math';
 
@@ -60,8 +61,8 @@ export function demandModel(sim: Sim) {
   const comp = 1 - st.competitorPressure * 0.55;
   const variety = clamp(st.walls.length / 3, 0.35, 1.5);
   const base = 34 * sc.marketDemand / st.difficulty;
-  const casual = base * repF * priceF * dow * season * mkt * comp * variety * modValue(st, 'demand');
-  return { casual, factors: { reputation: repF, price: priceF, weekday: dow, season, marketing: mkt, competition: comp, variety, base } };
+  const casual = base * repF * priceF * dow * season * mkt * comp * variety * modValue(st, 'demand') * townDemand(sim);
+  return { casual, factors: { reputation: repF, price: priceF, weekday: dow, season, marketing: mkt, competition: comp, variety, weather: townDemand(sim), base } };
 }
 
 export function newVisit(sim: Sim, p: Person, minute: number, extra: Partial<Visit> = {}): Visit {
@@ -177,6 +178,8 @@ export function startDay(sim: Sim, resume: boolean) {
     sim.spawnStaff(s);
   }
   sim.arrivals = scheduleArrivals(sim, Math.max(DAY_OPEN, st.minute));
+  // a party that was here when the game was saved comes back through the door
+  const ch = town(st).challenge; if (resume && ch?.status === 'running') { ch.status = 'booked'; ch.done = 0; ch.minute = st.minute + 2; }
   if (!resume) {
     const dm = demandModel(sim);
     st.flags.expectedVisitors = Math.round(dm.casual + st.people.filter((p) => p.membership !== 'none').reduce((s, p) => s + p.visitsPerWeek / 7, 0));
@@ -190,6 +193,7 @@ function avgAge(st: GameState, w: { routes: { setDay: number }[] }) {
 /** Called once per game minute. */
 export function minuteTick(sim: Sim) {
   const st = sim.st;
+  townTick(sim);
   const m = st.minute;
   const wd = weekday(st.day);
   // classes start ~20 minutes before their slot
@@ -332,6 +336,7 @@ export function endDay(sim: Sim) {
   }
   // ---------- progression
   dailyProgress(sim);
+  townDaily(sim);
   // ---------- ledger & history
   st.ledger.push(t);
   if (st.ledger.length > 400) st.ledger.splice(0, st.ledger.length - 400);
@@ -387,7 +392,7 @@ function staffDaily(sim: Sim) {
   for (const s of [...st.staff]) {
     const market = 0.75 + s.skill * 0.6 + (s.level - 1) * 0.08;
     const pay = s.salary / (({ reception: 95, setter: 135, instructor: 110, coach: 160, cleaner: 80, maintenance: 120, cafe: 85, retail: 85, manager: 190 } as Record<string, number>)[s.role] * market);
-    let dm = (pay - 1) * 0.04 + (hasRoom ? 0.004 : -0.0065) + (manager ? 0.006 : 0) + (hr ? 0.006 : 0) - Math.max(0, s.fatigue - 0.6) * 0.03 + (st.reputation - 2.5) * 0.002 + (0.68 - s.morale) * 0.015;
+    let dm = (pay - 1) * 0.04 + (hasRoom ? 0.004 : -0.0065) + (manager ? 0.006 : 0) + (hr ? 0.006 : 0) - Math.max(0, s.fatigue - 0.6) * 0.03 + (st.reputation - 2.5) * 0.002 + (0.68 - s.morale) * 0.015 + bondMorale(st, s);
     if (s.traits.includes('laidback')) dm = dm > 0 ? dm : dm * 0.5;
     if (s.traits.includes('ambitious') && pay < 1.05) dm -= 0.006;
     s.morale = clamp(s.morale + dm, 0, 1);

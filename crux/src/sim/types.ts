@@ -3,6 +3,7 @@
 import type { Route } from '../climbing/routes';
 import type { Appearance } from '../character/appearance';
 
+import type { TownState } from './town';
 export type ZoneType =
   | 'none' | 'lobby' | 'reception' | 'changing' | 'toilets' | 'cafe' | 'retail' | 'training' | 'staff'
   | 'storage' | 'office' | 'kids' | 'spectator' | 'social' | 'physio';
@@ -241,6 +242,8 @@ export interface GameState {
   counters: Record<string, number>;
   history: { members: number[]; rep: number[]; money: number[] };
   flags: Record<string, number>;
+  /** weather, rivals, challenges, regulars and the rest (see sim/town.ts) */
+  town?: TownState;
 }
 
 export const DAY_OPEN = 7 * 60;

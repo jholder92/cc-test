@@ -28,8 +28,8 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
       <div className="wrap">
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <div>
-            <div className="logo">CRUX<span>.</span></div>
-            <div className="muted" style={{ fontSize: 15, marginTop: 6 }}>Climbing Gym Tycoon — design, set, run and grow the gym everyone wants to climb at.</div>
+            <div className="logo">Climbing Gym <span>Tycoon</span></div>
+            <div className="muted" style={{ fontSize: 15, marginTop: 6 }}>Design, set, run and grow the gym everyone wants to climb at.</div>
           </div>
           <span className="spacer" />
           {auto && <button className="btn primary" style={{ padding: '10px 18px', fontSize: 14 }} onClick={() => load('auto')}>Continue · {auto.gymName}, day {auto.day + 1}</button>}
@@ -52,7 +52,7 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
                       <span className="tag">{s.lot.startPlots.length * s.lot.plot * s.lot.plot} m²</span>
                       <span className="tag">{s.height} m high</span>
                       <span className="tag">{s.members} members</span>
-                      <span className={`tag ${s.difficulty > 1.1 ? 'bad' : s.difficulty < 1 ? 'good' : ''}`}>{s.difficulty > 1.15 ? 'Hard' : s.difficulty >= 1 ? 'Normal' : 'Easy'}</span>
+                      <span className={`tag ${s.difficulty > 1.15 ? 'bad' : s.difficulty < 1 ? 'good' : ''}`}>{s.difficulty > 1.15 ? 'Hard' : s.difficulty >= 1 ? 'Normal' : 'Easy'}</span>
                     </>}
                     {!ok && <span className="tag">🔒 Earn 1★ in {SCENARIOS.find((x) => x.id === s.unlockAfter)?.name}</span>}
                   </div>

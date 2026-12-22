@@ -20,6 +20,10 @@ import { BuildDrawer } from './BuildDrawer';
 import { Inspector } from './Inspector';
 import { Panel } from './panels/Panel';
 import { money } from './common';
+import { MapPicker, Tannoy, WantsStrip, wantSvg } from './wants';
+import { AwardsModal, ChallengeHud } from './panels/Town';
+import { WEATHER } from '../content/town';
+import { town } from '../sim/town';
 import { MoreSheet, PlaceBar, Sheet, StatusStrip, TabBar, ViewButtons, useCoarse, useCompact } from './mobile';
 
 export type Tool =
@@ -43,6 +47,8 @@ export interface Ctx {
   selection: Selection;
   openPanel: (p: PanelId | null, tab?: string) => void;
   toast: (kind: GameMessage['kind'], title: string, body?: string) => void;
+  /** jump straight to placing something, or to the wall list */
+  build: (what: { object?: string; walls?: string }) => void;
   undo: () => void;
   duplicate: () => void;
   settings: Settings;
@@ -102,7 +108,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       sound: (k, x, z) => {
         const v = viewRef.current; if (!v?.cam || sim.speed > 8) return;
         const d = Math.hypot(v.cam.target.x - x, v.cam.target.z - z);
-        if (k === 'build' || d < v.cam.radius * 0.8) audio.play(k);
+        if (k === 'build' || k === 'chime' || d < v.cam.radius * 0.8) audio.play(k);
       },
       dayEnd: (day) => {
         setBanner(`Day ${day + 1} complete`);
@@ -131,7 +137,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
         try { sim.update(dt); } catch (e) { console.error(e); }
         view.frame(dt); view.adapt(dt);
         audioT += dt;
-        if (audioT > 0.5) { audioT = 0; audio.paused = sim.paused; audio.setOccupancy(sim.occupancyNow); }
+        if (audioT > 0.5) { audioT = 0; audio.paused = sim.paused; audio.setOccupancy(sim.occupancyNow); const w = WEATHER[town(sim.st).weather[0]]; audio.setRain(w.id === 'snow' ? 0 : w.wet); }
       });
       setReady(true);
     }).catch((e) => { console.error(e); setErr(String(e?.message ?? e)); });
@@ -144,6 +150,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
 
   // ------------------------------------------------------------ 3D labels
   const labelPool = useRef<HTMLDivElement[]>([]);
+  const born = useRef(new Map<number, number>());
   function updateLabels(view: GameView, sim: Sim) {
     const root = labelsRef.current; if (!root) return;
     let n = 0;
@@ -152,7 +159,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       if (!el) { el = document.createElement('div'); root.appendChild(el); labelPool.current.push(el); }
       n++; el.style.display = ''; return el;
     };
-    const close = view.cam.radius < 45;
+    const close = view.cam.radius < 45, mid = view.cam.radius < 95;
     const sel = view.selection;
     const p = new V3();
     for (const [id, v] of view.views) {
@@ -160,7 +167,8 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       if (!a || !v.root.isEnabled()) continue;
       const isSel = sel?.kind === 'agent' && sel.id === id;
       const named = !!a.guest || !!a.star || sim.events.some((e) => e.star === id && ['final', 'race', 'podium'].includes(e.phase));
-      if (!isSel && !named && !(a.bubble && close)) continue;
+      const want = !isSel && !named && a.want && mid ? a.want : null;
+      if (!isSel && !named && !want && !(a.bubble && close)) continue;
       v.pelvisWorld(p);
       const sp = view.screenPos(p.x, p.y + (a.star ? 1.35 : 1.05), p.z);
       if (!sp.visible) continue;
@@ -169,7 +177,12 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
         const name = a.kind === 'staff' ? sim.st.staff.find((s) => s.id === a.staffId)?.name : sim.persons.get(a.personId)?.name;
         el.className = a.guest ? 'label3d guest' : named && !isSel ? 'label3d star' : 'label3d';
         el.textContent = `${a.bubble ? BUBBLES[a.bubble] + ' ' : ''}${name ?? ''}`;
+      } else if (want) {
+        const grow = Math.min(1, (performance.now() - (born.current.get(id) ?? (born.current.set(id, performance.now()), performance.now()))) / 220);
+        if (el.dataset.want !== want) { el.innerHTML = wantSvg(want); }
+        el.dataset.want = want; el.className = 'want3d'; el.style.setProperty('--k', String((0.6 + 0.4 * grow) * Math.max(0.72, Math.min(1.12, 34 / view.cam.radius)) * ((a.wantT ?? 1) < 0.25 ? Math.max(0.2, (a.wantT ?? 0) * 4) : 1)));
       } else { el.className = 'bubble3d'; el.textContent = BUBBLES[a.bubble!] ?? '💭'; }
+      if (!want) { if (el.dataset.want) delete el.dataset.want; born.current.delete(id); }
       el.style.left = `${sp.x}px`; el.style.top = `${sp.y}px`;
       if (n > 40) break;
     }
@@ -476,6 +489,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     sim, view, tool, setTool, selection,
     select: (s) => { if (compact && s) { setPanel(null); setDrawer(null); setMore(false); } select(s); }, tick, settings, setSettings, toast, undo: undoLast, duplicate,
     openPanel: (p, tab) => { setMore(false); if (compact) setDrawer(null); setPanel(p ? { id: p, tab } : null); },
+    build: ({ object, walls }) => { setMore(false); setPanel(null); select(null); if (object) { if (compact) setDrawer(null); else { setDrawerCat(OBJ_BY_ID[object].cat); setDrawer('build'); } setTool({ kind: 'object', type: object, rot: 0, auto: true }); } else { setDrawerCat(walls); setDrawer('walls'); } },
     exit: () => { if (settings.autosave) saveGame(sim.st, 'auto'); onExit(); },
     load: onLoad,
   } : null;
@@ -505,6 +519,8 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
           <TopBar ctx={ctx} />
           <CashBar ctx={ctx} />
           <EventHud ctx={ctx} />
+          <WantsStrip ctx={ctx} />
+          {!selection && !drawer && <ChallengeHud ctx={ctx} />}
           {!panel && <Objectives ctx={ctx} />}
           <RadialMenu ctx={ctx} drawer={drawer === 'walls' ? 'walls:' + (drawerCat ?? 'Bouldering') : drawer} panel={panel?.id ?? null}
             setDrawer={(d, cat) => { setDrawer(d); setDrawerCat(cat); if (d) setPanel(null); }}
@@ -515,10 +531,13 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
           {panel && <Panel ctx={ctx} id={panel.id} tab={panel.tab} close={() => setPanel(null)} />}
           {!byTouch && <ToolHint ctx={ctx} />}
           <CameraPad ctx={ctx} />
+          <MapPicker ctx={ctx} />
         </>}
         {ctx && <>
           <Toasts toasts={toasts} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} ctx={ctx} />
+          <Tannoy ctx={ctx} />
           <DilemmaModal ctx={ctx} />
+          {!sim!.st.dilemmas.length && <AwardsModal ctx={ctx} />}
           {banner && <div className="daybanner">{banner}</div>}
         </>}
       </div>

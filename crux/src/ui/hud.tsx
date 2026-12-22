@@ -9,8 +9,10 @@ import { EVENT_BY_ID, SCENARIOS } from '../content/progression';
 import { gymCapacity } from '../sim/daily';
 import { canUndo } from '../sim/undo';
 import { audio } from '../audio/audio';
+import { town } from '../sim/town';
+import { ClipIcon, WeatherChip } from './wants';
 
-export type PanelId = 'finance' | 'staff' | 'people' | 'grow' | 'contracts' | 'routes' | 'rep' | 'programme' | 'goals' | 'messages' | 'settings' | 'save';
+export type PanelId = 'finance' | 'staff' | 'people' | 'grow' | 'contracts' | 'routes' | 'rep' | 'programme' | 'goals' | 'messages' | 'settings' | 'save' | 'town';
 
 const repLabel = (r: number) => r < 1 ? 'Brand New' : r < 2 ? 'Quiet Spot' : r < 3 ? 'Local Favourite' : r < 4 ? 'Popular Spot' : r < 4.6 ? 'Destination Gym' : 'Legendary';
 
@@ -66,6 +68,10 @@ export function CashBar({ ctx }: { ctx: Ctx }) {
       </span>
       <span className="div" />
       <span className="chip dim" onClick={() => ctx.openPanel('people')} title="Active members">{activeMembers(st)} members</span>
+      <span className="div" />
+      <WeatherChip ctx={ctx} />
+      <span className="div" />
+      <span className="chip" onClick={() => ctx.openPanel('town', 'prizes')} title="Gold carabiners to spend"><ClipIcon />{town(st).clips}</span>
       <span className="div" />
       <div className="speed">
         <button className={sim.paused ? 'on' : ''} onClick={() => { sim.paused = !sim.paused; audio.play('click'); }} title="Pause (Space)"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M8 5v14M16 5v14" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg></button>
@@ -197,7 +203,7 @@ export function MenuBar({ ctx, panel, setPanel }: { ctx: Ctx; panel: PanelId | n
   const unread = st.messages.some((m) => !m.read);
   const offers = st.contracts.some((c) => c.status === 'offer');
   const items: [PanelId, string, string, boolean?][] = [
-    ['people', 'people', 'Climbers'], ['programme', 'programme', 'Classes & events'], ['grow', 'grow', 'Grow your gym', growReady(st)], ['contracts', 'contracts', 'Contracts', offers],
+    ['town', 'town', 'Your town', town(st).challenge?.status === 'offer'], ['people', 'people', 'Climbers'], ['programme', 'programme', 'Classes & events'], ['grow', 'grow', 'Grow your gym', growReady(st)], ['contracts', 'contracts', 'Contracts', offers],
     ['rep', 'rep', 'Reputation'], ['goals', 'goals', 'Goals'], ['messages', 'messages', '', unread], ['save', 'save', ''], ['settings', 'settings', ''],
   ];
   return (

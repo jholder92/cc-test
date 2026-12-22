@@ -1,3 +1,6 @@
+import { CRAVING_BY_ID } from '../content/town';
+import { WantIcon, answerWant } from './wants';
+import { bondsOf, faceOf } from '../sim/town';
 import type { Ctx } from './GameScreen';
 import { OBJ_BY_ID, SHOP_ITEMS, onShelf } from '../content/objects';
 import { WALL_BY_ID, HOLD_COLORS, WALL_PALETTES } from '../content/walls';
@@ -50,6 +53,7 @@ function AgentInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         <StatLine label="Morale" v={sf.morale} />
         <StatLine label="Energy" v={1 - sf.fatigue} />
         <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{sf.traits.map((t) => <span key={t} className="tag" title={STAFF_TRAITS.find((x) => x.id === t)?.desc}>{STAFF_TRAITS.find((x) => x.id === t)?.name}</span>)}</div>
+        {bondsOf(sim.st, sf).map((b) => <div key={b.s.id} className="row"><span className={`tag ${b.v > 0 ? 'good' : 'bad'}`}>{b.v > 0.75 ? 'Close friend' : b.v > 0 ? 'Friend' : 'Doesn’t get on with'}</span>{b.s.name}</div>)}
         <div className="row"><span className="muted">{money(sf.salary)}/day · shift: {sf.shift}</span><span className="spacer" /><button className="btn small" onClick={follow}>Follow</button><button className="btn small" onClick={() => ctx.openPanel('staff')}>Manage</button></div>
       </div>
     </>;
@@ -61,7 +65,7 @@ function AgentInspector({ ctx, id }: { ctx: Ctx; id: number }) {
   const mood = Math.max(0, Math.min(1, 0.6 + sat * 0.5));
   const thoughts: string[] = v?.thoughts ?? p.thoughts ?? [];
   const climb = a.climb;
-  const route = climb ? sim.routeById(climb.routeId) : null;
+  const route = climb ? sim.routeById(climb.routeId) : null, face = faceOf(sim, p.id);
   return <>
     <div className="ihead">
       <div className="avatar" style={{ background: p.membership !== 'none' ? 'var(--s1)' : 'var(--s3)' }}>{initials(p.name)}</div>
@@ -85,6 +89,8 @@ function AgentInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         <StatLine label="Toilet" v={v.bladder} color="var(--s2)" />
       </>}
       <StatLine label="Loyalty" v={p.loyalty} color="var(--s3)" />
+      {face && <div className="thought" style={{ fontStyle: 'normal', borderLeft: '3px solid var(--accent-2)' }}>{face.line}</div>}
+      {v?.craves?.length ? <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}><span className="muted">Wants</span>{v.craves.map((c: string) => <button key={c} className="btn small" title={CRAVING_BY_ID[c].fix} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => answerWant(ctx, c)}><WantIcon id={c} />{CRAVING_BY_ID[c].name}</button>)}</div> : null}
       {thoughts.slice(-3).reverse().map((t, i) => <div key={i} className="thought">“{t}”</div>)}
       <div className="row"><span className="spacer" /><button className="btn small" onClick={follow}>Follow</button></div>
     </div>

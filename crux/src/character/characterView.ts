@@ -30,14 +30,14 @@ const tq = new Quaternion(), tp = new Vector3(), ts = new Vector3();
 const _q = new Q(), _v = new V3();
 const UPV = new V3(0, 1, 0);
 
-interface Prop { bone: number; pos: V3; rot: Q; node: TransformNode; inst: InstancedMesh; key: string; s: number }
+interface Prop { bone: number; pos: V3; rot: Q; node: TransformNode; inst: InstancedMesh; key: string; s: number; mix?: { p0: Vector3; p1: Vector3; q0: Quaternion; q1: Quaternion; fresh: boolean } }
 
 /** How far the fingers close for each activity: [left, right]. 0 flat, 1 fist. */
 const GRIP: Record<string, [number, number]> = {
   idle: [0.34, 0.34], walk: [0.42, 0.42], sit: [0.3, 0.3], talk: [0.22, 0.22], phone: [0.3, 0.62], wait: [0.3, 0.62], drink: [0.34, 0.66],
   belay: [0.86, 0.95], hang: [0.62, 0.62], pullup: [0.95, 0.95], clean: [0.95, 0.95], instruct: [0.12, 0.12], cheer: [0.5, 0.5], barista: [0.55, 0.55], strength: [0.95, 0.95],
   setting: [0.4, 0.9], inspect: [0.7, 0.55], eat: [0.4, 0.6], mime: [0.4, 0.4], selfie: [0.25, 0.7], present: [0.12, 0.92], wave: [0.3, 0.02],
-  podium: [0.9, 0.9], highfive: [0.3, 0], restock: [0.4, 0.55], sign: [0.7, 0.8], pizza: [0.35, 0.35], shoes: [0.6, 0.6], harness: [0.75, 0.75],
+  podium: [0.9, 0.9], highfive: [0.3, 0], restock: [0.4, 0.55], chant: [0.95, 0.95], film: [0.55, 0.75], boom: [0.95, 0.95], sign: [0.7, 0.8], pizza: [0.35, 0.35], shoes: [0.6, 0.6], harness: [0.75, 0.75],
 };
 
 export class CharacterView {
@@ -57,6 +57,8 @@ export class CharacterView {
   private gear = new Map<string, Prop>();
   private lastT = 0;
   private skip = 0;
+  /** People solved less than once a frame are eased from one solved pose to the next, so nobody ever ticks. */
+  private mix = { from: new Float32Array(BONE_NAMES.length * 4 + 7), to: new Float32Array(BONE_NAMES.length * 4 + 7), now: new Float32Array(BONE_NAMES.length * 4 + 7), n: 0, i: 0, wall: false, snap: true };
   // where the body is and how it is moving, eased from the simulation's position
   private pos = new Follow();
   private yaw = 0; private yawV = 0; private turn = 0; private turning = 0; private v = 0; private moving = false;
@@ -162,7 +164,7 @@ export class CharacterView {
     this.follow(dt, a, onWall);
     if (this.curKey && lod > 0) {
       this.skip++; this.lastT += dt;
-      if (this.skip % (lod === 1 ? 2 : 6)) { if (!onWall) this.place(this.pos.p.x, this.pos.p.y, this.pos.p.z, this.yaw); return; }
+      if (this.skip % (lod === 1 ? 2 : 6)) { if (!onWall) this.place(this.pos.p.x, this.pos.p.y, this.pos.p.z, this.yaw); if (this.mix.n) { this.mix.i++; if (lod === 1 || this.mix.i % 2) this.blend(); else if (this.mix.wall) this.placeMix(); } return; }
       dt = this.lastT;
     }
     this.lastT = 0;
@@ -262,6 +264,7 @@ export class CharacterView {
           break;
         }
         case 'instruct': P.poseInstruct(rig, ctx); break;
+        case 'chant': case 'film': case 'boom': P.poseKit(rig, ctx); break;
         case 'cheer': case 'spectate': P.poseCheer(rig, ctx); break;
         case 'hang': T.poseHangboard(rig, ctx); break;
         case 'pullup': T.posePullUp(rig, ctx); break;
@@ -291,7 +294,7 @@ export class CharacterView {
     const skipped = this.inertia.jumped(rig, dt);
     if (start || skipped) {
       if (!start) settle = 0.34;
-      if (Math.hypot(this.frame.x - rx, this.frame.y - ry, this.frame.z - rz) + Math.abs(angleDiff(this.frame.yaw, yaw)) > 0.002) this.inertia.rebase(this.frame, { x: rx, y: ry, z: rz, yaw });
+      if (Math.hypot(this.frame.x - rx, this.frame.y - ry, this.frame.z - rz) + Math.abs(angleDiff(this.frame.yaw, yaw)) > 0.002) { this.mix.snap ||= !onWall || !this.mix.wall; this.inertia.rebase(this.frame, { x: rx, y: ry, z: rz, yaw }); }
       this.inertia.start(rig, settle);
     }
     this.inertia.apply(rig, dt);
@@ -306,7 +309,7 @@ export class CharacterView {
     this.contact.setEnabled(pel.y < rig.restPelvis.y + 0.19);
     this.dress(a, key, ctx, s, ground);
     this.face(dt, a, world.time, grip);
-    this.writeBones();
+    this.writeBones(lod === 0 ? 0 : lod === 1 ? 2 : 6, onWall);
   }
 
   /** What a belayer's hands should be doing, worked out from how the climber has actually moved. */
@@ -384,6 +387,10 @@ export class CharacterView {
     this.wear(hold === 'pizza', 'plate', 'plate', B.handL, new V3(0.045 * s, -0.09 * s, 0.03), new V3(0, 0, -Math.PI / 2));
     this.wear(hold === 'pizza' && a.anim !== 'walk', 'slice', 'slice', B.handR, new V3(-0.03 * s, -0.12 * s, 0.03), new V3(Math.PI / 2, 0, 0));
     this.wear(hold === 'mic', 'mic', 'mic', B.handR, new V3(-0.026 * s, -0.076 * s, 0.045), new V3(Math.PI / 2 - 0.35, 0, 0));
+    const sg = (a.personId + (a.ai?.tagline ?? 0)) % 6, tilt = a.anim === 'chant' ? Math.sin(c.time * 3.1 + this.seed) * 0.1 : 0.16;
+    for (const g of ['placard', 'placardT' + sg]) { const q = this.wear(hold === 'placard', g, g, B.handR, new V3(0, 0, 0)); if (q) q.rot.setEuler(0, 0, tilt); }
+    this.wear(hold === 'camera', 'camera', 'camera', B.chest, new V3(0.165 * s, 0.235 * s, 0.03 * s));
+    { const q = this.wear(hold === 'boom', 'boom', 'boom', B.handR, new V3(0, 0, 0)); if (q) q.rot.setEuler(a.anim === 'walk' ? -1.2 : 0.06, 0, 0); }
     this.wear(hold === 'trophy', 'trophy', 'trophy', B.handR, new V3(-0.06 * s, -0.12 * s, 0.0), new V3(Math.PI, 0, 0));
     this.wear(hold === 'box', 'box', 'box', B.chest, new V3(0, -0.16 * s, 0.3 * s));
     this.wear(hold === 'bag', 'bag', 'bag', B.handL, new V3(0.02 * s, -0.09 * s, 0));
@@ -462,31 +469,63 @@ export class CharacterView {
   }
 
   /** The bind pose uses the same local bone frames as the IK solver. */
-  private writeBones() {
-    const r = this.rig;
-    for (let b = 0; b < BONE_NAMES.length; b++) {
-      const q = r.local[b], bone = this.skeleton.bones[b];
-      bone.setRotationQuaternion(tq.set(q.x, q.y, q.z, q.w));
-      if (b === B.pelvis) { const p = r.pelvisPos; bone.setPosition(tp.set(p.x, p.y, p.z)); }
-    }
+  private writeBones(n: number, wall: boolean) {
+    const r = this.rig, m = this.mix, N = BONE_NAMES.length, t = m.to, e = N * 4;
+    for (let b = 0; b < N; b++) { const q = r.local[b], o = b * 4; t[o] = q.x; t[o + 1] = q.y; t[o + 2] = q.z; t[o + 3] = q.w; }
+    t[e] = r.pelvisPos.x; t[e + 1] = r.pelvisPos.y; t[e + 2] = r.pelvisPos.z;
+    t[e + 3] = this.root.position.x; t[e + 4] = this.root.position.y; t[e + 5] = this.root.position.z; t[e + 6] = this.root.rotation.y;
+    this.placeGear();
+    if (n && !m.snap) { m.from.set(m.now); m.n = n; m.i = 1; m.wall = wall && m.wall; m.wall ||= wall; } else { m.from.set(t); m.n = n ? n : 0; m.i = 1; m.wall = wall; }
+    m.snap = false;
+    this.blend();
+  }
+  private placeMix() {
+    const m = this.mix, e = BONE_NAMES.length * 4 + 3, k = Math.min(1, m.i / m.n), f = m.from, t = m.to, n = m.now;
+    for (let i = e; i < e + 3; i++) n[i] = f[i] + (t[i] - f[i]) * k;
+    n[e + 3] = f[e + 3] + angleDiff(f[e + 3], t[e + 3]) * k;
+    this.place(n[e], n[e + 1], n[e + 2], n[e + 3]);
+  }
+  /** Show the pose part-way between the last one solved and the newest. */
+  private blend() {
+    const m = this.mix, N = BONE_NAMES.length, k = m.n ? Math.min(1, m.i / m.n) : 1, f = m.from, t = m.to, w = m.now;
+    if (k < 1) for (let o = 0; o < N * 4; o += 4) {
+      const s = f[o] * t[o] + f[o + 1] * t[o + 1] + f[o + 2] * t[o + 2] + f[o + 3] * t[o + 3] < 0 ? -k : k, j = 1 - k;
+      const x = f[o] * j + t[o] * s, y = f[o + 1] * j + t[o + 1] * s, z = f[o + 2] * j + t[o + 2] * s, q = f[o + 3] * j + t[o + 3] * s, l = 1 / Math.hypot(x, y, z, q);
+      w[o] = x * l; w[o + 1] = y * l; w[o + 2] = z * l; w[o + 3] = q * l;
+    } else w.set(t);
+    const e = N * 4; if (k < 1) for (let i = e; i < e + 3; i++) w[i] = f[i] + (t[i] - f[i]) * k;
+    for (let b = 0; b < N; b++) { const o = b * 4; this.skeleton.bones[b].setRotationQuaternion(tq.set(w[o], w[o + 1], w[o + 2], w[o + 3])); }
+    this.skeleton.bones[B.pelvis].setPosition(tp.set(w[e], w[e + 1], w[e + 2]));
+    if (m.n && m.wall) this.placeMix();
     for (const p of this.gear.values()) {
       if (!p.inst.isEnabled(false)) continue;
+      const g = p.mix; if (!g) continue;
+      const u = g.fresh ? 1 : k; if (k >= 1) g.fresh = false;
+      Vector3.LerpToRef(g.p0, g.p1, u, p.node.position); Quaternion.SlerpToRef(g.q0, g.q1, u, p.node.rotationQuaternion!);
+    }
+  }
+  private placeGear() {
+    const r = this.rig;
+    for (const p of this.gear.values()) {
+      if (!p.inst.isEnabled(false)) { p.mix = undefined; continue; }
+      if (p.mix) { p.mix.p0.copyFrom(p.node.position); p.mix.q0.copyFrom(p.node.rotationQuaternion!); } else p.mix = { p0: new Vector3(), p1: new Vector3(), q0: new Quaternion(), q1: new Quaternion(), fresh: true };
+      const at = p.mix.p1, tu = p.mix.q1;
       if (p.key === 'mop' && r.mopHead) {
         // handle runs from the floor contact up through the hands
         const h = r.mopHead, d = r.mopDir;
-        p.node.position.set(h.x + d.x * 0.68, h.y + d.y * 0.68, h.z + d.z * 0.68);
+        at.set(h.x + d.x * 0.68, h.y + d.y * 0.68, h.z + d.z * 0.68);
         _q.setFromUnitVectors(UPV, d);
-        p.node.rotationQuaternion!.set(_q.x, _q.y, _q.z, _q.w);
+        tu.set(_q.x, _q.y, _q.z, _q.w);
         continue;
       }
       const q = r.wr[p.bone];
       _v.copy(p.pos).applyQ(q).add(r.wp[p.bone]);
-      p.node.position.set(_v.x, _v.y, _v.z);
+      at.set(_v.x, _v.y, _v.z);
       _q.mulQ(q, p.rot);
       // level things stay level
-      if (p.key === 'clipboard') _q.copy(p.rot);
+      if (p.key === 'clipboard' || p.key === 'camera' || p.key === 'boom' || p.key.startsWith('placard')) _q.copy(p.rot);
       if (p.key === 'cup' || p.key === 'plate') { const f = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); _q.setAxisAngle(0, 1, 0, f); }
-      p.node.rotationQuaternion!.set(_q.x, _q.y, _q.z, _q.w);
+      tu.set(_q.x, _q.y, _q.z, _q.w);
     }
   }
 }

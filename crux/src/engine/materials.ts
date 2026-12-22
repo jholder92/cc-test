@@ -153,9 +153,9 @@ export function createMaterials(scene: Scene): MatLib {
   // ---- how each surface wears and shines beyond its texture
   const wear: [string, Parameters<typeof finishOf>[1]][] = [
     ['floor_concrete', { macro: 0.24, polish: 1, coat: 0.55 }], ['floor_wood', { macro: 0.16, polish: 0.8, coat: 0.3 }], ['floor_tile', { polish: 0.9, coat: 0.3 }], ['floor_rubber', { macro: 0.2 }], ['floor_carpet', { macro: 0.16 }],
-    ['stock', { macro: 0.26 }], ['brick', { macro: 0.25 }], ['mat', { macro: 0.16, polish: 0.8 }], ['plaster', { macro: 0.12 }], ['slate', { macro: 0.4, polish: 0.4 }],
-    ['asphalt', { macro: 0.42, polish: 0.35 }], ['ground', { macro: 0.4, polish: 0.35 }], ['flags', { macro: 0.24, polish: 0.2 }], ['lawn', { macro: 0.5 }], ['townBrick', { macro: 0.3 }], ['kerb', { macro: 0.2 }],
-    ['hold', { coat: 0.25, grit: 0.36 }], ['volume', { macro: 0.06, grit: 0.22 }], ['ceramic', { coat: 0.9 }], ['joinery', { polish: 0.3 }], ['glassDark', { coat: 1 }], ['townGlass', { coat: 1 }], ['roadPaint', { macro: 0.5 }], ['stone', { macro: 0.14 }],
+    ['stock', { macro: 0.26 }], ['brick', { macro: 0.25 }], ['mat', { macro: 0.16, polish: 0.8 }], ['plaster', { macro: 0.12 }], ['slate', { sky: 0.9, macro: 0.4, polish: 0.4 }],
+    ['asphalt', { sky: 1, snow: 0.52, macro: 0.42, polish: 0.35 }], ['ground', { sky: 1, snow: 0.8, macro: 0.4, polish: 0.35 }], ['flags', { sky: 1, snow: 0.74, macro: 0.24, polish: 0.2 }], ['lawn', { sky: 1, macro: 0.5 }], ['townBrick', { macro: 0.3 }], ['kerb', { sky: 1, snow: 0.8, macro: 0.2 }],
+    ['hold', { coat: 0.25, grit: 0.36 }], ['volume', { macro: 0.06, grit: 0.22 }], ['ceramic', { coat: 0.9 }], ['joinery', { polish: 0.3 }], ['glassDark', { coat: 1 }], ['townGlass', { coat: 1 }], ['roadPaint', { sky: 0.8, snow: 0.42, macro: 0.5 }], ['stone', { snow: 0.95, macro: 0.14 }],
   ];
   for (const [n, f] of wear) if (cache.has(n)) finishOf(cache.get(n)!, f);
 

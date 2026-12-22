@@ -8,6 +8,7 @@
 import type { StaffRole } from '../sim/types';
 
 // ---------------------------------------------------------------- gym grade
+import { PRIZES } from './town';
 export interface GradeCheck { label: string; kind: string; target: number; param?: string }
 export interface GymGrade { n: number; name: string; short: string; fee: number; blurb: string; checks: GradeCheck[]; gives: string[]; list: string[] }
 export const GYM_GRADES: GymGrade[] = [
@@ -109,5 +110,6 @@ export function howToGet(id: string): string {
   const g = GYM_GRADES.find((x) => x.gives.includes(id)); if (g) return `Needs grade ${g.n}: ${g.name}`;
   const c = COURSES.find((x) => x.gives.includes(id)); if (c) return `Needs a course: ${c.name}`;
   const i = IMP_BY_ID[id]; if (i) return `Needs an improvement: ${i.name}`;
+  const p = PRIZES.find((x) => x.id === id); if (p) return `Costs ${p.cost} gold carabiners (see Your town)`;
   return 'Not available yet';
 }

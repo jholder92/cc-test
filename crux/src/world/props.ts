@@ -1,7 +1,8 @@
 // Procedural furniture and fixtures. Each object type is modelled once from
 // coloured primitives merged into a single vertex-coloured mesh, then drawn
 // with instances, so even large gyms stay cheap to render.
-import { DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Color3, Scene, VertexBuffer, VertexData, Vector3, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
+import { Curve3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Color3, Scene, VertexBuffer, VertexData, Vector3, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
+import { finishOf } from '../engine/gi';
 import { fitting } from './clutter';
 import type { MatLib } from '../engine/materials';
 import { OBJ_BY_ID, onShelf } from '../content/objects';
@@ -715,6 +716,78 @@ function model(pb: PB, id: string) {
       pb.cyl(2.3, 0.6, 0.08, 1.0, 0.35, [0.9, 0.45, 0.2], 14);
       pb.box(2.0, 0.08, 1.2, 2.8, 0.15, 1.6, [0.6, 0.3, 0.8]);
       break;
+    case 'gym_cat': {
+      pb.cyl(0.5, 0.52, 0, 0.17, 0.33, [0.72, 0.56, 0.38], 28, 0.4); for (let i = 0; i < 4; i++) pb.flat(0.5, 0.03 + i * 0.042, 0.52, 0.68 + i * 0.035, 0.036, i % 2 ? [0.62, 0.46, 0.3] : [0.8, 0.65, 0.46]); pb.flat(0.5, 0.185, 0.52, 0.8, 0.055, [0.8, 0.65, 0.46]);
+      pb.oval(0.5, 0.17, 0.52, 0.72, 0.14, 0.72, [0.62, 0.3, 0.26]);
+      // curled up asleep: a comma of overlapping rounds, head tucked against the tail
+      const fur: C = [0.88, 0.5, 0.22], pale: C = [0.97, 0.88, 0.76], dark: C = [0.7, 0.34, 0.13];
+      for (let i = 0; i < 9; i++) { const a = 0.5 + i * 0.42, r = 0.17, k = Math.sin(((i + 1.6) / 10.5) * Math.PI); pb.oval(0.5 + Math.cos(a) * r, 0.27, 0.52 + Math.sin(a) * r, 0.17 + 0.11 * k, 0.16 + 0.08 * k, 0.17 + 0.11 * k, i % 3 === 2 ? dark : fur); }
+      pb.oval(0.65, 0.3, 0.66, 0.17, 0.15, 0.165, fur); pb.oval(0.66, 0.275, 0.735, 0.085, 0.06, 0.06, pale); pb.sphere(0.662, 0.295, 0.763, 0.011, [0.85, 0.45, 0.42]);
+      for (const s of [-1, 1]) { pb.cyl(0.65 + s * 0.05, 0.655, 0.355, 0.42, 0.034, dark, 8, 0.002); pb.box(0.655 + s * 0.036 - 0.015, 0.309, 0.736, 0.655 + s * 0.036 + 0.015, 0.314, 0.742, BLACK); }
+      for (let i = 0; i < 7; i++) { const a = 5.1 + i * 0.24; pb.oval(0.5 + Math.cos(a) * 0.29, 0.225 + i * 0.004, 0.52 + Math.sin(a) * 0.29, 0.075, 0.07, 0.075, i % 2 ? dark : fur); }
+      pb.cyl(0.14, 0.86, 0, 0.045, 0.085, TEAL, 18, 0.1); pb.cyl(0.14, 0.86, 0.035, 0.048, 0.08, [0.45, 0.3, 0.2], 18);
+      break;
+    }
+    case 'neon': {
+      for (const x of [0.14, W - 0.2]) { pb.box(x, 0, 0.3, x + 0.06, 2.2, 0.36, WOOD_D); pb.box(x - 0.02, 0, 0.08, x + 0.08, 0.06, 0.8, WOOD_D); pb.strut(x + 0.03, 0.05, 0.72, x + 0.03, 0.62, 0.35, 0.04, WOOD_D); }
+      pb.box(0.08, 1.0, 0.32, W - 0.08, 2.16, 0.38, [0.12, 0.13, 0.16]); pb.box(0.05, 0.96, 0.31, W - 0.05, 1.0, 0.41, WOOD); pb.box(0.05, 2.16, 0.31, W - 0.05, 2.2, 0.41, WOOD);
+      break;
+    }
+    case 'mirrorball': {
+      pb.cyl(0.5, 0.3, 0, 0.05, 0.24, BLACK, 26); pb.cyl(0.5, 0.2, 0.05, 2.42, 0.026, STEEL, 12); pb.box(0.48, 2.38, 0.18, 0.52, 2.42, 0.66, STEEL); pb.cyl(0.5, 0.62, 2.25, 2.38, 0.006, STEEL_L, 6);
+      pb.sphere(0.5, 1.97, 0.62, 0.268, [0.3, 0.31, 0.34], 1, 14);
+      // square mirror tiles, each catching something slightly different
+      for (let tone = 0; tone < 5; tone++) {
+        const p: number[] = [], n: number[] = [], ix: number[] = [], uv: number[] = [], rows = 13, R = 0.28;
+        for (let i = 1; i < rows; i++) {
+          const th = (i / rows) * Math.PI, k = Math.max(4, Math.round(Math.sin(th) * 26));
+          for (let j = 0; j < k; j++) {
+            if ((i * 7 + j * 3 + ((i * j) % 4)) % 5 !== tone) continue;
+            const ph = (j / k) * Math.PI * 2, d = new Vector3(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)), e = new Vector3(-Math.sin(ph), 0, Math.cos(ph)), f = Vector3.Cross(d, e), h = (Math.PI * R) / rows * 0.45, w = Math.min(h, (Math.PI * R * Math.sin(th)) / k * 0.9), o = p.length / 3;
+            for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push(0.5 + d.x * R + e.x * a * w + f.x * b * h, 1.97 + d.y * R + e.y * a * w + f.y * b * h, 0.62 + d.z * R + e.z * a * w + f.z * b * h); n.push(d.x, d.y, d.z); uv.push(0, 0); }
+            ix.push(o, o + 1, o + 2, o, o + 2, o + 3, o, o + 2, o + 1, o, o + 3, o + 2);
+          }
+        }
+        const m = new Mesh('p', pb.scene), v = new VertexData(); v.positions = p; v.normals = n; v.indices = ix; v.uvs = uv; v.applyToMesh(m);
+        pb.col(m, [[1, 1, 1], [0.78, 0.86, 0.95], [0.6, 0.66, 0.74], [1, 0.9, 0.72], [0.82, 0.84, 0.9]][tone] as C);
+      }
+      break;
+    }
+    case 'reef': {
+      pb.box(0.05, 0, 0.12, W - 0.05, 0.72, 0.88, WOOD_D); for (const x of [0.09, 1.02]) { pb.box(x, 0.06, 0.87, x + 0.89, 0.67, 0.895, WOOD); pb.box(x + (x < 1 ? 0.8 : 0.06), 0.3, 0.89, x + (x < 1 ? 0.825 : 0.085), 0.45, 0.915, STEEL); }
+      pb.box(0.03, 0.72, 0.1, W - 0.03, 0.77, 0.9, BLACK); pb.box(0.03, 1.58, 0.1, W - 0.03, 1.68, 0.9, BLACK); pb.box(0.06, 0.77, 0.13, W - 0.06, 1.58, 0.86, [0.1, 0.3, 0.42]); for (const x of [0.05, W - 0.075]) pb.box(x, 0.77, 0.84, x + 0.025, 1.58, 0.875, BLACK);
+      break;
+    }
+    case 'old_boulder': {
+      // one big faceted lump with a couple of shoulders, lichen, and chalk where hands have been
+      const rock = (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, c: C, seed: number) => {
+        const m = MeshBuilder.CreateIcoSphere('p', { radius: 1, subdivisions: 4, flat: true }, pb.scene), p = m.getVerticesData('position')!, h = (x: number, y: number, z: number) => Math.sin(x * 2.1 + seed) * Math.cos(y * 2.7 + seed * 2) + 0.6 * Math.sin(z * 3.3 + x * 1.7 + seed * 3) + 0.42 * Math.sin(x * 6.1 + y * 5.3 + seed) + 0.3 * Math.sin(z * 11 + y * 9 + seed) * Math.cos(x * 10 + seed) - 1.1 * Math.max(0, 0.16 - Math.abs(Math.sin(y * 3.1 + x * 1.3 + seed))) * 6;
+        for (let i = 0; i < p.length; i += 3) { const k = 1 + 0.085 * h(p[i], p[i + 1], p[i + 2]), sq = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 0.78); p[i] = cx + sq(p[i]) * rx * k; p[i + 1] = Math.max(0, cy + sq(p[i + 1]) * ry * k); p[i + 2] = cz + sq(p[i + 2]) * rz * k; }
+        m.updateVerticesData('position', p); const n: number[] = []; VertexData.ComputeNormals(p, m.getIndices()!, n); m.updateVerticesData('normal', n); pb.col(m, c);
+        const q = m.getVerticesData('color')!; // each facet its own tone: lichen on top, damp at the foot, chalk at hand height
+        for (let f = 0; f < p.length; f += 9) {
+          const X = (p[f] + p[f + 3] + p[f + 6]) / 3, Y = (p[f + 1] + p[f + 4] + p[f + 7]) / 3, Z = (p[f + 2] + p[f + 5] + p[f + 8]) / 3, a = Math.sin(X * 5.1 + seed) * Math.cos(Z * 4.7 + Y * 3), b = Math.sin(f * 12.9898) * 0.5 + 0.5;
+          const lichen = n[f + 1] > 0.45 && a > 0.25, chalk = Z > cz && Y > 0.9 && Y < 1.7 && Math.sin(X * 7 + 1) * Math.sin(Y * 8) > 0.55, k = 0.8 + 0.3 * b, t = lichen ? [1.0, 1.12, 0.72] : chalk ? [1.6, 1.62, 1.65] : [1, 1, 1], e = Math.min(1, 0.6 + Y * 0.5);
+          for (let v = 0; v < 3; v++) for (let g = 0; g < 3; g++) q[((f / 3) + v) * 4 + g] = Math.min(1, q[((f / 3) + v) * 4 + g] * t[g] * k * e);
+        }
+        m.updateVerticesData('color', q);
+      };
+      rock(1.5, 0.95, 1.45, 1.05, 1.1, 0.95, [0.53, 0.5, 0.46], 1.3); rock(2.35, 0.45, 1.9, 0.52, 0.55, 0.62, [0.48, 0.46, 0.43], 4.1); rock(0.6, 0.3, 2.2, 0.42, 0.36, 0.4, [0.56, 0.53, 0.48], 7.7);
+      for (const [x, z] of [[0.2, 0.5], [2.7, 0.6], [0.3, 2.75], [2.6, 2.75], [1.5, 2.8]]) for (let i = 0; i < 7; i++) pb.leaf(x, 0, z, i * 0.9 + x, 0.45 + (i % 3) * 0.2, 0.26 + (i % 2) * 0.1, 0.018, i % 2 ? GREEN : [0.46, 0.6, 0.3]);
+      pb.box(1.1, 0, 2.72, 1.14, 0.55, 2.76, WOOD_D); pb.box(1.86, 0, 2.72, 1.9, 0.55, 2.76, WOOD_D); pb.box(1.05, 0.4, 2.76, 1.95, 0.68, 2.79, OAK); sheet(pb, 1.25, 0.44, 2.795, 0.5, 0.2, WHITE, 0);
+      break;
+    }
+    case 'gold_biner': {
+      const G: C = [1, 0.76, 0.3], G2: C = [0.95, 0.66, 0.2];
+      pb.box(0.3, 0, 0.15, 1.7, 0.16, 0.85, [0.2, 0.22, 0.25]); pb.box(0.42, 0.16, 0.24, 1.58, 0.28, 0.76, [0.28, 0.3, 0.34]);
+      // a D-shaped loop swept through points, thickest along the spine
+      const pts: [number, number][] = [[0.62, 0.5], [0.72, 0.36], [0.95, 0.32], [1.2, 0.38], [1.36, 0.56], [1.42, 0.8], [1.4, 1.2], [1.36, 1.55], [1.28, 1.85], [1.08, 2.03], [0.84, 2.04], [0.66, 1.92], [0.58, 1.72], [0.56, 1.3], [0.58, 0.85]];
+      const smoothP = Curve3.CreateCatmullRomSpline(pts.map(([x, y]) => new Vector3(x, y, 0.5)), 6, true).getPoints();
+      const t = MeshBuilder.CreateTube('p', { path: smoothP, radius: 0.085, tessellation: 16 }, pb.scene); pb.col(t, G);
+      pb.strut(1.41, 0.72, 0.5, 1.35, 1.62, 0.5, 0.15, G2); for (let i = 0; i < 9; i++) { const y = 0.86 + i * 0.05; pb.flat(1.415 - (y - 0.72) * 0.066, y, 0.5, 0.22, 0.03, i % 2 ? G : G2); } pb.spin(1.4, 0.66, 0.5, 0.05, 0.22, STEEL_L, 16);
+      sheet(pb, 0.8, 0.175, 0.765, 0.4, 0.09, WHITE, 0);
+      break;
+    }
     default:
       pb.box(0.05, 0, 0.05, W - 0.05, 0.9, D - 0.05, [0.6, 0.6, 0.6]);
   }
@@ -758,6 +831,28 @@ const SIGNS: Record<string, [string, number, number, number, number, number, str
   shop_harness: ['HARNESSES', 1, 2.015, 0.356, 1.0, 0.15, '#fbefd6'],
   pizza_counter: ['WOOD-FIRED PIZZA', 2.83, 2.25, 0.419, 1.7, 0.16, '#f5c270'],
 };
+
+/** Lit faces: neon tubes and the aquarium. Drawn once, glowing, facing the front. */
+const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: number; draw: (c: CanvasRenderingContext2D, W: number, H: number) => void }> = {
+  neon: { x: 1.5, y: 1.58, z: 0.392, w: 2.7, h: 1.1, draw(c, W, H) {
+    c.fillStyle = '#15161c'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = c.lineCap = 'round';
+    const tube = (path: () => void, hue: string) => { for (const [w, a] of [[34, 0.1], [20, 0.18], [11, 0.55]]) { c.globalAlpha = a; c.strokeStyle = hue; c.lineWidth = w; path(); } c.globalAlpha = 1; c.strokeStyle = '#fff4e4'; c.lineWidth = 4; path(); };
+    c.font = `italic 700 ${H * 0.5}px Georgia, serif`; c.shadowColor = '#ff5a26'; c.fillStyle = '#ffd9b8'; for (const b of [46, 26, 12, 5]) { c.shadowBlur = b; c.fillText('Send it', W * 0.42, H * 0.46); } c.shadowBlur = 0;
+    tube(() => { c.beginPath(); c.moveTo(W * 0.17, H * 0.84); c.quadraticCurveTo(W * 0.42, H * 0.74, W * 0.66, H * 0.82); c.stroke(); }, '#39c6d6');
+    tube(() => { c.beginPath(); c.moveTo(W * 0.72, H * 0.76); c.lineTo(W * 0.82, H * 0.28); c.lineTo(W * 0.87, H * 0.52); c.lineTo(W * 0.9, H * 0.42); c.lineTo(W * 0.965, H * 0.76); c.stroke(); }, '#39c6d6');
+  } },
+  reef: { x: 1, y: 1.175, z: 0.868, w: 1.84, h: 0.8, draw(c, W, H) {
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#6fd8ea'); g.addColorStop(0.5, '#1f86ad'); g.addColorStop(1, '#0d4468'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.globalAlpha = 0.16; c.fillStyle = '#fff'; for (let i = 0; i < 6; i++) { const x = W * (0.08 + i * 0.17); c.beginPath(); c.moveTo(x, 0); c.lineTo(x + W * 0.05, 0); c.lineTo(x - W * 0.02, H); c.lineTo(x - W * 0.12, H); c.fill(); } c.globalAlpha = 1;
+    c.fillStyle = '#d9c79a'; c.beginPath(); c.moveTo(0, H); for (let i = 0; i <= 20; i++) c.lineTo((W * i) / 20, H * (0.88 + 0.03 * Math.sin(i * 1.3))); c.lineTo(W, H); c.fill();
+    const blob = (x: number, y: number, r: number, k: string) => { c.fillStyle = k; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+    for (let i = 0; i < 26; i++) { const x = W * (((i * 37) % 100) / 100), r = H * (0.04 + ((i * 7) % 5) * 0.016), k = ['#e8604c', '#f2a03d', '#c95aa0', '#7a5bc4', '#f2cf63'][i % 5]; for (let q = 0; q < 6; q++) blob(x + Math.cos(q * 1.05) * r * 0.8, H * 0.86 - r * (0.6 + (q % 3) * 0.6), r * 0.55, k); }
+    c.lineWidth = H * 0.018; c.strokeStyle = '#3fae6a'; for (let i = 0; i < 9; i++) { const x = W * (0.05 + i * 0.115); c.beginPath(); c.moveTo(x, H * 0.9); c.bezierCurveTo(x + 14, H * 0.7, x - 14, H * 0.55, x + 8, H * (0.38 + (i % 3) * 0.1)); c.stroke(); }
+    for (let i = 0; i < 11; i++) { const x = W * (0.1 + ((i * 29) % 80) / 100), y = H * (0.16 + ((i * 17) % 50) / 100), s = H * (0.045 + (i % 3) * 0.014), d = i % 2 ? 1 : -1, k = ['#ffb03a', '#ffe36b', '#ff7a59', '#e9f6ff'][i % 4]; c.fillStyle = k; c.beginPath(); c.ellipse(x, y, s * 1.5, s * 0.8, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(x - d * s * 1.2, y); c.lineTo(x - d * s * 2.3, y - s * 0.8); c.lineTo(x - d * s * 2.3, y + s * 0.8); c.fill(); if (i % 2) { c.fillStyle = '#fff'; c.fillRect(x - s * 0.2, y - s * 0.75, s * 0.35, s * 1.5); } blob(x + d * s * 0.9, y - s * 0.15, s * 0.16, '#111'); }
+  } },
+};
+/** Props that aren't painted timber or plastic. */
+const SPECIAL: Record<string, { rough: number; metal: number }> = { gold_biner: { rough: 0.22, metal: 0.85 }, mirrorball: { rough: 0.16, metal: 0.8 } };
 
 interface Pop { m: InstancedMesh; t: number }
 
@@ -806,7 +901,7 @@ export class PropRenderer {
       const pb = new PB(this.scene);
       model(pb, type);
       s = pb.build('prop_' + type);
-      s.material = this.mat;
+      const sp = SPECIAL[type]; if (sp) { const m = new PBRMaterial('prop ' + type, this.scene); m.albedoColor = new Color3(1, 1, 1); m.roughness = sp.rough; m.metallic = sp.metal; finishOf(m, { coat: 0.6 }); s.material = m; } else s.material = this.mat;
       s.receiveShadows = true;
       s.isPickable = true;
       s.setEnabled(false);
@@ -826,6 +921,17 @@ export class PropRenderer {
       const mat = new PBRMaterial('sign', this.scene); mat.albedoTexture = t; mat.useAlphaFromAlbedoTexture = true; mat.transparencyMode = 2; mat.roughness = 0.8; mat.metallic = 0;
       m = MeshBuilder.CreatePlane('sign', { width: w, height: h }, this.scene); m.material = mat; m.isPickable = false; m.setEnabled(false);
       this.signs.set(type, m);
+    }
+    return m;
+  }
+  private glows = new Map<string, Mesh>();
+  private lit(type: string) {
+    let m = this.glows.get(type);
+    if (!m) {
+      const d = GLOWS[type], H = 384, W = Math.round((H * d.w) / d.h), t = new DynamicTexture('glow', { width: W, height: H }, this.scene, true);
+      d.draw(t.getContext() as CanvasRenderingContext2D, W, H); t.update(); t.anisotropicFilteringLevel = 8;
+      const mat = new StandardMaterial('glow', this.scene); mat.disableLighting = true; mat.emissiveTexture = t; mat.emissiveColor = Color3.Black(); mat.specularColor = Color3.Black(); mat.diffuseColor = Color3.Black();
+      m = MeshBuilder.CreatePlane('glow', { width: d.w, height: d.h }, this.scene); m.material = mat; m.isPickable = false; m.setEnabled(false); this.glows.set(type, m);
     }
     return m;
   }
@@ -862,6 +968,7 @@ export class PropRenderer {
         }
         const sg = SIGNS[o.type];
         if (sg && sg[0]) { const q = this.sign(o.type).createInstance('sign'); q.parent = m; q.position.set(sg[1], sg[2], sg[3]); q.rotation.y = Math.PI; q.isPickable = false; }
+        const gl = GLOWS[o.type]; if (gl) { const q = this.lit(o.type).createInstance('glow'); q.parent = m; q.position.set(gl.x, gl.y, gl.z); q.rotation.y = Math.PI; q.isPickable = false; }
         if (o.type === 'pizza_counter') {
           const g = MeshBuilder.CreateDisc('fire', { radius: 0.2, tessellation: 20, arc: 0.5, sideOrientation: Mesh.DOUBLESIDE }, this.scene);
           g.material = this.glowMat; g.parent = m; g.position.set(1.273, 1.01, 0.66); g.rotation.y = -Math.PI / 2; g.isPickable = false; this.glow.set(o.id, g);

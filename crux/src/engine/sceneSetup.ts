@@ -29,6 +29,8 @@ import {
   type Camera,
   type PostProcess,
 } from '@babylonjs/core';
+import { ShaderStore } from '@babylonjs/core';
+import { geometryVertexShader } from '@babylonjs/core/Shaders/geometry.vertex';
 import { finish } from './finish';
 import { GlobalLight, installGI, type Lamp, type Voxels } from './gi';
 import { Sky } from './sky';
@@ -66,6 +68,8 @@ export interface SceneRig {
   fitShadows(cameraDistance: number): void;
   setQuality(q: 'low' | 'medium' | 'high', camera: Camera): void;
   setTimeOfDay(minute: number): void;
+  /** overcast 0..1; eases across so the light never jumps */
+  grey: number;
 }
 
 // From over the viewer's right shoulder: rakes the long rope wall, leaves the
@@ -90,6 +94,15 @@ function probeCaps(engine: AbstractEngine): RenderCaps {
   if (engine.isWebGPU) caps.notes.push('Baked bounce light is WebGL2 only: using a flat sky and warm fill instead.');
   return caps;
 }
+
+/**
+ * Babylon's geometry pass takes a normal-mapped surface's world-space normal and turns it by
+ * the object's own rotation a second time, so ambient occlusion lands on the wrong side of
+ * anything that isn't facing its default way (the back of a sofa went black). The view matrix
+ * alone is what's needed there.
+ */
+geometryVertexShader.shader = geometryVertexShader.shader.replace('vWorldView=view*finalWorld;', 'vWorldView=view;');
+ShaderStore.ShadersStore.geometryVertexShader = geometryVertexShader.shader;
 
 export function setupScene(engine: AbstractEngine): SceneRig {
   const scene = new Scene(engine);
@@ -155,7 +168,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
     caps,
     gi,
     sky: dome,
-    night: 0,
+    night: 0, grey: 0,
     beam: new Color3(1, 1, 1),
     baseScale: 1,
     relight(v, lamps) {
@@ -228,23 +241,25 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       const golden = Math.max(1 - ease(400, 560, minute), ease(960, 1090, minute));
       const night = Math.max(ease(1100, 1200, minute), 1 - ease(330, 400, minute));
       rig.night = night;
+      const grey = rig.grey;
       const swing = Math.cos(Math.PI * Math.min(1, Math.max(0, (minute - 360) / 960)));
       sun.direction.set(SUN.x - 0.12 * swing, SUN.y + 0.3 * golden * (1 - night), SUN.z - 0.1 * swing).normalize();
       sun.position.copyFrom(centre).subtractInPlace(sun.direction.scale(80));
       const warm = Color3.Lerp(noon, new Color3(1, 0.7, 0.42), golden);
       // after dark the key is a faint cool moon; the gym lights itself
       sun.diffuse = Color3.Lerp(warm, new Color3(0.55, 0.7, 1), night);
-      rig.beam = warm.scale((0.8 + 0.5 * golden) * (1 - night));
-      sun.intensity = 2.5 * (1 - 0.12 * golden) * (1 - 0.9 * night);
+      rig.beam = warm.scale((0.8 + 0.5 * golden) * (1 - night) * (1 - grey));
+      sun.intensity = 2.5 * (1 - 0.12 * golden) * (1 - 0.9 * night) * (1 - 0.78 * grey);
       const L = (a: Color3, b: Color3, c: Color3) => Color3.Lerp(Color3.Lerp(a, b, golden), c, night);
-      const haze = L(new Color3(0.6, 0.71, 0.82), new Color3(0.82, 0.71, 0.61), new Color3(0.035, 0.055, 0.115));
-      const top = L(new Color3(0.13, 0.31, 0.66), new Color3(0.2, 0.32, 0.56), new Color3(0.008, 0.014, 0.045));
-      dome.set(top, haze, L(new Color3(1, 0.9, 0.7), new Color3(1, 0.55, 0.22), new Color3(0.02, 0.03, 0.05)), sun.direction, 0.85 - 0.5 * night);
+      const dull = (c: Color3, to: Color3) => Color3.Lerp(c, to, grey * (1 - night) * 0.85);
+      const haze = dull(L(new Color3(0.6, 0.71, 0.82), new Color3(0.82, 0.71, 0.61), new Color3(0.035, 0.055, 0.115)), new Color3(0.56, 0.61, 0.67));
+      const top = dull(L(new Color3(0.13, 0.31, 0.66), new Color3(0.2, 0.32, 0.56), new Color3(0.008, 0.014, 0.045)), new Color3(0.36, 0.42, 0.5));
+      dome.set(top, haze, L(new Color3(1, 0.9, 0.7), new Color3(1, 0.55, 0.22), new Color3(0.02, 0.03, 0.05)).scale(1 - 0.85 * grey * (1 - night)), sun.direction, (0.85 - 0.5 * night) * (1 - 0.3 * grey));
       if (gi) {
-        const k = 0.86 - 0.08 * golden;
-        const day: [number, number, number] = [k * (1 + 0.05 * golden), k * (1 - 0.03 * golden), k * (1 - 0.1 * golden)];
+        const k = (0.86 - 0.08 * golden) * (1 - 0.12 * grey);
+        const day: [number, number, number] = [k * (1 + 0.05 * golden - 0.05 * grey), k * (1 - 0.03 * golden), k * (1 - 0.1 * golden + 0.05 * grey)];
         gi.setTint([day[0] + (0.1 - day[0]) * night, day[1] + (0.125 - day[1]) * night, day[2] + (0.19 - day[2]) * night]);
-        const lamp = 0.26 + 0.2 * golden + 0.42 * night;
+        const lamp = 0.26 + Math.max(0.2 * golden, 0.24 * grey * (1 - night)) + 0.42 * night;
         gi.setLamps([lamp, lamp * 0.83, lamp * 0.6]);
         const up = L(new Color3(0.72, 0.77, 0.86), new Color3(0.58, 0.58, 0.66), new Color3(0.13, 0.16, 0.26));
         const down = L(new Color3(0.36, 0.36, 0.36), new Color3(0.36, 0.31, 0.27), new Color3(0.09, 0.09, 0.11));

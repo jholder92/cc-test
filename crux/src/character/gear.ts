@@ -1,6 +1,6 @@
 // Things people wear, hold and carry. Each is one small instanced mesh; plain
 // ones take a tint per person, the rest are painted with vertex colours.
-import { Color3, Color4, Matrix, Mesh, MeshBuilder, PBRMaterial, Vector3, VertexBuffer, type Scene } from '@babylonjs/core';
+import { Color3, Color4, DynamicTexture, Matrix, Mesh, MeshBuilder, PBRMaterial, Vector3, VertexBuffer, type Scene } from '@babylonjs/core';
 
 type C = [number, number, number];
 const lin = (h: number): C => [16, 8, 0].map((s) => (((h >> s) & 255) / 255) ** 2.2) as C;
@@ -84,6 +84,20 @@ export function gear(scene: Scene): Record<string, Mesh> {
   make('peel', [col(cyl(0.95, 0.024, 0.024, 8), 0x9a6c3d, 0, 0, -0.42, Math.PI / 2), col(box(0.3, 0.012, 0.3), 0xc08d52, 0, 0, 0.18), ...pizzaParts(0.012, false, 0.18)]);
   // ---------- stage and shop
   make('mic', [col(cyl(0.15, 0.034, 0.024, 12), 0x202327), col(ball(0.052, 0.056, 0.052), 0x8f959b, 0, 0.09, 0), col(cyl(0.012, 0.042), 0xd0683a, 0, 0.064, 0)]);
+  // ---------- placards, and a film crew's kit
+  make('placard', [col(box(0.03, 1.25, 0.022), 0xc9a06a, 0, 0.22, 0), col(box(0.66, 0.47, 0.014), 0xefe6d2, 0, 0.98, 0.012)]);
+  const says = [['HOLDS ARE', 'MADE OF OIL'], ['JUGS', 'NOT DRUMS'], ['REAL ROCK', 'NOW!'], ['SEND IT', 'PLASTIC FREE'], ['CRIMP', 'DON’T PUMP'], ['THIS ROUTE', 'IS CRUDE']];
+  const inks = ['#1d3f2c', '#c2401f', '#183a5c', '#1f7a4d', '#7a2350', '#222222'];
+  says.forEach((l, i) => {
+    const t = new DynamicTexture('placard', { width: 512, height: 356 }, scene, true), k = t.getContext() as CanvasRenderingContext2D;
+    k.fillStyle = i % 3 === 1 ? '#f6cf4a' : '#fbf6ea'; k.fillRect(0, 0, 512, 356); k.fillStyle = inks[i]; k.textAlign = 'center'; k.textBaseline = 'middle';
+    l.forEach((q, j) => { let f = 120; do { k.font = `900 ${f}px "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif`; f -= 4; } while (k.measureText(q).width > 456); k.save(); k.translate(256, 112 + j * 132); k.rotate((j ? 1 : -1) * 0.02); k.fillText(q, 0, 0); k.restore(); });
+    t.update(); t.anisotropicFilteringLevel = 8;
+    const mat = new PBRMaterial('placard' + i, scene); mat.albedoTexture = t; mat.roughness = 0.9; mat.metallic = 0;
+    const p = MeshBuilder.CreatePlane('p', { width: 0.63, height: 0.44, sideOrientation: Mesh.BACKSIDE }, scene); { const u = p.getVerticesData('uv')!; for (let q = 0; q < u.length; q += 2) u[q] = 1 - u[q]; p.setVerticesData('uv', u); } p.position.set(0, 0.98, 0.021); p.bakeCurrentTransformIntoVertices(); make('placardT' + i, [p], mat);
+  });
+  make('camera', [col(box(0.105, 0.15, 0.3), 0x22252b, 0, 0.07, 0.03), col(box(0.112, 0.05, 0.12), 0x3a3f48, 0, 0.0, -0.06), col(cyl(0.16, 0.085, 0.1, 18), 0x15171b, 0, 0.07, 0.25, Math.PI / 2), col(cyl(0.05, 0.13, 0.115, 18), 0x2c3037, 0, 0.07, 0.35, Math.PI / 2), col(cyl(0.006, 0.1, 0.1, 18), 0x5c86a8, 0, 0.07, 0.377, Math.PI / 2), col(box(0.02, 0.03, 0.22), 0x2c3037, 0, 0.19, 0.03), col(box(0.02, 0.05, 0.02), 0x2c3037, 0, 0.165, 0.12), col(box(0.02, 0.05, 0.02), 0x2c3037, 0, 0.165, -0.06), col(cyl(0.2, 0.034, 0.034, 10), 0x4a4f58, 0.06, 0.18, 0.16, Math.PI / 2), col(box(0.05, 0.045, 0.1), 0x15171b, -0.08, 0.1, 0.05), col(ball(0.02, 0.02, 0.02, 8), 0xff3020, 0.04, 0.16, 0.18), col(box(0.09, 0.1, 0.07), 0x3a3f48, 0, 0.07, -0.15)]);
+  make('boom', [col(cyl(2.5, 0.024, 0.018, 10), 0x2a2d33, 0, 0, 0.95, Math.PI / 2), col(ball(0.095, 0.095, 0.3, 12), 0x8b8f94, 0, -0.045, 2.2), col(cyl(0.05, 0.02, 0.02, 8), 0x2a2d33, 0, -0.01, 2.16), col(box(0.05, 0.07, 0.03), 0x15171b, 0, -0.02, -0.2)]);
   make('trophy', [col(cyl(0.05, 0.12, 0.13), 0x3a2a1c, 0, -0.02, 0), col(cyl(0.09, 0.022, 0.05), 0xe0ac3a, 0, 0.05, 0), col(ball(0.15, 0.19, 0.15, 10), 0xe9b844, 0, 0.17, 0), col(cyl(0.02, 0.156), 0xf0c65a, 0, 0.225, 0), ...[-1, 1].map((s) => col(ring(0.085, 0.014, 14), 0xe0ac3a, s * 0.083, 0.18, 0, Math.PI / 2))]);
   make('box', [col(box(0.38, 0.27, 0.3), 0xb98a57), col(box(0.05, 0.272, 0.302), 0xd6b183), col(box(0.12, 0.07, 0.002), 0xf2ede2, 0.1, 0.02, 0.152)]);
   make('bag', [col(box(0.26, 0.29, 0.12), 0xd0683a, 0, -0.2, 0), col(box(0.12, 0.12, 0.122), 0xf4ead8, 0, -0.2, 0), ...[-1, 1].map((s) => col(tube([[-0.06, -0.06, s * 0.05], [-0.045, 0.01, s * 0.02], [0.045, 0.01, s * 0.02], [0.06, -0.06, s * 0.05]], 0.005), 0xf4ead8))]);

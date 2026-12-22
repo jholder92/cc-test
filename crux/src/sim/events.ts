@@ -17,6 +17,7 @@ import { routeFreshness } from '../climbing/routes';
 import { activeMembers } from './progress';
 import { V3, clamp } from '../util/math';
 import { act, chooseRoute, climbRoute, faceTo, gymCapacity, joinMembership, leave, marketPotential, rest, setAnim, wait, waitUntil, walkTo, warmUp, type G } from './behaviours';
+import { filmGuest } from './visitors';
 import { mingle, pizza, LAUGH, LISTEN, SPEAK } from './social';
 import { shop } from './shop';
 import { newVisit } from './daily';
@@ -157,6 +158,7 @@ function* guestNight(sim: Sim, e: EventRT, g: GuestDef, crowd: number): Gen {
   e.guest = a.id; e.star = a.id;
   setPhase(sim, e, 'welcome', `${g.name} arrives`, 45);
   e.cheerUntil = sim.time + 14;
+  filmGuest(sim, e);
   yield* waitUntil(sim, () => (a.ai as any).onStage || !sim.byId.has(a.id), 45);
   setPhase(sim, e, 'talk', 'Stories from the wall', 30);
   while (!phaseOver(sim, e)) {

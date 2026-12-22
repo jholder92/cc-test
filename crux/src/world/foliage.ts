@@ -1,5 +1,6 @@
 // Leaves as real geometry: thousands of small folded blades around a dark core, lit as one
 // soft volume. They stay crisp at any zoom, need no sorting and share one draw per kind.
+import { finishOf } from '../engine/gi';
 import { MaterialPluginBase, Mesh, PBRMaterial, VertexData, type Material, type Scene, type UniformBuffer } from '@babylonjs/core';
 import { hash2 } from '../util/math';
 
@@ -69,7 +70,7 @@ export class Foliage {
   private mat: PBRMaterial;
   trees: Mesh[]; far: Mesh; hedge: Mesh; shrub: Mesh;
   constructor(scene: Scene) {
-    const m = this.mat = new PBRMaterial('foliage leaf', scene); m.roughness = 0.62; m.metallic = 0; m.backFaceCulling = false; m.twoSidedLighting = false;
+    const m = this.mat = new PBRMaterial('foliage leaf', scene); m.roughness = 0.62; m.metallic = 0; m.backFaceCulling = false; m.twoSidedLighting = false; finishOf(m, { snow: 0.78 });
     new Breeze(m);
     scene.onBeforeRenderObservable.add(() => { Breeze.time = (Breeze.time + scene.getEngine().getDeltaTime() / 1000) % 1000; });
     const G: V[] = [[0.17, 0.33, 0.055], [0.23, 0.36, 0.05], [0.12, 0.27, 0.065]];

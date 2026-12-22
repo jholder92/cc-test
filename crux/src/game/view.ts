@@ -1,6 +1,13 @@
 // GameView: connects the simulation to the 3D scene. Owns the engine, camera,
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
+import { HeatMap } from '../world/heatmap';
+import { LeakView } from '../world/leak';
+import { Falling } from '../world/weather';
+import { ground } from '../engine/gi';
+import { WEATHER } from '../content/town';
+import { town } from '../sim/town';
+import type { MapKind } from '../sim/footfall';
 import { Color3, Matrix, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, TransformNode, Vector3, type AbstractEngine } from '@babylonjs/core';
 import { Contact } from '../engine/contact';
 import { createEngine } from '../engine/engine';
@@ -74,6 +81,9 @@ export class GameView {
   private time = 0;
   private createdThisFrame = 0;
   overlayMode: 'none' | 'zones' | 'plots' = 'none';
+  /** coloured floor map on show, if any */
+  map: MapKind | null = null;
+  private heat!: HeatMap; private falling!: Falling; private leak!: LeakView; private partyN = 0;
   /** flat rectangle preview (zone painting, partition edges, plot purchase) */
   rectPreview: { x0: number; z0: number; x1: number; z1: number; ok: boolean; h?: number } | null = null;
   private rectMesh: Mesh | null = null;
@@ -97,6 +107,7 @@ export class GameView {
     this.ghostBad = new StandardMaterial('ghostBad', scene); this.ghostBad.diffuseColor = new Color3(0.95, 0.3, 0.25); this.ghostBad.emissiveColor = new Color3(0.5, 0.1, 0.1); this.ghostBad.alpha = 0.45;
     this.ropes = new Ropes(scene, this.rig.shadow);
     this.fx = new Effects(scene);
+    this.heat = new HeatMap(scene); this.falling = new Falling(scene); this.leak = new LeakView(scene, this.rig.shadow);
     this.dressing = new EventDressing(scene, this.mats, this.rig.shadow);
     this.walls.onBuilt = (w) => { const r = wallWorldRect(w); for (let i = 0; i < 7; i++) this.fx.puff(r.x0 + ((i + 0.5) / 7) * (r.x1 - r.x0), 0.2, r.z0 + ((i * 3 % 7 + 0.5) / 7) * (r.z1 - r.z0), 12, 1, 0.5); };
     this.props.onBuilt = (x, z, w, d) => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.fx.puff(x + i * w * 0.45, 0.1, z + j * d * 0.45, 9, 0.5, 0.3); };
@@ -200,6 +211,7 @@ export class GameView {
     this.reflect();
     // time of day
     const minute = st.minute;
+    this.weather(dt);
     this.rig.setTimeOfDay(Math.min(minute, DAY_CLOSE + 60));
     const night = this.rig.night;
     this.building.setNight(night);
@@ -219,11 +231,22 @@ export class GameView {
     this.fps = this.engine.getFps();
   }
 
+  /** Sky, wet ground, rain and snow ease towards today's weather. */
+  private weather(dt: number) {
+    const w = WEATHER[town(this.sim.st).weather[0]], snow = w.id === 'snow', first = this.time === 0 || dt === 0, k = first ? 1 : Math.min(1, dt * 0.6);
+    const to = (a: number, b: number) => a + (b - a) * k;
+    this.rig.grey = to(this.rig.grey, w.grey); ground.wet = to(ground.wet, snow ? 0.55 : w.wet); ground.snow = to(ground.snow, snow ? 0.92 : w.id === 'frost' ? 0.3 : 0);
+    this.falling.step(Math.min(dt, 0.05), w.wet ? (w.id === 'storm' ? 1 : 0.75) : 0, snow, this.rig.night, this.home);
+    const l = town(this.sim.st).leak; this.leak.step(Math.min(dt, 0.05), l ? { x: l.x, y: this.sim.nav.heightAt(l.x, l.z), z: l.z, bucket: !!l.bucket } : null, w.wet === 1);
+    this.heat.step(dt, this.sim.footfall, this.map);
+    const p = this.sim.party; if (p && p.n !== this.partyN) { this.partyN = p.n; this.fx.confetti(p.x, 2.2, p.z, 200); }
+  }
+
   private mirrorSeen = '';
   /** Refresh what shiny surfaces reflect when the layout settles, and again as day turns to night. */
   private reflect() {
     if (!this.rig.gi || this.rig.gi.busy) return;
-    const key = this.litSeen + '|' + Math.round(this.rig.night * 2) + this.quality;
+    const key = this.litSeen + '|' + Math.round(this.rig.night * 2) + Math.round(this.rig.grey * 2) + this.quality;
     if (key === this.mirrorSeen) return;
     this.mirrorSeen = key;
     const { x0, x1, z0, z1 } = this.home, H = this.building.height;

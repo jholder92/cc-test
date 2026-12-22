@@ -13,6 +13,9 @@ import { canUndo } from '../sim/undo';
 import { EVENT_BY_ID } from '../content/progression';
 import { WALL_BY_ID } from '../content/walls';
 import { audio } from '../audio/audio';
+import { town } from '../sim/town';
+import { CHALLENGES } from '../content/town';
+import { MapButton, WantsStrip, WeatherChip } from './wants';
 
 function useMedia(q: string) {
   const [on, set] = useState(() => matchMedia(q).matches);
@@ -31,7 +34,7 @@ export function StatusStrip({ ctx }: { ctx: Ctx }) {
   const guests = sim.agents.filter((a) => a.kind === 'customer').length, cap = Math.round(gymCapacity(sim)), sat = metric(st, 'satisfaction');
   const speeds = [1, 3, 8, 20], e = sim.events[0];
   const next = e ? undefined : st.events.find((q) => q.status === 'booked' && q.day === st.day && q.hour * 60 > st.minute);
-  const done = st.objectives.filter((o) => o.done).length;
+  const done = st.objectives.filter((o) => o.done).length, ch = town(st).challenge;
   const chip = (label: string, body: ReactNode, p: PanelId, cls = '') => <button key={label} aria-label={label} className={`mchip ${cls}`} onClick={tap(() => ctx.openPanel(p))}>{body}</button>;
   return (
     <div className="mstrip">
@@ -46,12 +49,15 @@ export function StatusStrip({ ctx }: { ctx: Ctx }) {
         </span>
       </div>
       <div className="mrow chips">
+        <WeatherChip ctx={ctx} cls="mchip" />
         {chip('Climbers', <><Icon name="people" /><span className={guests > cap ? 'warn' : ''}>{guests}<em>/{cap}</em></span></>, 'people')}
         {chip('Satisfaction', <><span className={`mood ${sat >= 0.7 ? 'g' : sat >= 0.5 ? 'm' : 'b'}`} />{sat > 0 ? `${Math.round(sat * 100)}%` : '–'}</>, 'rep')}
         {chip('Reputation', <><span className="star">★</span>{st.reputation.toFixed(1)}</>, 'rep')}
         {st.objectives.length > 0 && chip('Goals', <><Icon name="goals" />{done}<em>/{st.objectives.length}</em></>, 'goals')}
       </div>
       {e && <button className="mlive" onClick={tap(() => { if (sim.byId.has(e.star)) ctx.view.followAgent(e.star); else if (e.venue) { ctx.view.cam.follow = null; ctx.view.cam.focus(e.venue.x - e.venue.nx, e.venue.z - e.venue.nz); } })}><span className="dotlive" /><b>{e.name}</b><span>{e.now || e.label}</span><u>Watch</u></button>}
+      <WantsStrip ctx={ctx} />
+      {!e && ch && (ch.status !== 'booked' || ch.day === st.day) && <button className="mlive" onClick={tap(() => ctx.openPanel('town', 'today'))}><span className="dotlive" /><b>{ch.status === 'offer' ? 'Challenge' : CHALLENGES[ch.kind].title}</b><span>{ch.status === 'offer' ? `${CHALLENGES[ch.kind].title}: take it on?` : ch.status === 'running' && ch.need > 1 ? `${ch.done} of ${ch.need}` : `today at ${clock(ch.minute)}`}</span></button>}
       {next && <button className="mlive soft" onClick={tap(() => ctx.openPanel('programme'))}><span className="dotlive off" /><b>{next.hour}:00</b><span>{EVENT_BY_ID[next.type].name}</span></button>}
     </div>
   );
@@ -72,7 +78,7 @@ export function TabBar({ ctx, active, go }: { ctx: Ctx; active: string | null; g
 export function MoreSheet({ ctx, open, tool, layout }: { ctx: Ctx; open: (p: PanelId) => void; tool: (t: Tool) => void; layout: () => void }) {
   const st = ctx.sim.st, undoable = canUndo(ctx.sim);
   const P: [PanelId, string, string, boolean?][] = [
-    ['finance', 'finance', 'Finance'], ['programme', 'programme', 'Events'], ['people', 'people', 'Climbers'], ['grow', 'grow', 'Grow', growReady(st)],
+    ['town', 'town', 'Your town', town(st).challenge?.status === 'offer'], ['finance', 'finance', 'Finance'], ['programme', 'programme', 'Events'], ['people', 'people', 'Climbers'], ['grow', 'grow', 'Grow', growReady(st)],
     ['contracts', 'contracts', 'Contracts', st.contracts.some((c) => c.status === 'offer')], ['rep', 'rep', 'Reputation'], ['goals', 'goals', 'Goals'], ['messages', 'messages', 'Messages', st.messages.some((m) => !m.read)],
   ];
   const tile = (key: string, icon: string, label: string, fn: () => void, dot = false, off = false) => <button key={key} className="mtile" disabled={off} onClick={tap(fn)}><Icon name={icon} /><span>{label}</span>{dot && <i className="dot" />}</button>;
@@ -138,6 +144,7 @@ export function PlaceBar({ ctx, hintRef, ready, rotate, confirm, cancel }: { ctx
 export function ViewButtons({ ctx }: { ctx: Ctx }) {
   const cam = ctx.view.cam, deg = ((-(cam.alpha - Math.PI / 2) * 180) / Math.PI) % 360;
   return <div className="mview">
+    <MapButton ctx={ctx} />
     <button aria-label="Show the whole gym" onClick={tap(() => ctx.view.frameHome())}><svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 011-1h4M20 9V5a1 1 0 00-1-1h-4M4 15v4a1 1 0 001 1h4M20 15v4a1 1 0 01-1 1h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
     <button aria-label="Turn the view" onClick={tap(() => cam.turn(1))}><svg viewBox="0 0 24 24" style={{ transform: `rotate(${deg}deg)` }}><path d="M12 3l3.200 9H8.800z" fill="var(--accent-2)" /><path d="M12 21l-3.200-9h6.400z" fill="currentColor" opacity=".45" /></svg></button>
   </div>;

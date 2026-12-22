@@ -37,6 +37,7 @@ export function wallCost(type: string, width: number) { return Math.round(WALL_B
 export function buildObject(sim: Sim, type: string, x: number, z: number, rot: number): Result {
   const u = unlockedObject(sim, type); if (!u.ok) return u;
   const def = OBJ_BY_ID[type];
+  if (def.cat === 'Rewards' && sim.st.objects.some((o) => o.type === type)) return fail('There’s only one of these');
   const c = canPlaceObject(sim.st, type, x, z, rot); if (!c.ok) return c;
   if (!sim.canAfford(def.cost)) return fail('Not enough money');
   sim.expense('Construction', def.cost);

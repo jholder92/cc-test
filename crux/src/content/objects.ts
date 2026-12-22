@@ -1,6 +1,6 @@
 import type { ZoneType } from '../sim/types';
 
-export type ObjCategory = 'Reception' | 'Changing' | 'Hygiene' | 'Café' | 'Retail' | 'Seating' | 'Training' | 'Staff' | 'Kids' | 'Events' | 'Decor' | 'Safety';
+export type ObjCategory = 'Reception' | 'Changing' | 'Hygiene' | 'Café' | 'Retail' | 'Seating' | 'Training' | 'Staff' | 'Kids' | 'Events' | 'Decor' | 'Safety' | 'Rewards';
 
 /** A use-spot is where an agent stands/sits to use an object, in local footprint coords. */
 export interface UseSpot { x: number; z: number; yaw: number; kind: 'stand' | 'sit' | 'staff' | 'lie'; h?: number; /** height of an upper tier the spot is on */ y?: number }
@@ -93,6 +93,14 @@ export const OBJECTS: ObjDef[] = [
   { id: 'rope_store', name: 'Rope & Harness Store', cat: 'Safety', w: 2, d: 1, cost: 1500, upkeep: 0.8, unlock: 'r_ropes', spots: [s(1, 1.3, Math.PI)], provides: ['harness', 'ropecare'], desc: 'Harness hire and rope maintenance. Needed for roped climbing.' },
   // Kids
   { id: 'softplay', name: 'Soft Play Area', cat: 'Kids', w: 3, d: 3, cost: 2800, upkeep: 1.2, zone: ['kids'], unlock: 'r_kids', walkable: true, spots: [s(1, 1.5, 0), s(2, 1.5, 0)], provides: ['kidsplay'], capacity: 4, appeal: 0.3, desc: 'Padded play structures for younger children. Attracts families.' },
+  // Air and heat: reach and strength are in sim/air.ts
+  // Bought with gold carabiners; free to place, and one of a kind
+  { id: 'gym_cat', name: 'The Gym Cat', cat: 'Rewards', w: 1, d: 1, cost: 0, upkeep: 1.5, unlock: 'g_cat', spots: [], provides: [], appeal: 0.9, desc: 'A basket, a cushion, a cat. Everybody leaves a little happier.' },
+  { id: 'neon', name: 'Neon Sign', cat: 'Rewards', w: 3, d: 1, cost: 0, upkeep: 0.4, unlock: 'g_neon', spots: [], provides: [], appeal: 1.1, energy: 1, desc: 'SEND IT, in glowing tubes on a timber frame.' },
+  { id: 'mirrorball', name: 'Mirrorball', cat: 'Rewards', w: 1, d: 1, cost: 0, upkeep: 0.4, unlock: 'g_ball', spots: [], provides: [], appeal: 0.9, energy: 1, desc: 'On a tall stand, turning slowly. Evenings feel like a party.' },
+  { id: 'reef', name: 'Reef Tank', cat: 'Rewards', w: 2, d: 1, cost: 0, upkeep: 1.5, unlock: 'g_tank', spots: [], provides: [], appeal: 1.2, energy: 2, desc: 'A softly lit aquarium. Waiting feels shorter with something to look at.' },
+  { id: 'old_boulder', name: 'The Old Boulder', cat: 'Rewards', w: 3, d: 3, cost: 0, upkeep: 0, unlock: 'g_rock', spots: [], provides: [], appeal: 1.6, desc: 'Real gritstone, craned in through the roof. A landmark.' },
+  { id: 'gold_biner', name: 'Golden Carabiner', cat: 'Rewards', w: 2, d: 1, cost: 0, upkeep: 0, unlock: 'g_biner', spots: [], provides: [], appeal: 2, desc: 'Two metres tall and very shiny.' },
 ];
 
 export const OBJ_BY_ID: Record<string, ObjDef> = Object.fromEntries(OBJECTS.map((o) => [o.id, o]));

@@ -103,6 +103,20 @@ class Strand {
 /** A rope that has been untied: it runs up through the anchor, then comes down. */
 interface Pulled { t: number; from: V3; top: V3; hold: V3; g: ClimbGeom; s: Strand | null; col: RGB; lead: boolean; id: number }
 
+/** Rope flaked into a heap: loops of about the same size, each a little off the last, with the tail trailing out. */
+export function ropeHeap(seed: number, turns = 9, size = 0.17) {
+  const out: Vector3[] = [], N = 26;
+  for (let i = 0; i <= turns * N; i++) {
+    const t = i / N, a = t * Math.PI * 2, k = Math.sin(t * 2.4 + seed) * 0.5 + Math.sin(t * 1.1 + seed * 2.3) * 0.5;
+    const r = size * (0.92 + 0.2 * k), sp = t * 0.83 + seed, cx = Math.cos(sp * 2.4) * size * 0.26, cz = Math.sin(sp * 2.4) * size * 0.22, ex = 1.18 + 0.14 * Math.sin(sp);
+    // strands lie over one another near the middle of the heap, and settle at the edges
+    out.push(new Vector3(cx + Math.cos(a) * r * ex, 0.014 + (t / turns) * 0.05 + 0.011 * (1 + Math.sin(a * 2 + t * 1.7)), cz + Math.sin(a) * r));
+  }
+  const e = out[out.length - 1], p = out[out.length - 2], d = new Vector3(e.x - p.x, 0, e.z - p.z).normalize();
+  for (let i = 1; i <= 12; i++) out.push(new Vector3(e.x + d.x * i * 0.03 + d.z * i * i * 0.0022, Math.max(0.014, e.y - i * 0.0075), e.z + d.z * i * 0.03 - d.x * i * i * 0.0022));
+  return out;
+}
+
 export class Ropes {
   private strands = new Map<string, Strand>();
   private mesh: Mesh;
@@ -119,9 +133,8 @@ export class Ropes {
     m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.receiveShadows = true; m.setEnabled(false);
     shadow?.addShadowCaster(m);
     // a loose pile of rope at the belayer's feet
-    const pts: Vector3[] = [];
-    for (let i = 0; i <= 90; i++) { const a = i * 0.42, r = 0.13 + 0.06 * Math.sin(i * 0.77) + 0.025 * Math.sin(i * 2.1); pts.push(new Vector3(Math.cos(a) * r * 1.25, 0.014 + (i / 90) * 0.075 + 0.008 * Math.sin(i * 1.3), Math.sin(a) * r)); }
-    this.coilSrc = MeshBuilder.CreateTube('coil', { path: pts, radius: 0.0125, tessellation: 5 }, scene);
+    const pts = ropeHeap(3);
+    this.coilSrc = MeshBuilder.CreateTube('coil', { path: pts, radius: 0.0125, tessellation: 6 }, scene);
     const cm = new PBRMaterial('coilMat', scene); cm.roughness = 0.8; cm.metallic = 0;
     this.coilSrc.material = cm; this.coilSrc.registerInstancedBuffer(VertexBuffer.ColorKind, 4); this.coilSrc.isPickable = false; this.coilSrc.setEnabled(false);
   }

@@ -144,6 +144,7 @@ export function poseWalk(rig: Rig, c: PoseCtx) {
     armFK(rig, side, x * A + 0.06, 0.1 + 0.03 * Math.abs(x), lerp(0.26, 1.35, run) + Math.max(0, lag) * 0.42 * go);
   };
   if (c.carry === 'box') boxArms(rig);
+  else if (KIT.has(c.carry)) kitArms(rig, c, true);
   else {
     if (c.carry === 'bag') armFK(rig, -1, -0.04 * Math.sin(ph), 0.1, 0.08); else swing(-1);
     if (['cup', 'phone', 'mop', 'clipboard', 'pizza', 'shoes', 'harness', 'chalk', 'mic', 'trophy'].includes(c.carry)) carryArm(rig, c); else swing(1);
@@ -154,6 +155,27 @@ export function poseWalk(rig: Rig, c: PoseCtx) {
 export function boxArms(rig: Rig) {
   const s = rig.layout.scaleY;
   for (const side of [-1, 1]) { tv.set(side * 0.19 * s, rig.pelvisPos.y + 0.13 * s, 0.27 * s); rig.armIK(side, tv, new V3(side, -0.7, -0.5), new V3(-side * 0.2, 0, 1).normalize(), new V3(-side, 0.3, 0).normalize()); }
+}
+
+const KIT = new Set(['placard', 'camera', 'boom']);
+/** Arms for the big things: a placard on a stick, a camera on the shoulder, a microphone on a pole. */
+function kitArms(rig: Rig, c: PoseCtx, walking = false) {
+  const s = rig.layout.scaleY, y = rig.pelvisPos.y, x = rig.pelvisPos.x, z = rig.pelvisPos.z, up = new V3(0, 1, 0.15).normalize();
+  const hand = (side: number, X: number, Y: number, Z: number, dir: V3, palm: V3) => { tv.set(x + X * s, y + Y * s, z + Z * s); rig.armIK(side, tv, new V3(side, -0.8, -0.35), dir, palm); };
+  if (c.carry === 'placard') {
+    const pump = walking ? 0 : Math.max(0, Math.sin(c.time * 6.2 + c.seed)) * 0.075;
+    hand(1, 0.13, 0.4 + pump, 0.25, new V3(-0.5, 0.35, 0.8).normalize(), new V3(-0.6, 0, -0.8).normalize());
+    if (walking) armFK(rig, -1, Math.sin(c.phase) * 0.25, 0.1, 0.3); else hand(-1, 0.06, 0.2 + pump, 0.25, new V3(0.6, 0.2, 0.75).normalize(), new V3(0.75, 0, -0.65).normalize());
+  } else if (c.carry === 'camera') {
+    hand(1, 0.17, 0.4, 0.3, new V3(0, 0.45, 0.9).normalize(), new V3(-1, 0, 0)); hand(-1, 0.03, 0.4, 0.33, new V3(0.75, 0.1, 0.65).normalize(), new V3(0.4, 0.9, 0));
+  } else if (walking) { hand(1, 0.16, 0.2, 0.2, up, new V3(-1, 0, 0)); armFK(rig, -1, Math.sin(c.phase) * 0.3, 0.1, 0.3); }
+  else { const w = Math.sin(c.time * 0.7 + c.seed) * 0.015; hand(1, 0.21, 0.86 + w, 0.0, new V3(-0.4, 1, 0.1).normalize(), new V3(0, 0, 1)); hand(-1, 0.1, 0.83 + w, 0.33, new V3(0.4, 1, 0.1).normalize(), new V3(0, 0, 1)); }
+}
+export function poseKit(rig: Rig, c: PoseCtx) {
+  const chant = c.carry === 'placard';
+  stand(rig, c, { sway: chant ? 1.4 : 0.4, lean: c.carry === 'boom' ? -0.03 : 0.03, crouch: chant ? Math.max(0, Math.sin(c.time * 6.2 + c.seed)) * 0.03 : 0, stance: 1.15 });
+  kitArms(rig, c);
+  if (chant) lookAt(rig, c, 0.7); else lookAt(rig, c, 1);
 }
 
 function carryArm(rig: Rig, c: PoseCtx) {

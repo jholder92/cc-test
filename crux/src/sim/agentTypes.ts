@@ -5,7 +5,8 @@ export type AnimKind =
   | 'idle' | 'walk' | 'sit' | 'talk' | 'phone' | 'stretch' | 'shoes' | 'harness' | 'drink' | 'desk' | 'deskStaff'
   | 'climb' | 'belay' | 'matsit' | 'hang' | 'clean' | 'instruct' | 'cheer' | 'spectate' | 'barista' | 'strength' | 'pullup'
   | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover' | 'yoga'
-  | 'mime' | 'mirror' | 'pizza' | 'selfie' | 'present' | 'wave' | 'podium' | 'highfive' | 'restock' | 'sign' | 'take' | 'wait_order';
+  | 'mime' | 'mirror' | 'pizza' | 'selfie' | 'present' | 'wave' | 'podium' | 'highfive' | 'restock' | 'sign' | 'take' | 'wait_order'
+  | 'chant' | 'film' | 'boom';
 
 export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land'
   // on the ground, still attached to the climb
@@ -66,13 +67,15 @@ export interface Agent {
   seatH: number;
   look: { x: number; y: number; z: number } | null;
   climb: ClimbSession | null;
-  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard' | 'pizza' | 'box' | 'shoes' | 'harness' | 'chalk' | 'trophy' | 'mic' | 'brush';
+  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard' | 'pizza' | 'box' | 'shoes' | 'harness' | 'chalk' | 'trophy' | 'mic' | 'brush' | 'placard' | 'camera' | 'boom';
   shoes: 'street' | 'climb';
   harness: boolean;
   chalk: boolean;
   talking: number;       // agent id of conversation partner or -1
   bubble: string | null; // floating thought icon key
   bubbleT: number;
+  want?: string;         // craving on show above their head
+  wantT?: number;
   visible: boolean;
   belaying?: number;     // agent id of the climber on this agent's rope
   guest?: string;        // visiting climber id

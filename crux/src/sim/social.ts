@@ -6,7 +6,8 @@ import type { Person, PlacedObject } from './types';
 import { OBJ_BY_ID } from '../content/objects';
 import { spotWorld } from './layout';
 import { clamp } from '../util/math';
-import { act, faceTo, goSpot, rest, sat, setAnim, thought, useSpot, waitUntil, walkTo, type G } from './behaviours';
+import { crave, faceDid, menuWorth, served, uncrave } from './town';
+import { LAST_ORDERS, act, faceTo, goSpot, rest, sat, setAnim, thought, useSpot, waitUntil, walkTo, type G } from './behaviours';
 
 export interface Huddle { x: number; z: number; members: number[]; until: number; speaker: number; turn: number; laugh: number }
 
@@ -88,19 +89,20 @@ export function* mingle(sim: Sim, a: Agent, v: Visit): G {
   setAnim(a, 'idle', a.id % 8);
   const i = h.members.indexOf(a.id); if (i >= 0) h.members.splice(i, 1);
   if (!h.members.length) sim.huddles = sim.huddles.filter((q) => q !== h);
-  if (t > 8) { sat(v, 'social', 0.025); v.energy = clamp(v.energy + 0.05, 0, 1); }
+  if (t > 8) { faceDid(sim, ai.person, 'people'); sat(v, 'social', 0.025); v.energy = clamp(v.energy + 0.05, 0, 1); }
 }
 
 /** Order at the wood-fired counter, wait while it bakes, then eat it at a table. */
 export function* pizza(sim: Sim, a: Agent, p: Person, v: Visit): G {
+  if (sim.st.minute > LAST_ORDERS && !v.event) return;
   const ai = a.ai as AgentAI;
   const o = sim.st.objects.find((q) => q.type === 'pizza_counter' && !q.broken);
   const d = o && sim.desks.get(o.id);
   if (!o || !d) return;
-  if (d.staff < 0) { sat(v, 'facilities', -0.02); thought(a, v, 'The pizza oven was cold.', 'sad'); v.hunger = 0.1; return; }
+  if (d.staff < 0) { sat(v, 'facilities', -0.02); crave(sim, a, v, 'food'); v.hunger = 0.1; return; }
   if (d.queue.length > 5) { v.hunger = 0.25; return; }
   const price = sim.st.prices.pizza;
-  if (sim.rng.next() > Math.exp(-Math.max(0, price / 9 - 1) * 1.3 * p.priceSens)) { thought(a, v, 'The pizza costs a lot.'); v.hunger = 0.1; return; }
+  if (sim.rng.next() > Math.exp(-Math.max(0, price / (9 * menuWorth(sim, 'pizza')) - 1) * 1.3 * p.priceSens)) { thought(a, v, 'The pizza costs a lot.'); v.hunger = 0.1; return; }
   d.queue.push(a.id);
   ai.task = 'Ordering a pizza';
   const w = spotWorld(o, d.queue.length % 2);
@@ -114,7 +116,7 @@ export function* pizza(sim: Sim, a: Agent, p: Person, v: Visit): G {
   if (d.serving === a.id) d.serving = -1;
   if (!ok) { sat(v, 'queue', -0.04); return; }
   sim.income('Pizza', price, o); v.spent += price;
-  sim.count('pizzas');
+  sim.count('pizzas'); served(sim, v, 'pizza'); uncrave(a, v, 'food');
   sat(v, 'facilities', 0.05);
   v.hunger = 0;
   a.carry = 'pizza';

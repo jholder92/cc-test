@@ -1,5 +1,7 @@
 // Progression: contracts, milestones, scenario objectives and
 // systemic events (dilemmas with trade-offs).
+import { CAMPAIGN, answerProtest, answerTv, tvOffer } from './visitors';
+import { easeBond, fixRoof, giveClips, worstPair } from './town';
 import type { Sim } from './sim';
 import type { GameState, Contract, Dilemma } from './types';
 import { growthDaily } from './growth';
@@ -138,8 +140,8 @@ function milestonesDaily(sim: Sim) {
   for (const o of st.objectives) {
     if (o.done) continue;
     if (metric(st, o.kind, o.param) >= o.target) {
-      o.done = true;
-      sim.notify('milestone', `Objective complete (${o.star}★)`, o.label);
+      o.done = true; giveClips(sim, 1);
+      sim.notify('milestone', `Objective complete (${o.star}★)`, `${o.label}. You earned a gold carabiner.`);
     }
   }
   if (st.objectives.length && st.objectives.every((o) => o.done) && !st.scenarioDone) {
@@ -151,6 +153,28 @@ function milestonesDaily(sim: Sim) {
 // ------------------------------------------------------------------ dilemmas
 interface DilemmaDef { id: string; weight: (s: Sim) => number; make: (s: Sim) => Omit<Dilemma, 'id' | 'defId' | 'expires'> | null }
 const DILEMMAS: DilemmaDef[] = [
+  {
+    id: 'payround', weight: (s) => s.st.staff.length >= 4 && s.st.day > 20 ? 0.6 : 0,
+    make: (s) => {
+      const bill = s.st.staff.reduce((x, y) => x + y.salary, 0);
+      return { title: 'The team would like a pay rise', body: 'Everybody has been working hard and they’ve asked, politely and all together, for a pay review.', options: [
+        { label: 'Give 6% across the board', effect: 'full', detail: `Costs £${Math.round(bill * 0.06)} more a day. Everyone is delighted.` },
+        { label: 'Meet in the middle at 3%', effect: 'half', detail: `Costs £${Math.round(bill * 0.03)} more a day. They’ll take it.` },
+        { label: 'Not this year', effect: 'no', detail: 'Nothing changes except the mood' },
+      ] };
+    },
+  },
+  {
+    id: 'clash', weight: (s) => worstPair(s.st) ? 1.4 : 0,
+    make: (s) => {
+      const w = worstPair(s.st); if (!w) return null;
+      return { title: `${w.a.name} and ${w.b.name} have fallen out`, body: 'It started with somebody’s sandwich and now nobody will say which one of them labelled the fridge.', options: [
+        { label: 'Sit them down together', effect: 'talk', detail: '£250 for a mediator. It usually helps.' },
+        { label: 'Put them on different shifts', effect: 'split', detail: 'One works mornings, the other evenings' },
+        { label: 'Leave them to it', effect: 'no', detail: 'It might blow over. Morale will dip.' },
+      ], data: { a: w.a.id, b: w.b.id, k: w.k } };
+    },
+  },
   {
     id: 'poach', weight: (s) => s.st.staff.some((x) => x.role === 'setter' && x.level >= 2) ? 0.6 : 0,
     make: (s) => {
@@ -185,12 +209,21 @@ const DILEMMAS: DilemmaDef[] = [
       { label: 'Politely decline', effect: 'no', detail: 'No effect' },
     ] }),
   },
+  { id: 'tv', weight: (s) => s.st.reputation > 1.8 && s.st.day > 7 && s.st.walls.length > 1 && !s.st.town?.tv ? 0.9 : 0, make: (s) => tvOffer(s) },
   {
-    id: 'leak', weight: (s) => s.st.day > 10 ? 0.35 : 0,
-    make: () => ({ title: 'Roof leak!', body: 'Heavy rain has found a gap in the roof above the climbing hall. Water is dripping near the mats.', options: [
-      { label: 'Emergency repair', effect: 'repair', detail: '£3,200, fixed today' },
-      { label: 'Patch it cheaply', effect: 'patch', detail: '£600; cleanliness & mat condition suffer for a while' },
+    id: 'pigeon', weight: (s) => s.st.day > 5 ? 0.5 : 0,
+    make: () => ({ title: 'A pigeon has moved in', body: 'It got in with a delivery and has taken the best ledge on the tallest wall. Technically it is the only one here who can free solo it.', options: [
+      { label: 'Hire a hawk for the morning', effect: 'hawk', detail: '£280. The pigeon will reconsider.' },
+      { label: 'Name it and print the T-shirt', effect: 'shirt', detail: '£160 for a run of shirts. People love a mascot.' },
+      { label: 'Ignore it', effect: 'no', detail: 'It will not ignore your floor' },
     ] }),
+  },
+  {
+    id: 'proposal', weight: (s) => s.st.day > 9 && s.st.people.some((p) => p.membership !== 'none') ? 0.45 : 0,
+    make: (s) => { const p = s.rng.pick(s.st.people.filter((q) => q.membership !== 'none' && q.age >= 21)); return p ? { title: `${p.name} wants to propose`, body: 'They’d like the ring to be waiting on the finish hold. They have asked whether you have a route that spells it out, and whether it could be easy, because their hands will be sweaty.', options: [
+      { label: 'Set a special route', effect: 'set', detail: '£220 and a setter sworn to secrecy' },
+      { label: 'Lend them a roll of tape', effect: 'tape', detail: 'Free. It could still be lovely.' },
+    ], data: { p: p.id } } : null; },
   },
   {
     id: 'supplier', weight: (s) => s.st.walls.length > 2 ? 0.4 : 0,
@@ -238,6 +271,19 @@ export function resolveDilemma(sim: Sim, id: number, opt: number) {
   st.dilemmas = st.dilemmas.filter((x) => x !== d);
   const mod = (m: { id: string; label: string; days: number; demand?: number; energy?: number; rep?: number }) => st.modifiers.push({ id: m.id, label: m.label, until: st.day + m.days, demand: m.demand, energy: m.energy, rep: m.rep });
   switch (d.defId) {
+    case 'payround': {
+      const k = eff === 'full' ? 0.06 : eff === 'half' ? 0.03 : 0;
+      for (const s of st.staff) { s.salary = Math.round(s.salary * (1 + k)); s.morale = clamp(s.morale + (k === 0.06 ? 0.14 : k ? 0.05 : -0.12), 0, 1); }
+      break;
+    }
+    case 'clash': {
+      const a = st.staff.find((x) => x.id === d.data?.a), b = st.staff.find((x) => x.id === d.data?.b), k = d.data?.k as string;
+      if (!a || !b) break;
+      if (eff === 'talk') { sim.expense('Bonuses', 250); easeBond(st, k, sim.rng.chance(0.75) ? 0.1 : -0.35); }
+      else if (eff === 'split') { a.shift = 'early'; b.shift = 'late'; easeBond(st, k, -0.4); }
+      else { for (const s of [a, b]) s.morale = clamp(s.morale - 0.1, 0, 1); if (sim.rng.chance(0.4)) easeBond(st, k, 0); }
+      break;
+    }
     case 'poach': {
       const s = st.staff.find((x) => x.id === d.data?.staff);
       if (!s) break;
@@ -263,10 +309,22 @@ export function resolveDilemma(sim: Sim, id: number, opt: number) {
       else { st.reputation = clamp(st.reputation - 0.06, 0, 5); sim.notify('bad', 'Lukewarm review', 'The creator called your routes "a bit tired".'); }
       break;
     }
-    case 'leak':
-      if (eff === 'repair') sim.expense('Repairs', 3200);
-      else { sim.expense('Repairs', 600); st.floorDirt = clamp(st.floorDirt + 0.25, 0, 1); for (const w of st.walls) w.condition = clamp(w.condition - 0.1, 0, 1); }
+    case 'leak': { const r = fixRoof(sim, eff ?? 'bucket'); if (!r.ok && r.reason) sim.notify('warn', 'The roof', r.reason); break; }
+    case 'protest': { const r = answerProtest(sim, eff ?? 'wait'); if (!r.ok) { sim.notify('warn', CAMPAIGN, r.reason ?? ''); answerProtest(sim, 'wait'); } break; }
+    case 'tv': answerTv(sim, eff ?? 'no', Number(d.data?.fee ?? 1500)); break;
+    case 'pigeon':
+      if (eff === 'hawk') { sim.expense('Repairs', 280); sim.notify('info', 'The pigeon has reconsidered', 'The hawk’s name was Susan. Several people asked for a photo with her.'); }
+      else if (eff === 'shirt') { sim.expense('Marketing', 160); sim.income('Retail', 420); mod({ id: 'pigeon', label: 'Everyone loves the pigeon', days: 12, demand: 1.05 }); sim.notify('good', 'The pigeon shirts sold out', 'It has been named Crimpy. It has not commented.'); }
+      else st.floorDirt = clamp(st.floorDirt + 0.12, 0, 1);
       break;
+    case 'proposal': {
+      if (eff === 'set') sim.expense('Holds & setting', 220);
+      const p = st.people.find((q) => q.id === d.data?.p), yes = sim.rng.chance(eff === 'set' ? 0.95 : 0.8);
+      if (p) p.loyalty = clamp(p.loyalty + (yes ? 0.4 : -0.1), 0, 1);
+      if (yes) { st.reputation = clamp(st.reputation + (eff === 'set' ? 0.05 : 0.02), 0, 5); sim.notify('good', 'They said yes', 'From the top of the wall, quite loudly. Everyone clapped, including the person on the auto belay who couldn’t.'); const w = st.walls[0]; if (w) sim.party = { x: w.x + 1, z: w.z + 1, n: (sim.party?.n ?? 0) + 1 }; }
+      else sim.notify('info', 'They said “let’s talk at the bottom”', 'They’re fine. They’re having a coffee.');
+      break;
+    }
     case 'supplier':
       if (eff === 'buy') { sim.expense('Holds & setting', Math.round(2000 + st.walls.length * 300)); for (const w of st.walls) for (const r of w.routes) r.quality = clamp(r.quality + 0.04, 0, 1); }
       break;

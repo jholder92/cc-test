@@ -11,6 +11,7 @@ import { CLASS_BY_ID, SCENARIO_BY_ID } from '../content/progression';
 import { activeMembers } from './progress';
 import { spotWorld, entrancePoints, zoneAt, type SpotW } from './layout';
 import { mingle, pizza } from './social';
+import { afterVisit, beforeScore, crave, dayPassFor, faceDid, greet, menuWorth, partyDid, rule, served, uncrave } from './town';
 import { restock, shop } from './shop';
 import { wallFrame, wallBase, wallPoint, wallNormal } from '../climbing/wallFrame';
 import { moveSuccessChance, routeFreshness, contactsAt, type Route } from '../climbing/routes';
@@ -194,20 +195,20 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
         rack.out = (rack.out ?? 0) + 1; v.rentedFrom = rack.id;
         sim.income('Shoe hire', sim.st.prices.shoeHire, sp.o);
         v.spent += sim.st.prices.shoeHire;
-      } else { sat(v, 'facilities', -0.08); thought(a, v, 'Every pair of rental shoes was already out.', 'sad'); }
-    } else if (racks.length) { sat(v, 'facilities', -0.08); thought(a, v, 'Every pair of rental shoes was already out.', 'sad'); }
-    else { sat(v, 'facilities', -0.08); thought(a, v, 'No rental shoes? I had to borrow some.', 'sad'); }
+      } else { sat(v, 'facilities', -0.08); crave(sim, a, v, 'shoes'); }
+    } else if (racks.length) { sat(v, 'facilities', -0.08); crave(sim, a, v, 'shoes'); }
+    else { sat(v, 'facilities', -0.08); crave(sim, a, v, 'shoes'); }
   }
   // ---------- changing
   ai.task = 'Getting changed';
   const lock = sim.findSpot('locker', a);
   if (lock) yield* useSpot(sim, a, lock.o, lock.i, 'browse', 1.6, { task: 'Using a locker' });
-  else if (sim.rng.chance(0.6)) { sat(v, 'facilities', -0.02); thought(a, v, 'Wish there were lockers for my stuff.'); }
+  else if (sim.rng.chance(0.6)) { sat(v, 'facilities', -0.02); crave(sim, a, v, 'locker'); }
   const bench = sim.findSpot('change', a, ['sit']);
   if (bench) {
     yield* useSpot(sim, a, bench.o, bench.i, 'shoes', sim.rng.range(5, 8), { task: 'Putting on climbing shoes', onStart: () => sat(v, 'cleanliness', -bench.o.dirt * 0.04) });
   } else {
-    sat(v, 'facilities', -0.04); thought(a, v, 'Nowhere to sit and change.');
+    sat(v, 'facilities', -0.04); crave(sim, a, v, 'seat');
     yield* act(sim, a, 'idle', 4, { task: 'Putting on climbing shoes' });
   }
   a.shoes = 'climb';
@@ -223,7 +224,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
     // ---------- main session loop
     let guard = 0;
     while (guard++ < 60) {
-      if (ai.leaving || sim.st.minute > v.arriveMin + v.budget || sim.st.minute > DAY_CLOSE - 8) break;
+      if (ai.leaving || sim.st.minute > v.arriveMin + v.budget || sim.st.minute > DAY_CLOSE - 12) break;
       if (v.energy < 0.12) { thought(a, v, 'That was a solid session.'); break; }
       v.thirst += 0.06; v.bladder += 0.05; v.hunger += 0.04;
       // a friend is waiting at a roped wall: make ourselves available to belay them
@@ -234,6 +235,8 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
         while (t < 1.5) { yield; t += sim.dt; if (ai.resumed) { ai.resumed = false; break; } }
         (ai as any).interruptible = false;
       }
+      // hungry with nothing to eat: a vending machine will do, otherwise they start dreaming of lunch
+      if (v.hunger > 0.72 && !sim.hasService('coffee') && !sim.hasService('pizza')) yield* snack(sim, a, v);
       const choice = chooseActivity(sim, a, p, v);
       switch (choice) {
         case 'climb': {
@@ -259,7 +262,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
   // ---------- wind down
   if (!ai.leaving && v.classId === undefined && sim.hasService('pizza') && sim.rng.chance(0.2 + p.social * 0.25)) yield* pizza(sim, a, p, v);
   else if (!ai.leaving && sim.rng.chance(0.22 + p.spend * 0.3) && sim.hasService('coffee')) yield* cafe(sim, a, p, v);
-  if (!ai.leaving && sim.rng.chance(0.25 + p.social * 0.3)) yield* mingle(sim, a, v);
+  if (!ai.leaving && sim.st.minute < LAST_ORDERS && sim.rng.chance(0.25 + p.social * 0.3)) yield* mingle(sim, a, v);
   ai.task = 'Changing back';
   const bench2 = sim.findSpot('change', a, ['sit']);
   if (bench2 && !ai.leaving) yield* useSpot(sim, a, bench2.o, bench2.i, 'shoes', sim.rng.range(4, 6), { task: 'Changing shoes' });
@@ -275,7 +278,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
     const sh = sim.findSpot('shower', a);
     if (sh) { yield* useSpot(sim, a, sh.o, sh.i, 'toilet', 10, { task: 'Showering' }); sat(v, 'facilities', 0.03); a.visible = true; }
   } else if (!ai.leaving && p.membership !== 'none' && sim.rng.chance(0.25) && !sim.hasService('shower') && sim.has('r_showers')) {
-    sat(v, 'facilities', -0.02);
+    sat(v, 'facilities', -0.02); crave(sim, a, v, 'shower');
   }
   yield* leave(sim, a, p, v);
 }
@@ -307,6 +310,8 @@ export function queueLine(sim: Sim, o: PlacedObject, spot = 0) {
   return pts;
 }
 
+/** Reception and the kitchen stop taking people half an hour before the doors shut. */
+export const LAST_ORDERS = DAY_CLOSE - 28;
 function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
   const ai = a.ai as AgentAI;
   ai.task = 'Queuing to check in';
@@ -345,9 +350,14 @@ function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
     yield;
     waited += sim.dt;
     const limit = 40 + p.patience * 80;
+    if (sim.st.minute > LAST_ORDERS && d.serving !== a.id) {
+      // too late to start: they put their phone away and head home
+      const i = d.queue.indexOf(a.id); if (i >= 0) d.queue.splice(i, 1);
+      sat(v, 'queue', -0.12); thought(a, v, 'They’ll be closing soon. Another day.'); sim.todayQueueWait += waited; return false;
+    }
     if (waited > limit) {
       const i = d.queue.indexOf(a.id); if (i >= 0) d.queue.splice(i, 1);
-      sat(v, 'queue', -0.25); thought(a, v, 'Gave up waiting at reception.', 'angry');
+      sat(v, 'queue', -0.25); thought(a, v, 'Gave up waiting at reception.', 'angry'); crave(sim, a, v, 'staff');
       sim.todayQueueWait += waited;
       return false;
     }
@@ -356,7 +366,7 @@ function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
   d.serving = -1;
   sim.todayQueueWait += waited;
   v.waited += waited;
-  if (waited > 20) { sat(v, 'queue', -clamp((waited - 20) * 0.004, 0, 0.18)); thought(a, v, 'The queue at the desk was long.', 'wait'); }
+  if (waited > 20) { sat(v, 'queue', -clamp((waited - 20) * 0.004, 0, 0.18)); if (waited > 34) crave(sim, a, v, 'staff'); }
   else sat(v, 'queue', 0.02);
   const recep = d.staff >= 0 ? sim.ai(sim.byId.get(d.staff)!).staff : undefined;
   if (recep?.traits.includes('friendly')) { sat(v, 'staff', 0.04); thought(a, v, 'Lovely welcome at the desk.'); }
@@ -371,13 +381,14 @@ function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
   } else if (v.event) {
     // ticket paid on booking
   } else if (p.membership === 'none' && !v.pro) {
-    sim.income('Day passes', pr.dayPass, best); v.spent += pr.dayPass;
+    const pay = dayPassFor(sim, p, v); if (pay) sim.income('Day passes', pay, best); v.spent += pay;
     const ref = 14 * sim.st.difficulty * (0.85 + sim.st.reputation * 0.08) * priceTol(sim);
-    sat(v, 'price', clamp(-(pr.dayPass - ref) / ref * 0.25 * (0.4 + p.priceSens), -0.2, 0.06));
+    sat(v, 'price', clamp(-(pay - ref) / ref * 0.25 * (0.4 + p.priceSens), -0.2, 0.06));
   } else if (p.membership !== 'none') {
     sat(v, 'price', 0.02);
   }
   v.paid = true;
+  greet(sim, p, v); partyDid(sim, v, 'in');
   sim.st.today.visitors++;
   sim.st.stats.totalVisitors++;
   sim.count('visitors');
@@ -536,7 +547,7 @@ export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: 
   if (!anyFit && sim.st.walls.length && !(ai as any).noFitNoted) {
     (ai as any).noFitNoted = true;
     sat(v, 'routes', -0.07);
-    thought(a, v, A < 3 ? 'Not enough easy routes for me.' : A > 9 ? 'Nothing hard enough to challenge me.' : 'Few routes at my level.', 'sad');
+    crave(sim, a, v, A < 5 ? 'easier' : 'harder');
   }
   return best && best.score > 0.02 ? best : null;
 }
@@ -591,7 +602,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     const got = yield* waitUntil(sim, () => { a.look = wallPoint(f, laneU, 2.2); setAnim(a, a.animVar % 3 === 0 ? 'phone' : 'idle'); return !sim.routeUse.has(r.id) || !sim.byId.has(sim.routeUse.get(r.id)!); }, 25 + p.patience * 25);
     a.look = null;
     const i = q.indexOf(a.id); if (i >= 0) q.splice(i, 1);
-    if (!got) { release(); sat(v, 'crowding', -0.03); thought(a, v, 'The walls are too crowded.', 'wait'); return false; }
+    if (!got) { release(); sat(v, 'crowding', -0.03); crave(sim, a, v, 'space'); return false; }
   }
   if (!sim.wallOpen(w) || !w.routes.includes(r)) { release(); return false; }
   sim.routeUse.set(r.id, a.id);
@@ -721,7 +732,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
       injuryCheck(sim, a, v, w, session.releaseY ?? 2);
     }
     if (attempt + 1 < maxAtt) {
-      if (margin < -2.5 || v.energy < 0.2) break;
+      if (margin < -2.5 || v.energy < 0.2 || ai.leaving) break;
       // shake out before trying again
       session.phase = 'approach'; session.t = 0; session.dur = sim.rng.range(3, 6);
       ai.task = `Resting before another go on ${r.name}`;
@@ -737,6 +748,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     p.sends++;
     sim.st.stats.totalSends++;
     sim.count('sends');
+    partyDid(sim, v, 'send'); faceDid(sim, p, 'grade', r.grade);
     const firstSend = !((r as any)._sentBy ??= []).includes(p.id);
     if (firstSend) (r as any)._sentBy.push(p.id);
     if ((r as any)._sentBy.length > 400) (r as any)._sentBy.splice(0, 200);
@@ -755,8 +767,8 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   r.stats.ratingSum += rating; r.stats.ratings++;
   if (rating < 2) r.stats.complaints++;
   sat(v, 'routes', (rating - 3) * 0.012);
-  if (fresh < 0.25 && sim.rng.chance(0.3)) thought(a, v, `${r.name} has been up forever.`);
-  r.wear = clamp(r.wear + 0.0025 * (sim.has('r_holdwash') && sim.hasService('holdwash') ? 0.65 : 1), 0, 1);
+  if (fresh < 0.25 && sim.rng.chance(0.3)) crave(sim, a, v, 'fresh');
+  r.wear = clamp(r.wear + 0.0025 * (sim.has('r_holdwash') && sim.hasService('holdwash') ? 0.65 : 1) * (rule(sim, 'brush') ? 0.65 : 1), 0, 1);
   w.condition = clamp(w.condition - 0.0006 * (sim.has('r_padding') ? 0.6 : 1), 0, 1);
   if (roped) w.safety = clamp(w.safety - 0.0012 * (sim.has('r_safety') ? 0.6 : 1), 0, 1);
   sim.st.floorDirt = clamp(sim.st.floorDirt + 0.0007, 0, 1);
@@ -871,6 +883,7 @@ export function* rest(sim: Sim, a: Agent, v: Visit, sec: number): G {
     sat(v, 'facilities', 0.005);
     return;
   }
+  if (!sim.hasService('seat') && sim.rng.chance(0.3)) crave(sim, a, v, 'seat');
   // mat sit near the wall they just climbed
   const w = sim.st.walls.length ? sim.st.walls.reduce((best, x) => {
     const b = wallBase(wallFrame(x), x.width / 2); const d = Math.hypot(b.x - a.x, b.z - a.z);
@@ -902,7 +915,7 @@ function* drinkWater(sim: Sim, a: Agent, v: Visit): G {
   const sp = sim.findSpot('water', a);
   if (sp) {
     yield* useSpot(sim, a, sp.o, sp.i, 'drink', 3, { task: 'Getting water' });
-    v.thirst = 0;
+    v.thirst = 0; uncrave(a, v, 'water');
     sat(v, 'facilities', 0.01);
     return;
   }
@@ -915,18 +928,25 @@ function* drinkWater(sim: Sim, a: Agent, v: Visit): G {
     return;
   }
   sat(v, 'facilities', -0.03);
-  thought(a, v, 'Could really use a water fountain.', 'thirsty');
+  crave(sim, a, v, 'water');
   v.thirst = 0.2;
+}
+
+function* snack(sim: Sim, a: Agent, v: Visit): G {
+  const vend = sim.findSpot('snack', a);
+  if (!vend) { crave(sim, a, v, 'food'); v.hunger = 0.4; return; }
+  yield* useSpot(sim, a, vend.o, vend.i, 'browse', 3, { task: 'Buying a snack' });
+  sim.income('Vending', 2.6, vend.o); v.spent += 2.6; v.hunger = 0.1;
 }
 
 function* toilet(sim: Sim, a: Agent, v: Visit): G {
   const sp = sim.findSpot('toilet', a);
-  if (!sp) { sat(v, 'facilities', -0.1); thought(a, v, "I couldn't find a toilet!", 'angry'); v.bladder = 0; return; }
+  if (!sp) { sat(v, 'facilities', -0.1); crave(sim, a, v, 'toilet'); v.bladder = 0; return; }
   // queueing at toilets: if all spots busy findSpot returns null; handled above
   const dirt = sp.o.dirt;
   yield* useSpot(sim, a, sp.o, sp.i, 'toilet', sim.rng.range(5, 8), { task: 'Using the toilet', onStart: () => { a.visible = false; } });
   a.visible = true;
-  v.bladder = 0;
+  v.bladder = 0; uncrave(a, v, 'toilet');
   sat(v, 'cleanliness', dirt > 0.5 ? -0.08 : dirt > 0.25 ? -0.03 : 0.01);
   if (dirt > 0.5) thought(a, v, 'The toilets were filthy.', 'disgust');
   const sink = sim.findSpot('wash', a);
@@ -977,13 +997,14 @@ function* train(sim: Sim, a: Agent, p: Person, v: Visit): G {
 }
 
 function* cafe(sim: Sim, a: Agent, p: Person, v: Visit): G {
+  if (sim.st.minute > LAST_ORDERS) return;
   const ai = a.ai as AgentAI;
   const counters = sim.st.objects.filter((o) => OBJ_BY_ID[o.type].provides.includes('coffee') && !o.broken);
   if (!counters.length) return;
   const o = counters[sim.rng.int(0, counters.length - 1)];
   const d = sim.desks.get(o.id);
   if (!d) return;
-  if (d.staff < 0) { sat(v, 'facilities', -0.03); thought(a, v, 'The café was closed.', 'sad'); v.hunger = 0; return; }
+  if (d.staff < 0) { sat(v, 'facilities', -0.03); crave(sim, a, v, 'food'); v.hunger = 0; return; }
   if (d.queue.length > 4) { sat(v, 'queue', -0.02); v.hunger = 0.1; return; }
   ai.task = 'Queuing at the café';
   d.queue.push(a.id);
@@ -999,9 +1020,10 @@ function* cafe(sim: Sim, a: Agent, p: Person, v: Visit): G {
   const food = v.hunger > 0.45 && sim.rng.chance(0.6);
   let spend = pr.coffee * (sim.rng.chance(0.4) ? 2 : 1);
   if (food) spend += pr.food;
-  const demand = Math.exp(-Math.max(0, pr.coffee / 3 - 1) * 1.2 * p.priceSens);
+  const demand = Math.exp(-Math.max(0, pr.coffee / (3 * menuWorth(sim, 'coffee')) - 1) * 1.2 * p.priceSens);
   if (sim.rng.next() > demand) { thought(a, v, 'The café is pricey.'); v.hunger = 0; return; }
-  sim.income('Café', spend, o); v.spent += spend;
+  if (rule(sim, 'packed') && sim.rng.chance(0.33)) { v.hunger = 0; return; }
+  sim.income('Café', spend, o); v.spent += spend; served(sim, v, 'coffee'); uncrave(a, v, 'food');
   sim.count('cafeSales');
   const bar = d.staff >= 0 ? sim.ai(sim.byId.get(d.staff)!).staff : undefined;
   sat(v, 'facilities', 0.03 + (bar ? bar.skill * 0.03 : 0));
@@ -1068,6 +1090,7 @@ export function finishVisit(sim: Sim, a: Agent, p: Person, v: Visit) {
   const appeal = st.objects.reduce((s, o) => s + (OBJ_BY_ID[o.type].appeal ?? 0), 0) + st.walls.reduce((s, w) => s + WALL_BY_ID[w.type].appeal * 0.1, 0);
   sat(v, 'atmosphere', clamp(appeal * 0.012, 0, 0.08));
   if (sim.occupancyNow > gymCapacity(sim) * 0.9) { sat(v, 'crowding', -0.06); thought(a, v, 'It was rammed in there.'); }
+  if (v.paid) beforeScore(sim, a, p, v);
   const total = Object.values(v.sat).reduce((x, y) => x + y, 0);
   const s = clamp(0.64 + total, 0, 1);
   if (!v.paid) { p.lastVisit = st.day; return; }
@@ -1093,9 +1116,11 @@ export function finishVisit(sim: Sim, a: Agent, p: Person, v: Visit) {
     const cl = sim.classes.find((c) => c.slotId === v.classId);
     if (cl?.type === 'intro' && p.membership === 'none' && sim.rng.next() < clamp((s - 0.5) * 0.8, 0, 0.35) * clamp(1 - activeMembers(st) / marketPotential(sim), 0, 1)) joinMembership(sim, p);
     if (cl?.type === 'belay') p.belayCert = true;
-    if (cl?.type === 'lead_course') p.canLead = true;
+    if (cl?.type === 'lead_course') { p.canLead = true; faceDid(sim, p, 'lead'); }
   }
+  if (rule(sim, 'firstfree') && v.firstVisit && p.membership === 'none' && s > 0.6 && sim.rng.chance(0.06)) joinMembership(sim, p);
   if (p.membership === 'none' && s < 0.45) p.lapsed = true;
+  afterVisit(sim, a, p, v, s);
 }
 
 export function joinMembership(sim: Sim, p: Person) {
