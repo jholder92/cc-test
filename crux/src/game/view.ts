@@ -100,7 +100,18 @@ export class GameView {
     this.walls.onBuilt = (w) => { const r = wallWorldRect(w); for (let i = 0; i < 7; i++) this.fx.puff(r.x0 + ((i + 0.5) / 7) * (r.x1 - r.x0), 0.2, r.z0 + ((i * 3 % 7 + 0.5) / 7) * (r.z1 - r.z0), 12, 1, 0.5); };
     this.props.onBuilt = (x, z, w, d) => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.fx.puff(x + i * w * 0.45, 0.1, z + j * d * 0.45, 9, 0.5, 0.3); };
     this.setSim(sim);
-    window.addEventListener('resize', () => engine.resize());
+    const fit = () => { engine.resize(); this.cam.fitScreen(); };
+    window.addEventListener('resize', fit); window.visualViewport?.addEventListener('resize', fit);
+    fit(); this.frameHome();
+  }
+
+  /** The building's outline: what "home" frames, and how far the camera may roam. */
+  private measure() {
+    const st = this.sim.st;
+    let x0 = st.lot.w, x1 = 0, z0 = st.lot.h, z1 = 0;
+    for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (st.lot.owned[Math.floor(z / st.lot.plotSize) * Math.floor(st.lot.w / st.lot.plotSize) + Math.floor(x / st.lot.plotSize)]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); }
+    this.home = { x0, x1, z0, z1 };
+    this.cam.bounds = { minX: x0, maxX: x1, minZ: z0, maxZ: z1 };
   }
 
   setSim(sim: Sim) {
@@ -108,14 +119,18 @@ export class GameView {
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
     this.dressing?.dispose();
-    this.layoutSeen = -1; this.routeSeen = -1; this.litSeen = ''; this.props.reset(); this.walls.reset();
+    this.layoutSeen = -1; this.routeSeen = -1; this.litSeen = ''; this.props.reset(); this.walls.reset(); this.building.dressing.reset();
     const st = sim.st;
-    this.cam.bounds = { minX: 0, maxX: st.lot.w, minZ: 0, maxZ: st.lot.h };
-    let x0 = st.lot.w, x1 = 0, z0 = st.lot.h, z1 = 0;
-    for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (st.lot.owned[Math.floor(z / st.lot.plotSize) * Math.floor(st.lot.w / st.lot.plotSize) + Math.floor(x / st.lot.plotSize)]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); }
-    // Hero framing: low three-quarter view into the far corner, building filling the frame.
-    this.cam.alpha = 2.32; this.cam.beta = HERO_TILT;
-    this.cam.fitBox(x0, x1, z0, z1, 9, this.engine.getAspectRatio(this.cam.cam), x1 - x0 > 22 ? 0.93 : 0.84);
+    this.measure();
+    this.frameHome();
+  }
+
+  private home = { x0: 0, x1: 20, z0: 0, z1: 16 };
+  /** Hero framing: low three-quarter view into the far corner, building filling the frame. */
+  frameHome() {
+    const { x0, x1, z0, z1 } = this.home, tall = this.engine.getAspectRatio(this.cam.cam) < 0.9;
+    this.cam.alpha = 2.32; this.cam.beta = tall ? 1.02 : HERO_TILT;
+    this.cam.fitBox(x0, x1, z0, z1, 9, this.engine.getAspectRatio(this.cam.cam), tall ? 0.9 : x1 - x0 > 22 ? 0.93 : 0.84);
     this.cam.focusHeight = 4.7;
     this.cam.cam.alpha = this.cam.alpha; this.cam.cam.beta = this.cam.beta; this.cam.cam.radius = this.cam.radius * DOLLY;
     this.cam.cam.target.copyFrom(this.cam.target); this.cam.cam.target.y = this.cam.focusHeight;
@@ -129,6 +144,7 @@ export class GameView {
     this.time += dt * sim.speed * (sim.paused ? 0 : 1);
     if (this.layoutSeen !== sim.layoutVersion) {
       this.layoutSeen = sim.layoutVersion;
+      this.measure();
       this.building.rebuild(st);
       const { x, z, span } = this.building.shadowBounds;
       this.rig.frameShadows(x, z, span);
@@ -180,7 +196,7 @@ export class GameView {
   private syncCharacters(dt: number) {
     const sim = this.sim;
     const camPos = this.cam.cam.position;
-    const world = { wall: (id: number) => sim.wall(id), agent: (id: number) => sim.byId.get(id), time: this.time, shadow: this.rig.shadow };
+    const world = { wall: (id: number) => sim.wall(id), agent: (id: number) => sim.byId.get(id), hips: (id: number) => this.views.get(id)?.pelvisWorld(new V3()) ?? null, time: this.time, shadow: this.rig.shadow };
     this.createdThisFrame = 0;
     // everyone moves every frame unless the gym is very busy or the machine is struggling
     const far = (this.quality === 'low' ? 34 : this.fps < 38 ? 30 : sim.agents.length > 110 ? 45 : 70) * DOLLY;

@@ -1,5 +1,6 @@
 // Behaviour coroutines for customers, staff, classes and events. Each agent
 // runs a generator; `yield` hands control back for one simulation step.
+import { standBase, standOff } from '../climbing/clearance';
 import { GROUND_PHASES, type Agent, type AnimKind, type ClimbSession } from './agentTypes';
 import type { Sim, AgentAI, Visit, Gen, DeskRT, ClassRT } from './sim';
 import type { ClimbWall, Person, PlacedObject } from './types';
@@ -249,6 +250,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
         case 'shop': (v as any).shopped = sim.rng.chance(0.75); yield* shop(sim, a, p, v); break;
         case 'social': yield* mingle(sim, a, v); break;
         case 'pizza': yield* pizza(sim, a, p, v); break;
+        case 'play': yield* play(sim, a, v); break;
         case 'watch': yield* watchClimbing(sim, a, v); break;
       }
     }
@@ -403,6 +405,14 @@ export function* warmUp(sim: Sim, a: Agent, v: Visit): G {
   }
 }
 
+/** A game of table football or a go on the arcade machine. */
+function* play(sim: Sim, a: Agent, v: Visit): G {
+  const sp = sim.findSpot('play', a, ['stand']);
+  if (!sp) { yield* mingle(sim, a, v); return; }
+  const n = OBJ_BY_ID[sp.o.type].name.toLowerCase();
+  if (yield* useSpot(sim, a, sp.o, sp.i, 'deskStaff', sim.rng.range(9, 18), { task: `Playing ${n}`, interruptible: true })) { sat(v, 'fun', 0.03); sat(v, 'social', 0.02); v.energy = clamp(v.energy + 0.06, 0, 1); }
+}
+
 function chooseActivity(sim: Sim, a: Agent, p: Person, v: Visit) {
   const opts: string[] = [], w: number[] = [];
   const add = (k: string, x: number) => { if (x > 0) { opts.push(k); w.push(x); } };
@@ -416,6 +426,7 @@ function chooseActivity(sim: Sim, a: Agent, p: Person, v: Visit) {
   if (sim.hasService('pizza') && v.hunger > 0.35) add('pizza', v.hunger * (0.7 + p.spend) * 1.5);
   if (sim.hasService('browse') && !(v as any).shopped) add('shop', 0.12 + p.spend * 0.55);
   add('social', 0.25 + p.social * (ai.group.length ? 1.0 : 0.65));
+  if (sim.hasService('play')) add('play', 0.22 + p.social * 0.35);
   add('watch', 0.25);
   return sim.rng.weighted(opts, w);
 }
@@ -519,7 +530,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   const lead = def.discipline === 'lead';
   const f = wallFrame(w);
   const laneU = (r.lane[0] + r.lane[1]) / 2;
-  const base = wallBase(f, laneU, new V3(), 0.42);
+  const base = standBase(f, laneU);
   // partnered roped routes: wait at the wall for the belayer to come free.
   // While waiting this climber can be pulled away to belay their partner first.
   // The belayer is claimed as soon as they are free, so nobody else takes them.
@@ -791,7 +802,7 @@ export function* belayFor(sim: Sim, b: Agent, climber: Agent, w: ClimbWall, r: R
   const f = wallFrame(w);
   const laneU = (r.lane[0] + r.lane[1]) / 2;
   const side = laneU > w.width / 2 ? -0.75 : 0.75;
-  const spot = wallBase(f, laneU + side, new V3(), 1.05);
+  const spot = wallBase(f, laneU + side, new V3(), Math.min(f.pl.d - f.baseZ - 0.3, standOff(f, laneU + side) + (WALL_BY_ID[w.type].discipline === 'lead' ? 0.95 : 0.65)));
   bi.task = `Belaying ${(climber.ai as AgentAI).person?.name ?? ''}`;
   if (!b.harness) { yield* act(sim, b, 'harness', 3); b.harness = true; }
   if (!(yield* walkTo(sim, b, spot.x, spot.z, 40))) { bi.climbDone = true; return; }
@@ -1137,7 +1148,7 @@ function* runClass(sim: Sim, a: Agent, cl: ClassRT): G {
       (ai as any).belayReady = climber.id;
       const lane = sim.routeById(climber.climb.routeId)?.r.lane ?? [0, 1];
       const u = (lane[0] + lane[1]) / 2;
-      const spot = wallBase(f, u + (u > w.width / 2 ? -0.75 : 0.75), new V3(), 1.05);
+      const spot = wallBase(f, u + (u > w.width / 2 ? -0.75 : 0.75), new V3(), standOff(f, u) + 0.65);
       yield* walkTo(sim, a, spot.x, spot.z, 20);
       (ai as any).belayReady = climber.id;
       setAnim(a, 'belay');
@@ -1318,7 +1329,7 @@ function* setterWork(sim: Sim, a: Agent): G {
   let lane = 0;
   while (t < dur && !ai.leaving) {
     const u = (lane + 0.5) * (w.width / lanes);
-    const pt = wallBase(f, u, new V3(), 0.75);
+    const pt = wallBase(f, u, new V3(), Math.max(0.75, standOff(f, u) + 0.15));
     yield* walkTo(sim, a, pt.x, pt.z, 30);
     faceTo(a, wallBase(f, u, new V3(), 0).x, wallBase(f, u, new V3(), 0).z);
     const seg = dur / lanes;

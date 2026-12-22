@@ -179,7 +179,7 @@ export interface Objective { id: string; label: string; kind: string; target: nu
 
 export interface Settings {
   music: number; sfx: number; ambience: number; quality: 'low' | 'medium' | 'high';
-  edgeScroll: boolean; autosave: boolean; showGrid: boolean; renderer: 'auto' | 'webgl';
+  edgeScroll: boolean; scroll?: 'auto' | 'pan' | 'zoom'; autosave: boolean; showGrid: boolean; renderer: 'auto' | 'webgl';
 }
 
 export interface GameState {

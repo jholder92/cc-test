@@ -32,7 +32,7 @@ export function StaffPanel({ ctx }: { ctx: Ctx }) {
     <div className="tabs"><button className={tab === 'team' ? 'on' : ''} onClick={() => setTab('team')}>Team ({st.staff.length})</button><button className={tab === 'hire' ? 'on' : ''} onClick={() => setTab('hire')}>Hire</button></div>
     {tab === 'team' && <>
       <div className="row"><span className="muted">Daily wage bill</span><b>{money(wages)}</b><span className="spacer" /><span className="dim">Coverage:</span>{ROLES.filter((r) => st.staff.some((s) => s.role === r.id)).map((r) => <span key={r.id} className="tag">{r.name} ×{st.staff.filter((s) => s.role === r.id).length}</span>)}</div>
-      <table>
+      <table className="stack staff">
         <thead><tr><th>Name</th><th>Role</th><th>Skill</th><th>Morale</th><th>Energy</th><th>Shift</th><th>Wage/day</th><th /></tr></thead>
         <tbody>
           {st.staff.map((s) => <StaffRow key={s.id} ctx={ctx} s={s} />)}
@@ -71,9 +71,9 @@ function StaffRow({ ctx, s }: { ctx: Ctx; s: Staff }) {
     <tr className="clickable" onClick={() => { if (a) { ctx.select({ kind: 'agent', id: a.id }); ctx.view.followAgent(a.id); } }}>
       <td><span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: rgbCss(role.color), marginRight: 6 }} /><b>{s.name}</b>{s.quitWarning && <span className="tag bad" style={{ marginLeft: 4 }}>unhappy</span>}{training && <span className="tag accent" style={{ marginLeft: 4 }}>training</span>}</td>
       <td className="muted">{role.name} L{s.level}</td>
-      <td style={{ width: 70 }}><Bar v={s.skill} /></td>
-      <td style={{ width: 70 }}><Bar v={s.morale} /></td>
-      <td style={{ width: 70 }}><Bar v={1 - s.fatigue} /></td>
+      <td data-l="Skill" style={{ width: 70 }}><Bar v={s.skill} /></td>
+      <td data-l="Morale" style={{ width: 70 }}><Bar v={s.morale} /></td>
+      <td data-l="Energy" style={{ width: 70 }}><Bar v={1 - s.fatigue} /></td>
       <td onClick={(e) => e.stopPropagation()}><select value={s.shift} onChange={(e) => A.setShift(sim, s.id, e.target.value as Staff['shift'])}><option value="all">Full day</option><option value="early">Early</option><option value="late">Late</option></select></td>
       <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 3 }}><button className="btn small" onClick={() => A.setSalary(sim, s.id, s.salary - 5)}>−</button><span style={{ minWidth: 38, textAlign: 'center' }}>£{s.salary}</span><button className="btn small" onClick={() => A.setSalary(sim, s.id, s.salary + 5)}>+</button></div></td>
       <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 3 }}>
@@ -124,7 +124,7 @@ export function PeoplePanel({ ctx }: { ctx: Ctx }) {
         <span className="dim" style={{ fontSize: 11 }}>Match your setting to your crowd: climbers with nothing at their level get bored and leave.</span>
       </div>
     </>}
-    {tab === 'inside' && <table>
+    {tab === 'inside' && <table className="stack inside">
       <thead><tr><th>Name</th><th>Type</th><th>Doing</th><th>Mood</th></tr></thead>
       <tbody>{inside.map((a) => {
         const p = sim.persons.get(a.personId); const v = a.ai.visit;
@@ -165,7 +165,7 @@ export function RoutesPanel({ ctx }: { ctx: Ctx }) {
           <div style={{ flex: 1 }}><div className="row"><span className="name">{h.name}</span><span className="spacer" /><span className="price">{money(h.costPerRoute)}/route</span></div><div className="desc">{h.desc}</div>{locked && <span className="tag bad">Research: {RESEARCH_BY_ID[h.research!]?.name}</span>}</div>
         </button>); })}</div>
     </div>
-    <table>
+    <table className="stack walls">
       <thead><tr><th>Wall</th><th>Routes</th><th>Freshness</th><th>Avg rating</th><th>Climbs today</th><th>Reset cost</th><th /></tr></thead>
       <tbody>{walls.map((w) => {
         const f = avgFresh(w);
@@ -175,11 +175,11 @@ export function RoutesPanel({ ctx }: { ctx: Ctx }) {
         const closed = w.closedUntil && w.closedUntil > sim.absMinute();
         return <tr key={w.id} className="clickable" onClick={() => { ctx.select({ kind: 'wall', id: w.id }); const c = { x: w.x + 2, z: w.z + 2 }; ctx.view.cam.focus(c.x, c.z); }}>
           <td><b>{WALL_BY_ID[w.type].name}</b> <span className="dim">{w.width} m</span></td>
-          <td>{w.routes.length}</td>
-          <td style={{ width: 90 }}><Bar v={f} /></td>
-          <td>{rating ? <Stars v={rating} size={10} /> : <span className="dim">—</span>}</td>
-          <td>{w.usesToday}</td>
-          <td className="muted">{money(settingCost(st, wallLanes(w).length))}</td>
+          <td data-l="Routes">{w.routes.length}</td>
+          <td data-l="Freshness" style={{ width: 90 }}><Bar v={f} /></td>
+          <td data-l="Rating">{rating ? <Stars v={rating} size={10} /> : <span className="dim">—</span>}</td>
+          <td data-l="Climbs today">{w.usesToday}</td>
+          <td data-l="Reset cost" className="muted">{money(settingCost(st, wallLanes(w).length))}</td>
           <td onClick={(e) => e.stopPropagation()}>{closed ? <span className="tag warn">resetting</span> : queued ? <button className="btn small" onClick={() => A.cancelReset(sim, w.id)}>Unqueue</button> : <button className="btn small primary" onClick={() => res(ctx, A.queueReset(sim, w.id))}>Reset</button>}</td>
         </tr>;
       })}</tbody>

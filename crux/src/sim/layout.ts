@@ -5,6 +5,8 @@ import { OBJ_BY_ID, type ObjDef, type UseSpot } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { localToWorldXZ, rotYaw, worldSize } from '../climbing/wallGeometry';
 import { wallFootprint, wallFrame, wallBase } from '../climbing/wallFrame';
+import { headroom } from '../climbing/clearance';
+import { PROP_SIZE, standing } from './dressing';
 import { NavGrid } from './nav';
 
 export function plotsW(st: GameState) { return Math.floor(st.lot.w / st.lot.plotSize); }
@@ -180,12 +182,17 @@ export function buildNav(st: GameState, nav: NavGrid) {
     // shrink slightly so agents can brush past edges
     nav.blockRectW(r.x0 + 0.05, r.z0 + 0.05, r.x1 - 0.05, r.z1 - 0.05);
   }
+  for (const p of standing(st)) {
+    const [w, d] = PROP_SIZE[p.kind], hx = p.nz ? w / 2 : 0, hz = p.nx ? w / 2 : 0;
+    nav.blockRectW(Math.min(p.x - hx, p.x + p.nx * d), Math.min(p.z - hz, p.z + p.nz * d), Math.max(p.x + hx, p.x + p.nx * d), Math.max(p.z + hz, p.z + p.nz * d));
+  }
   for (const w of st.walls) {
     const f = wallFrame(w);
     const def = WALL_BY_ID[w.type];
     const r = wallWorldRect(w);
     // structure behind the base line is solid
-    const solidDepth = f.baseZ + 0.05;
+    // and so is the floor under an overhang lower than head height
+    const solidDepth = f.baseZ + Math.max(0.05, headroom(w));
     const a = localToWorldXZ(f.pl, 0, 0), b = localToWorldXZ(f.pl, f.pl.w, solidDepth);
     nav.blockRectW(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z));
     // padding: higher floor, people avoid crossing it casually

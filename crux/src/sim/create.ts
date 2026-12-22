@@ -5,7 +5,9 @@ import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID, WALL_PALETTES } from '../content/walls';
 import { generateAppearance } from '../character/appearance';
 import { RNG, clamp } from '../util/math';
-import { canPlaceObject, canPlaceWall } from './layout';
+import { canPlaceObject, canPlaceWall, isOwned } from './layout';
+import { furnish } from './furnish';
+import { expandBlueprint } from '../content/blueprints';
 import { setWall } from './setting';
 
 export const SAVE_VERSION = 1;
@@ -96,6 +98,8 @@ interface Preset {
   walls: { t: string; x: number; z: number; r: number; w: number; c?: string; age?: number }[];
   objs: { t: string; x: number; z: number; r: number }[];
   staff: [StaffRole, number][];
+  /** whole rooms: blueprint, corner, rotation */
+  rooms?: [string, number, number, number][];
   holdSet?: string;
   wear?: number;
 }
@@ -293,6 +297,18 @@ const PRESETS: Record<string, Preset> = {
     holdSet: 'dual', wear: 0.2,
   },
   // 24 x 24
+  // 48 x 24 hall fitted out with one of everything, for free building
+  grand: {
+    entrance: { x: 24, z: 23, side: 2 },
+    zones: [], parts: [], walls: [], objs: [{ t: 'tree', x: 47, z: 0, r: 0 }, { t: 'planter', x: 16, z: 17, r: 0 }, { t: 'planter', x: 30, z: 17, r: 0 }, { t: 'tree', x: 19, z: 23, r: 0 }, { t: 'tree', x: 29, z: 23, r: 0 }, { t: 'kiosk', x: 24, z: 17, r: 0 }, { t: 'kiosk', x: 26, z: 17, r: 0 }],
+    rooms: [
+      ['bp_ropes', 0, 0, 0], ['bp_auto', 14, 0, 0], ['bp_boulder', 22, 0, 0], ['bp_cave', 35, 0, 0],
+      ['bp_toilets', 0, 9, 3], ['bp_changing', 0, 16, 3], ['bp_shop', 8, 10, 0], ['bp_den', 9, 19, 0],
+      ['bp_reception', 20, 14, 0], ['bp_training', 31, 10, 0], ['bp_games', 32, 19, 0], ['bp_pizza', 41, 15, 1], ['bp_kids', 41, 8, 1],
+    ],
+    staff: [['reception', 0.6], ['setter', 0.6], ['cleaner', 0.6], ['cleaner', 0.5], ['chef', 0.6], ['retail', 0.55], ['instructor', 0.55]],
+    holdSet: 'macro', wear: 0,
+  },
   empty: {
     entrance: { x: 10, z: 23, side: 2 },
     zones: [{ z: 'reception', x0: 6, z0: 19, x1: 16, z1: 24 }],
@@ -322,7 +338,8 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
     for (const [sx, sz] of sc.lot.startPlots) dmin = Math.min(dmin, Math.abs(px - sx) + Math.abs(pz - sz));
     plotCost.push(Math.round(sc.lot.plotCost * (1 + 0.25 * Math.max(0, dmin - 1)) / 500) * 500);
   }
-  const preset = PRESETS[sc.preset] ?? PRESETS.empty;
+  const base = PRESETS[sc.preset] ?? PRESETS.empty, laid = (base.rooms ?? []).map(([id, x, z, r]) => expandBlueprint(id, x, z, r));
+  const preset: Preset = laid.length ? { ...base, zones: [...base.zones, ...laid.flatMap((l) => l.zones)], walls: [...base.walls, ...laid.flatMap((l) => l.walls.map((w) => ({ ...w, age: 6 })))], objs: [...laid.flatMap((l) => l.objs), ...base.objs] } : base;
   const ox = Math.min(...sc.lot.startPlots.map((p) => p[0])) * sc.lot.plot;
   const oz = Math.min(...sc.lot.startPlots.map((p) => p[1])) * sc.lot.plot;
   // the preset sits at the back-left of the starting building; any extra depth becomes open
@@ -359,6 +376,18 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
     if (p.x0 === p.x1) for (let z = p.z0; z < p.z1; z++) st.partitions.push({ x: p.x0 + ox, z: z + oz, dir: 1, door: doors.has(`${p.x0 + ox},${z + oz}`) || undefined });
     else for (let x = p.x0; x < p.x1; x++) st.partitions.push({ x: x + ox, z: p.z0 + oz, dir: 0, door: doors.has(`${x + ox},${p.z0 + oz}`) || undefined });
   }
+  for (const l of laid) for (const p of l.parts) {
+    const x = p.x + ox, z = p.z + oz;
+    if (isOwned(st, x, z) && (p.dir === 0 ? isOwned(st, x, z - 1) : isOwned(st, x - 1, z)) && !st.partitions.some((q) => q.x === x && q.z === z && q.dir === p.dir)) st.partitions.push({ x, z, dir: p.dir, door: p.door || undefined, window: p.window || undefined });
+  }
+  // washrooms get a wall on any side left open to the gym
+  if (!laid.length) for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) for (const dir of [0, 1] as const) {
+    const px = dir ? x - 1 : x, pz = dir ? z : z - 1;
+    if (!isOwned(st, x, z) || !isOwned(st, px, pz)) continue;
+    const a = st.zones[z * st.lot.w + x], b = st.zones[pz * st.lot.w + px];
+    if (a === b || !(['toilets', 'changing'].includes(a) || ['toilets', 'changing'].includes(b)) || st.partitions.some((q) => q.x === x && q.z === z && q.dir === dir)) continue;
+    st.partitions.push({ x, z, dir });
+  }
   for (const w of preset.walls) {
     const chk = canPlaceWall(st, w.t, w.x + ox, w.z + oz, w.r, w.w);
     if (!chk.ok) { warnings.push(`wall ${w.t}: ${chk.reason}`); continue; }
@@ -371,6 +400,7 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
     if (!chk.ok) { warnings.push(`obj ${o.t}@${o.x},${o.z}: ${chk.reason}`); continue; }
     st.objects.push(newObject(st, o.t, o.x + ox, o.z + oz, o.r, preset.wear ?? 0));
   }
+  if (preset !== PRESETS.empty && sc.preset !== 'hackney' && !base.rooms) furnish(st, preset.wear ?? 0);
   for (const [role, q] of preset.staff) { const s = makeStaff(st, rng, role, q); s.hiredDay = -rng.int(20, 400); s.experience = rng.int(50, 400); st.staff.push(s); }
   // routes: older layouts have stale routes
   for (const w of st.walls) {

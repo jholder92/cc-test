@@ -11,6 +11,8 @@ import { wallBase, wallFacingYaw, wallNormal, wallPoint, wallUp, type WallFrame 
 import { GROUND_PHASES, type ClimbSession } from '../sim/agentTypes';
 import { Follow } from './motion';
 import { autoAnchor, ropeAnchor } from '../climbing/anchors';
+import { gapTo, standBase } from '../climbing/clearance';
+import { holdReach } from '../climbing/moulds';
 
 export interface ClimbGeom {
   key: string;
@@ -35,7 +37,7 @@ export function buildClimbGeom(frame: WallFrame, route: Route): ClimbGeom {
     hp.push(p); hn.push(n); hu.push(wallUp(frame, h.u, h.s));
   }
   const laneU = (route.lane[0] + route.lane[1]) / 2;
-  const root = wallBase(frame, laneU, new V3(), 0.42);
+  const root = standBase(frame, laneU);
   const anchor = wallPoint(frame, laneU, frame.length - 0.15).addScaled(wallNormal(frame, laneU, frame.length - 0.15), 0.08);
   const qd = route.quickdraws.map((s) => wallPoint(frame, laneU + 0.18, s).addScaled(wallNormal(frame, laneU, s), 0.1).addScaled(WUP, -0.13));
   const top = frame.def.discipline === 'autobelay' ? autoAnchor(frame, laneU) : ropeAnchor(frame, laneU);
@@ -54,6 +56,7 @@ export class ClimbAnimator {
   /** the climber as a weight on a rope */
   private body = new V3(); private vel = new V3(); private hangT = -1; private ceil = 0; private wallS = 1;
   private feet = [new Follow(), new Follow()];
+  private hipS = { s: 1 }; private headS = { s: 1.6 };
   released = new V3();
   releaseVel = new V3();
   lastPhase = '';
@@ -76,14 +79,17 @@ export class ClimbAnimator {
   }
 
   handTarget(g: ClimbGeom, i: number, out: V3, s: number) {
-    const h = g.route.holds[i];
+    // wrist in front of the hold and just under its lip, so the fingers hook over the top edge
+    const h = g.route.holds[i], r = holdReach(h);
     const n = g.hn[i], up = g.hu[i];
-    return out.copy(g.hp[i]).addScaled(n, (0.03 + 0.022 * h.size) * s).addScaled(up, -0.1 * s);
+    const over = h.shape === 'sloper' ? 0.3 : h.shape === 'pinch' ? 0.1 : 0.62;
+    return out.copy(g.hp[i]).addScaled(n, r.out * (h.shape === 'pinch' ? 0.7 : 0.94) + 0.036 * s).addScaled(up, r.up * over - 0.074 * s);
   }
   footTarget(g: ClimbGeom, i: number, out: V3, s: number) {
-    const h = g.route.holds[i];
+    // toe on top of the hold, heel out in the air
+    const h = g.route.holds[i], r = holdReach(h);
     const n = g.hn[i], up = g.hu[i];
-    return out.copy(g.hp[i]).addScaled(n, (0.1 + (h.volume ? 0.02 : 0.015 * h.size)) * s).addScaled(up, 0.075 * s).addScaled(WUP, 0.01);
+    return out.copy(g.hp[i]).addScaled(n, Math.max(0.125 * s, r.out * 0.45 + 0.1 * s)).addScaled(up, r.up * 0.8 + 0.066 * s).addScaled(WUP, 0.008);
   }
 
   /** Main entry. Returns false if this phase isn't handled (caller uses a standing pose). */
@@ -278,6 +284,12 @@ export class ClimbAnimator {
       const d = V3.sub(P[l], sh, new V3()), dl = d.len(), max = (rig.armLen + rig.foreLen) * 0.995;
       if (dl > max) pel.addScaled(d, (dl - max) / dl);
     }
+    // hips and head stay on this side of the panels
+    const up0 = hands.clone().sub(pel).normalize().lerp(up, 0.5).normalize();
+    const clear = (at: V3, room: number, hint: { s: number }) => { const q = gapTo(g.frame, at, hint); if (q.d < room) pel.addScaled(q.n, (room - q.d) * 0.9); };
+    if (!live) this.hipS.s = this.headS.s = Math.max(0.5, (r.holds[Math.max(0, this.c[0])]?.s ?? 1.5) - 0.3);
+    clear(pel, 0.175 * s, this.hipS);
+    clear(pel.clone().addScaled(up0, 0.68 * s), 0.235 * s, this.headS);
     this.pelvisW.copy(pel);
 
     // ---------- torso orientation ----------
@@ -296,7 +308,7 @@ export class ClimbAnimator {
     for (let l = 0; l < 2; l++) {
       const side = l === 0 ? -1 : 1;
       let tgt = P[l];
-      let fingers = up.clone().addScaled(n, 0.25).normalize();
+      let fingers = up.clone().addScaled(n, -0.62).normalize();
       let palm = n.clone().scale(-1);
       if (free[l]) {
         // shake out / chalk up
@@ -311,7 +323,7 @@ export class ClimbAnimator {
       const hold = this.c[l] >= 0 ? r.holds[this.c[l]] : null;
       if (hold && !free[l] && l !== moving) {
         if (hold.shape === 'pinch') fingers.addScaled(right, -side * 0.7).normalize();
-        else if (hold.shape === 'sloper') fingers.addScaled(n, -0.1).normalize();
+        else if (hold.shape === 'sloper') fingers.addScaled(n, 0.3).normalize();
         fingers.addScaled(right, Math.sin(hold.rot) * 0.4).normalize();
       }
       const pole = up.clone().scale(-0.8).addScaled(right, side * (0.55 + overhang * 0.3)).addScaled(n, 0.35 - overhang * 0.2);

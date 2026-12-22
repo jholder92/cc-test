@@ -4,7 +4,8 @@ import type { GameState, Person, Staff, PlacedObject, ClimbWall, GameMessage } f
 import { DAY_OPEN, DAY_CLOSE } from './types';
 import type { Agent } from './agentTypes';
 import { NavGrid, NAV_RES } from './nav';
-import { buildNav, entrancePoints, spotWorld, objectsProviding, objCenter } from './layout';
+import { buildNav, entrancePoints, spotWorld, objectsProviding, objCenter, objPlacement, isOwned } from './layout';
+import { localToWorldXZ } from '../climbing/wallGeometry';
 import { OBJ_BY_ID } from '../content/objects';
 import { RNG, clamp, dampAngle } from '../util/math';
 import { customerLife, staffLife } from './behaviours';
@@ -124,16 +125,12 @@ export class Sim {
     // unblock staff positions that sit inside an object footprint (behind counters)
     for (const o of this.st.objects) {
       const def = OBJ_BY_ID[o.type];
-      def.spots.forEach((sp, i) => {
+      def.spots.forEach((sp) => {
         if (sp.kind !== 'staff') return;
-        const w = spotWorld(o, i);
-        const cx = Math.floor(w.x / 0.5), cz = Math.floor(w.z / 0.5);
-        for (let dz = -1; dz <= 1; dz++) for (let dx = -2; dx <= 2; dx++) {
-          const x = cx + dx, z = cz + dz;
-          if (x < 0 || z < 0 || x >= this.nav.w || z >= this.nav.h) continue;
-          // only unblock along the counter's back row
-          const wx = (x + 0.5) * 0.5, wz = (z + 0.5) * 0.5;
-          if (Math.abs(wx - w.x) <= 1.1 && Math.abs(wz - w.z) <= 0.3) this.nav.blocked[z * this.nav.w + x] = 0;
+        // the strip behind the counter, open at its ends whichever way it's turned
+        for (let u = o.type === 'pizza_counter' ? sp.x - 0.5 : 0.2; u < def.w; u += 0.25) {
+          const w = localToWorldXZ(objPlacement(o, def), u, sp.z), x = Math.floor(w.x / 0.5), z = Math.floor(w.z / 0.5);
+          if (this.nav.inside(x, z) && isOwned(this.st, w.x, w.z)) this.nav.blocked[z * this.nav.w + x] = 0;
         }
       });
     }
@@ -352,7 +349,8 @@ export class Sim {
         const self = o && OBJ_BY_ID[o.type].provides.includes('checkin_self');
         const staffed = self || (d.staff >= 0 && this.ai(this.byId.get(d.staff)!).arrived);
         const head = this.byId.get(d.queue[0]);
-        if (staffed && head && this.ai(head).arrived) { d.serving = d.queue[0]; d.serveT = 0; }
+        const at = o && spotWorld(o, 0);
+        if (staffed && head && (this.ai(head).arrived || (at && Math.hypot(head.x - at.x, head.z - at.z) < 2))) { d.serving = d.queue[0]; d.serveT = 0; }
       }
       if (d.serving >= 0) {
         const s = d.staff >= 0 ? this.ai(this.byId.get(d.staff)!).staff : undefined;

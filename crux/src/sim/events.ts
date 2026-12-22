@@ -1,6 +1,7 @@
 // Events as shows. A director coroutine moves each event through its phases (doors,
 // welcome, demo, qualifying, final, podium ...) while guests, competitors and the
 // crowd run behaviours that react to the current phase.
+import { standBase } from '../climbing/clearance';
 import type { Agent } from './agentTypes';
 import type { Sim, AgentAI, Visit, Gen } from './sim';
 import type { ClimbWall, EventBooking, Person } from './types';
@@ -500,7 +501,7 @@ function* competitorLife(sim: Sim, a: Agent, e: EventRT): Gen {
     }
     if (rc) {
       const w = sim.wall(e.venue!.wallId)!;
-      const f = wallFrame(w), b = wallBase(f, (rc.route.lane[0] + rc.route.lane[1]) / 2, new V3(), 0.42);
+      const f = wallFrame(w), b = standBase(f, (rc.route.lane[0] + rc.route.lane[1]) / 2);
       ai.task = 'Racing';
       yield* walkTo(sim, a, b.x, b.z, 24);
       faceTo(a, b.x - e.venue!.nx, b.z - e.venue!.nz);

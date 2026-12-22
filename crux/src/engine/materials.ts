@@ -1,37 +1,6 @@
 // Canvas materials for the gym, CC0 PBR sets for the surrounding site.
-import { surface, birchHeight } from './surfaces';
-import { Color3, DynamicTexture, PBRMaterial, Scene, Texture } from '@babylonjs/core';
-
-type Draw = (ctx: CanvasRenderingContext2D, size: number) => void;
-
-/** Build a tangent-space normal map from a height function drawn on a canvas. */
-function normalFromHeight(scene: Scene, name: string, size: number, draw: Draw, strength = 2) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d')!;
-  draw(ctx, size);
-  const src = ctx.getImageData(0, 0, size, size).data;
-  const h = (x: number, y: number) => src[(((y + size) % size) * size + ((x + size) % size)) * 4] / 255;
-  const t = new DynamicTexture(name, { width: size, height: size }, scene, true);
-  const tctx = t.getContext() as unknown as CanvasRenderingContext2D;
-  const out = tctx.createImageData(size, size);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const dx = (h(x + 1, y) - h(x - 1, y)) * strength;
-      const dy = (h(x, y + 1) - h(x, y - 1)) * strength;
-      const nz = 1 / Math.sqrt(dx * dx + dy * dy + 1);
-      const i = (y * size + x) * 4;
-      out.data[i] = (-dx * nz * 0.5 + 0.5) * 255;
-      out.data[i + 1] = (-dy * nz * 0.5 + 0.5) * 255;
-      out.data[i + 2] = (nz * 0.5 + 0.5) * 255;
-      out.data[i + 3] = 255;
-    }
-  tctx.putImageData(out, 0, 0);
-  t.gammaSpace = false;
-  t.update(true);
-  t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE;
-  return t;
-}
+import { surface } from './surfaces';
+import { Color3, PBRMaterial, Scene, Texture } from '@babylonjs/core';
 
 export interface MatLib {
   wall(color: string): PBRMaterial;
@@ -102,23 +71,29 @@ export function createMaterials(scene: Scene): MatLib {
     return m;
   };
 
-  const birch = surface(scene, 'birch', 0.85);
-  const plyN = normalFromHeight(scene, 'birchRelief', 1024, birchHeight, 0.6);
+  /** Scanned sets recoloured to the gym's palette (see RENDERING.md). `u` is repeats per UV unit. */
+  const scan = (set: string, u: number, bump = 1, maps: { albedo?: boolean; rough?: boolean } = {}) => (m: PBRMaterial) => {
+    if (maps.albedo !== false) m.albedoTexture = T(set + '.webp', u);
+    m.bumpTexture = T(set + '_n.webp', u, true); m.bumpTexture.level = bump; m.invertNormalMapY = true;
+    if (maps.rough !== false) { m.metallicTexture = T(set + '_r.webp', u, true); m.roughness = 1; m.metallic = 0; m.useRoughnessFromMetallicTextureGreen = true; m.useRoughnessFromMetallicTextureAlpha = false; m.useMetallnessFromMetallicTextureBlue = false; }
+    return m;
+  };
+  const birch = scan('gym_ply', 1, 0.9);
   const timber = surface(scene, 'oak', 0.79);
   timber(mk('wood', {}));
   timber(mk('woodDark', { color: new Color3(0.68, 0.59, 0.53) }));
-  surface(scene, 'deck', 0.81, 0.8)(mk('floor_wood', {}));
-  surface(scene, 'screed', 0.72, 0.22)(mk('floor_concrete', {}));
-  surface(scene, 'vinyl', 0.62)(mk('mat', {}));
+  scan('gym_oak', 0.9, 1)(mk('floor_wood', { env: 0.7 }));
+  scan('gym_floor', 0.25, 1)(mk('floor_concrete', { env: 0.7 }));
+  scan('gym_vinyl', 1.5, 0.8, { albedo: false, rough: false })(surface(scene, 'vinyl', 0.62)(mk('mat', {})));
   surface(scene, 'brick', 0.91)(mk('brick', {}));
-  surface(scene, 'stock', 0.93)(mk('stock', {}));
+  scan('gym_brick', 0.625, 1)(mk('stock', {}));
   surface(scene, 'slate', 0.8)(mk('slate', {}));
   surface(scene, 'tarmac', 0.9, 1)(mk('ground', {}));
-  mk('soffit', { color: Color3.FromHexString('#e4e4e2').toLinearSpace(), rough: 0.9 });
+  scan('gym_board', 0.8, 1)(mk('soffit', { rough: 0.9 }));
   mk('stone', { color: Color3.FromHexString('#d9cfbf').toLinearSpace(), rough: 0.9 });
   mk('kerb', { color: Color3.FromHexString('#b4b1aa').toLinearSpace(), rough: 0.95 });
   mk('slabEdge', { color: Color3.FromHexString('#525d67').toLinearSpace(), rough: 0.7 });
-  surface(scene, 'grain', 0.83)(mk('joinery', {}));
+  scan('gym_grain', 1, 0.8)(mk('joinery', {}));
   mk('laminate', {
     albedo: cache.get('joinery')!.albedoTexture as Texture,
     color: Color3.FromHexString('#d8b88d').toLinearSpace(),
@@ -138,6 +113,7 @@ export function createMaterials(scene: Scene): MatLib {
   mk('glassDark', { color: new Color3(0.08, 0.1, 0.12), rough: 0.1, metal: 0.3, env: 1 });
   photo('plaster', 'plaster', { scale: 0.5, rough: 1, env: 0.4, tint: new Color3(1.55, 1.53, 1.48), bump: 0.5 });
   mk('steel', { color: new Color3(0.16, 0.17, 0.19), rough: 0.4, metal: 0.85, env: 0.9 });
+  mk('duct', { color: new Color3(0.5, 0.52, 0.54), rough: 0.46, metal: 0.35, env: 0.8 });
   mk('steelLight', { color: new Color3(0.6, 0.62, 0.65), rough: 0.35, metal: 0.9, env: 0.9 });
   mk('white', { color: new Color3(0.92, 0.92, 0.9), rough: 0.6 });
   mk('black', { color: new Color3(0.06, 0.06, 0.07), rough: 0.5 });
@@ -172,7 +148,6 @@ export function createMaterials(scene: Scene): MatLib {
       if (!m) {
         m = new PBRMaterial('wall_' + color, scene);
         birch(m);
-        m.bumpTexture = plyN;
         // Keep a pale birch substrate even on older charcoal/grey saves.
         const tint = Color3.FromHexString(color).toLinearSpace();
         m.albedoColor = Color3.Lerp(Color3.White(), tint, 0.06);

@@ -77,7 +77,7 @@ export function runsOf(edges: { x: number; z: number; dir: number; outsideSide: 
   return runs;
 }
 
-export interface RunMeshes { nx: number; nz: number; always: Mesh[]; ends: { nx: number; nz: number; open: Mesh[]; mitred: Mesh[] }[]; solid: Mesh[] }
+export interface RunMeshes { nx: number; nz: number; always: Mesh[]; ends: { nx: number; nz: number; open: Mesh[]; mitred: Mesh[] }[]; solid: Mesh[]; holes: { t0: number; t1: number }[]; trusses: number[] }
 
 /** `blocked(t0,t1)` reports whether furniture or climbing walls hide a stretch of wall. */
 export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode, mats: MatLib, blocked: (t0: number, t1: number) => boolean): RunMeshes {
@@ -211,7 +211,7 @@ export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode,
     truss(main.timber, trusses[i]);
     if (i) strip(main, trusses[i - 1], trusses[i], ROOF_D, ROOF_D, true);
   }
-  const out: RunMeshes = { nx, nz, always: [], ends: [], solid: [] };
+  const out: RunMeshes = { nx, nz, always: [], ends: [], solid: [], holes, trusses };
   const bm = brick.build('brickwork', scene, root, mats.get('stock')), im = iron.build('ironwork', scene, root, mats), sm = stone.build('sills', scene, root, mats.get('stone')), gm = glass.build('panes', scene, root, mats.get('glass'));
   gm.receiveShadows = false;
   const m = make(main, 'main');

@@ -19,6 +19,8 @@ export interface PoseCtx {
   k: number;            // 0..1 through a timed action
   turn: number;         // turning on the spot: step phase (0 = not turning)
   partnerSide: number;  // -1 / 1: which side a partner is on
+  /** belaying: progress through one arm movement, what the hands are doing, and how hard the rope is locked off */
+  feed: number; belay: 'pay' | 'take' | 'lower'; lock: number; lean: number;
   jolt: number;         // 0..1 belayer being pulled up by a fall
 }
 
@@ -312,13 +314,15 @@ export function sitBase(rig: Rig, c: PoseCtx, lean = 0) {
   const s = rig.layout.scaleY;
   const h = c.seatH;
   const slouch = noise1(c.time * 0.1, c.seed) * 0.05;
-  const pel = new V3(0, h + 0.1 * s, -0.04 * s);
+  // sit far enough forward that the backs of the knees clear the edge of the seat
+  const EDGE = 0.29, reachZ = rig.thighLen * 0.95;
+  const pel = new V3(0, h + 0.148 * s, Math.max(-0.05 * s, EDGE + 0.05 - reachZ));
   rig.torso(pel, new V3(0, 1, -0.22 + lean * 0.5).normalize(), new V3(0, 0, 1), new V3(0, 1, 0.05 + lean + slouch).normalize(), fwdYaw(noise1(c.time * 0.15, c.seed + 2) * 0.15));
-  const kneeZ = rig.thighLen * 0.95;
+  const kneeZ = pel.z + reachZ, drop = pel.y - 0.045 * s - rig.shinLen * 0.97; // short legs dangle
   for (const side of [-1, 1]) {
     const footZ = kneeZ + 0.06 * s + (side < 0 ? 0.03 : -0.02) * s;
-    tv.set(side * 0.12 * s, 0.085 * s, footZ);
-    rig.legIK(side, tv, new V3(side * 0.2, 0.7, 1), new V3(side * 0.1, -0.15, 1).normalize());
+    tv.set(side * 0.12 * s, Math.max(0.085 * s, drop), Math.max(footZ, EDGE + 0.1));
+    rig.legIK(side, tv, new V3(side * 0.2, 0.7, 1), new V3(side * 0.1, drop > 0.1 * s ? -0.4 : -0.15, 1).normalize());
   }
 }
 
@@ -379,8 +383,8 @@ export function poseShoes(rig: Rig, c: PoseCtx) {
   const side = cyc < 3 ? -1 : 1;
   sitBase(rig, c, 0.55);
   // lift the working foot slightly
-  const footZ = rig.thighLen * 0.75;
-  tv.set(side * 0.1 * s, 0.14 * s, footZ);
+  const footZ = Math.max(rig.pelvisPos.z + rig.thighLen * 0.9, 0.36);
+  tv.set(side * 0.1 * s, 0.17 * s, footZ);
   rig.legIK(side, tv, new V3(side * 0.6, 0.6, 1), new V3(side * 0.1, 0.1, 1).normalize());
   const foot = rig.joint(side < 0 ? B.footL : B.footR);
   const pull = Math.sin(c.t * 5) * 0.02 * s;
@@ -486,19 +490,48 @@ export function poseClean(rig: Rig, c: PoseCtx) {
   rig.look(new V3(sweep * 0.3, -0.9, 1), 1);
 }
 
-/** Belaying: brake hand never leaves the rope; the guide hand feeds or takes in. */
+type BK = [t: number, y: number, z: number, x?: number];
+const along = (k: number, keys: BK[]) => {
+  let i = 0; while (i < keys.length - 2 && k > keys[i + 1][0]) i++;
+  const a = keys[i], b = keys[i + 1], u = smooth((k - a[0]) / Math.max(1e-4, b[0] - a[0]));
+  return [lerp(a[1], b[1], u), lerp(a[2], b[2], u), lerp(a[3] ?? 0, b[3] ?? 0, u)];
+};
+// Guide hand (on the climber's strand) and brake hand (never leaves the dead rope), measured from the hips.
+const REST: { g: BK; b: BK } = { g: [0, 0.34, 0.27, -0.05], b: [0, -0.12, 0.13, 0.17] };
+/** Lead: brake hand feeds rope up to the device, guide hand draws out an arm's length, both slide back. */
+const PAY = {
+  g: [[0, 0.34, 0.27, -0.05], [0.24, 0.13, 0.25, -0.03], [0.62, 0.6, 0.36, -0.04], [0.76, 0.56, 0.34, -0.05], [1, 0.34, 0.27, -0.05]] as BK[],
+  b: [[0, -0.12, 0.13, 0.17], [0.24, -0.16, 0.12, 0.18], [0.62, 0.0, 0.23, 0.09], [0.74, 0.0, 0.23, 0.09], [1, -0.12, 0.13, 0.17]] as BK[],
+};
+/** Top rope: pull down, brake up and out, lock off, hand under, slide. */
+const TAKE = {
+  g: [[0, 0.34, 0.27, -0.05], [0.12, 0.52, 0.3, -0.04], [0.42, 0.18, 0.25, -0.03], [0.56, 0.16, 0.24, -0.02], [0.7, -0.06, 0.18, 0.1], [0.86, -0.06, 0.18, 0.1], [1, 0.34, 0.27, -0.05]] as BK[],
+  b: [[0, -0.12, 0.13, 0.17], [0.12, -0.02, 0.22, 0.12], [0.42, 0.3, 0.37, 0.15], [0.56, -0.2, 0.1, 0.2], [0.72, -0.2, 0.1, 0.2], [0.86, -0.03, 0.2, 0.12], [1, -0.12, 0.13, 0.17]] as BK[],
+};
+
+/** Belaying. Hands only work the rope when the climber gives them a reason to; otherwise they hold and watch. */
 export function poseBelay(rig: Rig, c: PoseCtx) {
-  const s = rig.layout.scaleY;
-  const low = c.variant === 3;
-  const pull = c.jolt;
-  stand(rig, c, { stance: 1.35, lean: -0.06 - pull * 0.14, sway: 0.5, chestYaw: -0.12, crouch: low ? 0.05 * s : -pull * 0.02 });
-  const cyc = (c.time * (low ? 0.9 : 0.55) + c.seed) % 1;
-  const reach = low ? 0.5 + 0.5 * Math.sin(cyc * Math.PI * 2) : cyc < 0.35 ? smooth(cyc / 0.35) : 1 - smooth((cyc - 0.35) / 0.4);
-  tv.set(-0.03 * s, rig.pelvisPos.y + (0.4 + reach * 0.24 + pull * 0.12) * s, (0.24 + reach * 0.06) * s);
-  rig.armIK(-1, tv, new V3(-1, -0.5, -0.4), new V3(0.1, 1, 0.2).normalize(), new V3(0.6, 0, -0.6).normalize());
-  tv.set((0.13 + (1 - reach) * 0.06) * s, rig.pelvisPos.y - (0.02 + (1 - reach) * 0.13 + pull * 0.06) * s, (0.17 - (1 - reach) * 0.07) * s);
-  rig.armIK(1, tv, new V3(1, 0, -0.6), new V3(0, -1, 0.2).normalize(), new V3(-1, 0, 0));
-  if (c.look) rig.look(V3.sub(c.look, rig.joint(B.head), new V3()), 1); else rig.look(new V3(0, 1.2, 0.5), 1);
+  const s = rig.layout.scaleY, pull = c.jolt, lock = c.lock, u = c.feed;
+  const low = c.belay === 'lower';
+  // braced and sitting back when the rope is loaded, a step in when paying out for a clip
+  stand(rig, c, { stance: 1.15 + lock * 0.35, lean: -0.05 - pull * 0.12 - lock * 0.07 + c.lean * 0.1, sway: 0.55 * (1 - lock), chestYaw: -0.1, crouch: (0.012 + lock * 0.045) * s - pull * 0.02 });
+  const k = c.belay === 'take' ? TAKE : PAY;
+  let g = u > 0 && !low ? along(u, k.g) : [REST.g[1], REST.g[2], REST.g[3]!], b = u > 0 && !low ? along(u, k.b) : [REST.b[1], REST.b[2], REST.b[3]!];
+  const mix = (a: number[], t: number[], w: number) => a.map((v, i) => lerp(v, t[i], w));
+  g = mix(g, [0.42 + pull * 0.16, 0.28, -0.05], Math.max(lock, pull)); b = mix(b, [-0.21, 0.05, 0.21], Math.max(lock, pull));
+  if (low) {
+    // one hand on the device, the brake hand letting rope creep through in small shifts
+    const r = (c.time * 0.55 + c.seed) % 1, creep = r < 0.72 ? r / 0.72 : 1 - (r - 0.72) / 0.28;
+    g = [0.07, 0.235, -0.045]; b = [-0.2 + smooth(creep) * 0.12, 0.08 + smooth(creep) * 0.07, 0.2 - smooth(creep) * 0.05];
+  }
+  const breathe = noise1(c.time * 0.5, c.seed) * 0.008;
+  const py = rig.pelvisPos.y, px = rig.pelvisPos.x;
+  tv.set(px + g[2] * s, py + (g[0] + breathe) * s, g[1] * s);
+  const reach = clamp((g[0] - 0.3) * 2, -0.4, 1);
+  rig.armIK(-1, tv, new V3(-1, -0.7, -0.35), new V3(0.35, 0.55 + reach * 0.35, 0.6 - reach * 0.3).normalize(), new V3(0.75, -0.1, -0.35).normalize());
+  tv.set(px + b[2] * s, py + (b[0] + breathe) * s, b[1] * s);
+  rig.armIK(1, tv, new V3(1, -0.2, -0.75), new V3(-0.35, -0.45 + (b[0] + 0.12) * 1.8, 0.75).normalize(), new V3(-0.8, -0.35, 0).normalize());
+  if (c.look) rig.look(V3.sub(c.look, rig.joint(B.head), new V3()), 1); else rig.look(new V3(0, 0.9, 0.7), 1);
 }
 
 export function poseInstruct(rig: Rig, c: PoseCtx) {

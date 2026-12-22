@@ -211,7 +211,7 @@ export const SCENARIOS: ScenarioDef[] = [
     id: 'sandbox', name: 'Sandbox', subtitle: 'Free Build', style: 'industrial', sandbox: true,
     desc: 'Build the gym of your dreams with configurable money, unlocks and difficulty.',
     lot: { w: 80, h: 56, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3], [6, 3]], plotCost: 10000, rent: 0.27 },
-    money: 500000, rep: 2, members: 40, difficulty: 1, preset: 'local', research: [],
+    money: 500000, rep: 2, members: 40, difficulty: 1, preset: 'grand', research: [],
     objectives: [],
     catchment: 1000, marketDemand: 1.2, priceTolerance: 1.1, abilityMix: 1,
   },

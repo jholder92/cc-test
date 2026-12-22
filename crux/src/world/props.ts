@@ -1,19 +1,19 @@
 // Procedural furniture and fixtures. Each object type is modelled once from
 // coloured primitives merged into a single vertex-coloured mesh, then drawn
 // with instances, so even large gyms stay cheap to render.
-import { DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Color3, Scene, VertexBuffer, VertexData, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
+import { DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Color3, Scene, VertexBuffer, VertexData, Vector3, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
 import type { MatLib } from '../engine/materials';
 import { OBJ_BY_ID, onShelf } from '../content/objects';
 import { easeOutBack, smooth } from '../util/math';
 import type { PlacedObject } from '../sim/types';
 import { localToWorldXZ, rotYaw } from '../climbing/wallGeometry';
 
-type C = [number, number, number];
+export type C = [number, number, number];
 const WOOD: C = [0.8, 0.62, 0.42], WOOD_D: C = [0.62, 0.45, 0.31], OAK: C = [0.55, 0.4, 0.28], BEAM: C = [0.54, 0.41, 0.305], STEEL: C = [0.29, 0.32, 0.36], STEEL_L: C = [0.62, 0.64, 0.67], WHITE: C = [0.92, 0.92, 0.9];
 const BRAND: C = [0.94, 0.45, 0.2], BLACK: C = [0.07, 0.07, 0.08], GLASS: C = [0.55, 0.7, 0.78], GREEN: C = [0.3, 0.52, 0.24], TEAL: C = [0.17, 0.44, 0.45];
 const FABRIC: C = [0.28, 0.33, 0.42], FABRIC_W: C = [0.62, 0.38, 0.26], CHROME: C = [0.74, 0.74, 0.73], TILE: C = [0.86, 0.88, 0.88];
 
-class PB {
+export class PB {
   parts: Mesh[] = [];
   constructor(private scene: Scene) {}
   private col(m: Mesh, c: C, a = 1) {
@@ -26,6 +26,9 @@ class PB {
       cols.set([color.r*shade,color.g*shade,color.b*shade,a],4*i);
     }
     m.setVerticesData(VertexBuffer.ColorKind, cols);
+    // only timber shows the grain; fabric, metal and ceramics sit on one plain texel
+    const timber = c[0] > c[1] && c[1] > c[2] && c[0] - c[2] > 0.15 && c[0] - c[2] < 0.46 && c[1] / c[0] > 0.68 && c[1] / c[0] < 0.89;
+    if (!timber) m.setVerticesData(VertexBuffer.UVKind, new Float32Array(n * 2).fill(0.37));
     this.parts.push(m);
     return m;
   }
@@ -138,11 +141,41 @@ class PB {
       this.parts.push(m);
     }
   }
+  /** One slouched sack: a smooth pear with a dip pressed into the front for sitting. */
+  beanbag(x: number, z: number, c: C) {
+    const m = MeshBuilder.CreateLathe('p', { shape: [[0, 0], [0.36, 0.005], [0.44, 0.07], [0.465, 0.16], [0.44, 0.27], [0.385, 0.38], [0.32, 0.49], [0.245, 0.6], [0.16, 0.69], [0.07, 0.735], [0, 0.74]].map(([r, y]) => new Vector3(r, y, 0)), tessellation: 30, updatable: true, sideOrientation: Mesh.DOUBLESIDE }, this.scene);
+    const p = m.getVerticesData('position')!;
+    for (let i = 0; i < p.length; i += 3) {
+      const a = Math.atan2(p[i], p[i + 2]), fold = 1 + 0.018 * Math.sin(a * 6) * Math.min(1, p[i + 1] * 4);
+      const dip = 0.25 + Math.max(0, 0.06 - p[i + 2]) * 2.1;
+      p[i] = x + p[i] * fold; p[i + 2] = p[i + 2] * fold;
+      if (p[i + 1] > dip) p[i + 1] = dip + (p[i + 1] - dip) * 0.12;
+      p[i + 2] = z + 0.05 + p[i + 2] - p[i + 1] * 0.16;
+    }
+    m.updateVerticesData('position', p); const n: number[] = []; VertexData.ComputeNormals(p, m.getIndices()!, n); m.updateVerticesData('normal', n);
+    this.col(m, c);
+  }
   build(name: string) {
     const m = Mesh.MergeMeshes(this.parts, true, true, undefined, false, false)!;
     m.name = name;
     return m;
   }
+}
+
+/** Flat-woven rug with a border and stripes. */
+export function rugAt(pb: PB, x0: number, z0: number, x1: number, z1: number, seed = 0) {
+  const A: C = seed % 2 ? [0.27, 0.42, 0.46] : [0.78, 0.45, 0.31], K: C = [0.92, 0.86, 0.75];
+  pb.box(x0, 0, z0, x1, 0.016, z1, K); pb.box(x0 + 0.07, 0.016, z0 + 0.07, x1 - 0.07, 0.019, z1 - 0.07, A);
+  const n = 7, w = (x1 - x0 - 0.3) / n; for (let i = 0; i < n; i++) if (i !== 3) pb.box(x0 + 0.15 + i * w + w * 0.3, 0.019, z0 + 0.15, x0 + 0.15 + i * w + w * 0.52, 0.021, z1 - 0.15, K);
+  pb.box(x0 + 0.15, 0.021, (z0 + z1) / 2 - 0.05, x1 - 0.15, 0.022, (z0 + z1) / 2 + 0.05, [0.24, 0.3, 0.36]);
+}
+/** Fiddle-leaf fig in a basket. */
+export function figAt(pb: PB, x: number, z: number, k = 1) {
+  pb.cyl(x, z, 0, 0.36 * k, 0.2 * k, [0.72, 0.56, 0.38], 18, 0.25 * k); for (let i = 0; i < 5; i++) pb.flat(x, (0.05 + i * 0.075) * k, z, (0.405 + i * 0.022) * k, 0.024 * k, i % 2 ? [0.62, 0.46, 0.3] : [0.8, 0.65, 0.46]);
+  pb.cyl(x, z, 0.33 * k, 0.345 * k, 0.225 * k, [0.22, 0.16, 0.11], 16);
+  const tip = (a: number, r: number, y: number): [number, number, number] => [x + Math.cos(a) * r * k, y * k, z + Math.sin(a) * r * k];
+  for (const [a, r, y] of [[0.4, 0.1, 1.55], [2.6, 0.2, 1.3], [4.6, 0.17, 1.42]]) { const t = tip(a, r, y); pb.strut(x, 0.3 * k, z, x + (t[0] - x) * 0.35, y * 0.55 * k, z + (t[2] - z) * 0.35, 0.034 * k, [0.42, 0.32, 0.23]); pb.strut(x + (t[0] - x) * 0.35, y * 0.55 * k, z + (t[2] - z) * 0.35, ...t, 0.026 * k, [0.42, 0.32, 0.23]);
+    for (let i = 0; i < 9; i++) { const u = 0.5 + (i / 9) * 0.55; pb.leaf(x + (t[0] - x) * u, t[1] * (0.62 + u * 0.4), z + (t[2] - z) * u, a + i * 2.4, 0.95 - i * 0.06, (0.36 - i * 0.008) * k, 0.1 * k, i % 3 ? [0.24, 0.45, 0.2] : [0.35, 0.56, 0.27]); } }
 }
 
 function model(pb: PB, id: string) {
@@ -302,11 +335,14 @@ function model(pb: PB, id: string) {
       for (const [x, z] of [[0.1, 0.12], [W - 0.1, 0.12], [0.1, 0.8], [W - 0.1, 0.8]]) pb.cyl(x, z, 0, 0.12, 0.03, BLACK, 6);
       break;
     case 'bleacher':
+      // lowest row at the front, everyone facing out
       for (let t = 0; t < 3; t++) {
-        pb.box(0, 0, 0.1 + t * 0.9, W, 0.45 * (t + 1), 1.0 + t * 0.9, [0.35, 0.37, 0.4]);
-        pb.box(0.05, 0.45 * (t + 1), 0.15 + t * 0.9, W - 0.05, 0.45 * (t + 1) + 0.04, 0.6 + t * 0.9, [0.2, 0.45, 0.75]);
+        const f = D - 0.1 - t * 0.9, y = 0.45 * (t + 1);
+        pb.box(0, 0, f - 0.9, W, y, f, [0.3, 0.33, 0.37]); pb.box(0, y - 0.05, f - 0.02, W, y, f + 0.012, STEEL_L);
+        for (let i = 0; i < 4; i++) pb.box(0.04, y, f - 0.52 + i * 0.125, W - 0.04, y + 0.04, f - 0.41 + i * 0.125, WOOD);
       }
-      pb.bar(0, W, 1.75, D - 0.05, 0.025, STEEL_L);
+      for (const x of [0.03, W - 0.07]) pb.box(x, 1.35, 0.06, x + 0.04, 2.35, 0.1, STEEL);
+      for (const y of [1.85, 2.32]) pb.bar(0, W, y, 0.08, 0.022, STEEL_L);
       break;
     case 'shop_shelf': {
       // birch back panel with sloped ledges; the shoes on it are the real stock
@@ -388,6 +424,50 @@ function model(pb: PB, id: string) {
       for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) pb.oval(0.5 + 0.25 * i, 2.115 + r * 0.09, 0.737, 0.19, 0.046, 0.02, OAK);
       pb.box(0.24, 0, 0.72, 1.76, 0.06, 1.95, [0.24, 0.42, 0.47]);
       pb.cyl(1.78, 0.32, 0, 0.3, 0.13, STEEL_L, 14, 0.15); pb.cyl(1.78, 0.32, 0.29, 0.3, 0.13, WHITE, 14);
+      break;
+    }
+    case 'beanbags': {
+      rugAt(pb, 0.08, 0.12, W - 0.08, D - 0.1);
+      const cs: C[] = [[0.82, 0.42, 0.26], [0.26, 0.46, 0.5], [0.86, 0.68, 0.36]];
+      [[0.65, 0.62], [1.6, 0.47], [2.45, 0.67]].forEach(([x, z], i) => { const c = cs[i]; pb.beanbag(x, z, c); });
+      pb.cyl(2.05, 1.55, 0.02, 0.32, 0.03, OAK, 8); pb.cyl(2.05, 1.55, 0.3, 0.34, 0.27, WOOD, 22); pb.box(1.95, 0.34, 1.47, 2.17, 0.36, 1.63, TEAL); pb.cyl(1.93, 1.6, 0.34, 0.42, 0.035, WHITE, 12);
+      break;
+    }
+    case 'rug': rugAt(pb, 0.12, 0.12, W - 0.12, D - 0.12); break;
+    case 'foosball': {
+      for (const x of [0.52, 1.48]) for (const z of [1.0, 2.0]) { pb.box(x - 0.05, 0, z - 0.05, x + 0.05, 0.74, z + 0.05, OAK); pb.cyl(x, z, 0, 0.03, 0.05, BLACK, 10); }
+      pb.box(0.42, 0.72, 0.86, 1.58, 0.99, 0.92, WOOD); pb.box(0.42, 0.72, 2.08, 1.58, 0.99, 2.14, WOOD); pb.box(0.42, 0.72, 0.86, 0.48, 0.99, 2.14, WOOD); pb.box(1.52, 0.72, 0.86, 1.58, 0.99, 2.14, WOOD);
+      pb.box(0.46, 0.74, 0.9, 1.54, 0.8, 2.1, [0.25, 0.5, 0.36]); pb.box(0.995, 0.8, 0.93, 1.005, 0.803, 2.07, WHITE);
+      for (let r = 0; r < 6; r++) { const x = 0.58 + r * 0.168, out = r % 2 ? 1 : -1, m = MeshBuilder; void m; pb.box(x - 0.013, 0.92, out < 0 ? 0.62 : 0.88, x + 0.013, 0.946, out < 0 ? 2.12 : 2.38, CHROME); pb.cyl(x, out < 0 ? 0.62 : 2.38, 0.915, 0.951, 0.022, BLACK, 8); for (let k = 0; k < 3; k++) pb.box(x - 0.02, 0.83, 1.18 + k * 0.32 - 0.03, x + 0.02, 0.95, 1.18 + k * 0.32 + 0.03, r % 2 ? [0.8, 0.28, 0.2] : [0.22, 0.42, 0.68]); }
+      break;
+    }
+    case 'arcade': {
+      const c: C = [0.16, 0.3, 0.38];
+      pb.box(0.16, 0, 0.12, 0.84, 1.0, 0.72, c); pb.box(0.16, 1.0, 0.12, 0.84, 1.86, 0.5, c); pb.box(0.13, 0, 0.1, 0.165, 1.9, 0.74, BRAND); pb.box(0.835, 0, 0.1, 0.87, 1.9, 0.74, BRAND);
+      pb.box(0.2, 1.08, 0.5, 0.8, 1.52, 0.515, BLACK); pb.box(0.235, 1.12, 0.515, 0.765, 1.48, 0.52, [0.42, 0.75, 0.82]); for (let i = 0; i < 7; i++) pb.box(0.27 + i * 0.068, 1.18 + ((i * 5) % 4) * 0.06, 0.52, 0.31 + i * 0.068, 1.22 + ((i * 5) % 4) * 0.06, 0.523, i % 2 ? [0.96, 0.8, 0.35] : BRAND);
+      pb.box(0.18, 1.62, 0.5, 0.82, 1.82, 0.53, [0.96, 0.82, 0.5]); pb.box(0.17, 0.96, 0.5, 0.83, 1.02, 0.86, STEEL); pb.cyl(0.34, 0.7, 1.02, 1.1, 0.012, BLACK, 8); pb.sphere(0.34, 1.12, 0.7, 0.028, BRAND); for (const x of [0.54, 0.63, 0.72]) pb.cyl(x, 0.7, 1.02, 1.035, 0.024, x > 0.6 ? [0.95, 0.8, 0.3] : BRAND, 12);
+      break;
+    }
+    case 'bookshelf': {
+      for (const x of [0.04, W / 2 - 0.02, W - 0.08]) pb.box(x, 0, 0.08, x + 0.04, 1.75, 0.42, WOOD_D);
+      for (let k = 0; k < 5; k++) pb.box(0.04, 0.06 + k * 0.42, 0.08, W - 0.04, 0.1 + k * 0.42, 0.42, WOOD);
+      pb.box(0.04, 0, 0.06, W - 0.04, 1.75, 0.08, OAK);
+      const cs: C[] = [[0.78, 0.36, 0.24], [0.24, 0.44, 0.5], [0.9, 0.84, 0.72], [0.86, 0.64, 0.3], [0.3, 0.36, 0.44], [0.42, 0.56, 0.38]];
+      for (let k = 0; k < 4; k++) for (const x0 of [0.1, W / 2 + 0.05]) { let x = x0, i = k * 7 + (x0 > 1 ? 3 : 0); const stop = x0 + 0.5 + ((i * 3) % 4) * 0.09; while (x < stop) { const w = 0.028 + ((i * 7) % 4) * 0.009, h = 0.22 + ((i * 5) % 5) * 0.022; pb.box(x, 0.1 + k * 0.42, 0.14, x + w, 0.1 + k * 0.42 + h, 0.36, cs[i % 6]); x += w + 0.002; i++; } if (k % 2) { pb.cyl(x + 0.14, 0.26, 0.1 + k * 0.42, 0.2 + k * 0.42, 0.06, [0.74, 0.45, 0.32], 12, 0.075); for (let q = 0; q < 5; q++) pb.leaf(x + 0.14, 0.19 + k * 0.42, 0.26, q * 1.3, 0.9, 0.17, 0.035, GREEN); } }
+      for (const x of [0.3, 1.5]) { pb.cyl(x, 0.25, 1.78, 1.92, 0.08, x > 1 ? WHITE : TEAL, 14, 0.1); for (let q = 0; q < 8; q++) pb.leaf(x, 1.9, 0.25, q * 0.8, 0.7 + (q % 3) * 0.35, 0.3 + (q % 2) * 0.12, 0.05, q % 2 ? GREEN : [0.42, 0.62, 0.32]); }
+      break;
+    }
+    case 'tree': figAt(pb, 0.5, 0.5, 1.15); break;
+    case 'lamp': {
+      pb.cyl(0.24, 0.5, 0, 0.05, 0.2, STEEL, 22); pb.cyl(0.24, 0.5, 0.05, 1.55, 0.014, STEEL, 8);
+      let px = 0.24, py = 1.55; for (let i = 1; i <= 8; i++) { const a = (i / 8) * 1.75, x = 0.24 + 0.24 * (1 - Math.cos(a)) * 1.1, y = 1.55 + Math.sin(a) * 0.3; pb.strut(px, py, 0.5, x, y, 0.5, 0.024, STEEL); px = x; py = y; }
+      pb.cyl(px, 0.5, py - 0.24, py, 0.17, [0.95, 0.86, 0.66], 20, 0.09); pb.cyl(px, 0.5, py - 0.246, py - 0.24, 0.16, [1, 0.95, 0.8], 20);
+      break;
+    }
+    case 'planter': {
+      pb.box(0.1, 0.06, 0.26, W - 0.1, 0.52, 0.74, WOOD_D); for (let i = 0; i < 4; i++) for (const z of [0.25, 0.74]) pb.box(0.08, 0.08 + i * 0.112, z, W - 0.08, 0.18 + i * 0.112, z + 0.014, WOOD); for (const x of [0.12, W - 0.2]) pb.box(x, 0, 0.3, x + 0.08, 0.08, 0.7, STEEL);
+      pb.box(0.14, 0.5, 0.3, W - 0.14, 0.53, 0.7, [0.22, 0.16, 0.11]);
+      for (let i = 0; i < 26; i++) { const x = 0.28 + (i / 25) * (W - 0.56), tall = i % 5 === 2; pb.leaf(x, 0.5, 0.42 + ((i * 7) % 5) * 0.04, i * 2.4, tall ? 0.24 : 0.55 + (i % 3) * 0.2, tall ? 0.8 : 0.42 + ((i * 3) % 4) * 0.07, tall ? 0.05 : 0.075, i % 3 ? GREEN : [0.46, 0.64, 0.32]); }
       break;
     }
     case 'noticeboard':

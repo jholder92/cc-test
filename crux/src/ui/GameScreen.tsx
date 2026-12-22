@@ -20,6 +20,7 @@ import { BuildDrawer } from './BuildDrawer';
 import { Inspector } from './Inspector';
 import { Panel } from './panels/Panel';
 import { money } from './common';
+import { MoreSheet, PlaceBar, Sheet, StatusStrip, TabBar, ViewButtons, useCoarse, useCompact } from './mobile';
 
 export type Tool =
   | { kind: 'select' }
@@ -72,6 +73,12 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
   const [banner, setBanner] = useState<string | null>(null);
   const dragRef = useRef<{ x: number; z: number } | null>(null);
   const planRef = useRef<{ plan: Plan; label: string; rot: number } | null>(null);
+  const compact = useCompact(), coarse = useCoarse(), byTouch = compact || coarse;
+  const byTouchRef = useRef(byTouch); byTouchRef.current = byTouch;
+  const [more, setMore] = useState(false);
+  const [armed, setArmed] = useState(false); // there's something valid to confirm
+  const lastSpot = useRef<{ x: number; y: number } | null>(null);
+  const tapRef = useRef<{ x: number; y: number; id: number; live: boolean } | null>(null);
   const settingsRef = useRef(settings); settingsRef.current = settings;
 
   const toast = useCallback((kind: GameMessage['kind'], title: string, body = '') => {
@@ -109,7 +116,9 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     view.init(canvasRef.current!, sim, settings.renderer, settings.quality).then(() => {
       if (disposed) { view.dispose(); return; }
       view.cam.edgeScroll = settings.edgeScroll;
-      view.cam.leftDragPans = () => toolRef.current.kind === 'select';
+      // with a finger, tools that work by tapping leave dragging free to move the view
+      view.cam.leftDragPans = () => toolRef.current.kind === 'select' || (view.cam.touch && ['partition', 'expand', 'remove'].includes(toolRef.current.kind));
+      view.cam.scroll = settings.scroll ?? 'auto';
       view.cam.blockInput = () => document.activeElement instanceof HTMLInputElement;
       let last = performance.now();
       let audioT = 0;
@@ -129,7 +138,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { if (viewRef.current?.cam) viewRef.current.cam.edgeScroll = settings.edgeScroll; if (viewRef.current?.rig) viewRef.current.setQuality(settings.quality); }, [settings.edgeScroll, settings.quality]);
+  useEffect(() => { if (viewRef.current?.cam) { viewRef.current.cam.edgeScroll = settings.edgeScroll; viewRef.current.cam.scroll = settings.scroll ?? 'auto'; } if (viewRef.current?.rig) viewRef.current.setQuality(settings.quality); }, [settings.edgeScroll, settings.quality, settings.scroll]);
 
   // ------------------------------------------------------------ 3D labels
   const labelPool = useRef<HTMLDivElement[]>([]);
@@ -181,6 +190,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
 
   const showTip = (sx: number, sy: number, text: string | null, bad = false) => {
     const el = tipRef.current; if (!el) return;
+    if (byTouchRef.current) { el.textContent = text ?? ''; el.classList.toggle('bad', bad); return; }
     if (!text) { el.style.display = 'none'; return; }
     el.style.display = ''; el.style.left = `${sx}px`; el.style.top = `${sy}px`;
     el.textContent = text; el.style.color = bad ? '#ff9b9b' : '';
@@ -193,9 +203,22 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
   };
 
   const onMove = (e: React.PointerEvent) => {
-    const view = viewRef.current, sim = simRef.current; if (!view || !sim || !ready) return;
     const rect = canvasRef.current!.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    if (e.pointerType !== 'touch') { preview(sx, sy); return; }
+    // ---------- one finger with a tool: things follow it, held a little above so you can see them
+    const view = viewRef.current, t = toolRef.current, q = tapRef.current;
+    if (!view || !q || q.id !== e.pointerId || !q.live) return;
+    if (['select', 'partition', 'expand', 'remove'].includes(t.kind)) return;
+    if (Math.hypot(e.clientX - q.x, e.clientY - q.y) < 9 && !lastSpot.current) return;
+    if (t.kind === 'wall' && !dragRef.current && Math.hypot(e.clientX - q.x, e.clientY - q.y) > 24) { const g = view.groundAt(q.x - rect.left, q.y - rect.top); if (g) dragRef.current = { x: g.x, z: g.z }; }
+    const lift = t.kind === 'object' || t.kind === 'blueprint' || t.kind === 'move' ? 64 : 0;
+    lastSpot.current = { x: sx, y: sy - lift };
+    preview(sx, sy - lift);
+  };
+
+  const preview = (sx: number, sy: number) => {
+    const view = viewRef.current, sim = simRef.current; if (!view || !sim || !ready) return;
     const g = view.groundAt(sx, sy);
     const t = toolRef.current;
     if (!g) return;
@@ -214,6 +237,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       } else { plan = planWall(sim, t.type, t.color, t.width, rot, g.x, g.z); name = WALL_BY_ID[t.type].name; extra = ` · ${t.width} m`; }
       planRef.current = { plan, label: name, rot };
       view.plan = plan;
+      setArmed(plan.ok && sim.canAfford(plan.cost));
       const poor = !sim.canAfford(plan.cost);
       showTip(sx, sy, plan.ok ? `${name}${extra} · ${money(plan.cost)}${poor ? ' (not enough money)' : ''}` : plan.reason ?? 'Blocked', !plan.ok || poor);
     } else if (t.kind === 'capture') {
@@ -226,6 +250,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       const o = originFor(g.x, g.z, w, d, t.rot);
       view.ghost = { kind: t.isWall ? 'wall' : 'object', type: t.type, x: o.x, z: o.z, rot: t.rot, width: t.width, moveId: t.id };
       const c = t.isWall ? canPlaceWall(st, t.type, o.x, o.z, t.rot, t.width!, t.id) : canPlaceObject(st, t.type, o.x, o.z, t.rot, t.id);
+      setArmed(c.ok);
       showTip(sx, sy, c.ok ? (t.isWall ? `Move wall · ${money(Math.round(A.wallCost(t.type, t.width!) * 0.25))}` : 'Move (free)') : c.reason ?? 'Blocked', !c.ok);
     } else if (t.kind === 'zone') {
       const cx = Math.floor(g.x), cz = Math.floor(g.z);
@@ -275,27 +300,41 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     audio.start();
     if (e.button !== 0) return;
     const view = viewRef.current, sim = simRef.current; if (!view || !sim) return;
+    if (e.pointerType === 'touch') {
+      // a second finger means moving the view, so whatever the first one began is dropped
+      if (tapRef.current && tapRef.current.id !== e.pointerId) { tapRef.current.live = false; dragRef.current = null; return; }
+      tapRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId, live: true };
+      const k = toolRef.current.kind;
+      if (k === 'zone' || k === 'capture') { const r = canvasRef.current!.getBoundingClientRect(), g = view.groundAt(e.clientX - r.left, e.clientY - r.top); if (g) dragRef.current = { x: Math.floor(g.x), z: Math.floor(g.z) }; }
+      return;
+    }
     const rect = canvasRef.current!.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    act(sx, sy, e);
+  };
+
+  /** use the current tool at a point on screen */
+  const act = (sx: number, sy: number, e?: React.PointerEvent) => {
+    const view = viewRef.current!, sim = simRef.current!;
     const t = toolRef.current;
     const g = view.groundAt(sx, sy);
     if (t.kind === 'select') return; // selection happens on pointer-up, so left-drag can pan
     if (!g) return;
     if (t.kind === 'object' || t.kind === 'wall') {
       dragRef.current = { x: g.x, z: g.z };
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
-      onMove(e);
+      (e?.target as HTMLElement | undefined)?.setPointerCapture(e!.pointerId);
+      preview(sx, sy);
     } else if (t.kind === 'blueprint') {
-      onMove(e); build();
+      preview(sx, sy); build();
     } else if (t.kind === 'capture') {
       dragRef.current = { x: Math.floor(g.x), z: Math.floor(g.z) };
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      (e?.target as HTMLElement | undefined)?.setPointerCapture(e!.pointerId);
     } else if (t.kind === 'move' && view.ghost) {
       const gh = view.ghost;
       if (fail(A.moveThing(sim, t.id, gh.x, gh.z, t.rot))) { audio.play('build'); setTool({ kind: 'select' }); select({ kind: t.isWall ? 'wall' : 'object', id: t.id }); }
     } else if (t.kind === 'zone') {
       dragRef.current = { x: Math.floor(g.x), z: Math.floor(g.z) };
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      (e?.target as HTMLElement | undefined)?.setPointerCapture(e!.pointerId);
     } else if (t.kind === 'partition') {
       const ed = nearestEdge(g.x, g.z);
       if (fail(A.cyclePartition(sim, ed.x, ed.z, ed.dir, t.mode))) audio.play('build');
@@ -313,7 +352,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     const sim = simRef.current, q = planRef.current; if (!sim || !q) return;
     const r = commitPlan(sim, q.plan, q.label);
     const view = viewRef.current;
-    if (r.ok && view) { view.plan = null; view.rectPreview = null; planRef.current = null; showTip(0, 0, null); }
+    if (r.ok && view) { view.plan = null; view.rectPreview = null; planRef.current = null; setArmed(false); showTip(0, 0, byTouchRef.current ? 'Built. Tap to place another' : null); }
     if (fail(r) && q.plan.items.some((i) => i.kind === 'wall')) {
       const n = q.plan.items.filter((i) => i.kind === 'wall').length;
       toast('good', `${q.label} built`, n ? 'Routes are set and ready to climb.' : '');
@@ -323,6 +362,20 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
   const onUp = (e: React.PointerEvent) => {
     const view = viewRef.current, sim = simRef.current; if (!view || !sim) return;
     const t = toolRef.current;
+    if (e.pointerType === 'touch') {
+      const q = tapRef.current; if (!q || q.id !== e.pointerId) return;
+      tapRef.current = null;
+      const rect = canvasRef.current!.getBoundingClientRect(), sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+      const tapped = q.live && Math.hypot(e.clientX - q.x, e.clientY - q.y) < 10;
+      if (!q.live) return;
+      if (t.kind === 'object' || t.kind === 'blueprint' || t.kind === 'move' || t.kind === 'wall') {
+        if (tapped) { dragRef.current = null; lastSpot.current = { x: sx, y: sy }; preview(sx, sy); }
+        dragRef.current = null; // stays where it is until Build is pressed
+        return;
+      }
+      if (tapped && ['partition', 'expand'].includes(t.kind)) { act(sx, sy); preview(sx, sy); return; }
+      if (tapped && t.kind === 'remove') { preview(sx, sy); setArmed(!!view.selection && view.selection.kind !== 'agent'); return; }
+    }
     if (t.kind === 'select' && e.button === 0 && view.cam.lastDragDist < 6) {
       const rect = canvasRef.current!.getBoundingClientRect();
       const p = view.pick(e.clientX - rect.left, e.clientY - rect.top);
@@ -360,6 +413,37 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     if (s.kind === 'wall') { const w = sim.wall(s.id); if (w) setTool({ kind: 'wall', type: w.type, rot: w.rot, width: w.width, color: w.color, auto: true }); }
   }, []);
 
+  const rotateTool = useCallback((back = false) => {
+    const t = toolRef.current;
+    if (t.kind !== 'object' && t.kind !== 'wall' && t.kind !== 'move' && t.kind !== 'blueprint') return;
+    const cur = t.kind !== 'move' && t.auto !== false ? planRef.current?.rot ?? t.rot : t.rot;
+    const keep = lastSpot.current;
+    setTool({ ...t, rot: (cur + (back ? 3 : 1)) % 4, auto: false } as Tool);
+    lastSpot.current = keep;
+  }, [setTool]);
+  const confirm = () => {
+    const sim = simRef.current, view = viewRef.current; if (!sim || !view) return;
+    if (tool.kind === 'move' && view.ghost) {
+      const gh = view.ghost, id = tool.id, isWall = tool.isWall;
+      if (fail(A.moveThing(sim, id, gh.x, gh.z, tool.rot))) { audio.play('build'); setTool({ kind: 'select' }); select({ kind: isWall ? 'wall' : 'object', id }); }
+    } else if (tool.kind === 'remove') {
+      const p = view.selection;
+      if (p && p.kind !== 'agent' && fail(A.removeThing(sim, p.id))) { audio.play('thud'); view.selection = null; select(null); setArmed(false); showTip(0, 0, 'Removed'); }
+    } else build();
+  };
+  // on a touchscreen a new tool starts in the middle of the view, and changing it redraws the preview in place
+  useEffect(() => {
+    if (!byTouch) return;
+    if (tool.kind === 'select') { lastSpot.current = null; setArmed(false); return; }
+    const c = canvasRef.current; if (!c) return;
+    if (tool.kind === 'object' || tool.kind === 'wall' || tool.kind === 'blueprint' || tool.kind === 'move') {
+      lastSpot.current ??= { x: c.clientWidth / 2, y: c.clientHeight * 0.46 };
+      const s = lastSpot.current; const id = requestAnimationFrame(() => preview(s.x, s.y));
+      return () => cancelAnimationFrame(id);
+    }
+    setArmed(false); showTip(0, 0, null);
+  }, [tool, byTouch]);
+
   // ------------------------------------------------------------ keyboard
   useEffect(() => {
     const kd = (e: KeyboardEvent) => {
@@ -371,8 +455,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       else if (e.key === 'Escape') { if (t.kind !== 'select') setTool({ kind: 'select' }); else if (panel) setPanel(null); else select(null); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoLast(); }
       else if (e.key.toLowerCase() === 'r' && (t.kind === 'object' || t.kind === 'wall' || t.kind === 'move' || t.kind === 'blueprint')) {
-        const cur = t.kind !== 'move' && t.auto !== false ? planRef.current?.rot ?? t.rot : t.rot;
-        setTool({ ...t, rot: (cur + (e.shiftKey ? 3 : 1)) % 4, auto: false } as Tool);
+        rotateTool(e.shiftKey);
       } else if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey && selection && selection.kind !== 'agent') duplicate();
       else if (t.kind === 'wall' && (e.key === '[' || e.key === ']')) {
         const def = WALL_BY_ID[t.type];
@@ -388,19 +471,35 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
 
   const sim = simRef.current, view = viewRef.current;
   const ctx: Ctx | null = sim && view && ready ? {
-    sim, view, tool, setTool, select, selection, tick, settings, setSettings, toast, undo: undoLast, duplicate,
-    openPanel: (p, tab) => setPanel(p ? { id: p, tab } : null),
+    sim, view, tool, setTool, selection,
+    select: (s) => { if (compact && s) { setPanel(null); setDrawer(null); setMore(false); } select(s); }, tick, settings, setSettings, toast, undo: undoLast, duplicate,
+    openPanel: (p, tab) => { setMore(false); if (compact) setDrawer(null); setPanel(p ? { id: p, tab } : null); },
     exit: () => { if (settings.autosave) saveGame(sim.st, 'auto'); onExit(); },
     load: onLoad,
   } : null;
 
   return (
-    <div className="game">
-      <canvas ref={canvasRef} className="main" onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onPointerLeave={() => showTip(0, 0, null)} />
+    <div className={`game ${compact ? 'compact' : ''} ${byTouch ? 'touch' : ''}`}>
+      <canvas ref={canvasRef} className="main" onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { tapRef.current = null; dragRef.current = null; }} onPointerLeave={(e) => { if (e.pointerType !== 'touch') showTip(0, 0, null); }} />
       <div className="hud" style={{ pointerEvents: 'none' }}>
         <div ref={labelsRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
-        <div ref={tipRef} className="cursor-tip" style={{ display: 'none' }} />
-        {ctx && <>
+        {!byTouch && <div ref={tipRef} className="cursor-tip" style={{ display: 'none' }} />}
+        {ctx && compact && <>
+          <StatusStrip ctx={ctx} />
+          {tool.kind === 'select' && !drawer && !panel && !more && <ViewButtons ctx={ctx} />}
+          {tool.kind === 'select' && drawer && <Sheet onClose={() => setDrawer(null)}><BuildDrawer key={drawer + (drawerCat ?? '')} ctx={ctx} mode={drawer} initialCat={drawerCat} close={() => setDrawer(null)} /></Sheet>}
+          {tool.kind === 'select' && !drawer && !panel && !more && selection && <Sheet size="auto" onClose={() => select(null)}><Inspector ctx={ctx} /></Sheet>}
+          {panel && <Sheet key={panel.id} onClose={() => setPanel(null)}><Panel ctx={ctx} id={panel.id} tab={panel.tab} close={() => setPanel(null)} /></Sheet>}
+          {more && <Sheet size="auto" title="Manage" onClose={() => setMore(false)}><MoreSheet ctx={ctx} open={(p) => { setMore(false); setPanel({ id: p }); }} tool={(t) => { setMore(false); setDrawer(null); select(null); setTool(t); }} layout={() => { setMore(false); setDrawerCat(undefined); setDrawer('zones'); }} /></Sheet>}
+          {tool.kind === 'select' && <TabBar ctx={ctx} active={more ? 'more' : drawer === 'build' ? 'build' : drawer === 'walls' ? 'walls' : panel?.id === 'routes' ? 'routes' : panel?.id === 'staff' ? 'staff' : panel || drawer ? 'more' : null} go={(id) => {
+            const was = id === 'more' ? more : id === 'build' || id === 'walls' ? drawer === id : panel?.id === id;
+            setMore(false); setPanel(null); setDrawer(null); select(null);
+            if (was) return;
+            if (id === 'more') setMore(true); else if (id === 'build' || id === 'walls') { setDrawerCat(undefined); setDrawer(id); } else setPanel({ id });
+          }} />}
+        </>}
+        {ctx && byTouch && <PlaceBar ctx={ctx} hintRef={tipRef} ready={armed} rotate={() => rotateTool()} confirm={confirm} cancel={() => { setTool({ kind: 'select' }); select(null); }} />}
+        {ctx && !compact && <>
           <TopBar ctx={ctx} />
           <CashBar ctx={ctx} />
           <EventHud ctx={ctx} />
@@ -412,8 +511,10 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
           {drawer && <BuildDrawer key={drawer + (drawerCat ?? '')} ctx={ctx} mode={drawer} initialCat={drawerCat} close={() => { setDrawer(null); setTool({ kind: 'select' }); }} />}
           {!drawer && selection && <Inspector ctx={ctx} />}
           {panel && <Panel ctx={ctx} id={panel.id} tab={panel.tab} close={() => setPanel(null)} />}
-          <ToolHint ctx={ctx} />
+          {!byTouch && <ToolHint ctx={ctx} />}
           <CameraPad ctx={ctx} />
+        </>}
+        {ctx && <>
           <Toasts toasts={toasts} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} ctx={ctx} />
           <DilemmaModal ctx={ctx} />
           {banner && <div className="daybanner">{banner}</div>}

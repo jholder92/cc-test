@@ -177,14 +177,14 @@ export class Ropes {
       const rigged = !!b && !!bv && b.anim === 'belay';
       const guide = rigged ? bv!.palmWorld(-1) : V3.lerp(g.root, wallPoint(g.frame, g.laneU + 0.4, 0.2), 0.2).add(new V3(0, 0.06, 0));
       const first = pins[0] ?? guide, balls = this.body(v);
-      const slack = loaded ? 0.0 : lead ? 0.09 : GROUND_PHASES.has(ph) ? 0.05 : 0.028;
+      const slack = loaded ? 0.0 : lead ? 0.03 : GROUND_PHASES.has(ph) ? 0.05 : 0.028;
       const hand = v.climb.ropeHand;
       if (lead && hand && !GROUND_PHASES.has(ph)) {
         // pulling up an armful to clip
         const h = v.palmWorld(hand);
         this.strand(id + 'up', dt, end, h, end.distTo(h) + 0.32, 9, col, 0.0115, wall, balls);
         this.strand(id + 'live', dt, h, first, h.distTo(first) * 1.04 + 0.1, 10, col, 0.0115, wall, balls);
-      } else this.strand(id + 'live', dt, end, first, end.distTo(first) * (1 + slack) + (lead && !loaded ? 0.12 : 0), 14, col, 0.0115, wall, balls);
+      } else this.strand(id + 'live', dt, end, first, end.distTo(first) * (1 + slack) + (lead && !loaded ? 0.14 : 0), 14, col, 0.0115, wall, balls);
       for (let i = 0; i + 1 < pins.length; i++) this.strand(id + 'd' + (pins.length - i), dt, pins[i], pins[i + 1], pins[i].distTo(pins[i + 1]) * (loaded ? 1.001 : 1.012), 6, col, 0.0115, wall, []);
       if (pins.length) { const l = pins[pins.length - 1]; this.strand(id + 'belay', dt, l, guide, l.distTo(guide) * (loaded ? 1.002 : 1.03), 14, col, 0.0115, wall, []); }
       if (rigged) {
@@ -193,7 +193,7 @@ export class Ropes {
         this.strand(id + 'g', dt, guide, dev, guide.distTo(dev) * 1.01, 4, col, 0.0115, null, []);
         this.strand(id + 'k', dt, dev, brake, dev.distTo(brake) * 1.03, 5, col, 0.0115, null, []);
         this.strand(id + 't', dt, brake, pile, brake.distTo(pile) * 1.12, 10, col, 0.0115, wall, []);
-        this.coil(pile, b!.id, col);
+        this.coil(pile, b!.id, col, lead ? 1.12 - 0.5 * clamp((loop.y - 1) / 9, 0, 1) : 0.72 + 0.5 * clamp((loop.y - 1) / 9, 0, 1));
       }
       this.live.set(a.id, { g, col, lead, end: end.clone(), hold: guide.clone(), tied: !(ph === 'untie' && k > 0.84) });
     }
@@ -232,10 +232,10 @@ export class Ropes {
     return [{ c: v.boneWorld(B.head, 0, 0.1, 0.01), r: 0.158 * s }, { c: v.boneWorld(B.chest, 0, 0.08, -0.01), r: 0.165 * s }, { c: v.boneWorld(B.spine, 0, 0.04, -0.03), r: 0.155 * s }];
   }
 
-  private coil(p: V3, seed: number, c: RGB) {
+  private coil(p: V3, seed: number, c: RGB, size: number) {
     let m = this.coils[this.nc++];
     if (!m) { m = this.coilSrc.createInstance('coil' + this.nc); m.isPickable = false; this.shadow?.addShadowCaster(m); this.coils.push(m); }
-    m.setEnabled(true); m.position.set(p.x, p.y - 0.012, p.z); m.rotation.y = seed; m.instancedBuffers.color = { asArray: () => [c[0], c[1], c[2], 1], toArray: (a: number[], o: number) => { a[o] = c[0]; a[o + 1] = c[1]; a[o + 2] = c[2]; a[o + 3] = 1; } } as any;
+    m.setEnabled(true); m.position.set(p.x, p.y - 0.012, p.z); m.rotation.y = seed; m.scaling.setAll(size); m.instancedBuffers.color = { asArray: () => [c[0], c[1], c[2], 1], toArray: (a: number[], o: number) => { a[o] = c[0]; a[o + 1] = c[1]; a[o + 2] = c[2]; a[o + 3] = 1; } } as any;
   }
 
   private strand(key: string, dt: number, a: V3, b: V3, rest: number, n: number, col: RGB, r: number, wall: Profile | null, balls: Ball[], flat = 1) {

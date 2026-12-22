@@ -19,6 +19,8 @@ import { wallFrame } from '../climbing/wallFrame';
 export interface CharacterWorld {
   wall(id: number): ClimbWall | undefined;
   agent(id: number): Agent | undefined;
+  /** hips of someone else in the scene */
+  hips?(id: number): V3 | null;
   time: number;
   shadow?: ShadowGenerator;
 }
@@ -60,6 +62,7 @@ export class CharacterView {
   private placed = false;
   private frame = { x: 0, y: 0, z: 0, yaw: 0 };
   /** how far from the start holds the climber is standing, after landing out on the mat */
+  private rope = { y: 0, id: -1, owed: 0, u: 0, take: false, lock: 0, lean: 0, clips: 0, look: new Follow() };
   private stray = new V3(); private strayYaw = 0;
   private grip = [0.3, 0.3]; private blink = 1; private blinkAt = 0; private mouth = 1;
   seed: number;
@@ -180,7 +183,7 @@ export class CharacterView {
     const ctx: P.PoseCtx = {
       t: a.animT, time: world.time, seed: this.seed, look: null, speed: this.v, phase: this.phase,
       seatH: a.seatH, variant: a.animVar, carry: a.carry, ability: this.ability,
-      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turning > 0.12 ? this.turn : 0, partnerSide: a.id % 2 ? 1 : -1, jolt: 0,
+      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turning > 0.12 ? this.turn : 0, partnerSide: a.id % 2 ? 1 : -1, jolt: 0, feed: 0, belay: 'pay', lock: 0, lean: 0,
     };
     let rx = this.pos.p.x, ry = this.pos.p.y, rz = this.pos.p.z, yaw = this.yaw;
     rig.reset();
@@ -197,15 +200,19 @@ export class CharacterView {
         if (!ground && ph !== 'fall' && ph !== 'jump') this.stray.set(0, 0, 0);
         else if (!ground && sess.landX !== undefined) { this.stray.set(sess.landX - rx, 0, sess.landZ! - rz); this.strayYaw = 0; }
         let strolling = false;
-        if (ground && this.stray.lenSq() > 1e-4) {
+        // read the problem from a step back, then walk in to start
+        const back = ph === 'approach' && sess.dur - sess.t > 1.3 ? 0.8 : 0;
+        if (ph === 'approach' && !sess.attempt && sess.t < 0.1 && this.stray.lenSq() < 1e-4) { this.stray.set(-Math.sin(yaw) * 0.8, 0, -Math.cos(yaw) * 0.8); }
+        if (ground && this.stray.len() > back + 0.01) {
           // get up, then wander back to the start
-          const l = this.stray.len(), going = ph !== 'approach' || sess.t > 0.9 ? 1 : 0, v = going * Math.min(1.05, l * 2.6 + 0.12);
-          this.stray.scale(Math.max(0, 1 - (v * dt) / l));
-          const want = l > 0.3 && going ? angleDiff(yaw, Math.atan2(-this.stray.x, -this.stray.z)) : 0;
+          const l = this.stray.len(), left = l - back, going = ph !== 'approach' || sess.t > 0.9 ? 1 : 0, v = going * Math.min(1.05, left * 2.6 + 0.12);
+          this.stray.scale(Math.max(back / l, 1 - (v * dt) / l));
+          const want = left > 0.3 && l > 0.8 && going ? angleDiff(yaw, Math.atan2(-this.stray.x, -this.stray.z)) : 0;
           this.strayYaw = damp(this.strayYaw, want, 6, dt);
-          rx += this.stray.x; rz += this.stray.z; yaw += this.strayYaw;
-          if (going && l > 0.06) { strolling = true; ctx.speed = v; this.phase = (this.phase + (dt * Math.PI * v) / P.strideOf(v, s)) % (Math.PI * 2); ctx.phase = this.phase; }
+          yaw += this.strayYaw;
+          if (going && left > 0.06) { strolling = true; ctx.speed = v; this.phase = (this.phase + (dt * Math.PI * v) / P.strideOf(v, s)) % (Math.PI * 2); ctx.phase = this.phase; }
         }
+        if (ground) { rx += this.stray.x; rz += this.stray.z; }
         if (strolling) { P.poseWalk(rig, ctx); grip = [0.4, 0.4]; }
         else if (ground) {
           const up = g.hp[route.startContacts[1]] ?? g.anchor;
@@ -247,6 +254,7 @@ export class CharacterView {
         case 'belay': {
           const c = world.agent(a.belaying ?? -1)?.climb;
           if (c && c.phase === 'hang') ctx.jolt = smooth((c.t - 0.3) / 0.2) * (1 - smooth((c.t - 0.75) / 0.9));
+          this.workRope(dt, a, world, ctx, rx, ry, rz, yaw);
           if (a.animVar === 1 || a.animVar === 2) R.poseBelayTask(rig, ctx);
           else { P.poseBelay(rig, ctx); ry += ctx.jolt * 0.17; }
           break;
@@ -296,6 +304,28 @@ export class CharacterView {
     this.dress(a, key, ctx, s, ground);
     this.face(dt, a, world.time, grip);
     this.writeBones();
+  }
+
+  /** What a belayer's hands should be doing, worked out from how the climber has actually moved. */
+  private workRope(dt: number, a: Agent, world: CharacterWorld, ctx: P.PoseCtx, rx: number, ry: number, rz: number, yaw: number) {
+    const q = this.rope, id = a.belaying ?? -1, c = world.agent(id)?.climb, h = world.hips?.(id);
+    if (!c || !h) return;
+    if (q.id !== id) { q.id = id; q.y = h.y; q.owed = q.u = q.lock = 0; q.clips = 0; q.look.snap(h); }
+    const w = world.wall(c.wallId), lead = !!w && wallFrame(w).def.discipline === 'lead';
+    const loaded = c.phase === 'hang' || c.phase === 'take', low = c.phase === 'lower', wall = !loaded && !low && !GROUND_PHASES.has(c.phase) && c.phase !== 'land';
+    if (!wall) { q.y = h.y; q.owed = 0; }
+    else if (h.y > q.y + 0.03) { q.owed += h.y - q.y; q.y = h.y; }          // gone up: that much rope is owed
+    else if (h.y < q.y - 0.25) q.y = h.y;                                       // climbed back down a little
+    // pulling up to clip needs an armful at once, and it comes back in as they climb past
+    const pulling = lead && c.phase === 'clip' && c.t > c.dur * 0.24;
+    if (pulling && q.clips !== c.step) { q.clips = c.step; q.owed += 0.62; }
+    const ARM = 0.46;
+    if (q.u > 0) { q.u += dt * (pulling ? 1.35 : 0.85); if (q.u >= 1) q.u = 0; }
+    else if (q.owed > ARM * 0.8 && wall) { q.owed = Math.max(0, q.owed - ARM); q.u = 0.001; q.take = !lead; }
+    q.lock = damp(q.lock, loaded ? 1 : low ? 0.55 : 0, loaded ? 9 : 4, dt);
+    q.lean = damp(q.lean, pulling ? 1 : 0, 3.5, dt);
+    ctx.feed = q.u; ctx.belay = low ? 'lower' : q.take ? 'take' : 'pay'; ctx.lock = q.lock; ctx.lean = q.lean;
+    if (a.animVar === 0 || a.animVar === 3) { q.look.to(h, 5, dt); ctx.look = this.toLocal({ x: q.look.p.x, y: q.look.p.y + 0.35, z: q.look.p.z }, rx, ry, rz, yaw); }
   }
 
   private place(x: number, y: number, z: number, yaw: number) { this.root.position.set(x, y, z); this.root.rotation.y = yaw; }

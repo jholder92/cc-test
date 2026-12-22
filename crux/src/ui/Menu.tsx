@@ -81,7 +81,8 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
             </div>
           </div>
         )}
-        <div className="dim" style={{ fontSize: 12 }}>Controls: WASD / edge pan · right-drag rotate · middle-drag or Shift+right-drag pan · wheel zoom · Q/E rotate · Space pause · 1-4 speed · R rotate placement · Esc cancel</div>
+        <div className="dim desktop-only" style={{ fontSize: 12 }}>Drag to move · right-drag to turn · pinch or wheel to zoom · Q/E turn · Space pause · 1–4 speed · R rotates what you're placing · Ctrl+Z undo</div>
+        <div className="dim touch-only" style={{ fontSize: 12.5, lineHeight: 1.5 }}>One finger moves the view. Pinch to zoom, twist to turn, and slide two fingers up or down to tilt.</div>
       </div>
 
       {pick && (

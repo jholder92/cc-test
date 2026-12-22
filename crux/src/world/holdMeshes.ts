@@ -2,17 +2,8 @@
 import { Mesh, Scene, VertexData } from '@babylonjs/core';
 import type { HoldShape } from '../content/walls';
 
-const moulds = {
-  // width, height, protrusion, sweep of the lip, taper
-  jug: [0.147, 0.083, 0.088, 0.86, 0.29],
-  edge: [0.137, 0.042, 0.041, 0.61, -0.22],
-  crimp: [0.091, 0.035, 0.038, 0.41, 0.22],
-  pinch: [0.051, 0.115, 0.067, 0.21, 0.01],
-  pocket: [0.106, 0.085, 0.07, 0.31, 0.15],
-  foot: [0.048, 0.038, 0.035, 0.2, -0.18],
-  sloper: [0.153, 0.108, 0.08, 0.52, 0.23],
-  rung: [0.42, 0.027, 0.044, 0, 0],
-};
+import { MOULDS as moulds } from '../climbing/moulds';
+
 
 export function buildHoldMesh(scene: Scene, shape: HoldShape) {
   const p: number[] = [],

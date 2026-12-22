@@ -1,6 +1,9 @@
 // Ready-made rooms and bays. Everything is laid out with the back of the piece at
 // z = 0 (it goes against a wall) and the open side facing +z, in metres.
 import type { ZoneType } from '../sim/types';
+import { localToWorldXZ, worldSize } from '../climbing/wallGeometry';
+import { wallFootprint } from '../climbing/wallFrame';
+import { OBJ_BY_ID } from './objects';
 
 export interface BpObj { t: string; x: number; z: number; r: number }
 export interface BpWall { t: string; x: number; z: number; r: number; w: number; c?: string }
@@ -41,6 +44,8 @@ export const BLUEPRINTS: Blueprint[] = [
   { id: 'bp_cafe', name: 'Coffee Corner', group: 'Front of house', desc: 'Counter and two tables. Needs a barista.', w: 8, d: 6, zones: [{ z: 'cafe', x0: 0, z0: 0, x1: 8, z1: 6 }], walls: [], objs: [o('cafe_counter', 0, 0), o('table', 5, 0), o('table', 5, 3), o('plant', 7, 5), o('table', 1, 4)] },
   { id: 'bp_pizza', name: 'Pizza Corner', group: 'Front of house', desc: 'Wood-fired oven and tables to share at. Needs a pizza chef.', w: 9, d: 7, zones: [{ z: 'cafe', x0: 0, z0: 0, x1: 9, z1: 7 }], walls: [], objs: [o('pizza_counter', 0, 0), o('table', 5, 0), o('table', 1, 4), o('table', 4, 4), o('table', 7, 4), o('plant', 8, 0)] },
   { id: 'bp_social', name: 'Social Corner', group: 'Front of house', desc: 'Sofas, a table and plants. A place to hang about and chat.', w: 7, d: 5, zones: [{ z: 'social', x0: 0, z0: 0, x1: 7, z1: 5 }], walls: [], objs: [o('sofa', 0, 0), o('plant', 3, 0), o('sofa', 4, 0), o('table', 2, 2), o('plant', 6, 4)] },
+  { id: 'bp_den', name: 'Chill-Out Den', group: 'Front of house', desc: 'Sofa, beanbags, guidebooks and a tree. People will need telling to go home.', w: 7, d: 5, zones: [{ z: 'social', x0: 0, z0: 0, x1: 7, z1: 5 }], walls: [], objs: [o('bookshelf', 0, 0), o('sofa', 2, 0), o('lamp', 5, 0), o('tree', 6, 0), o('beanbags', 0, 3), o('table', 4, 2)] },
+  { id: 'bp_games', name: 'Games Corner', group: 'Front of house', desc: 'Table football, two arcade cabinets and somewhere to flop.', w: 7, d: 5, zones: [{ z: 'social', x0: 0, z0: 0, x1: 7, z1: 5 }], walls: [], objs: [o('arcade', 0, 0), o('arcade', 1, 0), o('tree', 6, 0), o('foosball', 4, 1), o('beanbags', 0, 3)] },
   // ---------------- back of house
   { id: 'bp_toilets', name: 'Toilets', group: 'Facilities', desc: 'Three cubicles and sinks behind a partition.', w: 6, d: 4, zones: [{ z: 'toilets', x0: 0, z0: 0, x1: 6, z1: 4 }], walls: [], objs: [o('toilet', 0, 0), o('toilet', 1, 0), o('toilet', 2, 0), o('sink', 4, 0)], parts: [...run(0, 4, 6, 4, [3, 4]), ...run(6, 0, 6, 4), ...run(0, 0, 0, 4)] },
   { id: 'bp_changing', name: 'Changing Room', group: 'Facilities', desc: 'Lockers, benches and showers with a door.', w: 7, d: 5, zones: [{ z: 'changing', x0: 0, z0: 0, x1: 7, z1: 5 }], walls: [], objs: [o('lockers', 0, 0), o('lockers', 2, 0), o('shower', 5, 0), o('shower', 6, 0), o('bench', 1, 3), o('bench', 3, 3)], parts: [...run(0, 5, 7, 5, [5, 6]), ...run(7, 0, 7, 5), ...run(0, 0, 0, 5)] },
@@ -48,3 +53,18 @@ export const BLUEPRINTS: Blueprint[] = [
   { id: 'bp_event', name: 'Event Seating', group: 'Facilities', desc: 'Two banks of raised seating and a trophy cabinet for comp nights.', w: 11, d: 4, zones: [], walls: [], objs: [o('bleacher', 0, 0), o('bleacher', 6, 0), o('trophy', 4, 0)] },
 ];
 export const BLUEPRINT_GROUPS = ['Climbing', 'Front of house', 'Facilities', 'Training', 'My blueprints'];
+
+/** Lay a blueprint down with its corner at (x, z), turned by `rot`. */
+export function expandBlueprint(id: string, x: number, z: number, rot: number) {
+  const b = BLUEPRINTS.find((q) => q.id === id)!, pl = { x, z, rot, w: b.w, d: b.d };
+  const place = (ix: number, iz: number, ir: number, iw: number, d: number) => {
+    const own = worldSize({ rot: ir, w: iw, d }), c = localToWorldXZ(pl, ix + own.w / 2, iz + own.d / 2), r = (rot + ir) & 3, sz = worldSize({ rot: r, w: iw, d });
+    return { x: Math.round(c.x - sz.w / 2), z: Math.round(c.z - sz.d / 2), r };
+  };
+  return {
+    walls: b.walls.map((q) => ({ t: q.t, w: q.w, c: q.c, ...place(q.x, q.z, q.r, q.w, wallFootprint(q.t, q.w).d) })),
+    objs: b.objs.map((q) => ({ t: q.t, ...place(q.x, q.z, q.r, OBJ_BY_ID[q.t].w, OBJ_BY_ID[q.t].d) })),
+    zones: b.zones.map((q) => { const p = localToWorldXZ(pl, q.x0, q.z0), e = localToWorldXZ(pl, q.x1, q.z1); return { z: q.z, x0: Math.min(p.x, e.x), z0: Math.min(p.z, e.z), x1: Math.max(p.x, e.x), z1: Math.max(p.z, e.z) }; }),
+    parts: (b.parts ?? []).map((q) => { const p = localToWorldXZ(pl, q.x, q.z), e = localToWorldXZ(pl, q.x + (q.dir ? 0 : 1), q.z + (q.dir ? 1 : 0)); return { x: Math.round(Math.min(p.x, e.x)), z: Math.round(Math.min(p.z, e.z)), dir: (Math.abs(p.z - e.z) < 0.01 ? 0 : 1) as 0 | 1, door: q.door, window: q.window }; }),
+  };
+}

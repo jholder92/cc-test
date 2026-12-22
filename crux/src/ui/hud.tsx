@@ -43,7 +43,7 @@ export function TopBar({ ctx }: { ctx: Ctx }) {
           <i className="g">{Glyph.people}</i><span className={guests > cap ? 'warn' : ''}>{guests}</span> / {cap} <span className="wide">Climbers</span>
         </span>
         <span className="chip" title={`${DAYS[st.day % 7]}, ${day ? 'daytime' : 'evening'}`}><i className="g">{Glyph.clock}</i>Day {st.day + 1} - {clock(st.minute)}</span>
-        <span className="chip" onClick={() => ctx.openPanel('rep')} title="Average satisfaction over the last week"><i className="g">{satPct >= 70 ? Glyph.smile : satPct >= 50 ? Glyph.meh : Glyph.sad}</i><span className="wide">Satisfaction: </span>{satPct}%</span>
+        <span className="chip" onClick={() => ctx.openPanel('rep')} title="Average satisfaction over the last week"><i className="g">{satPct >= 70 ? Glyph.smile : satPct >= 50 || !satPct ? Glyph.meh : Glyph.sad}</i><span className="wide">Satisfaction: </span>{satPct ? `${satPct}%` : '–'}</span>
       </span>
     </div>
   );
@@ -176,7 +176,7 @@ export function RadialMenu({ ctx, drawer, setDrawer, panel, setPanel }: {
 }
 
 /** Solid white glyphs for the main tools. */
-function Solid({ name }: { name: string }) {
+export function Solid({ name }: { name: string }) {
   const f = 'currentColor';
   const art: Record<string, ReactNode> = {
     hammer: <><path d="M9.6 3.2c3.4-.9 6.9-.3 9.5 2.2l3 2.9-3.1 3.2-2.1-2-1.5 1.5-3.1-3 .9-.9c-1.3-1.4-2.6-2.2-4.6-2.4z" fill={f} /><path d="M11.2 9.1l3 2.9-8.6 9a2 2 0 01-2.9-2.8z" fill={f} /></>,

@@ -3,7 +3,8 @@
 // roof structure, lighting rigs, entrance and signage.
 import { Color3, DynamicTexture, InstancedMesh, Mesh, MeshBuilder, PBRMaterial, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type ShadowGenerator } from '@babylonjs/core';
 import { Joinery, terrace } from './warehouse';
-import { Faces, IRON, WALL_T, buildRun, runsOf, type RunMeshes } from './shell';
+import { Faces, IRON, ROOF_D, WALL_T, buildRun, runsOf, type RunMeshes } from './shell';
+import { Dressing, type WallInfo } from './dressing';
 import { doubleDecker } from './props';
 import { CarPark } from './cars';
 import { RNG } from '../util/math';
@@ -73,11 +74,13 @@ export class BuildingRenderer {
   cutaway = true;
   private lights: Mesh | null = null;
   private cars: CarPark;
+  dressing: Dressing;
   private trees: InstancedMesh[] = [];
   private treeSrc: Mesh | null = null;
   constructor(private scene: Scene, private mats: MatLib, private shadow?: ShadowGenerator) {
     this.root = new TransformNode('building', scene);
     this.cars = new CarPark(scene, shadow);
+    this.dressing = new Dressing(scene, mats, shadow);
     this.buildSite();
   }
 
@@ -238,6 +241,7 @@ export class BuildingRenderer {
     }
     // ---------- exterior walls and roof
     this.runs = [];
+    const info: WallInfo[] = [];
     const solid = st.walls.map((w) => wallWorldRect(w)).concat(st.objects.filter((o) => ['lockers', 'shop_shelf', 'mural', 'toilet', 'shower', 'hold_rack', 'trophy', 'shoe_rack', 'sink'].includes(o.type)).map((o) => objWorldRect(o, OBJ_BY_ID[o.type])));
     for (const r of runsOf(edges)) {
       const blocked = (t0: number, t1: number) => {
@@ -246,9 +250,11 @@ export class BuildingRenderer {
       };
       const rm = buildRun(r, BH, s, this.root, this.mats, blocked);
       this.runs.push(rm);
+      info.push({ dir: r.dir, line: r.line, side: r.side, a: r.a, b: r.b, holes: rm.holes.concat(r.doors.length ? [{ t0: Math.min(...r.doors) - 1, t1: Math.max(...r.doors) + 2 }] : []), trusses: rm.trusses, drop: ROOF_D - 0.35 });
       this.meshes.push(...rm.always, ...rm.ends.flatMap((e) => [...e.open, ...e.mitred]));
       if (this.shadow) for (const m of rm.solid) if (m.getTotalVertices()) this.shadow.addShadowCaster(m);
     }
+    this.dressing.rebuild(st, BH, info);
     // ---------- partitions (interior walls)
     const part = new Batch(), partGlass = new Batch(), frames = new Batch();
     const PT = 0.1, PH = 2.7;
@@ -359,6 +365,7 @@ export class BuildingRenderer {
         for (const m of e.mitred) m.setEnabled(up && joined);
       }
     }
+    this.dressing.cutaway(stands);
     this.shellKey = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => (stands(x, z) ? 1 : 0)).join('');
     const roof = (this as any)._roof as Mesh | undefined;
     roof?.setEnabled(this.roofVisible && !this.cutaway);
@@ -367,6 +374,7 @@ export class BuildingRenderer {
   setNight(k: number) {
     const led = this.mats.get('led');
     led.emissiveIntensity = 1.2 + k * 1.4;
+    this.dressing.setNight(k);
   }
 
   showZones(st: GameState, on: boolean) {

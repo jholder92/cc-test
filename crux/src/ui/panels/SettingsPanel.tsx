@@ -19,7 +19,11 @@ export function SettingsBody({ settings: s, setSettings }: { settings: Settings;
       </div>
       <div className="card col">
         <h4>Gameplay</h4>
-        <label className="row"><input type="checkbox" checked={s.edgeScroll} onChange={(e) => set({ edgeScroll: e.target.checked })} /> Scroll the camera at screen edges</label>
+        <div className="row desktop-only"><span className="muted">Two-finger scroll or wheel</span><span className="spacer" />
+          <div className="tabs" style={{ width: 240 }}>{([['auto', 'Automatic'], ['pan', 'Move'], ['zoom', 'Zoom']] as const).map(([k, l]) => <button key={k} className={(s.scroll ?? 'auto') === k ? 'on' : ''} onClick={() => set({ scroll: k })}>{l}</button>)}</div>
+        </div>
+        <span className="dim desktop-only" style={{ fontSize: 11 }}>Automatic moves the view on a trackpad and zooms on a mouse wheel. Pinch always zooms.</span>
+        <label className="row desktop-only"><input type="checkbox" checked={s.edgeScroll} onChange={(e) => set({ edgeScroll: e.target.checked })} /> Scroll the camera at screen edges</label>
         <label className="row"><input type="checkbox" checked={s.autosave} onChange={(e) => set({ autosave: e.target.checked })} /> Autosave at the end of each day</label>
       </div>
     </div>

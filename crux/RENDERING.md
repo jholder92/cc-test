@@ -66,3 +66,15 @@ Art direction follows the supplied Hackney concept image. Level 1 (`hackney` in 
 ## Verification
 
 Run `npm run typecheck` and `npm run build`. `npx tsx scripts/soak.ts hackney 7 bloc_local lead_open` runs a week headless and fails on any behaviour error. `npx tsx scripts/blueprints.ts` places every blueprint in all four directions and undoes it. The original balance script can be exercised with `npm run balance -- local balanced 3 7`. Visual checks used headless Chromium on WebGL2 (SwiftShader). Software WebGPU crashes the headless browser in the test container, so WebGPU frames still need a check on real hardware. Test frame rate on the intended device, especially with High quality or a crowded gym. A desktop hardware GPU and every possible combination of layout, outfit and moving pose were outside the test coverage.
+
+## Scanned surfaces and dressing
+
+- `public/tex/gym_*.webp` are CC0 scans from Poly Haven (concrete_floor_worn_001, factory_brick, plywood,
+  oak_wood_planks, oak_veneer_01, leather_white, white_planks_clean), recoloured to the game's palette: the
+  scan supplies relief and fine contrast, the palette supplies the colour. `scan()` in `engine/materials.ts` loads them.
+- Furniture is one mesh per object with vertex colours. Only timber-coloured parts are mapped on to the wood
+  grain; fabric, metal and ceramics sit on a single plain texel (`PB.col`).
+- `sim/dressing.ts` decides what stands along free outer wall (pads, crates, bikes, radiators…) from the layout
+  alone, so people walk round it and it gives way when something is built there. `world/dressing.ts` draws it, along
+  with lamps, ducting, prints, the mural, floor strips and the studwork on the open backs of climbing walls.
+- `sim/furnish.ts` settles seating, planters and warm-up areas into the large gaps of a starting layout.
