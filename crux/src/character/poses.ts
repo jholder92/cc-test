@@ -497,15 +497,18 @@ export function poseMatSit(rig: Rig, c: PoseCtx) {
 export function poseDesk(rig: Rig, c: PoseCtx, staff: boolean) {
   stand(rig, c, { lean: staff ? 0.12 : 0.05, sway: 0.5 });
   const s = rig.layout.scaleY;
-  const deskH = 1.02;
+  const deskH = 1.05;
   if (staff) {
-    const n = c.seed;
+    // the keyboard is 49 cm in front of them and the screen just behind it; furniture doesn't scale with height
+    const n = c.seed, w = c.time * 0.22 + n, burst = smooth((noise1(w * 2.2, n) + 0.35) / 0.3), mouse = smooth((noise1(w * 1.3, n + 9) - 0.12) / 0.2);
     for (const side of [-1, 1]) {
-      const tap = Math.max(0, Math.sin(c.time * 9 + side * 1.7 + n)) * 0.012;
-      tv.set(side * 0.12 * s, deskH + 0.02 + tap, 0.36 * s);
-      rig.armIK(side, tv, new V3(side, -0.6, -0.5), new V3(0, -0.2, 1).normalize(), new V3(0, -1, 0));
+      const beat = c.time * 8.5 + side * 1.7 + n, tap = Math.max(0, Math.sin(beat)) * 0.014 * burst, m = side > 0 ? mouse : 0;
+      tv.set(side * 0.1 + 0.022 * Math.sin(beat * 0.31 + side) * burst + m * 0.2 + m * 0.02 * noise1(c.time * 1.4, n), 1.135 + tap - m * 0.012, 0.4 + m * 0.015 * noise1(c.time * 1.1, n + 4));
+      rig.armIK(side, tv, new V3(side * 0.9, -0.8, -0.4), new V3(-side * 0.12 * (1 - m), -0.32, 1).normalize(), new V3(0, -1, -0.25).normalize());
     }
-    lookAt(rig, c, 0.9, new V3(0, -0.35, 1));
+    // eyes on the screen, with a glance up at whoever is being served
+    const up = c.variant % 8 === 1 ? smooth((noise1(w * 1.7, n + 5) - 0.02) / 0.2) : 0;
+    lookAt(rig, c, 0.9, new V3(0, -0.2, 1).lerp(new V3(-0.22, 0.02, 1), up));
   } else {
     tv.set(-0.14 * s, deskH + 0.03, 0.34 * s);
     rig.armIK(-1, tv, new V3(-1, -0.6, -0.5), new V3(0, -0.2, 1).normalize(), new V3(0, -1, 0));

@@ -40,7 +40,8 @@ import { wallBase, wallFootprint, wallFrame } from '../climbing/wallFrame';
 import { localToWorldXZ, rotYaw } from '../climbing/wallGeometry';
 import type { Plan } from '../sim/planning';
 import { worldToLocalXZ } from '../climbing/wallGeometry';
-import { canPlaceObject, canPlaceWall, objWorldRect, wallWorldRect } from '../sim/layout';
+import { solidsOf } from '../climbing/elbowRoom';
+import { canPlaceObject, canPlaceWall, isOwned, objWorldRect, wallWorldRect } from '../sim/layout';
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
 import { lampsOf, glossOf, voxelise } from '../world/lightScene';
@@ -285,7 +286,7 @@ export class GameView {
   private syncCharacters(dt: number) {
     const sim = this.sim;
     const camPos = this.cam.cam.position;
-    const world = { wall: (id: number) => sim.wall(id), agent: (id: number) => sim.byId.get(id), hips: (id: number) => this.views.get(id)?.pelvisWorld(new V3()) ?? null, time: this.time, shadow: this.rig.shadow };
+    const world = { wall: (id: number) => sim.wall(id), agent: (id: number) => sim.byId.get(id), hips: (id: number) => this.views.get(id)?.pelvisWorld(new V3()) ?? null, time: this.time, shadow: this.rig.shadow, floor: (x: number, z: number) => sim.nav.heightAt(x, z), layout: sim.layoutVersion, solid: (id: number) => solidsOf(sim.st, id, (x, z) => isOwned(sim.st, x, z)) };
     this.createdThisFrame = 0;
     // everyone moves every frame unless the gym is very busy or the machine is struggling
     const far = (this.quality === 'low' ? 34 : this.fps < 38 ? 30 : sim.agents.length > 110 ? 45 : 70) * DOLLY;

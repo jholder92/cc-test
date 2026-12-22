@@ -37,6 +37,10 @@ export interface AgentAI {
   stuck: number;
   arrived: boolean;
   goal: { x: number; z: number } | null;
+  /** shuffling apart from somebody standing in the same place */
+  shuffle?: boolean;
+  /** in a seat or on a machine: where to step out to */
+  exit?: { x: number; z: number; fx: number; fz: number; chair?: boolean } | null;
   stepping: { fx: number; fz: number; tx: number; tz: number; t: number; dur: number; ty: number; fy: number } | null;
   lockY: number | null;   // fixed y (seats)
   group: number[];
@@ -92,6 +96,8 @@ export interface SimListener {
   sound?(kind: string, x: number, z: number): void;
 }
 
+/** standing about, and able to shuffle over a bit */
+const ELBOW = new Set(['idle', 'phone', 'wait', 'wait_order', 'talk', 'drink', 'cheer', 'spectate']);
 export class Sim {
   st: GameState;
   rng: RNG;
@@ -156,8 +162,8 @@ export class Sim {
         if (sp.kind !== 'staff') return;
         // the strip behind the counter, open at its ends whichever way it's turned
         for (let u = o.type === 'pizza_counter' ? sp.x - 0.5 : 0.2; u < def.w; u += 0.25) {
-          const w = localToWorldXZ(objPlacement(o, def), u, sp.z), x = Math.floor(w.x / 0.5), z = Math.floor(w.z / 0.5);
-          if (this.nav.inside(x, z) && isOwned(this.st, w.x, w.z)) this.nav.blocked[z * this.nav.w + x] = 0;
+          for (let v = sp.z; v > 0.1; v -= 0.5) { const w = localToWorldXZ(objPlacement(o, def), u, v), x = Math.floor(w.x / 0.5), z = Math.floor(w.z / 0.5);
+          if (this.nav.inside(x, z) && isOwned(this.st, w.x, w.z)) { this.nav.blocked[z * this.nav.w + x] = 0; this.nav.staffOnly[z * this.nav.w + x] = 1; } }
         }
       });
     }
@@ -518,9 +524,15 @@ export class Sim {
           }
           if (blocked) ai.stuck += dt;
         }
+        // shoulders have width: keep them clear of furniture and walls (but let people reach the spot they're going to)
+        if (!last || d > 0.45) {
+          const [ex, ez] = ai.vip ? [a.x, a.z] : this.elbows(a, dt), [qx, qz] = this.nav.clearOf(ex, ez, 0.33), m = Math.hypot(qx - a.x, qz - a.z), most = Math.min(1, (1.6 * dt) / Math.max(1e-6, m));
+          const wx = a.x + (qx - a.x) * most, wz = a.z + (qz - a.z) * most;
+          if (m > 1e-4 && free(wx, wz)) { a.x = wx; a.z = wz; }
+        }
         a.yaw = dampAngle(a.yaw, Math.atan2(vx, vz), 9, dt);
         // pushed off course and sliding along a wall: plan again from here
-        if (this.nav.cuts(px, pz, nx, nz)) { ai.graze = (ai.graze ?? 0) + dt; if (ai.graze > 0.5) { ai.graze = 0; const n = a.path.length, p = this.nav.findPath(a.x, a.z, a.path[n - 2], a.path[n - 1]); if (p) { a.path = p; a.pathIdx = 0; } } }
+        if (this.nav.cuts(px, pz, nx, nz)) { ai.graze = (ai.graze ?? 0) + dt; if (ai.graze > 0.5) { ai.graze = 0; const n = a.path.length, p = this.nav.findPath(a.x, a.z, a.path[n - 2], a.path[n - 1], undefined, a.kind === 'staff'); if (p) { a.path = p; a.pathIdx = 0; } } }
         if (blocked || a.speed < 0.15) ai.stuck += dt; else ai.stuck = Math.max(0, ai.stuck - dt);
         if (a.anim !== 'walk') { a.anim = 'walk'; }
         // watchdog: walking but not getting anywhere (wedged on a corner or in a crowd)
@@ -530,10 +542,39 @@ export class Sim {
       } else {
         a.speed += (0 - a.speed) * clamp(dt * 6, 0, 1);
         if (a.speed < 0.02) a.speed = 0;
+        if (a.visible && ELBOW.has(a.anim) && ai.lockY === null && !ai.vip) this.makeRoom(a, dt);
       }
       if (ai.lockY !== null) a.y = ai.lockY;
       else if (a.anim !== 'climb') { const fy = this.nav.heightAt(a.x, a.z); a.y += (fy - a.y) * clamp(dt * 10, 0, 1); }
     }
+  }
+
+  /** Walking right through somebody isn't on: ease past them instead. */
+  private elbows(a: Agent, dt: number): [number, number] {
+    const cx = Math.floor(a.x), cz = Math.floor(a.z); let px = 0, pz = 0;
+    for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) for (const id of this.hash.get(((cx + ox) << 16) ^ (cz + oz)) ?? []) {
+      if (id === a.id) continue; const b = this.byId.get(id)!, ex = a.x - b.x, ez = a.z - b.z, d = Math.hypot(ex, ez); if (d > 0.42 || d < 1e-3 || Math.abs(b.y - a.y) > 0.6) continue;
+      // round them, always to the same side, so nobody dances
+      const w = (0.42 - d) / 0.42; px += (ex / d - ez / d * 0.7) * w; pz += (ez / d + ex / d * 0.7) * w;
+    }
+    const l = Math.hypot(px, pz); if (l < 1e-3) return [a.x, a.z];
+    const s = Math.min(1, l * 2.4) * 0.9 * dt / l; return [a.x + px * s, a.z + pz * s];
+  }
+  /** Two people standing on the same spot shuffle apart. */
+  private makeRoom(a: Agent, dt: number) {
+    const ai = a.ai as AgentAI, want = ai.shuffle ? 0.56 : 0.4;
+    let px = 0, pz = 0;
+    const cx = Math.floor(a.x), cz = Math.floor(a.z);
+    for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) for (const id of this.hash.get(((cx + ox) << 16) ^ (cz + oz)) ?? []) {
+      const b = id === a.id ? null : this.byId.get(id)!; if (!b || b.anim === 'walk' || b.path.length || Math.abs(b.y - a.y) > 0.5) continue;
+      let ex = a.x - b.x, ez = a.z - b.z, d = Math.hypot(ex, ez); if (d > want) continue;
+      if (d < 0.02) { const t = a.id * 2.4; ex = Math.cos(t); ez = Math.sin(t); d = 1; }
+      px += ex / d; pz += ez / d;
+    }
+    const l = Math.hypot(px, pz); if (l < 0.05) { ai.shuffle = false; return; }
+    ai.shuffle = true;
+    const s = (0.42 * dt) / l, [nx, nz] = this.nav.clearOf(a.x + px * s, a.z + pz * s, 0.23);
+    if (Math.hypot(nx - a.x, nz - a.z) < 0.1 && this.nav.walkableW(nx, nz) && !this.nav.cuts(a.x, a.z, nx, nz)) { a.x = nx; a.z = nz; }
   }
 
   /** Step a wedged agent to the centre of the nearest free nav cell and drop its path so it re-plans. */

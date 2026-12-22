@@ -17,7 +17,7 @@ import { OBJ_BY_ID, onShelf } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { CLASS_BY_ID, SCENARIO_BY_ID } from '../content/progression';
 import { activeMembers } from './progress';
-import { isOwned, spotWorld, entrancePoints, zoneAt, type SpotW } from './layout';
+import { isOwned, spotEntry, spotWorld, entrancePoints, zoneAt, type SpotW } from './layout';
 import { mingle, pizza } from './social';
 import { afterVisit, beforeScore, crave, dayPassFor, faceDid, greet, menuWorth, partyDid, rule, served, uncrave, town } from './town';
 import { restock, shop } from './shop';
@@ -54,8 +54,9 @@ export function* walkTo(sim: Sim, a: Agent, x: number, z: number, timeout = 90, 
   if (Math.hypot(a.x - x, a.z - z) < Math.max(0.2, tol)) { ai.arrived = true; return true; }
   ai.arrived = false;
   ai.goal = { x, z };
+  if (ai.exit) yield* getUp(sim, a);
   if (!sim.nav.walkableW(a.x, a.z)) sim.unstick(a);
-  const path = sim.nav.findPath(a.x, a.z, x, z);
+  const staff = a.kind === 'staff', path = sim.nav.findPath(a.x, a.z, x, z, undefined, staff);
   if (!path) { ai.goal = null; return walkFailed(sim, a, x, z); }
   a.path = path; a.pathIdx = 0;
   setAnim(a, 'walk');
@@ -67,7 +68,7 @@ export function* walkTo(sim: Sim, a: Agent, x: number, z: number, timeout = 90, 
     if (ai.stuck > 2.2 || (!a.path.length && !ai.arrived)) {
       ai.stuck = 0;
       repaths++;
-      const p2 = sim.nav.findPath(a.x, a.z, x, z);
+      const p2 = sim.nav.findPath(a.x, a.z, x, z, undefined, staff);
       if (!p2 || repaths > 6) { a.path = []; ai.goal = null; setAnim(a, 'idle'); return walkFailed(sim, a, x, z); }
       a.path = p2; a.pathIdx = 0;
     }
@@ -110,6 +111,53 @@ export function* goSpot(sim: Sim, a: Agent, w: SpotW, opts: { approach?: number 
   const ok = yield* walkTo(sim, a, fx, fz);
   if (!ok) return false;
   yield* stepTo(sim, a, w.x, w.z, w.yaw, w.y);
+  return true;
+}
+/** Turn on the spot to face a new way before doing anything else. */
+function* turnTo(sim: Sim, a: Agent, yaw: number): G {
+  const d = Math.abs(angleDiff(a.yaw, yaw)); a.yaw = yaw; setAnim(a, 'idle');
+  if (d > 0.35) for (let t = 0; t < d / 3.6 + 0.12; t += sim.dt) yield;
+}
+/** Out of a seat, or off a machine, the way they came. */
+function* getUp(sim: Sim, a: Agent): G {
+  const ai = a.ai as AgentAI, e = ai.exit!; ai.exit = null;
+  if (Math.hypot(a.x - e.fx, a.z - e.fz) > 0.45) return; // picked up and put down somewhere else
+  ai.lockY = null; ai.stepping = { fx: a.x, fz: a.z, fy: a.y, tx: e.x, tz: e.z, ty: sim.nav.heightAt(e.x, e.z), t: 0, dur: clamp(Math.hypot(e.x - a.x, e.z - a.z) / 0.8, 0.45, 1.4) };
+  // off a chair that's pulled in to a table, slide out sideways before standing up
+  const slide = e.chair ? ai.stepping.dur * 0.55 : 0; if (!slide) setAnim(a, 'idle'); a.speed = 0.5;
+  while (ai.stepping) { if (slide && ai.stepping.t > slide) setAnim(a, 'idle'); yield; }
+  setAnim(a, 'idle');
+}
+/** Stand at a counter until served: two places at the front, then others behind, moving up as they free. */
+export function* atCounter(sim: Sim, a: Agent, o: PlacedObject, anim: AnimKind, done: () => boolean, timeout: number, look = false): G<boolean> {
+  const ai = a.ai as AgentAI, key = (k: number) => `o${o.id}:w${k}`, end = sim.time + timeout;
+  let at = -1;
+  const place = (k: number) => { const w = spotWorld(o, k % 2), b = Math.floor(k / 2) * 0.72; return { x: w.x - Math.sin(w.yaw) * b, z: w.z - Math.cos(w.yaw) * b, yaw: w.yaw }; };
+  const free = (k: number) => { const r = sim.reservations.get(key(k)), p = place(k); return (r === undefined || r === a.id || !sim.byId.has(r)) && sim.nav.walkableW(p.x, p.z); };
+  while (!done()) {
+    if (sim.time > end) break;
+    let k = 0; while (k < 10 && k !== at && !free(k)) k++;
+    if (k !== at) {
+      if (at >= 0) sim.release(key(at), a.id); at = k; sim.reserve(key(k), a.id);
+      const p = place(k); a.look = null; yield* walkTo(sim, a, p.x, p.z, 40);
+      a.yaw = p.yaw; ai.arrived = true; continue;
+    }
+    setAnim(a, anim); if (look) a.look = { x: a.x + Math.sin(a.yaw) * 2, y: 1.4, z: a.z + Math.cos(a.yaw) * 2 };
+    yield;
+  }
+  a.look = null; if (at >= 0) sim.release(key(at), a.id);
+  return done();
+}
+/** Lower themselves into a seat (or step up to a machine) from the place beside it, already facing the right way. */
+function* takePlace(sim: Sim, a: Agent, w: SpotW, e: { x: number; z: number; chair?: boolean }, anim: AnimKind, variant?: number): G<boolean> {
+  if (!(yield* walkTo(sim, a, e.x, e.z))) return false;
+  const ai = a.ai as AgentAI, sit = w.kind === 'sit';
+  yield* turnTo(sim, a, w.yaw);
+  const d = Math.hypot(w.x - a.x, w.z - a.z);
+  ai.stepping = { fx: a.x, fz: a.z, fy: a.y, tx: w.x, tz: w.z, ty: w.y ?? (sit ? sim.nav.heightAt(w.x, w.z) : sim.nav.heightAt(w.x, w.z)), t: 0, dur: clamp(d / 0.8, 0.45, 1.4) };
+  a.speed = 0.5; if (!sit) setAnim(a, 'walk');
+  while (ai.stepping) { if (sit && ai.stepping.t > ai.stepping.dur - 0.5 && a.anim !== anim) { a.seatH = w.h; setAnim(a, anim, variant); } yield; }
+  a.speed = 0; ai.exit = { ...e, fx: w.x, fz: w.z };
   return true;
 }
 export function* stepTo(sim: Sim, a: Agent, x: number, z: number, yaw: number, y?: number): G {
@@ -158,7 +206,7 @@ export function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: A
   const w = spotWorld(o, i);
   const ai = a.ai as AgentAI;
   if (opts.task) ai.task = opts.task;
-  const door = DOORWAY[o.type] ?? 0, ok = yield* goSpot(sim, a, w, { approach: -door });
+  const door = DOORWAY[o.type] ?? 0, entry = door ? null : spotEntry(sim.nav, o, i), ok = entry ? yield* takePlace(sim, a, w, entry, anim, opts.variant) : yield* goSpot(sim, a, w, { approach: -door });
   if (!ok || !sim.st.objects.includes(o)) { sim.release(key, a.id); return false; }
   if (w.kind === 'sit') { a.seatH = w.h; ai.lockY = sim.nav.heightAt(w.x, w.z); }
   if (w.y !== undefined) ai.lockY = w.y;
@@ -169,7 +217,8 @@ export function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: A
   const done = yield* act(sim, a, anim, sec, opts);
   ai.lockY = null;
   sim.release(key, a.id);
-  if (done && Math.hypot(a.x - w.x, a.z - w.z) < 0.4) {
+  if (done && ai.exit) yield* getUp(sim, a);
+  else if (done && Math.hypot(a.x - w.x, a.z - w.z) < 0.4) {
     // step back out to a walkable cell
     const back = sim.nav.nearestWalkable(w.x + Math.sin(w.yaw) * (door || 0.45), w.z + Math.cos(w.yaw) * (door || 0.45), 4);
     if (back) yield* stepTo(sim, a, (back[0] + 0.5) * 0.5, (back[1] + 0.5) * 0.5, a.yaw);
@@ -998,7 +1047,7 @@ export function* belayFor(sim: Sim, b: Agent, climber: Agent, w: ClimbWall, r: R
   const bi = b.ai as AgentAI;
   const f = wallFrame(w);
   const laneU = routeU(r);
-  const side = laneU > w.width / 2 ? -0.75 : 0.75;
+  const side = 0.55; // always the same side, so two belayers on neighbouring strips never share a spot
   const spot = wallBase(f, laneU + side, new V3(), Math.min(f.pl.d - f.baseZ - 0.3, standOff(f, laneU + side) + (WALL_BY_ID[w.type].discipline === 'lead' ? 0.95 : 0.65)));
   bi.task = `Belaying ${(climber.ai as AgentAI).person?.name ?? ''}`;
   if (!b.harness) { yield* act(sim, b, 'harness', 3); b.harness = true; }
@@ -1170,11 +1219,7 @@ function* cafe(sim: Sim, a: Agent, p: Person, v: Visit): G {
   if (d.queue.length > 4) { sat(v, 'queue', -0.02); v.hunger = 0.1; return; }
   ai.task = 'Queuing at the café';
   d.queue.push(a.id);
-  const w = spotWorld(o, d.queue.length % 2);
-  yield* goSpot(sim, a, w);
-  ai.arrived = true;
-  setAnim(a, 'wait');
-  const ok = yield* waitUntil(sim, () => d.serving === a.id && d.serveT >= 4, 50);
+  const ok = yield* atCounter(sim, a, o, 'wait', () => d.serving === a.id && d.serveT >= 4, 50);
   const qi = d.queue.indexOf(a.id); if (qi >= 0) d.queue.splice(qi, 1);
   if (d.serving === a.id) d.serving = -1;
   if (!ok) { sat(v, 'queue', -0.05); return; }

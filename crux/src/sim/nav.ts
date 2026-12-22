@@ -41,6 +41,10 @@ export class NavGrid {
   /** blocks between cell (x,z) and (x,z+1) */
   bz: Uint8Array;
   density: Float32Array;    // agents per nav cell (smoothed)
+  /** the strip behind a counter: fine for whoever works there, no short cut for anyone else */
+  staffOnly: Uint8Array;
+  /** exact outlines of everything solid, so a body keeps its width clear of them (x0, z0, x1, z1) */
+  private solids: number[][] = []; private near = new Map<number, number[][]>();
   private g: Float32Array; private came: Int32Array; private stamp: Uint32Array; private closed: Uint32Array; private cur = 1;
   private heap: Heap;
   version = 0;
@@ -49,11 +53,34 @@ export class NavGrid {
     this.w = Math.round(lotW / NAV_RES); this.h = Math.round(lotH / NAV_RES);
     const n = this.w * this.h;
     this.blocked = new Uint8Array(n); this.cost = new Float32Array(n); this.floorY = new Float32Array(n);
-    this.bx = new Uint8Array(n); this.bz = new Uint8Array(n); this.density = new Float32Array(n);
+    this.bx = new Uint8Array(n); this.bz = new Uint8Array(n); this.density = new Float32Array(n); this.staffOnly = new Uint8Array(n);
     this.g = new Float32Array(n); this.came = new Int32Array(n); this.stamp = new Uint32Array(n); this.closed = new Uint32Array(n);
     this.heap = new Heap(n);
   }
-  clear() { this.blocked.fill(0); this.cost.fill(0); this.floorY.fill(0); this.bx.fill(0); this.bz.fill(0); this.version++; }
+  clear() { this.blocked.fill(0); this.cost.fill(0); this.floorY.fill(0); this.bx.fill(0); this.bz.fill(0); this.staffOnly.fill(0); this.solids = []; this.near.clear(); this.version++; }
+  addSolid(x0: number, z0: number, x1: number, z1: number) {
+    const s = [Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]; this.solids.push(s);
+    for (let z = Math.floor(s[1] - 0.4); z <= Math.floor(s[3] + 0.4); z++) for (let x = Math.floor(s[0] - 0.4); x <= Math.floor(s[2] + 0.4); x++) { const k = z * 4096 + x; let l = this.near.get(k); if (!l) this.near.set(k, (l = [])); l.push(s); }
+  }
+  /** Where somebody of this radius ends up if they can't be inside anything: shoved out sideways, never through a wall. */
+  clearOf(x: number, z: number, r: number): [number, number] {
+    let nx = x, nz = z;
+    for (let pass = 0; pass < 2; pass++) {
+      const l = this.near.get(Math.floor(nz) * 4096 + Math.floor(nx)); if (!l) break;
+      let px = 0, pz = 0, n = 0;
+      for (const s of l) {
+        const cx = Math.max(s[0], Math.min(s[2], nx)), cz = Math.max(s[1], Math.min(s[3], nz)), dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz);
+        if (d >= r) continue;
+        if (d > 1e-4) { px += (dx / d) * (r - d); pz += (dz / d) * (r - d); n++; continue; }
+        // right inside: out by the nearest side
+        const e = [nx - s[0], s[2] - nx, nz - s[1], s[3] - nz], i = e.indexOf(Math.min(...e));
+        if (i < 2) px += (i ? 1 : -1) * (e[i] + r); else pz += (i === 3 ? 1 : -1) * (e[i] + r); n++;
+      }
+      if (!n) break;
+      nx += px; nz += pz;
+    }
+    return [nx, nz];
+  }
   idx(x: number, z: number) { return z * this.w + x; }
   cellOf(wx: number, wz: number) { return [Math.floor(wx / NAV_RES), Math.floor(wz / NAV_RES)] as const; }
   inside(x: number, z: number) { return x >= 0 && z >= 0 && x < this.w && z < this.h; }
@@ -125,7 +152,7 @@ export class NavGrid {
   }
 
   /** A* path in world coordinates (flattened x,z pairs). Returns null if unreachable. */
-  findPath(sx: number, sz: number, tx: number, tz: number, maxNodes = 30000): number[] | null {
+  findPath(sx: number, sz: number, tx: number, tz: number, maxNodes = 30000, staff = false): number[] | null {
     const s = this.nearestWalkable(sx, sz, 4), t = this.nearestWalkable(tx, tz, 6);
     if (!s || !t) return null;
     const W = this.w;
@@ -153,7 +180,7 @@ export class NavGrid {
         if (!this.canStep(x, z, dx, dz)) continue;
         const m = n + dz * W + dx;
         if (this.closed[m] === cur) continue;
-        const step = (dx && dz ? Math.SQRT2 : 1) * (1 + this.cost[m] + this.density[m] * 0.6);
+        const step = (dx && dz ? Math.SQRT2 : 1) * (1 + this.cost[m] + this.density[m] * 0.6 + (staff || !this.staffOnly[m] ? 0 : 30));
         const ng = gn + step;
         if (this.stamp[m] !== cur || ng < this.g[m]) {
           this.stamp[m] = cur; this.g[m] = ng; this.came[m] = n;

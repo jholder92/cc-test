@@ -22,6 +22,7 @@ import * as T from './training';
 import { ClimbAnimator, buildClimbGeom, type ClimbGeom } from './climbPose';
 import { GROUND_PHASES, UNTIED, type Agent } from '../sim/agentTypes';
 import type { ClimbWall } from '../sim/types';
+import type { Solid } from '../climbing/elbowRoom';
 import { wallFrame, wallLocalToWorld } from '../climbing/wallFrame';
 import { CLIP_IN, CLIP_OUT, GATE_NEAR, gateLoop, gatePose, gateStand } from '../climbing/belayGate';
 
@@ -31,6 +32,10 @@ export interface CharacterWorld {
   agent(id: number): Agent | undefined;
   /** hips of someone else in the scene */
   hips?(id: number): V3 | null;
+  /** standing height of the floor */
+  floor?(x: number, z: number): number;
+  /** what else is in the way beside a wall, and a number that changes with the layout */
+  solid?(wallId: number): Solid; layout?: number;
   time: number;
   shadow?: ShadowGenerator;
 }
@@ -49,6 +54,9 @@ const GRIP: Record<string, [number, number]> = {
   podium: [0.9, 0.9], highfive: [0.3, 0], restock: [0.4, 0.55], chant: [0.95, 0.95], film: [0.55, 0.75], boom: [0.95, 0.95], sign: [0.7, 0.8], pizza: [0.35, 0.35], shoes: [0.6, 0.6], harness: [0.75, 0.75],
 };
 
+/** standing about: if they're on the move, their legs should be too */
+const STANDING = new Set(['walk', 'idle', 'phone', 'wait', 'wait_order', 'talk', 'drink', 'cheer', 'spectate']);
+const FLOOR = new Set([...STANDING, 'belay', 'instruct', 'film', 'chant', 'boom', 'highfive', 'selfie', 'mime', 'wave', 'inspect']);
 const TOWELS: [number, number, number][] = [[0.88, 0.86, 0.8], [0.13, 0.4, 0.42], [0.75, 0.42, 0.2]];
 export class CharacterView {
   rig: Rig;
@@ -63,7 +71,7 @@ export class CharacterView {
   private inertia = new Inertia();
   private curKey = ''; private held: Agent['carry'] = 'none';
   private phase = 0;
-  private geom: ClimbGeom | null = null;
+  private geom: ClimbGeom | null = null; private geomWas = '';
   private gear = new Map<string, Prop>();
   private lastT = 0;
   private skip = 0; private gateV = 0; private lastSess: object | null = null;
@@ -209,7 +217,7 @@ export class CharacterView {
     const ph = sess?.phase, ground = !!ph && GROUND_PHASES.has(ph);
 
     // ---------- which activity is this, and how gently should it take over
-    let key = a.anim === 'idle' || a.anim === 'walk' ? (this.moving ? 'walk' : 'stand' + (a.anim === 'idle' ? a.animVar % 4 : 0)) : a.anim + ':' + (a.anim === 'talk' || a.anim === 'belay' || a.anim === 'sit' ? a.animVar : a.animVar % 8);
+    let key = a.anim === 'idle' || a.anim === 'walk' || (this.moving && STANDING.has(a.anim)) ? (this.moving ? 'walk' : 'stand' + (a.anim === 'idle' ? a.animVar % 4 : 0)) : a.anim + ':' + (a.anim === 'talk' || a.anim === 'belay' || a.anim === 'sit' ? a.animVar : a.animVar % 8);
     if (ph) key = ground ? 'g:' + ph : ph === 'fall' || ph === 'jump' ? 'f' : ph === 'land' ? 'land' : ph === 'take' || ph === 'hang' || ph === 'lower' ? 'rope' : ph === 'rest' ? 'rest' + (Math.floor((sess!.t + this.seed) / 2.5) % 2) : 'wall';
     const start = key !== this.curKey || a.carry !== this.held; // picking something up or putting it down moves the arms too
     this.held = a.carry;
@@ -233,8 +241,8 @@ export class CharacterView {
       const wall = world.wall(sess.wallId), route = wall?.routes.find((r) => r.id === sess.routeId);
       grip = [0.62, 0.62];
       if (wall && route) {
-        const fr = wallFrame(wall), gk = `${route.id}.${route.rev ?? 0}|${fr.key}`;
-        if (!this.geom || this.geom.key !== gk) { this.geom = buildClimbGeom(fr, route); this.climb.hasPelvis = false; }
+        const fr = wallFrame(wall), gk = `${route.id}.${route.rev ?? 0}|${fr.key}|${world.layout ?? 0}`;
+        if (!this.geom || this.geom.key !== gk) { this.geom = buildClimbGeom(fr, route, world.solid?.(sess.wallId)); if (this.geom.key !== this.geomWas) this.climb.hasPelvis = false; this.geomWas = this.geom.key; this.geom.key = gk; }
         const g = this.geom;
         rx = g.root.x; ry = g.root.y; rz = g.root.z; yaw = g.yaw;
         this.climb.pose(rig, sess, g, world.time, this.seed, this.ability, dt);
@@ -285,7 +293,7 @@ export class CharacterView {
         else if (key === 'f') grip = [0.1, 0.1];
       } else P.poseIdle(rig, ctx);
     } else {
-      this.geom = null;
+      this.geom = null; this.geomWas = '';
       if (a.look) ctx.look = this.toLocal(a.look, rx, ry, rz, yaw);
       switch (key === 'walk' ? 'walk' : a.anim) {
         case 'walk': ctx.phase = this.phase; if (this.moving) P.poseWalk(rig, ctx); else P.poseIdle(rig, ctx); break;
@@ -357,6 +365,7 @@ export class CharacterView {
     }
     this.inertia.apply(rig, dt);
     if ((key === 'f' || key === 'land') && !sess!.drop && this.geom) rig.keepAbove(this.geom.root.y - ry);
+    else if (!sess && world.floor && FLOOR.has(a.anim) && a.y < 0.8) this.tread(dt, world.floor, rx, ry, rz, yaw);
     this.inertia.settleHead(rig, dt, ph && !ground ? 9 : 7);
     this.inertia.record(rig, dt); if (onWall) this.climb.noteHands(rig);
     if (dt > 1e-4) {
@@ -375,6 +384,20 @@ export class CharacterView {
     this.dress(a, key, ctx, s, ground);
     this.face(dt, a, world.time, grip);
     this.writeBones(lod === 0 ? 0 : lod === 1 ? 2 : 6, onWall);
+  }
+
+  /** Each foot rests on whatever is under it, so people step up on to a mat rather than wading through its edge. */
+  private under = [0, 0];
+  private tread(dt: number, floor: (x: number, z: number) => number, rx: number, ry: number, rz: number, yaw: number) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), at = (x: number, z: number) => floor(rx + x * c + z * s, rz - x * s + z * c), here = floor(rx, rz);
+    let any = false;
+    for (const i of [0, 1]) {
+      const f = this.rig.wp[i ? B.footR : B.footL], h = Math.max(at(f.x, f.z - 0.04), at(f.x, f.z + 0.17));
+      // the swing foot is lifted well before the edge
+      const to = Math.max(h, this.moving && f.y > 0.13 ? at(f.x, f.z + 0.34) : 0), u = this.under[i];
+      this.under[i] = u + Math.max(-2.2 * dt, Math.min(3.4 * dt, to - u)); if (this.under[i] > 0.01 || here > 0.01) any = true;
+    }
+    if (any) this.rig.keepAbove(this.under[0] - ry, this.under[1] - ry);
   }
 
   /** What a belayer's hands should be doing, worked out from how the climber has actually moved. */
@@ -431,7 +454,7 @@ export class CharacterView {
     this.pos.to(_v.set(a.x, a.y, a.z), 13, dt);
     const v = Math.min(5, Math.hypot(p.x - ox, p.z - oz) / dt);
     this.v = damp(this.v, v, 14, dt);
-    this.moving = a.anim === 'walk' || a.anim === 'idle' ? (this.moving ? this.v > 0.09 : this.v > 0.2) : false;
+    this.moving = STANDING.has(a.anim) && a.belaying === undefined ? (this.moving ? this.v > 0.09 : this.v > 0.2) : false;
     this.phase = (this.phase + (dt * Math.PI * this.v) / P.strideOf(this.v, this.rig.layout.scaleY)) % (Math.PI * 2);
     // spring toward the wanted heading, limited to a natural turning speed
     // the chef turns to the oven to load and unload it

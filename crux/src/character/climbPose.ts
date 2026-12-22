@@ -14,6 +14,7 @@ import { Follow } from './motion';
 import { autoAnchor, boltAt, ropeAnchor } from '../climbing/anchors';
 import { gapTo, standBase } from '../climbing/clearance';
 import { holdReach } from '../climbing/moulds';
+import { elbowRoom, squeeze, type ElbowRoom, type Solid } from '../climbing/elbowRoom';
 import { AXE, iceBump } from '../climbing/special';
 
 export interface ClimbGeom {
@@ -26,11 +27,12 @@ export interface ClimbGeom {
   qd: V3[];                        // quickdraws (lead): where the rope runs
   laneU: number;
   top: V3;                         // where the rope turns at the top
+  room: ElbowRoom | null;          // how much space there is either side
 }
 
 const WUP = new V3(0, 1, 0);
 
-export function buildClimbGeom(frame: WallFrame, route: Route): ClimbGeom {
+export function buildClimbGeom(frame: WallFrame, route: Route, solid?: Solid): ClimbGeom {
   const hp: V3[] = [], hn: V3[] = [], hu: V3[] = [];
   for (const h of route.holds) {
     const n = wallNormal(frame, h.u, h.s);
@@ -44,7 +46,7 @@ export function buildClimbGeom(frame: WallFrame, route: Route): ClimbGeom {
   const anchor = wallPoint(frame, laneU, frame.length - 0.15).addScaled(wallNormal(frame, laneU, frame.length - 0.15), 0.08);
   const qd = route.quickdraws.map((s) => boltAt(frame, laneU + 0.18, s).rope);
   const top = frame.def.discipline === 'autobelay' ? autoAnchor(frame, laneU) : ropeAnchor(frame, laneU);
-  return { key: `${route.id}.${route.rev ?? 0}|${frame.key}`, frame, route, hp, hn, hu, root, yaw: wallFacingYaw(frame), anchor, qd, laneU, top };
+  return { key: `${route.id}.${route.rev ?? 0}|${frame.key}`, frame, route, hp, hn, hu, root, yaw: wallFacingYaw(frame), anchor, qd, laneU, top, room: solid ? elbowRoom(frame, laneU, solid) : null };
 }
 
 export class ClimbAnimator {
@@ -297,11 +299,14 @@ export class ClimbAnimator {
     // smooth pelvis over time to absorb discontinuities
     if (!live) { this.fPel.snap(pel); this.hasPelvis = true; }
     else pel.copy(this.fPel.to(pel, dyn ? 20 : 11, dt));
+    // lean out as far as it takes for elbows, knees and face to clear the panels (measured on the pose just gone)
+    if (live) { this.ease.scale(Math.exp(-1.2 * dt)); if (this.ease.len() > 0.3) this.ease.scale(0.3 / this.ease.len()); pel.add(this.easeF.to(this.ease, 9, dt)); } else { this.ease.set(0, 0, 0); this.easeF.snap(this.ease); }
     // the limb on the move lets go of the body gradually, and takes its weight again gradually
     const held = (l: number) => (free[l] || l === off1 ? 0 : l !== moving ? 1 : failing ? 1 - smooth(mt / 0.2) : Math.max(1 - smooth(mt / 0.2), smooth((mt - 0.6) / 0.38)));
     if (!live) this.hipS.s = this.headS.s = Math.max(0.5, (r.holds[Math.max(0, this.c[0])]?.s ?? 1.5) - 0.3);
     const thick = ice ? 0.13 : 0, up0 = new V3();
     const clear = (at: V3, room: number, hint: { s: number }) => { const q = gapTo(g.frame, at, hint); if (q.d < room) pel.addScaled(q.n, (room - q.d) * 0.9); };
+    const between = (at: V3, breadth: number) => { if (g.room) pel.addScaled(g.room.along, squeeze(g.room, at, breadth)); };
     // never let smoothing pull a gripping hand off its hold, nor a foot off what it's standing on,
     // and keep hips and head on this side of the panels
     for (let round = 0; round < 4; round++) {
@@ -314,6 +319,7 @@ export class ClimbAnimator {
       up0.copy(hands).sub(pel).normalize().lerp(up, 0.5).normalize();
       clear(pel, 0.175 * s + thick, this.hipS);
       clear(pel.clone().addScaled(up0, 0.68 * s), 0.235 * s + thick, this.headS);
+      between(pel, 0.2 * s); between(pel.clone().addScaled(up0, 0.45 * s), shW + 0.06 * s);
       bodyUp.copy(up0);
     }
     this.pelvisW.copy(pel);
@@ -358,7 +364,7 @@ export class ClimbAnimator {
       // hands turn onto the next hold rather than snapping round to it
       if (live) { fingers.copy(this.fFing[l].to(fingers, 15, dt)).normalize(); palm.copy(this.fPalm[l].to(palm, 15, dt)).normalize(); } else { this.fFing[l].snap(fingers); this.fPalm[l].snap(palm); }
       const pole = up.clone().scale(-0.8).addScaled(right, side * (0.55 + overhang * 0.3)).addScaled(n, 0.35 - overhang * 0.2);
-      rig.armIK(side, this.toLocal(g, tgt, tl), this.dirLocal(g, pole), this.dirLocal(g, fingers), this.dirLocal(g, palm));
+      this.keepOff(rig, g, l, pole, dt, live, (q) => rig.armIK(side, this.toLocal(g, tgt, tl), this.dirLocal(g, q), this.dirLocal(g, fingers), this.dirLocal(g, palm)));
       this.handW[l].copy(tgt);
     }
     for (let l = 2; l < 4; l++) {
@@ -374,7 +380,7 @@ export class ClimbAnimator {
       if (live) toe.copy(this.fToe[l - 2].to(toe, 15, dt)).normalize(); else this.fToe[l - 2].snap(toe);
       // knees point out to the side and toward the wall (hips turned out), never behind the climber
       const pole = n.clone().scale(-0.3).addScaled(right, side * 0.9).addScaled(up, 0.3 + overhang * 0.3);
-      rig.legIK(side, this.toLocal(g, tgt, tl), this.dirLocal(g, pole), this.dirLocal(g, toe), this.dirLocal(g, up.clone().addScaled(n, 0.4).normalize()));
+      this.keepOff(rig, g, l, pole, dt, live, (q) => rig.legIK(side, this.toLocal(g, tgt, tl), this.dirLocal(g, q), this.dirLocal(g, toe), this.dirLocal(g, up.clone().addScaled(n, 0.4).normalize())));
     }
     // ---------- head ----------
     let lookW: V3;
@@ -390,10 +396,39 @@ export class ClimbAnimator {
     const ld = V3.sub(lookW, headW, new V3()).normalize();
     if (live) ld.copy(this.fLook.to(ld, 8, dt)); else this.fLook.snap(ld);
     rig.look(this.dirLocal(g, ld), 1, this.dirLocal(g, chestUp.clone()));
+    // face and forehead
+    const skull = rig.wp[B.head], face = this.dirLocal(g, n).scale(-0.1 * s);
+    for (const [y, f, room] of [[0.1, 1, 0.045], [0.17, 0.3, 0.05], [0.09, 0, 0.12]]) {
+      const e = gapTo(g.frame, this.toWorld(g, new V3(0, y * s, 0).applyQ(rig.wr[B.head]).add(skull).addScaled(face, f)), this.headS), need = room * s - e.d;
+      if (need > 0) this.ease.addScaled(e.n, need * Math.min(1, dt * 14));
+    }
     this.vel.copy(this.fPel.v);
     this.lastPhase = ph;
     return res;
   }
+
+  /** Knees and elbows bend whichever way there's room: out from the panel, and in from whatever is beside it. */
+  private ease = new V3(); private easeF = new Follow();
+  private fallS: { s: number }[] | null = null;
+  private shove = [new V3(), new V3(), new V3(), new V3()]; private limbS = [1, 1, 1, 1].map((s) => ({ s }));
+  private keepOff(rig: Rig, g: ClimbGeom, l: number, pole: V3, dt: number, live: boolean, solve: (pole: V3) => void) {
+    const v = this.shove[l], mid = [B.foreL, B.foreR, B.shinL, B.shinR][l], s = rig.layout.scaleY, room = (l > 1 ? 0.075 : 0.05) * s, q = new V3(), root = rig.wp[mid - 1], end = rig.wp[mid + 1];
+    if (live) v.scale(Math.exp(-2.5 * dt)); else { v.set(0, 0, 0); this.limbS[l].s = this.hipS.s + (l > 1 ? -0.3 : 0.6); }
+    for (let it = 0; it < 5; it++) {
+      solve(q.copy(pole).add(v));
+      let most = 0; const push = new V3();
+      // the joint itself, and half way along each bone
+      for (const [a, b, k] of [[rig.wp[mid], rig.wp[mid], 0], [root, rig.wp[mid], 0.6], [rig.wp[mid], end, 0.5]] as const) {
+        const w = this.toWorld(g, q.copy(a).lerp(b, k)), e = gapTo(g.frame, w, this.limbS[l]), need = room * (k ? 0.75 : 1) - e.d;
+        if (need > 0) { push.addScaled(e.n, need); most = Math.max(most, need); }
+        const side = g.room ? squeeze(g.room, w, room) : 0; if (side) { push.addScaled(g.room!.along, side); most = Math.max(most, Math.abs(side)); }
+      }
+      if (most < 0.004) break;
+      if (it === 4) { this.ease.addScaled(push, Math.min(1, dt * 14)); break; }
+      v.addScaled(push, 6.5); if (v.len() > 3.2) v.scale(3.2 / v.len());
+    }
+  }
+  private toWorld(g: ClimbGeom, p: V3) { const cy = Math.cos(g.yaw), sy = Math.sin(g.yaw); return new V3(p.x * cy + p.z * sy + g.root.x, p.y + g.root.y, -p.x * sy + p.z * cy + g.root.z); }
 
   private load = 0;
   /** Campus board: feet off, hanging plumb from the top hand and driving up off the lower one. */
@@ -473,7 +508,7 @@ export class ClimbAnimator {
     if (this.lastPhase !== ph && !(ph === 'land' && this.landFromRope && this.lastPhase === 'land')) {
       if (ph !== 'land') { this.landFromRope = false; for (const k of [0, 1]) this.letGoAt[k].copy(this.handAt[k]); this.released.copy(this.pelvisW.lenSq() > 0 ? this.pelvisW : g.root.clone().addScaled(WUP, 1.5)); sess.releaseY = this.released.y; }
       else { this.released.copy(this.pelvisW); for (const v of this.letGoAt) v.set(0, 0, 0); }
-      this.lastPhase = ph;
+      this.lastPhase = ph; this.fallS = null; this.wallS = clamp(this.released.y - g.root.y, 0.3, g.frame.length);
     }
     if (sess.drop && ph !== 'land') { this.poseDrop(rig, sess, g, seed); return; }
     const n = wallNormal(g.frame, g.laneU, 1);
@@ -517,6 +552,13 @@ export class ClimbAnimator {
         const from = this.released.y - 4.905 * T * T; if (from < pel.y) pel.y = lerp(from, pel.y, smooth(lt / 0.55));
       }
     }
+    // whatever the wall does below them (a slab, a volume, the next wall along), come down in front of it
+    if (!this.fallS) this.fallS = [0, 0, 0, 0, 0, 0].map(() => ({ s: Math.max(0.4, this.wallS) }));
+    for (let it = 0; it < 2; it++) [[-0.42, 0.2, 0], [0, 0.22, 0], [0.6, 0.2, 0], [-0.2, 0.1, 0.12 + 0.36 * crouch], [-0.55, 0.1, 0.12 + 0.2 * crouch], [-0.84, 0.09, 0.2]].forEach(([dy, room, front], i) => {
+      const at = pel.clone().addScaled(WUP, dy * s).addScaled(fwd, front * s); if (at.y < floorY + 0.1) return;
+      const e = gapTo(g.frame, at, this.fallS![i]), need = room * s - e.d; if (need > 0) pel.addScaled(n, need / Math.max(0.35, e.n.dot(n)));
+      if (g.room) pel.addScaled(g.room.along, squeeze(g.room, at, 0.26 * s));
+    });
     if (ph !== 'land') { sess.landX = pel.x; sess.landZ = pel.z; } else sess.landX = undefined;
     this.pelvisW.copy(pel); this.fPel.snap(pel); this.vel.set(0, 0, 0);
     const lean = crouch * 0.55 * (1 - back) - back * 0.85;

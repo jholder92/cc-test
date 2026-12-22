@@ -4,10 +4,9 @@ import type { Agent } from './agentTypes';
 import type { Sim, AgentAI, Visit } from './sim';
 import type { Person, PlacedObject } from './types';
 import { OBJ_BY_ID } from '../content/objects';
-import { spotWorld } from './layout';
 import { clamp } from '../util/math';
 import { crave, faceDid, menuWorth, served, uncrave } from './town';
-import { LAST_ORDERS, act, faceTo, goSpot, rest, sat, setAnim, thought, useSpot, waitUntil, walkTo, type G } from './behaviours';
+import { LAST_ORDERS, act, atCounter, faceTo, rest, sat, setAnim, thought, useSpot, walkTo, type G } from './behaviours';
 
 export interface Huddle { x: number; z: number; members: number[]; until: number; speaker: number; turn: number; laugh: number }
 
@@ -105,13 +104,7 @@ export function* pizza(sim: Sim, a: Agent, p: Person, v: Visit): G {
   if (sim.rng.next() > Math.exp(-Math.max(0, price / (9 * menuWorth(sim, 'pizza')) - 1) * 1.3 * p.priceSens)) { thought(a, v, 'The pizza costs a lot.'); v.hunger = 0.1; return; }
   d.queue.push(a.id);
   ai.task = 'Ordering a pizza';
-  const w = spotWorld(o, d.queue.length % 2);
-  yield* goSpot(sim, a, w);
-  ai.arrived = true;
-  setAnim(a, 'wait_order');
-  a.look = { x: w.x - Math.sin(w.yaw) * -2, y: 1.4, z: w.z - Math.cos(w.yaw) * -2 };
-  const ok = yield* waitUntil(sim, () => d.serving === a.id && d.serveT >= 9, 80);
-  a.look = null;
+  const ok = yield* atCounter(sim, a, o, 'wait_order', () => d.serving === a.id && d.serveT >= 9, 80, true);
   const qi = d.queue.indexOf(a.id); if (qi >= 0) d.queue.splice(qi, 1);
   if (d.serving === a.id) d.serving = -1;
   if (!ok) { sat(v, 'queue', -0.04); return; }

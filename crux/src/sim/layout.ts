@@ -222,6 +222,27 @@ export function exteriorEdges(st: GameState) {
 }
 
 /** Rebuild navigation from the current layout. Outside the building is walkable only near the entrance. */
+/** The parts of an object nobody can stand in, in its own coordinates. Counters leave the strip behind them for whoever serves. */
+function solidParts(def: ObjDef): [number, number, number, number][] {
+  const at = def.spots.find((q) => q.kind === 'staff'), m = 0.05;
+  if (!at) return [[m, m, def.w - m, def.d - m]];
+  const front: [number, number, number, number] = [m, Math.min(def.d - 0.3, at.z + 0.24), def.w - m, def.d - m];
+  return def.id === 'pizza_counter' ? [front, [m, m, at.x - 0.55, def.d - m]] : [front];
+}
+
+/** Where to stand just before taking a place, and just after leaving it: in front of a bench, beside a chair that's
+ *  pulled up to a table, behind whoever is using a machine. Null if the place is out in the open anyway. */
+const CHAIRS = new Set(['table', 'cowork', 'staff_table', 'office_desk']);
+export function spotEntry(nav: NavGrid, o: PlacedObject, i: number): { x: number; z: number; chair?: boolean } | null {
+  const w = spotWorld(o, i), fx = Math.sin(w.yaw), fz = Math.cos(w.yaw), sx = fz, sz = -fx;
+  if (w.kind !== 'sit' && nav.walkableW(w.x, w.z)) return null;
+  const at = (f: number, s: number) => ({ x: w.x + fx * f + sx * s, z: w.z + fz * f + sz * s });
+  const seat = w.kind === 'sit', ways = CHAIRS.has(o.type) ? [at(-0.24, 0.66), at(-0.24, -0.66), at(-0.62, 0.3), at(-0.62, -0.3)]
+    : seat ? [at(0.56, 0), at(0.75, 0), at(0.95, 0), at(1.2, 0)]
+      : [...[0.7, 0.95, 1.2, 1.5].map((d) => at(-d, 0)), ...[0.7, 0.95, 1.2].flatMap((d) => [at(0, d), at(0, -d)]), ...[0.7, 1, 1.4].map((d) => at(d, 0))];
+  const p = ways.find((q) => nav.walkableW(q.x, q.z) && !nav.cuts(w.x, w.z, q.x, q.z)); return p ? { ...p, chair: CHAIRS.has(o.type) } : null;
+}
+
 export function buildNav(st: GameState, nav: NavGrid) {
   nav.clear();
   const W = st.lot.w, H = st.lot.h;
@@ -235,14 +256,16 @@ export function buildNav(st: GameState, nav: NavGrid) {
     const near = (Math.abs(dx) < 3.6 && Math.abs(dz) < 3.6) || (out > -1.6 && out < 1.1 && Math.abs(along) < 15);
     if (!near) nav.blockRectW(x, z, x + 1, z + 1);
   }
-  for (const ed of exteriorEdges(st)) if (!ed.door) nav.blockEdge1m(ed.x, ed.z, ed.dir);
-  for (const p of st.partitions) if (!p.door) nav.blockEdge1m(p.x, p.z, p.dir);
+  const panel = (x: number, z: number, dir: 0 | 1, t: number) => nav.addSolid(dir ? x - t : x, dir ? z : z - t, dir ? x + t : x + 1, dir ? z + 1 : z + t);
+  for (const ed of exteriorEdges(st)) if (!ed.door) { nav.blockEdge1m(ed.x, ed.z, ed.dir); panel(ed.x, ed.z, ed.dir, 0.1); }
+  for (const p of st.partitions) if (!p.door) { nav.blockEdge1m(p.x, p.z, p.dir); panel(p.x, p.z, p.dir, 0.07); }
   for (const o of st.objects) {
     const def = OBJ_BY_ID[o.type];
     const r = objWorldRect(o, def);
     if (def.walkable) { nav.setRectW(nav.cost, r.x0, r.z0, r.x1, r.z1, 0.4); continue; }
     // shrink slightly so agents can brush past edges
     nav.blockRectW(r.x0 + 0.05, r.z0 + 0.05, r.x1 - 0.05, r.z1 - 0.05);
+    for (const [u0, v0, u1, v1] of solidParts(def)) { const p = localToWorldXZ(objPlacement(o, def), u0, v0), q = localToWorldXZ(objPlacement(o, def), u1, v1); nav.addSolid(p.x, p.z, q.x, q.z); }
   }
   for (const p of standing(st)) {
     const [w, d] = PROP_SIZE[p.kind], hx = p.nz ? w / 2 : 0, hz = p.nx ? w / 2 : 0;
@@ -256,7 +279,7 @@ export function buildNav(st: GameState, nav: NavGrid) {
     // and so is the floor under an overhang lower than head height
     const solidDepth = f.baseZ + Math.max(0.05, headroom(w));
     const a = localToWorldXZ(f.pl, 0, 0), b = localToWorldXZ(f.pl, f.pl.w, solidDepth);
-    nav.blockRectW(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z));
+    nav.blockRectW(Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)); nav.addSolid(a.x, a.z, b.x, b.z);
     // padding: higher floor, people avoid crossing it casually
     const c = localToWorldXZ(f.pl, 0, solidDepth), d = localToWorldXZ(f.pl, f.pl.w, f.pl.d);
     const rx0 = Math.min(c.x, d.x), rx1 = Math.max(c.x, d.x), rz0 = Math.min(c.z, d.z), rz1 = Math.max(c.z, d.z);

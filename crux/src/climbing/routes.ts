@@ -4,8 +4,8 @@
 // every move respects human reach, and difficulty shapes hold size, spacing,
 // footholds and the number of dynamic moves.
 import { isSpecial, specialLine } from './special';
-import { RNG, clamp, lerp } from '../util/math';
-import { profileLength, sampleProfile, type WallShape } from './wallGeometry';
+import { RNG, V3, clamp, lerp } from '../util/math';
+import { profileLength, sampleProfile, surfaceLocal, surfaceNormalLocal, type WallShape } from './wallGeometry';
 import type { Discipline } from './grades';
 import type { HoldShape, WallTypeDef } from '../content/walls';
 import { boardLayout, nearestHold, RUNGS, rungS } from './boards';
@@ -145,15 +145,27 @@ function campusLadder(p: SetRouteParams) {
 
 const leanAt = (shape: WallShape, s: number) => { const pr = sampleProfile(shape.profile, s); return (Math.atan2(pr.tz, pr.ty) * 180) / Math.PI; };
 
-/** Move a hold the least it can so it doesn't sit on top of somebody else's. */
-function clearOf(taken: Hold[], h: Hold, lane: [number, number], L: number): Hold {
-  if (!taken.length) return h;
+const _p = new V3(), _q = new V3(), _n = new V3();
+/** How badly the panel bulges between a hold and whoever is hanging off it: an arm would have to go through the ridge. */
+export function snag(shape: WallShape, u: number, s: number) {
+  surfaceLocal(shape, u, s, _p); surfaceNormalLocal(shape, u, s, _n); let m = 0;
+  for (const [du, ds] of [[0, -0.18], [0, -0.36], [-0.14, -0.26], [0.14, -0.26], [0, -0.55]]) {
+    const v = Math.max(0, Math.min(shape.width, u + du)); if (s + ds < 0.1) continue;
+    surfaceLocal(shape, v, s + ds, _q); m = Math.max(m, (_q.x - _p.x) * _n.x + (_q.y - _p.y) * _n.y + (_q.z - _p.z) * _n.z - 0.02);
+  }
+  return m;
+}
+
+/** Move a hold the least it can so it doesn't sit on top of somebody else's, nor in a hollow no arm could reach round to. */
+function clearOf(taken: Hold[], h: Hold, lane: [number, number], L: number, shape?: WallShape): Hold {
+  const faceted = shape && (shape.relief || shape.fold) ? shape : null, dip = (u: number, s: number) => (faceted ? snag(faceted, u, s) * (h.foot ? 0.5 : 0.7) : 0);
+  if (!taken.length && !faceted) return h;
   const near = taken.filter((o) => !o.volume && Math.abs(o.u - h.u) < 0.8 && Math.abs(o.s - h.s) < 0.8), room = holdRoom(h);
   const gap = (u: number, s: number) => { let g = 9; for (const o of near) g = Math.min(g, Math.hypot(o.u - u, o.s - s) - room - holdRoom(o)); return g; };
-  let best = h, score = Math.min(0.015, gap(h.u, h.s)); if (score >= 0.015) return h;
+  let best = h, score = Math.min(0.015, gap(h.u, h.s)) - dip(h.u, h.s); if (score >= 0.015) return h;
   const sq = h.s > L - 0.5 ? 0.35 : 0.8; // the last hold stays near the top
   for (let i = 1; i < 64; i++) {
-    const d = 0.05 * Math.sqrt(i), a = i * 2.4, u = clamp(h.u + d * Math.cos(a), lane[0] + 0.12, lane[1] - 0.12), s = clamp(h.s + d * Math.sin(a) * sq, 0.18, L - 0.12), g = gap(u, s), v = Math.min(0.015, g) - d * 0.06;
+    const d = 0.05 * Math.sqrt(i), a = i * 2.4, u = clamp(h.u + d * Math.cos(a), lane[0] + 0.12, lane[1] - 0.12), s = clamp(h.s + d * Math.sin(a) * sq, 0.18, L - 0.12), g = gap(u, s), v = Math.min(0.015, g) - d * 0.06 - dip(u, s);
     if (v > score) { score = v; best = { ...h, u, s }; }
   }
   return best;
@@ -197,7 +209,7 @@ export function setRoute(p: SetRouteParams) {
     return clearOf(taken, {
       u: clamp(u, lane[0] + 0.12, lane[1] - 0.12), s: clamp(s, 0.18, L - 0.12), shape: sh,
       size: isRungs ? 1 : holdSizeFor(grade, foot, rng), rot: sh === 'rung' ? 0 : rng.range(-0.6, 0.6) + (foot ? 0 : 0), foot,
-    }, lane, L);
+    }, lane, L, shape);
   };
 
   // ---------- start position ----------

@@ -41,7 +41,8 @@ export function headroom(w: ClimbWall) {
   return m;
 }
 
-const loc = { x: 0, z: 0 }, q = new V3(), n = new V3();
+const loc = { x: 0, z: 0 }, q = new V3(), n = new V3(), n2 = new V3();
+const ROUND = [[-0.14, 0], [0.14, 0], [0, -0.14], [0, 0.14], [-0.12, 0.12], [0.12, 0.12]] as const;
 /** Signed distance from a point to the panel near it, with the outward normal there. `hint` is the last s used. */
 export function gapTo(f: WallFrame, p: V3, hint: { s: number }) {
   worldToLocalXZ(f.pl, p.x, p.z, loc);
@@ -57,6 +58,13 @@ export function gapTo(f: WallFrame, p: V3, hint: { s: number }) {
     }
   }
   hint.s = bs;
-  wallPoint(f, u, bs, q); wallNormal(f, u, bs, n);
-  return { d: (p.x - q.x) * n.x + (p.y - q.y) * n.y + (p.z - q.z) * n.z, n };
+  const at = (v: number, s: number) => { wallPoint(f, v, s, q); wallNormal(f, v, s, n2); return (p.x - q.x) * n2.x + (p.y - q.y) * n2.y + (p.z - q.z) * n2.z; };
+  let d = at(u, bs); n.copy(n2);
+  // on a faceted wall the nearest panel may be the one alongside, above or below
+  if (f.shape.fold || f.shape.relief) for (const [du, ds] of ROUND) {
+    const v = clamp(u + du, 0.02, f.pl.w - 0.02), s = clamp(bs + ds, 0.02, f.length - 0.02), e = at(v, s);
+    // only if that panel really is next to the point, not just its plane carried on past its edge
+    if (e < d && Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 0.34) { d = e; n.copy(n2); }
+  }
+  return { d, n };
 }
