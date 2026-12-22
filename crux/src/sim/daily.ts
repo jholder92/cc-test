@@ -138,7 +138,7 @@ export function scheduleArrivals(sim: Sim, from: number) {
   // professional athlete visits
   if (sim.has('r_perf') || st.walls.some((w) => w.routes.some((r) => bandOf(r.grade) === 'elite'))) {
     const elite = st.walls.reduce((s, w) => s + w.routes.filter((r) => bandOf(r.grade) === 'elite').length, 0);
-    const chance = clamp(elite * 0.012 + (sim.has('r_perf') ? 0.08 : 0), 0, 0.25) * (st.reputation / 5);
+    const chance = clamp(elite * 0.005 + (sim.has('r_perf') ? 0.08 : 0), 0, 0.25) * (st.reputation / 5);
     if (rng.next() < chance * frac) {
       const p = makePerson(st, rng, 'pro');
       st.people.push(p); sim.persons.set(p.id, p);
@@ -375,7 +375,7 @@ function updateReputation(sim: Sim, satToday: number, n: number) {
   f.satisfaction = n ? satToday : (st.repFactors.satisfaction ?? 0.6);
   const routes = st.walls.flatMap((w) => w.routes);
   const bands = new Set(routes.map((r) => bandOf(r.grade)));
-  f.variety = clamp(bands.size / 5 * 0.6 + clamp(routes.length / 40, 0, 0.4), 0, 1);
+  f.variety = clamp(bands.size / 5 * 0.6 + clamp(st.walls.reduce((n, w) => n + wallLanes(w).length, 0) / 40, 0, 0.4), 0, 1);
   f.routes = routes.length ? routes.reduce((s, r) => s + r.quality * 0.5 + routeFreshness(r, st.day) * 0.5 - r.wear * 0.2, 0) / routes.length : 0;
   const discs = new Set(st.walls.map((w) => WALL_BY_ID[w.type].discipline));
   const services = ['toilet', 'change', 'locker', 'water', 'coffee', 'shower', 'browse', 'warmup', 'hang', 'seat', 'firstaid'].filter((s) => sim.hasService(s)).length;

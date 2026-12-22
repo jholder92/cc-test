@@ -55,6 +55,10 @@ export interface Route {
   beta: BetaStep[];
   startContacts: [number, number, number, number];
   quickdraws: number[];       // s positions of quickdraws (lead)
+  /** which of the lines sharing this strip of wall it is */
+  slot?: number;
+  /** where along the wall it starts, when that isn't the middle of the strip */
+  at?: number;
   stats: RouteStats;
   wear: number;               // 0 fresh .. 1 worn (greasy holds, chalk)
   discipline: Discipline;
@@ -62,7 +66,24 @@ export interface Route {
   rev?: number;
 }
 
+/** Where somebody stands to start it, measured along the wall. */
+export const routeU = (r: Pick<Route, 'lane' | 'at'>) => r.at ?? (r.lane[0] + r.lane[1]) / 2;
+/** How far along the wall its strip is: 0, 1, 2 ... */
+export const stripNo = (r: Pick<Route, 'lane'>) => Math.round(r.lane[0] / (r.lane[1] - r.lane[0]));
+/** Several routes share each strip of wall, but only one person can be on a strip at a time. */
+export const stripOf = (r: Pick<Route, 'lane' | 'wallId'>) => r.wallId * 100 + stripNo(r);
+/** Which of the two rope colours hangs on its strip. */
+export const ropeTint = (r: Pick<Route, 'lane'>) => stripNo(r) % 2;
+/** Room a hold takes up on the wall. */
+export const holdRoom = (h: Hold) => (h.volume ? 0 : (h.foot ? 0.055 : 0.125) * Math.max(h.size, h.foot ? 0 : 1.05));
+
 export interface SetRouteParams {
+  /** holds already on this part of the wall, to keep clear of */
+  taken?: Hold[];
+  /** how far left or right of the middle of the strip the line runs */
+  shift?: number;
+  /** quickdraws already hanging on the strip */
+  draws?: number[];
   /** picks the layout of a spray wall */
   seed?: number;
   wall: WallTypeDef;
@@ -124,6 +145,20 @@ function campusLadder(p: SetRouteParams) {
 
 const leanAt = (shape: WallShape, s: number) => { const pr = sampleProfile(shape.profile, s); return (Math.atan2(pr.tz, pr.ty) * 180) / Math.PI; };
 
+/** Move a hold the least it can so it doesn't sit on top of somebody else's. */
+function clearOf(taken: Hold[], h: Hold, lane: [number, number], L: number): Hold {
+  if (!taken.length) return h;
+  const near = taken.filter((o) => !o.volume && Math.abs(o.u - h.u) < 0.8 && Math.abs(o.s - h.s) < 0.8), room = holdRoom(h);
+  const gap = (u: number, s: number) => { let g = 9; for (const o of near) g = Math.min(g, Math.hypot(o.u - u, o.s - s) - room - holdRoom(o)); return g; };
+  let best = h, score = Math.min(0.015, gap(h.u, h.s)); if (score >= 0.015) return h;
+  const sq = h.s > L - 0.5 ? 0.35 : 0.8; // the last hold stays near the top
+  for (let i = 1; i < 64; i++) {
+    const d = 0.05 * Math.sqrt(i), a = i * 2.4, u = clamp(h.u + d * Math.cos(a), lane[0] + 0.12, lane[1] - 0.12), s = clamp(h.s + d * Math.sin(a) * sq, 0.18, L - 0.12), g = gap(u, s), v = Math.min(0.015, g) - d * 0.06;
+    if (v > score) { score = v; best = { ...h, u, s }; }
+  }
+  return best;
+}
+
 /** Generate the holds and beta for one route. */
 export function setRoute(p: SetRouteParams) {
   if (p.wall.style === 'rungs') return campusLadder(p);
@@ -134,8 +169,8 @@ export function setRoute(p: SetRouteParams) {
   const holds: Hold[] = [];
   const line: HandGoal[] = [];
   const quickdraws: number[] = [];
-  const center = (lane[0] + lane[1]) / 2;
-  const laneHalf = (lane[1] - lane[0]) / 2 - 0.15;
+  const shift = p.shift ?? 0, center = (lane[0] + lane[1]) / 2 + shift, taken = p.taken ?? [];
+  const laneHalf = (lane[1] - lane[0]) / 2 - 0.15 - Math.abs(shift) * 0.5;
   const g = clamp(grade / 16, 0, 1);
   const roped = wall.discipline === 'toprope' || wall.discipline === 'lead' || wall.discipline === 'autobelay';
   const isBoard = wall.style === 'board';
@@ -159,10 +194,10 @@ export function setRoute(p: SetRouteParams) {
     if (layout) return nearestHold(layout, clamp(u, lane[0] + 0.1, lane[1] - 0.1), s, foot, lane);
     const ang = angleAt(s);
     const sh: HoldShape = isRungs ? 'rung' : pickShape(grade, foot, p.shapes, ang, rng);
-    return {
+    return clearOf(taken, {
       u: clamp(u, lane[0] + 0.12, lane[1] - 0.12), s: clamp(s, 0.18, L - 0.12), shape: sh,
       size: isRungs ? 1 : holdSizeFor(grade, foot, rng), rot: sh === 'rung' ? 0 : rng.range(-0.6, 0.6) + (foot ? 0 : 0), foot,
-    };
+    }, lane, L);
   };
 
   // ---------- start position ----------
@@ -217,7 +252,8 @@ export function setRoute(p: SetRouteParams) {
     const step: HandGoal = { hold: h, dyn: dyn || undefined, crux: rng.chance(0.12) || undefined };
     if (line[line.length - 1]?.hold !== h) line.push(step);
     if (mover === Limb.LH) lh = h; else rh = h;
-    if (ts >= nextQd) { step.clip = quickdraws.length; quickdraws.push(Math.min(ts - 0.25, topS - 0.4)); nextQd += lerp(1.4, 1.05, ts / L); }
+    if (p.draws) { if (quickdraws.length < p.draws.length && ts - 0.2 >= p.draws[quickdraws.length]) { step.clip = quickdraws.length; quickdraws.push(p.draws[quickdraws.length]); } }
+    else if (ts >= nextQd) { step.clip = quickdraws.length; quickdraws.push(Math.min(ts - 0.25, topS - 0.4)); nextQd += lerp(1.4, 1.05, ts / L); }
     // easy routes alternate hands; harder routes sometimes bump with the same hand
     if (!(g > 0.4 && rng.chance(0.18))) lead = mover === Limb.LH ? Limb.RH : Limb.LH;
     if (isTop) {
@@ -231,13 +267,13 @@ export function setRoute(p: SetRouteParams) {
   // decorative / setting-quality extras: a few intermediate footholds and volumes
   const volumeAllowed = p.shapes.includes('volume');
   if (volumeAllowed && !isRungs && !layout) {
-    const nv = rng.int(1, roped ? 3 : 2);
+    const nv = taken.length ? rng.int(0, 1) : rng.int(1, roped ? 3 : 2);
     for (let i = 0; i < nv; i++) {
       holds.push({ u: center + rng.range(-laneHalf * 0.7, laneHalf * 0.7), s: rng.range(0.8, topS - 0.6), shape: 'volume', size: rng.range(1.1, 1.8), rot: rng.range(0, Math.PI), foot: true, volume: true });
     }
     styles.push('volumes');
   }
-  const ex = rng.int(1, 3);
+  const ex = p.shift ? 0 : rng.int(1, 3); // strips with more than one route have plenty already
   for (let i = 0; i < ex && !isRungs && !layout; i++) holds.push({ ...mkHold(center + rng.range(-laneHalf, laneHalf), rng.range(0.3, topS - 0.5), true) });
 
   if (dynCount >= 2) styles.push('dynamic');

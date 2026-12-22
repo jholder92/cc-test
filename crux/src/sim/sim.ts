@@ -107,7 +107,7 @@ export class Sim {
   routeVersion = 0;
   private nextAgentId = 1;
   reservations = new Map<string, number>();
-  routeUse = new Map<number, number>();     // route id -> climber agent id (incl. walking to it)
+  routeUse = new Map<number, number>();     // strip of wall (stripOf) -> climber agent id (incl. walking to it)
   routeQueue = new Map<number, number[]>();
   desks = new Map<number, DeskRT>();       // obj id -> desk/counter runtime
   classes: ClassRT[] = [];

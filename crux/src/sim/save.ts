@@ -4,7 +4,7 @@ import { addFriends } from './friends';
 import type { GameState } from './types';
 import { SAVE_VERSION, leadChance } from './create';
 import { GYM_GRADES, gradeGives } from '../content/growth';
-import { setWall } from './setting';
+import { fillStrips, setWall } from './setting';
 import { RNG } from '../util/math';
 import { rethink } from '../climbing/routes';
 import { wallFrame } from '../climbing/wallFrame';
@@ -48,6 +48,11 @@ export function migrate(st: any): GameState {
   if (!st.flags.moves2) {
     for (const w of st.walls ?? []) if (WALL_BY_ID[w.type]) for (const r of w.routes ?? []) rethink(r, WALL_BY_ID[w.type], wallFrame(w).shape, w.id);
     st.flags.moves2 = 1;
+  }
+  // every strip of wall now has a few routes on it, each in its own colour
+  if (!st.flags.strips) {
+    for (const w of st.walls ?? []) if (WALL_BY_ID[w.type] && w.routes?.length) fillStrips(st as GameState, w, new RNG(w.id * 53 + 11));
+    st.flags.strips = 1;
   }
   // your two friends join any gym that was started before they turned up
   if (!st.flags.friends1) { addFriends(st, new RNG(st.seed + 91)); st.flags.friends1 = 1; }

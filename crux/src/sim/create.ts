@@ -391,7 +391,7 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
     nextId: 1, setterQueue: [], energyPrice: 1, competitorPressure: scenarioId === 'urban' ? 0.25 : 0.1,
     sandbox, difficulty: sandbox ? sandbox.difficulty : sc.difficulty, holdSet: preset.holdSet ?? 'basic',
     settingPolicy: { cadenceDays: 28, gradeMix: scenarioId === 'comp' ? [0.6, 1, 1.2, 1.3, 1.1] : scenarioId === 'community' ? [2, 1.5, 0.8, 0.3, 0.1] : [1.2, 1.4, 1.1, 0.6, 0.2], auto: true },
-    floorDirt: (preset.wear ?? 0) * 0.4, counters: {}, history: { members: [], rep: [], money: [] }, flags: { friends1: 1, walls3: 1, moves2: 1, leadOdds2: 1 },
+    floorDirt: (preset.wear ?? 0) * 0.4, counters: {}, history: { members: [], rep: [], money: [] }, flags: { friends1: 1, walls3: 1, moves2: 1, strips: 1, leadOdds2: 1 },
   };
   st.rngState = rng.state;
   const warnings: string[] = [];

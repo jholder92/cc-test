@@ -1,5 +1,6 @@
 // Babylon binding for a simulated person: skinned mesh, skeleton, gear, and
 // the per-frame animation driver that turns simulation state into movement.
+import { ropeTint } from '../climbing/routes';
 import { slim } from '../engine/device';
 import { finishOf } from '../engine/gi';
 import { Axis, Bone, Matrix, Vector3, VertexData, Color3, Color4, Mesh, PBRMaterial, Quaternion, Scene, Skeleton, TransformNode, VertexBuffer, type ShadowGenerator, type InstancedMesh } from '@babylonjs/core';
@@ -504,7 +505,7 @@ export class CharacterView {
       if (l) l.pos.set(0, (-0.115 - (1 - up) * 0.28) * s, 0);
     }
     const roped = !!sess?.roped && !sess.auto, tied = roped && (sess!.tied || !UNTIED.has(sess!.phase)) && !(sess!.phase === 'tiein' && c.k < 0.3) && !(sess!.phase === 'untie' && c.k > 0.72);
-    const knot = this.wear(tied, 'knot', sess && sess.routeId % 2 ? 'knot' : 'knotBlue', B.pelvis, new V3());
+    const knot = this.wear(tied, 'knot', this.geom && ropeTint(this.geom.route) ? 'knot' : 'knotBlue', B.pelvis, new V3());
     if (knot) {
       // forms in the hands, then sits on the tie-in points
       const at = sess!.phase === 'tiein' ? smooth((c.k - 0.5) / 0.14) : sess!.phase === 'untie' ? 1 - smooth((c.k - 0.5) / 0.2) : 1;

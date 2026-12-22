@@ -304,7 +304,7 @@ export const HAPPENINGS: Happening[] = [
     },
   },
   {
-    id: 'gradewar', weight: (s) => (s.st.walls.flatMap((w) => w.routes).length > 12 ? 0.8 : 0),
+    id: 'gradewar', weight: (s) => (s.st.walls.flatMap((w) => w.routes).length > 30 ? 0.8 : 0),
     make: (s) => { const r = s.rng.pick(s.st.walls.flatMap((w) => w.routes)); return { title: `The ${r.name} disagreement`, body: 'Half the gym says it’s soft. The other half says it’s stiff. There is a petition, a counter-petition, and a man with a spreadsheet.', options: [
       { label: 'Hold a referendum', effect: 'vote', detail: '£40 for pencils. What could go wrong?' },
       { label: 'Give it half a grade', effect: 'half', detail: 'Nobody will be happy, equally' },

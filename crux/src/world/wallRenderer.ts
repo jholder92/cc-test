@@ -1,3 +1,4 @@
+import { ropeTint, stripNo, stripOf } from '../climbing/routes';
 import { sponsorBoard, GameWall, IceRoom, SLAB, crackFace } from './featureWalls';
 import { isSpecial } from '../climbing/special';
 import { DropZone } from './dropZones';
@@ -175,10 +176,8 @@ export class WallRenderer {
 
   pickMesh(id: number) { return this.vis.get(id)?.pick; }
 
-  private returns: { w: number; f: WallFrame; end: number; dir: V3; len: number }[] = [];
 
   private build(w: ClimbWall, f: WallFrame, key: string): WallVis {
-    this.returns = this.returns.filter((r) => r.w !== w.id);
     const scene = this.scene;
     const root = new TransformNode('wall' + w.id, scene);
     const W = w.width, L = f.length;
@@ -328,7 +327,6 @@ export class WallRenderer {
       capI.push(0, 1, 2, 0, 2, 3);
       const cap = this.meshFrom('return top' + w.id, capP, capI, capU, f, false);
       cap.material = this.mats.get('deckPly'); cap.parent = root; cap.receiveShadows = true; cap.isPickable = false;
-      this.returns.push({ w: w.id, f, end, dir, len: best });
     }
     // squared timber posts frame the rope walls
     if (disciplineOf(f) !== 'autobelay' && f.def.group === 'Roped') for (const u of [0, W]) {
@@ -397,8 +395,9 @@ export class WallRenderer {
     // ---------- roped equipment ----------
     const disc = f.def.discipline;
     if (disc === 'toprope' || disc === 'lead' || disc === 'autobelay') {
-      for (const r of w.routes) {
-        const u = (r.lane[0] + r.lane[1]) / 2;
+      // one rope or auto belay to a strip, shared by every route on it
+      for (const r of w.routes.filter((q, i) => w.routes.findIndex((o) => o.lane[0] === q.lane[0]) === i)) {
+        const u = (r.lane[0] + r.lane[1]) / 2, strip = stripOf(r);
         const an = disc === 'toprope' ? ropeAnchor(f, u) : wallPoint(f, u, L - 0.15).addScaled(wallNormal(f, u, L - 0.15), 0.06);
         if (disc === 'toprope' && f.shape.relief) {
           const q = wallPoint(f, u, L - 0.1), arm = MeshBuilder.CreateTube('bracket', { path: [new Vector3(q.x, q.y + 0.06, q.z), new Vector3(an.x, an.y + 0.05, an.z)], radius: 0.028, tessellation: 6 }, scene);
@@ -409,24 +408,24 @@ export class WallRenderer {
           anchor.position.set(an.x - Math.sin(yaw) * 0.02, an.y + 0.068, an.z - Math.cos(yaw) * 0.02); anchor.rotation.y = yaw; anchor.parent = root; anchor.isPickable = false;
         }
         if (disc === 'autobelay') {
-          const gate=belayDevice(f,u,root,this.mats,w.routes.indexOf(r),this.shadow);
-          this.belays.set(r.id, { ...gate, low: GATE.up, high: GATE.up });
-          gate.upright.onDisposeObservable.add(() => { if (this.belays.get(r.id)?.upright === gate.upright) this.belays.delete(r.id); });
+          const gate=belayDevice(f,u,root,this.mats,stripNo(r),this.shadow);
+          this.belays.set(strip, { ...gate, low: GATE.up, high: GATE.up });
+          gate.upright.onDisposeObservable.add(() => { if (this.belays.get(strip)?.upright === gate.upright) this.belays.delete(strip); });
         } else if (disc === 'toprope') {
           const hanging=new TransformNode('idle lines',scene);
           hanging.parent=root;
-          this.gates.set(r.id,hanging);
-          hanging.onDisposeObservable.add(()=>this.gates.delete(r.id));
+          this.gates.set(strip,hanging);
+          hanging.onDisposeObservable.add(()=>this.gates.delete(strip));
           const base = wallPoint(f, u, 0.0).addScaled(wallNormal(f, u, 0.02), 0.85);
           const path = [new Vector3(an.x, an.y, an.z), new Vector3(base.x, 1.2, base.z), new Vector3(base.x + 0.1, matH + 0.02, base.z + 0.1)];
           const rope = MeshBuilder.CreateTube('idleRope', { path, radius: 0.013, tessellation: 5 }, scene);
-          rope.material = this.mats.get((r.id % 2) ? 'rope' : 'ropeBlue'); rope.parent = hanging; rope.isPickable = false;
+          rope.material = this.mats.get(ropeTint(r) ? 'rope' : 'ropeBlue'); rope.parent = hanging; rope.isPickable = false;
           const path2 = [new Vector3(an.x, an.y, an.z), new Vector3(base.x - 0.12, 1.0, base.z - 0.05), new Vector3(base.x - 0.15, matH + 0.02, base.z + 0.05)];
           const rope2 = MeshBuilder.CreateTube('idleRope2', { path: path2, radius: 0.013, tessellation: 5 }, scene);
           rope2.material = rope.material; rope2.parent = hanging; rope2.isPickable = false;
         }
         if (disc === 'lead') {
-          for (const s of r.quickdraws) {
+          for (const s of w.routes.filter((q) => q.lane[0] === r.lane[0]).map((q) => q.quickdraws).sort((a, b) => b.length - a.length)[0]) {
             const b = boltAt(f, u + 0.18, s), h = this.bolt.createInstance('bolt'), q = this.draws[r.id % this.draws.length].createInstance('quickdraw');
             h.position.set(b.bolt.x, b.bolt.y, b.bolt.z); h.rotation.set(-Math.asin(Math.max(-1, Math.min(1, b.n.y))), b.yaw, 0);
             q.position.set(b.eye.x, b.eye.y, b.eye.z); q.rotation.set(0, b.yaw + (((r.id * 7 + s * 31) % 5) - 2) * 0.06, 0);
@@ -438,7 +437,7 @@ export class WallRenderer {
     if (f.def.style === 'rungs') this.numbers(w, f, root);
     if (f.def.style === 'board') this.tablet(w, f, root);
     // laminated route cards at reading height
-    if (f.def.style === 'free') for (const r of w.routes) {
+    if (f.def.style === 'free') for (const r of w.routes.filter((q) => !q.slot)) {
       const u = Math.max(0.35, Math.min(W - 0.35, r.lane[0] + 0.3 + ((r.id * 7) % 5) * 0.12)), sc = disc === 'boulder' || disc === 'kids' ? 0.95 : 1.15;
       const q = wallPoint(f, u, sc + matH).addScaled(wallNormal(f, u, sc + matH), 0.012);
       const card = this.card(r.id % 4).createInstance('card');
@@ -641,21 +640,16 @@ export class WallRenderer {
             const v = volumeColors[(kind * 3 + w.id) % volumeColors.length];
             b.c.push(v.r,v.g,v.b,1);
           }
-          else if (h.foot && (h.u * 97 + h.s * 53) % 1 < 0.7) {
-            // most foot chips are shared between routes, so they come in any colour
-            const m = holdColorCache[Math.floor(((h.u * 31 + h.s * 17) % 1) * 7)];
-            b.c.push(m.r, m.g, m.b, 1);
-          }
           else b.c.push(col.r, col.g, col.b, 1);
         }
       }
     }
-    // Fill between the set lines with a scatter of mixed colours, like a gym that
-    // has been set many times over. They keep clear of every hold on a route.
+    // The projector wall has holds of every colour to slap. Everywhere else, every hold on
+    // the wall belongs to a route, so a colour always means something.
     const mixed = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'teal'].map((id) => holdColorCache[HOLD_COLORS.findIndex((c) => c.id === id)]);
     for (const w of walls) {
       const f = wallFrame(w), disc = f.def.discipline;
-      if (f.def.style !== 'free' || !w.routes.length) continue;
+      if (!f.def.game || !w.routes.length) continue;
       const boulder = disc === 'boulder' || disc === 'kids';
       const rng = new RNG(w.id * 977 + 11);
       const taken = w.routes.flatMap((r) => r.holds.map((h) => ({ u: h.u, s: h.s, r: h.volume ? 0.42 : h.foot ? 0.08 : 0.15 * h.size, chip: h.foot && !h.volume })));
@@ -678,28 +672,6 @@ export class WallRenderer {
         const b = buckets.get(shape)!;
         for (let i = 0; i < 16; i++) b.m.push(mtx.m[i]);
         const col = rng.pick(mixed);
-        b.c.push(col.r, col.g, col.b, 1);
-      }
-    }
-    for (const r of this.returns) {
-      if (!walls.some((w) => w.id === r.w)) continue;
-      const rng = new RNG(r.w * 31 + 5), f = r.f, taken: { t: number; s: number; r: number }[] = [];
-      const boulder = f.def.discipline === 'boulder';
-      for (let k = 0; k < r.len * f.length * 8; k++) {
-        const t = rng.range(0.35, r.len - 0.35), s = rng.range(f.matH + 0.4, f.length - 0.35), size = boulder && k % 2 ? rng.range(1.2, 1.9) : rng.range(0.8, 1.3);
-        if (taken.some((o) => Math.hypot(o.t - t, o.s - s) < o.r + 0.16 * size + 0.22)) continue;
-        taken.push({ t, s, r: 0.16 * size });
-        wallPoint(f, r.end, s, p); p.x += r.dir.x * t; p.z += r.dir.z * t;
-        const inn = r.end ? r.end - 0.001 : 0.001;
-        wallNormal(f, inn, s, n); wallUp(f, inn, s, up);
-        // flatten out the neighbouring facet's sideways lean
-        const lean = n.dot(r.dir); n.addScaled(r.dir, -lean).normalize();
-        const right = V3.cross(up, n).normalize(), a = rng.range(-0.8, 0.8), c = Math.cos(a), sn = Math.sin(a);
-        Matrix.FromValuesToRef(right.x * c - up.x * sn, right.y * c - up.y * sn, right.z * c - up.z * sn, 0, up.x * c + right.x * sn, up.y * c + right.y * sn, up.z * c + right.z * sn, 0, n.x, n.y, n.z, 0, 0, 0, 0, 1, rot);
-        rot.decompose(undefined, q); sc.set(size, size, size); tr.set(p.x, p.y, p.z);
-        Matrix.ComposeToRef(sc, q, tr, mtx);
-        const b = buckets.get(boulder && k % 2 ? 'bean' : rng.pick(['jug', 'edge', 'sloper', 'jug'] as HoldShape[]))!, col = rng.pick(mixed);
-        for (let i = 0; i < 16; i++) b.m.push(mtx.m[i]);
         b.c.push(col.r, col.g, col.b, 1);
       }
     }

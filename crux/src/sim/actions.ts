@@ -350,7 +350,7 @@ export function eventRequirements(sim: Sim, type: string): { ok: boolean; missin
     const disc = (d: string[]) => st.walls.filter((w) => d.includes(WALL_BY_ID[w.type].discipline));
     if (k === 'roped' && !disc(['toprope', 'lead', 'autobelay']).length) missing.push('A roped wall');
     if (k === 'lead' && !disc(['lead']).length) missing.push('A lead wall');
-    if (k === 'autobelay' && disc(['autobelay']).reduce((n, w) => n + w.routes.length, 0) < num) missing.push(`${num} auto-belay lines`);
+    if (k === 'autobelay' && disc(['autobelay']).reduce((n, w) => n + wallLanes(w).length, 0) < num) missing.push(`${num} auto-belay lines`);
     if (k === 'drop' && !st.walls.some((w) => WALL_BY_ID[w.type].landing)) missing.push('A foam pit, airbag or pool wall');
     if (k === 'setter' && st.staff.filter((s) => s.role === 'setter').length < num) missing.push(`${num} route setter${num > 1 ? 's' : ''}`);
     if (k === 'instructor' && !st.staff.some((s) => s.role === 'instructor')) missing.push('An instructor');

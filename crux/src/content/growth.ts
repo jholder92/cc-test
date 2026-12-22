@@ -57,7 +57,7 @@ export const GYM_GRADES: GymGrade[] = [
     checks: [
       { label: '450 active members', kind: 'members', target: 450 },
       { label: '4★ reputation', kind: 'stars', target: 4 },
-      { label: '4 elite-grade routes', kind: 'routes_band', param: 'elite', target: 4 },
+      { label: '8 elite-grade routes', kind: 'routes_band', param: 'elite', target: 8 },
       { label: 'A coach on the team', kind: 'staff_role', param: 'coach', target: 1 },
       { label: 'Host 5 comps or guest nights', kind: 'bigEvents', target: 5 },
     ],

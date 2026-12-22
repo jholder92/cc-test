@@ -13,11 +13,12 @@ import { faceTo, finishVisit, setAnim, wait, walkTo, type G } from './behaviours
 import { announce, giveClips, post, town } from './town';
 import { wallBase, wallFrame } from '../climbing/wallFrame';
 import { V3, clamp } from '../util/math';
+import { wallLanes } from './setting';
 import { NEWS } from '../content/brands';
 import { sponsoredBy } from './sponsors';
 
 export const CAMPAIGN = NEWS.campaign, CHANNEL = NEWS.channel;
-export const plantCost = (st: GameState) => Math.round((900 + st.walls.reduce((n, w) => n + w.routes.length, 0) * 42) / 50) * 50;
+export const plantCost = (st: GameState) => Math.round((900 + st.walls.reduce((n, w) => n + wallLanes(w).length, 0) * 42) / 50) * 50;
 const FEE = (st: GameState) => Math.round((1400 + st.reputation * 650) / 50) * 50;
 
 function bring(sim: Sim, kind: 'casual' | 'regular', carry: Agent['carry'], life: (a: Agent) => Gen) {

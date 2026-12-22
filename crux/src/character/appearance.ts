@@ -2,7 +2,7 @@ import { RNG } from '../util/math';
 import type { BodyParams } from './skeletonDef';
 
 export type RGB = [number, number, number];
-export type HairStyle = 'short' | 'buzz' | 'crop' | 'long' | 'ponytail' | 'bun' | 'curly' | 'bob' | 'bald' | 'braid' | 'swept' | 'tidy';
+export type HairStyle = 'short' | 'buzz' | 'crop' | 'long' | 'ponytail' | 'bun' | 'curly' | 'bob' | 'bald' | 'braid' | 'swept' | 'tidy' | 'waves';
 export type TopStyle = 'tee' | 'tank' | 'longsleeve' | 'hoodie' | 'sportsbra' | 'staff';
 export type BottomStyle = 'shorts' | 'leggings' | 'trousers' | 'climbpants' | 'joggers';
 export type Headwear = 'none' | 'beanie' | 'headband' | 'cap';
@@ -39,6 +39,11 @@ export interface Appearance {
   frames?: 'wire' | 'bold';
   smile?: 'open' | 'wide';
   wristband?: RGB; watch?: boolean;
+  necklace?: RGB;
+  /** a fringed party dress with silver beading, over shorts; the trim is the beading */
+  dress?: boolean;
+  /** made up for the stage: fine arched brows, long lashes and a little blusher */
+  glam?: boolean;
   /** a pom-pom on the beanie */
   bobble?: RGB;
 }
@@ -142,7 +147,14 @@ export function generateAppearance(seed: number, opts: AppearanceOpts = {}): App
 }
 
 /** Stylised looks for visiting climbers. */
-export function guestAppearance(look: 'honnold' | 'midtbo' | 'caldwell'): Appearance {
+export type GuestLook = 'honnold' | 'midtbo' | 'caldwell' | 'carpenter';
+export function guestAppearance(look: GuestLook): Appearance {
+  if (look === 'carpenter') return {
+    ...generateAppearance(818, { female: true, age: 27 }), exact: true, seed: 2, headwear: 'none', glasses: false, facialHair: 'none',
+    body: { height: 1.53, female: true, build: 0.2, muscle: 0.35, shoulder: 0.98, hip: 1, ape: 1, legRatio: 1.01, headScale: 1, age: 27 },
+    skin: hex(0xf3cdb4), lip: hex(0xb8626a), eye: hex(0x4f86b8), hair: hex(0xf3d9a2), brow: hex(0x7a5638), glam: true, hairStyle: 'waves', smile: 'open', necklace: hex(0xe4e8ee),
+    top: 'tank', dress: true, topColor: hex(0xf2b3d3), topAccent: hex(0xdfe3ea), bottom: 'shorts', bottomColor: hex(0xe79cc4), streetShoe: hex(0xfbe3ec), climbShoe: hex(0xef6fa8), climbShoeAccent: hex(0xfdf4f7), chalkBag: hex(0xc9a4e6),
+  };
   const base = generateAppearance(look.length * 101 + 7, { female: false, age: 38 });
   const body = (height: number, muscle: number, build: number, ape: number, shoulder: number): BodyParams => ({ height, female: false, build, muscle, shoulder, hip: 0.96, ape, legRatio: 1.01, headScale: 1, age: 38 });
   const common = { ...base, exact: true, headwear: 'none' as Headwear, glasses: false, topAccent: hex(0xe9e6df) };

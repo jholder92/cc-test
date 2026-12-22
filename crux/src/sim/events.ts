@@ -8,7 +8,6 @@ import { standBase } from '../climbing/clearance';
 import type { Agent } from './agentTypes';
 import type { Sim, AgentAI, Visit, Gen } from './sim';
 import type { ClimbWall, EventBooking, Person } from './types';
-import type { Route } from '../climbing/routes';
 import { DAY_CLOSE } from './types';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
@@ -16,7 +15,7 @@ import { EVENT_BY_ID, GUESTS, type EventDef, type GuestDef } from '../content/pr
 import { makePerson } from './create';
 import { entrancePoints, isOwned, spotWorld } from './layout';
 import { wallBase, wallFrame, wallPoint } from '../climbing/wallFrame';
-import { routeFreshness } from '../climbing/routes';
+import { routeFreshness, routeU, stripOf, type Route } from '../climbing/routes';
 import { activeMembers } from './progress';
 import { V3, clamp } from '../util/math';
 import { act, chooseRoute, climbRoute, faceTo, gymCapacity, joinMembership, leave, marketPotential, rest, setAnim, wait, waitUntil, walkTo, warmUp, type G } from './behaviours';
@@ -61,7 +60,7 @@ function pickVenue(sim: Sim, def: EventDef, guest?: GuestDef): Venue | null {
     if (def.format === 'speed') s += d.speed ? 70 : disc === 'autobelay' ? 50 : 0;
     else if (def.id.startsWith('lead')) s += disc === 'lead' ? 50 : 0;
     else if (def.id.startsWith('bloc')) s += disc === 'boulder' ? 50 : 0;
-    else if (guest?.style === 'power') s += disc === 'boulder' ? 50 : disc === 'training' ? 5 : 0;
+    else if (guest?.style === 'power' || guest?.style === 'fun') s += disc === 'boulder' ? 50 : disc === 'training' ? 5 : 0;
     else if (guest) s += (disc === 'lead' ? 40 : disc === 'toprope' ? 25 : disc === 'autobelay' ? 18 : 0) + wallFrame(w).height * 0.6;
     if (def.id.startsWith('drop')) s += d.landing ? 200 : 0;
     else if (d.landing) s -= 40; // nobody can stand in front of a swimming pool
@@ -170,7 +169,7 @@ function* guestNight(sim: Sim, e: EventRT, g: GuestDef, crowd: number): Gen {
     if (foe && sponsoredBy(sim.st, foe)) sim.notify('info', `${BRAND_BY_ID[foe].name} have noticed the guest list`, `Their rep has turned up in dark glasses and is standing behind a plant, counting ${b.short} jackets.`);
   }
   yield* waitUntil(sim, () => (a.ai as any).onStage || !sim.byId.has(a.id), 45);
-  setPhase(sim, e, 'talk', 'Stories from the wall', 30);
+  setPhase(sim, e, 'talk', g.style === 'fun' ? 'Saying hello' : 'Stories from the wall', 30);
   while (!phaseOver(sim, e)) {
     if (sim.rng.chance(0.006)) e.laughUntil = sim.time + 2.6;
     if (sim.rng.chance(0.004)) e.cheerUntil = sim.time + 2.5;
@@ -221,7 +220,7 @@ function* competition(sim: Sim, e: EventRT, def: EventDef, visible: number): Gen
   yield* waitUntil(sim, () => ready() >= 0, 45);
   const w = e.venue ? sim.wall(e.venue.wallId) : undefined;
   // wait for the wall to clear, then use a problem nobody is still on
-  const free = (r: Route) => !sim.routeUse.has(r.id) || !sim.byId.has(sim.routeUse.get(r.id)!);
+  const free = (r: Route) => !sim.routeUse.has(stripOf(r)) || !sim.byId.has(sim.routeUse.get(stripOf(r))!);
   const ideal = w && finalRoute(w, level + 1.5);
   if (ideal) yield* waitUntil(sim, () => free(ideal), 22);
   const route = w && (finalRoute({ ...w, routes: w.routes.filter(free) }, level + 1.5) ?? ideal);
@@ -263,7 +262,8 @@ function* speedNight(sim: Sim, e: EventRT, visible: number): Gen {
   while (!phaseOver(sim, e)) yield;
   const w = e.venue && sim.wall(e.venue.wallId);
   if (!w || w.routes.length < 2) return;
-  const lanes = [...w.routes].sort((a, b) => a.lane[0] - b.lane[0]).slice(0, 2);
+  const lanes = [...w.routes].sort((a, b) => a.lane[0] - b.lane[0]).filter((r, i, l) => !i || r.lane[0] !== l[i - 1].lane[0]).slice(0, 2);
+  if (lanes.length < 2) return;
   let field = e.competitors.filter((id) => sim.byId.has(id));
   const out: number[] = [];
   const names = ['Quarter-final', 'Semi-final', 'Grand final'];
@@ -371,7 +371,7 @@ function starPos(sim: Sim, e: EventRT) {
   if (!s) { const w = e.venue && sim.wall(e.venue.wallId); return w ? wallPoint(wallFrame(w), w.width / 2, 2.4) : null; }
   if (s.climb) {
     const w = sim.wall(s.climb.wallId), r = sim.routeById(s.climb.routeId)?.r;
-    if (w && r) { const f = wallFrame(w); return wallPoint(f, (r.lane[0] + r.lane[1]) / 2, s.climb.phase === 'lower' ? s.climb.lowerS : Math.min(f.length, 1.3 + (s.climb.step / r.beta.length) * (f.length - 1.3))); }
+    if (w && r) { const f = wallFrame(w); return wallPoint(f, routeU(r), s.climb.phase === 'lower' ? s.climb.lowerS : Math.min(f.length, 1.3 + (s.climb.step / r.beta.length) * (f.length - 1.3))); }
   }
   return { x: s.x, y: s.y + 1.5, z: s.z };
 }
@@ -436,7 +436,7 @@ function* guestLife(sim: Sim, a: Agent, e: EventRT, g: GuestDef): Gen {
   (ai as any).onStage = true;
   e.cheerUntil = sim.time + 6;
   yield* act(sim, a, 'wave', 5);
-  ai.task = 'Telling stories';
+  ai.task = g.style === 'fun' ? 'Saying hello' : 'Telling stories';
   a.carry = 'mic';
   while (e.phase === 'welcome' || e.phase === 'talk') { setAnim(a, 'present'); a.look = { x: n.x + n.nx * 4 + Math.sin(sim.time * 0.5) * 2.5, y: 1.5, z: n.z + n.nz * 4 }; yield; }
   a.carry = 'none'; a.look = null;
@@ -445,7 +445,7 @@ function* guestLife(sim: Sim, a: Agent, e: EventRT, g: GuestDef): Gen {
   const w = sim.wall(n.wallId);
   if (w) {
     const disc = WALL_BY_ID[w.type].discipline;
-    const routes = [...w.routes].sort((x, y) => y.grade - x.grade);
+    const routes = [...w.routes].sort(g.style === 'fun' ? (x, y) => Math.abs(x.grade - p.ability) - Math.abs(y.grade - p.ability) : (x, y) => y.grade - x.grade);
     const laps = disc === 'boulder' ? 3 : 1;
     if (disc === 'toprope' || disc === 'lead') {
       const fan = e.spectators.map((id) => sim.byId.get(id)).find((b) => b && !b.climb && (b.ai as any).interruptible);
@@ -457,7 +457,7 @@ function* guestLife(sim: Sim, a: Agent, e: EventRT, g: GuestDef): Gen {
       ai.task = `Demo: ${r.name}`;
       v.energy = 1;
       const ok = yield* climbRoute(sim, a, p, v, w, r, { sure: true, maxAttempts: 1, tempo: g.style === 'power' ? 0.75 : 0.58 });
-      if (ok) { e.cheerUntil = sim.time + 5; e.confetti += k === laps - 1 ? 0 : 1; }
+      if (ok) { if (g.style === 'fun') sim.sound('cheer', a.x, a.z); e.cheerUntil = sim.time + 5; e.confetti += k === laps - 1 ? 0 : 1; }
     }
     yield* walkTo(sim, a, n.x, n.z, 25);
     a.yaw = Math.atan2(n.nx, n.nz);
@@ -513,7 +513,7 @@ function* competitorLife(sim: Sim, a: Agent, e: EventRT): Gen {
     }
     if (rc) {
       const w = sim.wall(e.venue!.wallId)!;
-      const f = wallFrame(w), b = standBase(f, (rc.route.lane[0] + rc.route.lane[1]) / 2);
+      const f = wallFrame(w), b = standBase(f, routeU(rc.route));
       ai.task = 'Racing';
       yield* walkTo(sim, a, b.x, b.z, 24);
       faceTo(a, b.x - e.venue!.nx, b.z - e.venue!.nz);

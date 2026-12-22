@@ -6,7 +6,7 @@ import { V3, clamp, lerp, smooth, smoother, noise1 } from '../util/math';
 import { B } from './skeletonDef';
 import type { Rig } from './rig';
 import type { Route } from '../climbing/routes';
-import { Limb, contactsAt } from '../climbing/routes';
+import { Limb, contactsAt, routeU } from '../climbing/routes';
 import { wallBase, wallDirToWorld, wallFacingYaw, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
 import { EDGE, RIM, STAGES, SURFACE, depthOf, dropTo } from '../climbing/landing';
 import { GROUND_PHASES, type ClimbSession } from '../sim/agentTypes';
@@ -39,7 +39,7 @@ export function buildClimbGeom(frame: WallFrame, route: Route): ClimbGeom {
     if (frame.def.style === 'ice') p.addScaled(n, iceBump(h.u, h.s) - 0.03);
     hp.push(p); hn.push(n); hu.push(wallUp(frame, h.u, h.s));
   }
-  const laneU = (route.lane[0] + route.lane[1]) / 2;
+  const laneU = routeU(route);
   const root = standBase(frame, laneU);
   const anchor = wallPoint(frame, laneU, frame.length - 0.15).addScaled(wallNormal(frame, laneU, frame.length - 0.15), 0.08);
   const qd = route.quickdraws.map((s) => boltAt(frame, laneU + 0.18, s).rope);

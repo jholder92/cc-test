@@ -163,7 +163,7 @@ export function RoutesPanel({ ctx }: { ctx: Ctx }) {
       <h4>Hold collection</h4>
       <div className="grid2">{HOLD_SETS.map((h) => { const locked = h.unlock && !sim.has(h.unlock); return (
         <button key={h.id} className={`item ${st.holdSet === h.id ? 'on' : ''} ${locked ? 'locked' : ''}`} onClick={() => !locked && res(ctx, A.setHoldSet(sim, h.id))}>
-          <div style={{ flex: 1 }}><div className="row"><span className="name">{h.name}</span><span className="spacer" /><span className="price">{money(h.costPerRoute)}/route</span></div><div className="desc">{h.desc}</div>{locked && <span className="tag bad">{howToGet(h.unlock!)}</span>}</div>
+          <div style={{ flex: 1 }}><div className="row"><span className="name">{h.name}</span><span className="spacer" /><span className="price">{money(h.costPerRoute)}/strip</span></div><div className="desc">{h.desc}</div>{locked && <span className="tag bad">{howToGet(h.unlock!)}</span>}</div>
         </button>); })}</div>
     </div>
     <table className="stack walls">

@@ -22,7 +22,7 @@ import { mingle, pizza } from './social';
 import { afterVisit, beforeScore, crave, dayPassFor, faceDid, greet, menuWorth, partyDid, rule, served, uncrave, town } from './town';
 import { restock, shop } from './shop';
 import { wallFrame, wallBase, wallLocalToWorld, wallPoint, wallNormal } from '../climbing/wallFrame';
-import { moveSuccessChance, routeFreshness, contactsAt, type Route } from '../climbing/routes';
+import { moveSuccessChance, routeFreshness, contactsAt, routeU, stripOf, type Route } from '../climbing/routes';
 import { perceivedGrade, pickProblem, setWall, wallLanes } from './setting';
 import { clamp, angleDiff } from '../util/math';
 import { V3 } from '../util/math';
@@ -636,9 +636,9 @@ export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: 
       const sent = att > 0 && (r as any)._sentBy?.includes?.(p.id);
       const repeat = att ? (diff > 0 && att < 4 && projecting ? 0.7 : 0.25) : 1;
       const fresh = routeFreshness(r, sim.st.day);
-      const busy = sim.routeUse.has(r.id);
-      const q = sim.routeQueue.get(r.id)?.length ?? 0;
-      const base = wallBase(wallFrame(w), (r.lane[0] + r.lane[1]) / 2);
+      const busy = sim.routeUse.has(stripOf(r));
+      const q = sim.routeQueue.get(stripOf(r))?.length ?? 0;
+      const base = wallBase(wallFrame(w), routeU(r));
       const dist = Math.hypot(base.x - a.x, base.z - a.z);
       let s = fit * dw * (0.55 + r.quality * 0.8) * (0.55 + fresh * 0.7) * repeat * (busy ? 0.12 / (1 + q) : 1) * (1 / (1 + dist * 0.03)) * sim.rng.range(0.7, 1.3);
       s *= 1 - r.wear * 0.4;
@@ -662,7 +662,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   const auto = def.discipline === 'autobelay';
   const lead = def.discipline === 'lead';
   const f = wallFrame(w);
-  const laneU = (r.lane[0] + r.lane[1]) / 2;
+  const laneU = routeU(r);
   const base = standBase(f, laneU);
   // partnered roped routes: wait at the wall for the belayer to come free.
   // While waiting this climber can be pulled away to belay their partner first.
@@ -693,27 +693,27 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   // queue behind someone already on it
   const what = def.style === 'rungs' ? 'the campus board' : def.style === 'spray' ? 'the spray wall' : r.name;
   ai.task = `Heading to ${what}`;
-  if (sim.routeUse.has(r.id) && sim.routeUse.get(r.id) !== a.id) {
-    let q = sim.routeQueue.get(r.id); if (!q) sim.routeQueue.set(r.id, (q = []));
+  if (sim.routeUse.has(stripOf(r)) && sim.routeUse.get(stripOf(r)) !== a.id) {
+    let q = sim.routeQueue.get(stripOf(r)); if (!q) sim.routeQueue.set(stripOf(r), (q = []));
     if (q.length >= 2) { release(); return false; }
     q.push(a.id);
     const wp = wallBase(f, laneU + (sim.rng.chance(0.5) ? -0.9 : 0.9), new V3(), 2.1);
     yield* walkTo(sim, a, wp.x, wp.z, 40);
     faceTo(a, base.x, base.z);
     ai.task = `Waiting for ${r.name}`;
-    const got = yield* waitUntil(sim, () => { a.look = wallPoint(f, laneU, 2.2); setAnim(a, a.animVar % 3 === 0 ? 'phone' : 'idle'); return !sim.routeUse.has(r.id) || !sim.byId.has(sim.routeUse.get(r.id)!); }, 25 + p.patience * 25);
+    const got = yield* waitUntil(sim, () => { a.look = wallPoint(f, laneU, 2.2); setAnim(a, a.animVar % 3 === 0 ? 'phone' : 'idle'); return !sim.routeUse.has(stripOf(r)) || !sim.byId.has(sim.routeUse.get(stripOf(r))!); }, 25 + p.patience * 25);
     a.look = null;
     const i = q.indexOf(a.id); if (i >= 0) q.splice(i, 1);
     // taking turns is part of bouldering: once is fine, it's only a crowd when it keeps happening
     if (!got) { release(); if (((v as any).missed = ((v as any).missed ?? 0) + 1) > 1) { sat(v, 'crowding', -0.03); crave(sim, a, v, 'space'); } return false; }
   }
   if (!sim.wallOpen(w) || !w.routes.includes(r)) { release(); return false; }
-  sim.routeUse.set(r.id, a.id);
+  sim.routeUse.set(stripOf(r), a.id);
   // an auto belay starts at arm's length from its gate, not in among the footholds
   const near = auto ? wallBase(f, laneU, new V3(), GATE_NEAR) : base;
   const ok = yield* walkTo(sim, a, near.x, near.z, 60, auto ? 0.12 : undefined);
   if (auto) faceTo(a, base.x, base.z);
-  if (!ok || !w.routes.includes(r) || !sim.wallOpen(w)) { release(); sim.routeUse.delete(r.id); return false; }
+  if (!ok || !w.routes.includes(r) || !sim.wallOpen(w)) { release(); sim.routeUse.delete(stripOf(r)); return false; }
   // harness for roped routes
   if (roped) {
     if (!a.harness) {
@@ -723,10 +723,10 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     }
     if (!auto) {
       if ((ai as any).instructorBelay) belayer = sim.byId.get((ai as any).instructorBelay) ?? null;
-      if (!belayer || !sim.byId.has(belayer.id)) { sim.routeUse.delete(r.id); return false; }
+      if (!belayer || !sim.byId.has(belayer.id)) { sim.routeUse.delete(stripOf(r)); return false; }
       const bi = belayer.ai as AgentAI;
       const ready = yield* waitUntil(sim, () => (bi as any).belayReady === a.id, 40);
-      if (!ready) { bi.climbDone = true; sim.routeUse.delete(r.id); return false; }
+      if (!ready) { bi.climbDone = true; sim.routeUse.delete(stripOf(r)); return false; }
     }
   }
   // ---------- the climb itself
@@ -873,7 +873,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
         a.climb = null; a.x = e.x; a.z = e.z; a.y = 0; faceTo(a, base.x, base.z);
         yield* act(sim, a, 'idle', sim.rng.range(1.5, 3.5), { look: () => wallPoint(f, laneU, f.length * 0.8) });
         const there = yield* walkTo(sim, a, base.x, base.z, 40);
-        if (!there || !w.routes.includes(r) || !sim.wallOpen(w)) { sim.routeUse.delete(r.id); return false; }
+        if (!there || !w.routes.includes(r) || !sim.wallOpen(w)) { sim.routeUse.delete(stripOf(r)); return false; }
         a.x = base.x; a.z = base.z; a.y = base.y; a.climb = session; session.phase = 'approach'; session.t = 0; session.dur = 1; setAnim(a, 'climb');
       }
       while (session.t < session.dur) yield;
@@ -925,7 +925,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   a.climb = null;
   const five = !!belayer && sent && !(ai as any).instructorBelay && tempo > 0.6;
   if (belayer) { (belayer.ai as any).five = five ? a.id : undefined; (belayer.ai as AgentAI).climbDone = true; }
-  sim.routeUse.delete(r.id);
+  sim.routeUse.delete(stripOf(r));
   a.x = auto && !opts.noRitual ? near.x : base.x; a.z = auto && !opts.noRitual ? near.z : base.z;
   // carry on from wherever they landed
   if (session.landX !== undefined && !auto && sim.nav.walkableW(session.landX, session.landZ!)) { a.x = session.landX; a.z = session.landZ!; }
@@ -997,7 +997,7 @@ function injuryCheck(sim: Sim, a: Agent, v: Visit, w: ClimbWall, h: number) {
 export function* belayFor(sim: Sim, b: Agent, climber: Agent, w: ClimbWall, r: Route): Gen {
   const bi = b.ai as AgentAI;
   const f = wallFrame(w);
-  const laneU = (r.lane[0] + r.lane[1]) / 2;
+  const laneU = routeU(r);
   const side = laneU > w.width / 2 ? -0.75 : 0.75;
   const spot = wallBase(f, laneU + side, new V3(), Math.min(f.pl.d - f.baseZ - 0.3, standOff(f, laneU + side) + (WALL_BY_ID[w.type].discipline === 'lead' ? 0.95 : 0.65)));
   bi.task = `Belaying ${(climber.ai as AgentAI).person?.name ?? ''}`;
@@ -1135,7 +1135,7 @@ function trainingChoices(sim: Sim, a: Agent, p: Person, v: Visit) {
   for (const w of sim.st.walls) {
     const d = WALL_BY_ID[w.type];
     if (d.discipline !== 'training' || p.ability < (d.minAbility ?? 0) || !sim.wallOpen(w) || sim.heldForEvent(w.id, v.event)) continue;
-    const r = w.routes.find((x) => !sim.routeUse.has(x.id)); if (!r) continue;
+    const r = w.routes.find((x) => !sim.routeUse.has(stripOf(x))); if (!r) continue;
     add(w.type, d.appeal * 1.7, () => climbRoute(sim, a, p, v, w, r) as unknown as G);
   }
   return out;
@@ -1378,7 +1378,7 @@ function* attendClass(sim: Sim, a: Agent, p: Person, v: Visit): G {
     const roped = WALL_BY_ID[w.type].discipline === 'toprope';
     if (roped && !groupPartner(sim, a)) (ai as any).instructorBelay = cl.instructor;
     const pick = chooseRoute(sim, a, { ...p, belayCert: true, canLead: true, ability: Math.max(p.ability, 1) } as Person, v, w.id);
-    if (pick && !sim.routeUse.has(pick.r.id)) {
+    if (pick && !sim.routeUse.has(stripOf(pick.r))) {
       yield* climbRoute(sim, a, p, v, pick.w, pick.r, { maxAttempts: 2 });
       p.ability = clamp(p.ability + 0.05, 0, p.potential);
     }
@@ -1642,8 +1642,8 @@ function* setterWork(sim: Sim, a: Agent): G {
   a.look = null; a.carry = 'none';
   if (t >= dur * 0.95) {
     setWall(st, w, s, sim.rng, st.day);
-    st.stats.routesSet += lanes;
-    sim.count('routesSet', lanes);
+    st.stats.routesSet += w.routes.length;
+    sim.count('routesSet', w.routes.length);
     s.experience += lanes * 6;
     w.closedUntil = undefined;
     sim.routeVersion++;

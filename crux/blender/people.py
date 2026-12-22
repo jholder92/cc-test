@@ -451,6 +451,18 @@ def hairs():
     tied('hair_braid', (0, .08, -.205), plait + [Ring((0, .085, -.225), .032, .032, .012, TRIM, 1.2)], 2500)
     jaw = [Blob((0, -.13, .026), (.164, .13, .162), HAIR)] + [limb((s * .178, -.03, .03), (s * .15, -.105, .055), .015, .034, HAIR) for s in S2] + [limb((s * .006, -.094, .19), (s * .06, -.116, .168), .0165, .0125, HAIR) for s in S2] + [Blob((0, -.215, .085), (.075, .05, .07), HAIR)]
     headpiece('beard', jaw, 1300, [Blob((0, -.128, .19), (.05, .0135, .06), 0), Blob((0, -.022, .1), (.138, .074, .2), 0), Blob((0, .0, -.13), (.3, .4, .125), 0)], blend=.009, voxel=.0058, ripple=grain(.0017, 74))
+    # big loose waves past the shoulders, parted in the middle with a curtain fringe
+    b = scalp(.016); n = 25
+    for i in range(n):
+        az = 1.0 + (6.283 - 2.0) * i / (n - 1); s = 1 if az < math.pi else -1; back = -math.cos(az); low = -.33 + .025 * jit(1) + (.03 if back < 0 else 0); ph = i * 1.25
+        top = [on(az * .97 + .09 * s * (1 - t), .14 + t * 1.42, .03 + .008 * (i % 2)) for t in (0, .35, .7, 1)]; e = top[-1]; out = np.array([math.sin(az), 0, math.cos(az)]); side = np.array([math.cos(az), 0, -math.sin(az)]); fall = []
+        for t in np.linspace(.1, 1, 10): fall.append(e + out * (.016 * math.sin(t * 2.9) + .03 * t ** .4 * math.sin(ph + t * 10.5)) + side * .024 * t ** .4 * math.cos(ph + t * 10.5) + np.array([0, (low - e[1]) * t, -.02 * t]))
+        b += strand(top + fall, .037 + jit(.003), .025)
+    for s in S2:
+        for j in range(4): b += strand([on(s * (.05 + .06 * j), .2 + .15 * j, .03), on(s * (.26 + .12 * j), .7 + .05 * j, .052), on(s * (.52 + .12 * j), .99 + .07 * j, .046), on(s * (.8 + .09 * j), 1.28 + .08 * j, .03), on(s * (1.0 + .08 * j), 1.56 + .1 * j, .042)], .029, .017)
+    combed = grain(.0009, 40)
+    headpiece('hair_waves', b, 3600, [Blob((0, -.095, .2), (.142, .2, .165), 0)], blend=.0068, voxel=.0068, ripple=lambda g: combed(g) + .011 * np.exp(-(g[:, 0] / .007) ** 2) * (g[:, 1] > .12) * (g[:, 2] > -.08), drop=(-.1, .22))
+
 def build(part=None):
     for file, make in dict(tops=[tops], coats=[coats], limbs=[bottoms, hand, feet], heads=[heads], hairs=[hairs]).items():
         if part in (None, file): [f() for f in make]; save(file)

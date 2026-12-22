@@ -1,6 +1,7 @@
 // GameView: connects the simulation to the 3D scene. Owns the engine, camera,
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
+import { stripOf } from '../climbing/routes';
 import { forgetModels } from '../world/models';
 import { forgetGloss, setGloss } from '../engine/bounce';
 import { wallBrands } from '../sim/sponsors';
@@ -392,7 +393,7 @@ export class GameView {
   private updateRopes(dt: number) {
     this.walls.setClipped(this.ropes.update(this.sim, this.views, dt));
     const using = new Map<number, ClimbSession>();
-    for (const a of this.sim.agents) if (a.climb?.auto && a.anim === 'climb') using.set(a.climb.routeId, a.climb);
+    for (const a of this.sim.agents) if (a.climb?.auto && a.anim === 'climb') { const q = this.sim.routeById(a.climb.routeId); if (q) using.set(stripOf(q.r), a.climb); }
     this.walls.poseGates(using, dt);
   }
 

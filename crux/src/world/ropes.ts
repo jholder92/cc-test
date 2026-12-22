@@ -2,6 +2,7 @@
 // sags when there's slack, snaps straight when it's loaded, slides round the
 // climber's body instead of through it, and lies against the wall. All ropes on
 // screen are drawn as one mesh that is rebuilt each frame.
+import { ropeTint, stripOf } from '../climbing/routes';
 import { CLIP_IN, CLIP_OUT, onGate } from '../climbing/belayGate';
 import { Mesh, MeshBuilder, PBRMaterial, Vector3, VertexBuffer, VertexData, type InstancedMesh, type Scene, type ShadowGenerator } from '@babylonjs/core';
 import { V3, clamp, lerp, smooth } from '../util/math';
@@ -206,15 +207,15 @@ export class Ropes {
         if (ph === 'approach' && !c.tied) continue;
         if (onGate(c)) continue;
         const inHand = (ph === 'clipin' && k <= CLIP_IN.on) || (ph === 'clipout' && k >= CLIP_OUT.off);
-        busy.add(r.id);
+        busy.add(stripOf(r));
         const end = inHand ? v.palmWorld(1) : loop;
         const d = up.distTo(end);
         this.strand(id + 'tape', dt, end, up, d * 1.0005, 20, TAPE, 0.0125, wall, inHand ? [] : [this.body(v)], 0.35, 1.7);
         continue;
       }
-      const lead = WALL_BY_ID[gg.w.type].discipline === 'lead', col = r.id % 2 ? RED : BLUE;
+      const lead = WALL_BY_ID[gg.w.type].discipline === 'lead', col = ropeTint(r) ? RED : BLUE;
       if (ph === 'approach' && !c.tied) continue;
-      busy.add(r.id);
+      busy.add(stripOf(r));
       // ---------- the climber's end
       const handEnd = (ph === 'tiein' && k < 0.5) || (ph === 'untie' && k > 0.52);
       const end = handEnd ? v.palmWorld(1) : loop;
@@ -256,9 +257,9 @@ export class Ropes {
     for (const u of this.pulled) {
       u.t += dt;
       const T = u.lead ? 1.9 : 0.9, wall = profileOf(u.g), who = views.get(u.id); u.body = who ? [this.body(who)] : [];
-      if (u.lead) busy.add(u.g.route.id);
+      if (u.lead) busy.add(stripOf(u.g.route));
       if (!u.lead) { // top rope: the free end just drops and swings by the wall
-        busy.add(u.g.route.id);
+        busy.add(stripOf(u.g.route));
         if (!u.s) u.s = new Strand(16, u.top, u.from, 0.15);
         const rest = u.top.y - wall.floor + 0.35;
         u.s.step(dt, u.top, null, rest, wall, u.body); this.tube(u.s, u.col, 0.0115);
