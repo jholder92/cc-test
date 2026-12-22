@@ -189,6 +189,7 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
 
 /** Where a top rope runs over its anchor: out on a bracket, clear of the folds below. */
 export { autoAnchor, ropeAnchor } from '../climbing/anchors';
+import { autoOut } from '../climbing/anchors';
 export function belayDevice(f: WallFrame, u: number, root: TransformNode, mats: MatLib, lane: number, shadow?: ShadowGenerator) {
   const scene = root.getScene(),
     frame = new TransformNode('belay', scene);
@@ -198,7 +199,7 @@ export function belayDevice(f: WallFrame, u: number, root: TransformNode, mats: 
   frame.rotation.y = rotYaw(f.pl.rot);
   const upright = new TransformNode('gate', scene);
   upright.parent = frame;
-  const H = f.height - 0.5,
+  const H = f.height - 0.5, out = autoOut(f),
     mat = lane % 2 ? 'gold' : 'orange';
   const part = (m: Mesh, x: number, y: number, z: number, color: string, parent = frame) => {
     m.position.set(x, y, z);
@@ -212,8 +213,8 @@ export function belayDevice(f: WallFrame, u: number, root: TransformNode, mats: 
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, color: string, parent = frame) =>
     part(MeshBuilder.CreateBox('web', { width: w, height: h, depth: d }, scene), x, y, z, color, parent);
   // wall bracket and arm
-  box(0, H + 0.42, 0.06, 0.34, 0.2, 0.1, 'webbing');
-  box(0, H + 0.36, 0.22, 0.09, 0.1, 0.36, 'webbing');
+  box(0, H + 0.42, out + 0.06, 0.34, 0.2, 0.1, 'webbing');
+  box(0, H + 0.36, out + 0.22, 0.09, 0.1, 0.36, 'webbing');
   const drums = [
     [0.18, 0.3, 0.06, 'webbing'],
     [0.27, 0.285, 0.14, 'binding'],
@@ -224,11 +225,11 @@ export function belayDevice(f: WallFrame, u: number, root: TransformNode, mats: 
   ] as const;
   for (const [z, r, depth, name] of drums) {
     const drum = MeshBuilder.CreateCylinder('retractor', { height: depth, diameter: r * 2, tessellation: 28 }, scene);
-    part(drum, 0, H, z, name).rotation.x = Math.PI / 2;
+    part(drum, 0, H, out + z, name).rotation.x = Math.PI / 2;
   }
   // webbing from the drum down to the gate, with the carabiner that holds it up
   const top = gateProfile({ low: GATE.up, high: GATE.up });
-  const a = new Vector3(0, H - 0.28, 0.32), b = new Vector3(0, top.ty + 0.13, top.tz), dv = b.subtract(a);
+  const a = new Vector3(0, H - 0.28, out + 0.32), b = new Vector3(0, top.ty + 0.13, top.tz), dv = b.subtract(a);
   const line = box(0, (a.y + b.y) / 2, (a.z + b.z) / 2, 0.026, 1, 0.005, 'webbing', upright);
   line.scaling.y = dv.length();
   line.rotation.x = Math.atan2(dv.z, dv.y);

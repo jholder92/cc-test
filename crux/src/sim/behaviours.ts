@@ -80,7 +80,9 @@ export function* walkTo(sim: Sim, a: Agent, x: number, z: number, timeout = 90, 
 }
 
 export const RACK_DEFAULT_PAIRS = 10;
-export function rackFree(o: { stock?: number; out?: number }) { return (o.stock ?? RACK_DEFAULT_PAIRS) - (o.out ?? 0); }
+/** Pairs out are the ones on the feet of people who are here, so none can go missing when the gym shuts or a game is loaded. */
+export const rackOut = (sim: Sim, o: PlacedObject) => sim.agents.reduce((n, a) => n + +((a.ai as AgentAI).visit?.rentedFrom === o.id), 0);
+export const rackFree = (sim: Sim, o: PlacedObject) => (o.stock ?? RACK_DEFAULT_PAIRS) - rackOut(sim, o);
 
 /** Repeated failures mean the agent is boxed in: hop it to a free cell near the goal, and send customers home. */
 function walkFailed(sim: Sim, a: Agent, x: number, z: number): false {
@@ -215,14 +217,14 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
   const ownGear = p.membership !== 'none' || p.visits > 6 || p.kind === 'pro';
   if (!ownGear) {
     const racks = sim.st.objects.filter((o) => o.type === 'shoe_rack');
-    const inStock = racks.some((o) => rackFree(o) > 0);
-    const sp = inStock ? yield* waitSpot(sim, a, 'shoehire', 20, { filter: (o) => rackFree(o) > 0, task: 'Waiting for hire shoes' }) : null;
+    const inStock = racks.some((o) => rackFree(sim, o) > 0);
+    const sp = inStock ? yield* waitSpot(sim, a, 'shoehire', 20, { filter: (o) => rackFree(sim, o) > 0, task: 'Waiting for hire shoes' }) : null;
     if (inStock) {
       if (sp) yield* useSpot(sim, a, sp.o, sp.i, 'browse', 3, { task: 'Renting shoes' });
       // take a pair from whichever rack still has one
-      const rack = sp && rackFree(sp.o) > 0 ? sp.o : racks.find((o) => rackFree(o) > 0);
+      const rack = sp && rackFree(sim, sp.o) > 0 ? sp.o : racks.find((o) => rackFree(sim, o) > 0);
       if (rack) {
-        rack.out = (rack.out ?? 0) + 1; v.rentedFrom = rack.id;
+        v.rentedFrom = rack.id;
         sim.income('Shoe hire', sim.st.prices.shoeHire, rack);
         v.spent += sim.st.prices.shoeHire;
       } else { sat(v, 'facilities', -0.08); crave(sim, a, v, 'shoes'); }
@@ -616,6 +618,7 @@ export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: 
     else if (disc === 'toprope') dw = hasBelayPartner(sim, a) || onlyWall !== undefined ? 0.4 + p.prefRope * 1.3 : 0;
     else if (disc === 'lead') dw = p.canLead && (hasBelayPartner(sim, a) || onlyWall !== undefined) ? 1.0 + p.prefRope * 2.6 : 0;
     if (kid && disc !== 'kids' && disc !== 'boulder' && disc !== 'autobelay') dw = 0;
+    if (def.speed) dw = A < 1.2 ? 0 : (0.9 + p.prefRope * 0.6) * (w.routes.some((q) => v.climbed.has(q.id)) ? 1 : 1.7); // everybody fancies one race up it
     if (def.game) dw *= kid ? 2 : A < 3 ? 1.7 : 0.8;
     if (def.style === 'crack' && A < 1.5) dw *= 0.3;
     if (def.style === 'ice') dw = p.age < 11 || iced(v, w) ? 0 : 0.75 + p.prefRope * 0.8 + p.spend * 0.4; // everybody is curious; once is usually plenty
@@ -624,7 +627,7 @@ export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: 
     if ((disc === 'autobelay' || disc === 'toprope' || disc === 'lead') && !a.harness && !sim.hasService('harness') && p.membership === 'none') continue;
     for (const r of w.routes) {
       const g = perceivedGrade(r);
-      const diff = disc === 'training' ? -0.8 : g - A; // on a board you choose your own problem
+      const diff = disc === 'training' ? -0.8 : def.speed ? Math.max(-1.4, g - A) : g - A; // on a board you choose your own problem
       const pref = -1.2 + projecting * (sim.rng.next() * 1.8);
       let fit = Math.exp(-((diff - pref) ** 2) / (2 * 1.3 * 1.3));
       if (diff > 2.5) fit *= 0.2;
@@ -728,7 +731,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   }
   // ---------- the climb itself
   if (def.discipline === 'training') pickProblem(w, r, p.ability, sim.rng);
-  const tempo = opts.tempo ?? 1;
+  const tempo = opts.tempo ?? (def.speed ? 0.65 : 1);
   const session: ClimbSession = { wallId: w.id, routeId: r.id, step: 0, phase: 'approach', t: 0, dur: 1, failAt: -1, attempt: 0, effort: 0, belayerId: belayer?.id ?? -1, roped, auto, lowerS: 0, clips: 0, tempo, tied: roped && !!opts.noRitual };
   const phase = function* (ph: ClimbSession['phase'], dur: number): G {
     session.phase = ph; session.t = 0; session.dur = dur * tempo;
@@ -782,24 +785,26 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     yield* phase('mount', 0.9);
     let fell = false;
     const margin = p.ability - r.grade;
-    // decide failure point
+    // decide failure point: it's the hands that come off, with the footwork in between counted in
+    const pulls = r.beta.reduce((n, b) => n + +(b.limb < 2), 0), share = def.style === 'rungs' ? 1 : ((def.speed ? 0.3 : 0.84) * r.beta.length) / Math.max(1, pulls); // big friendly holds on a speed wall
     for (let i = 0; i < r.beta.length; i++) {
       const st = r.beta[i];
       const pS = moveSuccessChance(p.ability + attempt * 0.25 + (buzzing(sim) ? 0.7 : 0), r, !!st.crux, fatigue0 + i / Math.max(8, r.beta.length) * 0.25, w.condition);
-      if (!opts.sure && sim.rng.next() > pS) { session.failAt = i; break; }
+      if (st.limb < 2 && !opts.sure && sim.rng.next() > pS ** share) { session.failAt = i; break; }
     }
     // leaders are careful until the rope is through a couple of draws
     if (lead && session.failAt >= 0) { let seen = 0, at = 0; for (; at < r.beta.length && seen < 2; at++) if (r.beta[at].clip !== undefined) seen++; session.failAt = Math.max(session.failAt, Math.min(at + 1, r.beta.length - 1)); }
     while (session.step < r.beta.length) {
       const st = r.beta[session.step];
+      const step = st.limb > 1 ? (tempo < 0.6 ? 0.93 : 0.5) : 1; // feet are quick
       const thinking = def.style === 'rungs' ? 0.12 : st.crux ? sim.rng.range(0.6, 1.8) : sim.rng.range(0.15, 0.7) * (margin < 1 ? 1.6 : 1);
       // about to come off: they hang on for a moment first, legs going like a sewing machine
       const wobbly = cheerable && session.failAt === session.step && session.step > 1 && !session.shouted;
       if (wobbly) session.shaky = true;
-      session.phase = 'pause'; session.t = 0; session.dur = thinking * (tempo < 0.6 ? 0.1 : 1) + (wobbly ? 3.6 : 0);
+      session.phase = 'pause'; session.t = 0; session.dur = thinking * step * (tempo < 0.6 ? 0.1 : 1) + (wobbly ? 3.6 : 0);
       while (session.t < session.dur && !(wobbly && session.shouted)) yield;
       session.shaky = false;
-      session.phase = 'move'; session.t = 0; session.dur = def.style === 'rungs' ? sim.rng.range(0.66, 0.8) : (st.dyn ? 0.85 : clamp(1.3 - margin * 0.045, 0.85, 1.65)) * sim.rng.range(0.9, 1.15) * tempo;
+      session.phase = 'move'; session.t = 0; session.dur = def.style === 'rungs' ? sim.rng.range(0.66, 0.8) : (st.dyn ? 0.85 : clamp(1.3 - margin * 0.045, 0.85, 1.65)) * sim.rng.range(0.9, 1.15) * tempo * step;
       if (session.failAt === session.step) {
         while (session.t < session.dur * 0.85) yield;
         fell = true; session.shaky = false; break;
@@ -1242,7 +1247,7 @@ export function finishVisit(sim: Sim, a: Agent, p: Person, v: Visit) {
   if ((v as any).finished) return;
   (v as any).finished = true;
   const st = sim.st;
-  if (v.rentedFrom !== undefined) { const r = st.objects.find((o) => o.id === v.rentedFrom); if (r) r.out = Math.max(0, (r.out ?? 0) - 1); v.rentedFrom = undefined; }
+  v.rentedFrom = undefined;
   // environmental factors measured at exit
   sat(v, 'cleanliness', -st.floorDirt * 0.12);
   const appeal = st.objects.reduce((s, o) => s + (OBJ_BY_ID[o.type].appeal ?? 0), 0) + st.walls.reduce((s, w) => s + WALL_BY_ID[w.type].appeal * 0.1, 0);

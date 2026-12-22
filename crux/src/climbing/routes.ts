@@ -9,6 +9,8 @@ import { profileLength, sampleProfile, type WallShape } from './wallGeometry';
 import type { Discipline } from './grades';
 import type { HoldShape, WallTypeDef } from '../content/walls';
 import { boardLayout, nearestHold, RUNGS, rungS } from './boards';
+import { matHeightFor } from './wallFrame';
+import { planBeta, type HandGoal } from './beta';
 
 export const enum Limb { LH = 0, RH = 1, LF = 2, RF = 3 }
 
@@ -120,6 +122,8 @@ function campusLadder(p: SetRouteParams) {
   return { holds, beta, startContacts: [0, 1, -1, -1] as [number, number, number, number], quickdraws: [] as number[], styles: ['powerful'], quality: 0.8 };
 }
 
+const leanAt = (shape: WallShape, s: number) => { const pr = sampleProfile(shape.profile, s); return (Math.atan2(pr.tz, pr.ty) * 180) / Math.PI; };
+
 /** Generate the holds and beta for one route. */
 export function setRoute(p: SetRouteParams) {
   if (p.wall.style === 'rungs') return campusLadder(p);
@@ -128,7 +132,7 @@ export function setRoute(p: SetRouteParams) {
   const layout = wall.style === 'board' || wall.style === 'spray' ? boardLayout(wall, shape.width, p.seed ?? 1) : null;
   const L = profileLength(shape.profile);
   const holds: Hold[] = [];
-  const beta: BetaStep[] = [];
+  const line: HandGoal[] = [];
   const quickdraws: number[] = [];
   const center = (lane[0] + lane[1]) / 2;
   const laneHalf = (lane[1] - lane[0]) / 2 - 0.15;
@@ -137,10 +141,7 @@ export function setRoute(p: SetRouteParams) {
   const isBoard = wall.style === 'board';
   const isRungs = wall.style === 'rungs';
   const topS = L - (roped ? 0.35 : 0.3);
-  const angleAt = (s: number) => {
-    const pr = sampleProfile(shape.profile, s);
-    return (Math.atan2(pr.tz, pr.ty) * 180) / Math.PI;
-  };
+  const angleAt = (s: number) => leanAt(shape, s);
   // A reasonable human: reach between hands up to ~1.05 m for easy routes, more for hard dynamic routes.
   const handGap = lerp(0.42, 0.78, g) * (isBoard ? 1.1 : 1);
   const lateral = lerp(0.34, 0.6, g) * Math.min(1, laneHalf / 0.6);
@@ -165,7 +166,9 @@ export function setRoute(p: SetRouteParams) {
   };
 
   // ---------- start position ----------
-  const startS = isRungs ? 1.55 : roped ? 1.35 : clamp(lerp(1.35, 1.0, g) + rng.range(-0.1, 0.1), 0.9, 1.6);
+  // heights are measured from the floor, so everything starts from the top of the mat
+  const mat = matHeightFor(wall), kids = wall.group === 'Kids', low = mat + (kids ? 0.15 : 0.2);
+  const startS = mat + (kids ? 0.92 : roped ? 1.32 + (mat < 0.1 ? 0.15 : 0) : lerp(1.36, 1.24, g) + rng.range(-0.08, 0.1));
   const matchedStart = g < 0.25 || rng.chance(0.35);
   let lh: number, rh: number;
   if (matchedStart) {
@@ -175,12 +178,7 @@ export function setRoute(p: SetRouteParams) {
     lh = add({ ...mkHold(center - 0.22, startS - rng.range(0, 0.15), false), start: true });
     rh = add({ ...mkHold(center + 0.22, startS - rng.range(0, 0.15), false), start: true });
   }
-  let lf = -1, rf = -1;
-  if (!isRungs) {
-    lf = add(mkHold(center - 0.22 + rng.range(-0.1, 0.05), Math.max(0.25, startS - 1.05 + rng.range(-0.08, 0.08)), true));
-    rf = add(mkHold(center + 0.2 + rng.range(-0.05, 0.1), Math.max(0.25, startS - 0.95 + rng.range(-0.08, 0.08)), true));
-  }
-  const startContacts: [number, number, number, number] = [lh, rh, lf, rf];
+  const startHands: [number, number] = [lh, rh];
 
   // ---------- simulate climb upward ----------
   const pos = (i: number) => (i >= 0 ? holds[i] : null);
@@ -193,25 +191,6 @@ export function setRoute(p: SetRouteParams) {
     const L1 = pos(lh)!, R1 = pos(rh)!;
     const handsTop = Math.max(L1.s, R1.s);
     if (handsTop >= topS - 0.05) break;
-    // feet follow when hands get far above them
-    if (!isRungs) {
-      const handsAvg = (L1.s + R1.s) / 2;
-      const ang = angleAt(handsAvg);
-      const feetLimit = ang > 60 ? 0.95 : lerp(1.25, 1.45, g);
-      for (let k = 0; k < 2; k++) {
-        const fL = pos(lf), fR = pos(rf);
-        const lowFootIsL = (fL?.s ?? 0) <= (fR?.s ?? 0);
-        const low = lowFootIsL ? fL : fR;
-        if (low && handsAvg - low.s > feetLimit) {
-          const targetS = handsAvg - lerp(1.0, 1.15, g) + rng.range(-0.12, 0.12);
-          const side = lowFootIsL ? -1 : 1;
-          const u = center + side * rng.range(0.12, 0.3) + (lead === Limb.RH ? 0.06 : -0.06);
-          const h = add(mkHold(u, Math.max(0.25, targetS), true));
-          if (lowFootIsL) { lf = h; beta.push({ limb: Limb.LF, hold: h }); }
-          else { rf = h; beta.push({ limb: Limb.RF, hold: h }); }
-        }
-      }
-    }
     // next hand move
     const mover: Limb = lead;
     const other = mover === Limb.LH ? R1 : L1;
@@ -221,9 +200,11 @@ export function setRoute(p: SetRouteParams) {
     zig = -zig;
     const sideBias = mover === Limb.LH ? -1 : 1;
     let tu = isRungs ? (mover === Limb.LH ? center - 0.22 : center + 0.22) : center + sideBias * rng.range(0.08, 0.2) + zig * lateral * rng.range(0.2, 1);
+    // hands stay on their own side of each other
+    if (!isRungs) tu = mover === Limb.LH ? Math.min(tu, other.u - 0.08, lane[1] - 0.5) : Math.max(tu, other.u + 0.08, lane[0] + 0.5);
     // keep within comfortable span from the other hand
     const span = Math.hypot(tu - other.u, ts - other.s);
-    const maxSpan = lerp(0.95, 1.35, g);
+    const maxSpan = lerp(0.92, 1.08, g);
     if (span > maxSpan) {
       const k = maxSpan / span;
       tu = other.u + (tu - other.u) * k; ts = other.s + (ts - other.s) * k;
@@ -233,27 +214,20 @@ export function setRoute(p: SetRouteParams) {
     const h = add({ ...mkHold(tu, ts, false), top: isTop || undefined });
     const dyn = (gap > 0.62 && g > 0.35 && rng.chance(0.35 + g * 0.4)) || (isRungs && g > 0.6 && rng.chance(0.3));
     if (dyn) dynCount++;
-    const step: BetaStep = { limb: mover, hold: h, dyn: dyn || undefined, crux: rng.chance(0.12) || undefined };
-    beta.push(step);
+    const step: HandGoal = { hold: h, dyn: dyn || undefined, crux: rng.chance(0.12) || undefined };
+    if (line[line.length - 1]?.hold !== h) line.push(step);
     if (mover === Limb.LH) lh = h; else rh = h;
     if (ts >= nextQd) { step.clip = quickdraws.length; quickdraws.push(Math.min(ts - 0.25, topS - 0.4)); nextQd += lerp(1.4, 1.05, ts / L); }
     // easy routes alternate hands; harder routes sometimes bump with the same hand
     if (!(g > 0.4 && rng.chance(0.18))) lead = mover === Limb.LH ? Limb.RH : Limb.LH;
-    // matching on easy routes
-    if (g < 0.3 && rng.chance(0.25) && !isTop) {
-      const m = mover === Limb.LH ? Limb.RH : Limb.LH;
-      beta.push({ limb: m, hold: h });
-      if (m === Limb.LH) lh = h; else rh = h;
-    }
     if (isTop) {
-      const m = mover === Limb.LH ? Limb.RH : Limb.LH;
-      beta.push({ limb: m, hold: h });
-      if (m === Limb.LH) lh = h; else rh = h;
       holds[h].top = true;
       if (!layout) holds[h].size = Math.max(holds[h].size, 1.1);
       break;
     }
   }
+  const size = kids ? 0.66 : 0.93;
+  const { beta, startContacts } = planBeta({ holds, line, start: startHands, lane, length: L, size, fixed: !!layout, foot: (u, s) => mkHold(u, s, true), angle: angleAt, low, rand: (a, b) => rng.range(a, b) });
   // decorative / setting-quality extras: a few intermediate footholds and volumes
   const volumeAllowed = p.shapes.includes('volume');
   if (volumeAllowed && !isRungs && !layout) {
@@ -275,6 +249,28 @@ export function setRoute(p: SetRouteParams) {
   if (avgAngle < -3) styles.push('balance'); else if (avgAngle > 30) styles.push('powerful'); else if (!styles.length) styles.push('technical');
   const quality = clamp(0.35 + setterSkill * 0.45 + p.holdQuality + rng.range(-0.08, 0.08), 0.05, 1);
   return { holds, beta, startContacts, quickdraws, styles, quality };
+}
+
+/** Work out the moves again on a line that's already up, leaving its hand holds where they are. */
+export function rethink(r: Route, wall: WallTypeDef, shape: WallShape, seed: number) {
+  if (wall.style === 'rungs' || isSpecial(wall)) return;
+  const layout = wall.style === 'board' || wall.style === 'spray' ? boardLayout(wall, shape.width, seed) : null, rng = new RNG(r.id * 31 + 7), L = profileLength(shape.profile);
+  const line: HandGoal[] = []; let at = -1;
+  for (const b of r.beta) if (b.limb < 2 && b.hold >= 0 && b.hold !== at && !(b.hold === r.startContacts[0] || b.hold === r.startContacts[1])) {
+    if (line.some((l) => l.hold === b.hold)) { at = b.hold; continue; }
+    line.push({ hold: b.hold, dyn: b.dyn, crux: b.crux, clip: b.clip }); at = b.hold;
+  }
+  if (!line.length || r.startContacts[0] < 0 || r.startContacts[1] < 0) return;
+  const foot = (u: number, s: number): Hold => {
+    const uu = clamp(u, r.lane[0] + 0.12, r.lane[1] - 0.12);
+    return layout ? nearestHold(layout, uu, s, true, r.lane) : { u: uu, s: clamp(s, 0.18, L - 0.12), shape: 'foot', size: holdSizeFor(r.grade, true, rng), rot: rng.range(-0.6, 0.6), foot: true };
+  };
+  const mat = matHeightFor(wall), kids = wall.group === 'Kids', low = mat + (kids ? 0.15 : 0.2);
+  // starts used to be set from the floor rather than the top of the mat
+  if (!layout) for (const i of new Set(r.startContacts.slice(0, 2))) r.holds[i].s = Math.max(r.holds[i].s, Math.min(mat + (kids ? 0.92 : 1.28), r.holds[line[0].hold].s - 0.22));
+  const [a, b] = r.startContacts, start: [number, number] = r.holds[a].u <= r.holds[b].u ? [a, b] : [b, a];
+  const q = planBeta({ holds: r.holds, line, start, lane: r.lane, length: L, size: kids ? 0.66 : 0.93, fixed: !!layout, low, foot, angle: (s) => leanAt(shape, s), rand: (x, y) => rng.range(x, y) });
+  r.beta = q.beta; r.startContacts = q.startContacts; r.rev = (r.rev ?? 0) + 1;
 }
 
 export function emptyStats(): RouteStats {

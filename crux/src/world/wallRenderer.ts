@@ -665,7 +665,7 @@ export class WallRenderer {
         const macro = boulder && k < tries * 0.45;
         const size = macro ? rng.range(1.15, 1.95) : rng.range(0.75, 1.3);
         const rad = 0.17 * size + (macro ? 0.07 : 0.2);
-        if (taken.some((o) => !(macro && o.chip) && Math.hypot(o.u - u, o.s - t) < o.r + rad)) continue;
+        if (taken.some((o) => Math.hypot(o.u - u, o.s - t) < o.r + (o.chip ? rad - (macro ? 0.04 : 0.1) : rad))) continue;
         taken.push({ u, s: t, r: 0.17 * size, chip: false });
         const shape = macro ? 'bean' as const : rng.pick(['jug', 'edge', 'pocket', 'sloper', 'pinch', 'crimp'] as HoldShape[]);
         wallPoint(f, u, t, p); wallNormal(f, u, t, n); wallUp(f, u, t, up);

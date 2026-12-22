@@ -160,7 +160,7 @@ export class ClimbAnimator {
       if (free[moving]) A.copy(Bt).addScaled(up, -0.4);
       failing = sess.failAt === stepFrom && !reverse;
       let k: number;
-      if (dyn) k = mt < 0.45 ? 0 : smoother((mt - 0.45) / 0.4);
+      if (dyn) k = mt < 0.45 ? 0 : smoother((mt - 0.4) / 0.52);
       else k = smoother(clamp((mt - 0.16) / 0.72, 0, 1)); // the hips go first, the limb follows
       if (failing) k = Math.min(k, 0.82 + Math.sin(time * 30) * 0.03);
       const lift = (moving < 2 ? 0.1 : 0.12) * s * Math.sin(Math.PI * k) * (dyn ? 0.4 : 1);
@@ -206,6 +206,11 @@ export class ClimbAnimator {
     }
     if (off1 >= 0 && offTo) {
       if (free[off1]) { P[off1].copy(offTo); free[off1] = false; } else P[off1].lerp(offTo, offK);
+    }
+    // two hands on one hold sit side by side: whichever got there first shuffles over to make room
+    if (!ice && !crack && !free[0] && !free[1]) {
+      const d = V3.sub(P[1], P[0], new V3()), side = d.dot(right), room = 0.118 * s * (1 - smooth((Math.abs(d.dot(up)) - 0.05 * s) / (0.1 * s))) * (1 - smooth((Math.abs(d.dot(n)) - 0.1 * s) / (0.12 * s)));
+      if (side < room) { const k = side > -0.12 * s ? 1 : 1 - smooth((-side - 0.12 * s) / (0.1 * s)); P[0].addScaled(right, (-(room - side) / 2) * k); P[1].addScaled(right, ((room - side) / 2) * k); }
     }
     // resting: shake out one arm
     let shakeSide = -1;
@@ -292,20 +297,25 @@ export class ClimbAnimator {
     // smooth pelvis over time to absorb discontinuities
     if (!live) { this.fPel.snap(pel); this.hasPelvis = true; }
     else pel.copy(this.fPel.to(pel, dyn ? 20 : 11, dt));
-    // never let smoothing pull a gripping hand off its hold
-    for (let it = 0; it < 2; it++) for (let l = 0; l < 2; l++) {
-      if (free[l] || l === moving || l === off1) continue;
-      const sh = pel.clone().addScaled(bodyUp, shH).addScaled(right, (l === 0 ? -1 : 1) * shW);
-      const d = V3.sub(P[l], sh, new V3()), dl = d.len(), max = (rig.armLen + rig.foreLen) * 0.995;
-      if (dl > max) pel.addScaled(d, (dl - max) / dl);
-    }
-    // hips and head stay on this side of the panels
-    const up0 = hands.clone().sub(pel).normalize().lerp(up, 0.5).normalize();
-    const clear = (at: V3, room: number, hint: { s: number }) => { const q = gapTo(g.frame, at, hint); if (q.d < room) pel.addScaled(q.n, (room - q.d) * 0.9); };
+    // the limb on the move lets go of the body gradually, and takes its weight again gradually
+    const held = (l: number) => (free[l] || l === off1 ? 0 : l !== moving ? 1 : failing ? 1 - smooth(mt / 0.2) : Math.max(1 - smooth(mt / 0.2), smooth((mt - 0.6) / 0.38)));
     if (!live) this.hipS.s = this.headS.s = Math.max(0.5, (r.holds[Math.max(0, this.c[0])]?.s ?? 1.5) - 0.3);
-    const thick = ice ? 0.13 : 0;
-    clear(pel, 0.175 * s + thick, this.hipS);
-    clear(pel.clone().addScaled(up0, 0.68 * s), 0.235 * s + thick, this.headS);
+    const thick = ice ? 0.13 : 0, up0 = new V3();
+    const clear = (at: V3, room: number, hint: { s: number }) => { const q = gapTo(g.frame, at, hint); if (q.d < room) pel.addScaled(q.n, (room - q.d) * 0.9); };
+    // never let smoothing pull a gripping hand off its hold, nor a foot off what it's standing on,
+    // and keep hips and head on this side of the panels
+    for (let round = 0; round < 4; round++) {
+      for (let it = 0; it < 3; it++) for (const l of [2, 3, 0, 1]) {
+        const w = held(l); if (!w) continue;
+        const foot = l > 1, sd = l & 1 ? 1 : -1, from = foot ? pel.clone().addScaled(right, sd * 0.09 * s).addScaled(bodyUp, -0.045 * s) : pel.clone().addScaled(bodyUp, shH).addScaled(right, sd * shW);
+        const d = V3.sub(P[l], from, new V3()), dl = d.len(), max = foot ? (rig.thighLen + rig.shinLen) * 0.985 : (rig.armLen + rig.foreLen) * 0.995;
+        if (dl > max) pel.addScaled(d, ((dl - max) / dl) * (foot ? 0.8 : 1) * w);
+      }
+      up0.copy(hands).sub(pel).normalize().lerp(up, 0.5).normalize();
+      clear(pel, 0.175 * s + thick, this.hipS);
+      clear(pel.clone().addScaled(up0, 0.68 * s), 0.235 * s + thick, this.headS);
+      bodyUp.copy(up0);
+    }
     this.pelvisW.copy(pel);
 
     // ---------- torso orientation ----------

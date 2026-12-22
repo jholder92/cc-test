@@ -3,6 +3,7 @@
 // mesh, so an axe always lands on the ice that's drawn.
 import type { WallTypeDef } from '../content/walls';
 import { RNG, clamp, hash2, smooth } from '../util/math';
+import { matHeightFor } from './wallFrame';
 import type { BetaStep, Hold } from './routes';
 import type { Limb } from './routes';
 
@@ -39,17 +40,21 @@ export function specialLine(def: WallTypeDef, length: number, lane: [number, num
     const u = ice ? c + side * (foot ? 0.2 : 0.25) + rng.range(-0.09, 0.09) + 0.16 * Math.sin(s * 0.9 + c * 3) : crackAt(c, s).u;
     holds.push({ u, s, shape: 'edge', size: 0.3, rot: 0, foot }); return holds.length - 1;
   };
-  const up = (ice ? 0.52 : 0.4) + g * 0.12, hs = [ice ? 1.75 : 1.3, ice ? 1.92 : 1.55], fs = [ice ? 0.45 : 0.32, ice ? 0.62 : 0.55];
+  const up = (ice ? 0.52 : 0.4) + g * 0.12, mat = matHeightFor(def), hs = [mat + (ice ? 1.6 : 1.16), mat + (ice ? 1.76 : 1.4)], fs = [mat + 0.22, mat + 0.4];
   const start: [number, number, number, number] = [put(-1, hs[0], false), put(1, hs[1], false), put(-1, fs[0], true), put(1, fs[1], true)];
   holds[start[0]].start = holds[start[1]].start = true;
-  const gap = ice ? 1.5 : 1.22; let hand = 0, guard = 0;
+  // an axe reaches half a metre past the hand that swings it
+  const past = ice ? 0.5 : 0; let hand = 0, guard = 0;
   while (guard++ < 60 && Math.min(hs[0], hs[1]) < top - 0.02) {
     const s = Math.min(top - (hand ? 0 : 0.02), hs[1 - hand] + up * rng.range(0.55, 0.95));
+    // feet first: neither leg is ever left stretching for its place
+    const now = (hs[0] + hs[1]) / 2 - past, then = (s + hs[1 - hand]) / 2 - past, low = Math.max(s - past - 1.34, then - 1.2);
+    for (const f of fs[0] <= fs[1] ? [0, 1] : [1, 0]) {
+      if (fs[f] > low) continue;
+      const q = put(f ? 1 : -1, Math.max(ice ? 0 : fs[1 - f] + 0.17, Math.min(now - 0.62, then - 0.98 + rng.range(-0.05, 0.05))), true); fs[f] = holds[q].s; beta.push({ limb: (2 + f) as Limb, hold: q });
+    }
     const h = put(hand ? 1 : -1, s, false); hs[hand] = s; if (s > top - 0.05) holds[h].top = true;
     beta.push({ limb: hand as Limb, hold: h, crux: rng.chance(0.1) || undefined });
-    // two kicks to every pair of pulls
-    const f = fs[0] <= fs[1] ? 0 : 1, want = Math.min(...hs) - gap + rng.range(-0.06, 0.06);
-    if (want - fs[f] > 0.22) { const q = put(f ? 1 : -1, Math.max(fs[1 - f] + 0.12, want), true); fs[f] = holds[q].s; beta.push({ limb: (2 + f) as Limb, hold: q }); }
     hand = 1 - hand;
   }
   return { holds, beta, startContacts: start, quickdraws: [] as number[], styles: [ice ? 'ice' : 'crack'], quality: 0.82 };

@@ -6,6 +6,9 @@ import { SAVE_VERSION, leadChance } from './create';
 import { GYM_GRADES, gradeGives } from '../content/growth';
 import { setWall } from './setting';
 import { RNG } from '../util/math';
+import { rethink } from '../climbing/routes';
+import { wallFrame } from '../climbing/wallFrame';
+import { WALL_BY_ID } from '../content/walls';
 
 const PREFIX = 'crux.save.';
 export interface SaveMeta { slot: string; gymName: string; scenarioId: string; day: number; money: number; reputation: number; savedAt: number; members: number }
@@ -40,6 +43,11 @@ export function migrate(st: any): GameState {
   if (!st.flags.walls3) {
     for (const w of st.walls ?? []) if (['l_feature', 'r_vertical', 'r_slab', 't_campus', 't_board', 't_kilter', 't_spray'].includes(w.type)) setWall(st, w, null, new RNG(w.id * 77 + 5));
     st.flags.walls3 = 1;
+  }
+  // climbers got better technique: the moves on routes that are already up are worked out again
+  if (!st.flags.moves2) {
+    for (const w of st.walls ?? []) if (WALL_BY_ID[w.type]) for (const r of w.routes ?? []) rethink(r, WALL_BY_ID[w.type], wallFrame(w).shape, w.id);
+    st.flags.moves2 = 1;
   }
   // your two friends join any gym that was started before they turned up
   if (!st.flags.friends1) { addFriends(st, new RNG(st.seed + 91)); st.flags.friends1 = 1; }

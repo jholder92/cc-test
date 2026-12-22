@@ -6,7 +6,7 @@ import { markUrl } from '../world/logos';
 import { CRAVING_BY_ID } from '../content/town';
 import { WantIcon, answerWant } from './wants';
 import { bondsOf, faceOf } from '../sim/town';
-import { LOCKER_BAGS, lockerRoom } from '../sim/behaviours';
+import { LOCKER_BAGS, lockerRoom, rackFree, rackOut } from '../sim/behaviours';
 import type { Ctx } from './GameScreen';
 import { OBJ_BY_ID, SHOP_ITEMS, onShelf } from '../content/objects';
 import { WALL_BY_ID, HOLD_COLORS, WALL_PALETTES } from '../content/walls';
@@ -124,7 +124,7 @@ function ObjectInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         {o.broken && <><span>Status</span><span className="bad">Broken — needs maintenance</span></>}
         {def.sells && <><span>On the shelf</span><span>{onShelf(o)} of {def.sells.slots} {SHOP_ITEMS[def.sells.item].name.toLowerCase()}</span><span>Sells for</span><span>{money(rangeOf(sim, def.sells.item, o.brand, SHOP_ITEMS[def.sells.item]).price)} <span className="dim">(costs you {money(rangeOf(sim, def.sells.item, o.brand, SHOP_ITEMS[def.sells.item]).unit)})</span></span></>}
         {o.type === 'lockers' && <><span>Bags inside</span><span>{LOCKER_BAGS - lockerRoom(sim, o)} of {LOCKER_BAGS}</span></>}
-        {o.type === 'shoe_rack' && <><span>Rental pairs</span><span>{(o.stock ?? 10) - (o.out ?? 0)} free · {o.out ?? 0} out · {o.stock ?? 10} owned</span></>}
+        {o.type === 'shoe_rack' && <><span>Rental pairs</span><span>{rackFree(sim, o)} free · {rackOut(sim, o)} out · {o.stock ?? 10} owned</span></>}
       </div>
       {o.type === 'shoe_rack' && <div className="row">
         <button className="btn small" disabled={(o.stock ?? 10) >= 60} onClick={() => { const r = A.buyShoes(sim, id, 5); if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('cash'); }}>Buy 5 pairs ({money(5 * A.SHOE_PAIR_COST)})</button>
