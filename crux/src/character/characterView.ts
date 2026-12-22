@@ -11,6 +11,7 @@ import * as P from './poses';
 import * as R from './rituals';
 import { Follow, Inertia } from './motion';
 import { gear, disposeGear } from './gear';
+import * as T from './training';
 import { ClimbAnimator, buildClimbGeom, type ClimbGeom } from './climbPose';
 import { GROUND_PHASES, UNTIED, type Agent } from '../sim/agentTypes';
 import type { ClimbWall } from '../sim/types';
@@ -34,7 +35,7 @@ interface Prop { bone: number; pos: V3; rot: Q; node: TransformNode; inst: Insta
 /** How far the fingers close for each activity: [left, right]. 0 flat, 1 fist. */
 const GRIP: Record<string, [number, number]> = {
   idle: [0.34, 0.34], walk: [0.42, 0.42], sit: [0.3, 0.3], talk: [0.22, 0.22], phone: [0.3, 0.62], wait: [0.3, 0.62], drink: [0.34, 0.66],
-  belay: [0.86, 0.95], hang: [0.8, 0.8], clean: [0.95, 0.95], instruct: [0.12, 0.12], cheer: [0.5, 0.5], barista: [0.55, 0.55], strength: [0.95, 0.95],
+  belay: [0.86, 0.95], hang: [0.62, 0.62], pullup: [0.95, 0.95], clean: [0.95, 0.95], instruct: [0.12, 0.12], cheer: [0.5, 0.5], barista: [0.55, 0.55], strength: [0.95, 0.95],
   setting: [0.4, 0.9], inspect: [0.7, 0.55], eat: [0.4, 0.6], mime: [0.4, 0.4], selfie: [0.25, 0.7], present: [0.12, 0.92], wave: [0.3, 0.02],
   podium: [0.9, 0.9], highfive: [0.3, 0], restock: [0.4, 0.55], sign: [0.7, 0.8], pizza: [0.35, 0.35], shoes: [0.6, 0.6], harness: [0.75, 0.75],
 };
@@ -62,7 +63,7 @@ export class CharacterView {
   private placed = false;
   private frame = { x: 0, y: 0, z: 0, yaw: 0 };
   /** how far from the start holds the climber is standing, after landing out on the mat */
-  private rope = { y: 0, id: -1, owed: 0, u: 0, take: false, lock: 0, lean: 0, clips: 0, look: new Follow() };
+  private rope = { idle: 0, on: 0, at: 0, y: 0, id: -1, owed: 0, u: 0, take: false, lock: 0, lean: 0, clips: 0, look: new Follow() };
   private stray = new V3(); private strayYaw = 0;
   private grip = [0.3, 0.3]; private blink = 1; private blinkAt = 0; private mouth = 1;
   seed: number;
@@ -183,7 +184,7 @@ export class CharacterView {
     const ctx: P.PoseCtx = {
       t: a.animT, time: world.time, seed: this.seed, look: null, speed: this.v, phase: this.phase,
       seatH: a.seatH, variant: a.animVar, carry: a.carry, ability: this.ability,
-      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turning > 0.12 ? this.turn : 0, partnerSide: a.id % 2 ? 1 : -1, jolt: 0, feed: 0, belay: 'pay', lock: 0, lean: 0,
+      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turning > 0.12 ? this.turn : 0, partnerSide: a.id % 2 ? 1 : -1, jolt: 0, feed: 0, feeding: 0, belay: 'pay', lock: 0, lean: 0,
     };
     let rx = this.pos.p.x, ry = this.pos.p.y, rz = this.pos.p.z, yaw = this.yaw;
     rig.reset();
@@ -192,7 +193,7 @@ export class CharacterView {
       const wall = world.wall(sess.wallId), route = wall?.routes.find((r) => r.id === sess.routeId);
       grip = [0.62, 0.62];
       if (wall && route) {
-        const fr = wallFrame(wall), gk = `${route.id}|${fr.key}`;
+        const fr = wallFrame(wall), gk = `${route.id}.${route.rev ?? 0}|${fr.key}`;
         if (!this.geom || this.geom.key !== gk) { this.geom = buildClimbGeom(fr, route); this.climb.hasPelvis = false; }
         const g = this.geom;
         rx = g.root.x; ry = g.root.y; rz = g.root.z; yaw = g.yaw;
@@ -261,8 +262,9 @@ export class CharacterView {
         }
         case 'instruct': P.poseInstruct(rig, ctx); break;
         case 'cheer': case 'spectate': P.poseCheer(rig, ctx); break;
-        case 'hang': P.poseHang(rig, ctx, 2.25); break;
-        case 'strength': P.poseStrength(rig, ctx); break;
+        case 'hang': T.poseHangboard(rig, ctx); break;
+        case 'pullup': T.posePullUp(rig, ctx); break;
+        case 'strength': T.poseWeights(rig, ctx); break;
         case 'browse': case 'take': P.poseBrowse(rig, ctx); break;
         case 'inspect': R.poseInspect(rig, ctx); break;
         case 'setting': P.poseInspect(rig, ctx); break;
@@ -319,12 +321,25 @@ export class CharacterView {
     // pulling up to clip needs an armful at once, and it comes back in as they climb past
     const pulling = lead && c.phase === 'clip' && c.t > c.dur * 0.24;
     if (pulling && q.clips !== c.step) { q.clips = c.step; q.owed += 0.62; }
-    const ARM = 0.46;
-    if (q.u > 0) { q.u += dt * (pulling ? 1.35 : 0.85); if (q.u >= 1) q.u = 0; }
-    else if (q.owed > ARM * 0.8 && wall) { q.owed = Math.max(0, q.owed - ARM); q.u = 0.001; q.take = !lead; }
+    // Each arm movement has a part where rope runs through the device and parts where
+    // the hands are only getting into position. The rope part is paced by the climber:
+    // it moves exactly as far as they have, and stops when they stop.
+    const ARM = 0.46, [r0, r1] = lead ? [0.24, 0.62] : [0.12, 0.42];
+    if (!wall) q.u = 0;
+    else if (q.u === 0) { if (q.owed > 0.07) { q.u = 0.001; q.take = !lead; q.idle = 0; } }
+    else if (q.u < r0 || q.u >= r1) { q.u += dt * (pulling ? 1.9 : 1.15); if (q.u >= 1) q.u = 0; else if (q.u > r0 && q.u < r1) q.u = r0; }
+    else {
+      const run = Math.min(q.owed, Math.min(pulling ? 1.7 : 1.05, 0.04 + q.owed * 5.5) * dt);
+      q.owed -= run; q.u += (run / ARM) * (r1 - r0);
+      q.idle = run > dt * 0.05 ? 0 : q.idle + dt;
+      // nothing to do for a moment: hands settle back to the brake position
+      if (q.idle > 0.35) q.u = 0;
+    }
+    q.on = damp(q.on, q.u > 0 ? 1 : 0, q.u > 0 ? 12 : 6, dt);
+    if (q.u > 0) q.at = q.u;
     q.lock = damp(q.lock, loaded ? 1 : low ? 0.55 : 0, loaded ? 9 : 4, dt);
     q.lean = damp(q.lean, pulling ? 1 : 0, 3.5, dt);
-    ctx.feed = q.u; ctx.belay = low ? 'lower' : q.take ? 'take' : 'pay'; ctx.lock = q.lock; ctx.lean = q.lean;
+    ctx.feed = q.at; ctx.feeding = q.on; ctx.belay = low ? 'lower' : q.take ? 'take' : 'pay'; ctx.lock = q.lock; ctx.lean = q.lean;
     if (a.animVar === 0 || a.animVar === 3) { q.look.to(h, 5, dt); ctx.look = this.toLocal({ x: q.look.p.x, y: q.look.p.y + 0.35, z: q.look.p.z }, rx, ry, rz, yaw); }
   }
 
@@ -374,6 +389,9 @@ export class CharacterView {
     this.wear(hold === 'shoes', 'shoesN', 'shoes', B.handR, new V3(-0.03 * s, -0.15 * s, 0.02), new V3(1.2, 0, 0));
     this.wear(hold === 'harness', 'folded', 'folded', B.handR, new V3(-0.03 * s, -0.19 * s, 0), new V3(0, Math.PI / 2, 0));
     this.wear(hold === 'chalk', 'pouch', 'pouch', B.handR, new V3(-0.045 * s, -0.14 * s, 0.01), new V3(0, 0, 0));
+    const swing = a.anim === 'strength' && a.animVar % 3 < 2;
+    this.wear(swing, 'kettle', 'kettle', B.handR, new V3(-0.055 * s, -0.085 * s, 0), new V3(0, 0, 0), s);
+    for (const side of [-1, 1]) this.wear(a.anim === 'strength' && a.animVar % 3 === 2, 'dumb' + side, 'dumbbell', side < 0 ? B.handL : B.handR, new V3(-side * 0.026 * s, -0.082 * s, 0.004), new V3(0, 0, 0), s);
     if (a.anim === 'pizza') {
       const k = c.k, cyc = (c.t * 0.9) % 1, toss = k > 0 && k < 0.38;
       const d = this.wear(toss || (k >= 0.38 && k < 0.62), 'dough', 'dough', B.pelvis, new V3());

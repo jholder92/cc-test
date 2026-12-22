@@ -42,6 +42,16 @@ export function holdSetFor(st: GameState) {
   return HOLD_SETS.find((h) => h.id === st.holdSet) ?? HOLD_SETS[0];
 }
 
+/** On a training board everyone picks their own problem: same route slot, new line, at their level. */
+export function pickProblem(w: ClimbWall, r: Route, ability: number, rng: RNG) {
+  const def = WALL_BY_ID[w.type], f = wallFrame(w);
+  const grade = clamp(ability + rng.range(-1.6, 0.7), def.gradeRange[0], def.gradeRange[1]);
+  const q = setRoute({ wall: def, shape: f.shape, lane: r.lane, grade, setterSkill: 0.8, shapes: HOLD_SETS[1].shapes, holdQuality: 0.1, rng, color: r.color, seed: w.id });
+  r.holds = q.holds; r.beta = q.beta; r.startContacts = q.startContacts; r.grade = grade; (r as any).gradeErr = 0;
+  if (def.style === 'board') r.name = routeName(rng);
+  r.rev = (r.rev ?? 0) + 1;
+}
+
 /** Set (or reset) a single lane of a wall. */
 export function setLane(st: GameState, w: ClimbWall, laneIdx: number, setter: Staff | null, rng: RNG, opts: { grade?: number; color?: number; day?: number } = {}): Route {
   const def = WALL_BY_ID[w.type];
@@ -57,7 +67,7 @@ export function setLane(st: GameState, w: ClimbWall, laneIdx: number, setter: St
   let color = opts.color ?? rng.pick(bright);
   for (let k = 0; k < HOLD_COLORS.length && used.has(color) && opts.color === undefined; k++) color = bright[(bright.indexOf(color) + 1) % bright.length];
   const creative = setter?.traits.includes('creative') ? 0.08 : 0;
-  const res = setRoute({ wall: def, shape: f.shape, lane, grade, setterSkill: skill, shapes: hs.shapes, holdQuality: hs.quality + creative, rng, color });
+  const res = setRoute({ wall: def, shape: f.shape, lane, grade, setterSkill: skill, shapes: hs.shapes, holdQuality: hs.quality + creative, rng, color, seed: w.id });
   // grading accuracy: a less skilled setter's grade label is less accurate
   const err = (1 - skill) * rng.gauss() * 0.9;
   const r: Route = {

@@ -13,6 +13,41 @@ const WOOD: C = [0.8, 0.62, 0.42], WOOD_D: C = [0.62, 0.45, 0.31], OAK: C = [0.5
 const BRAND: C = [0.94, 0.45, 0.2], BLACK: C = [0.07, 0.07, 0.08], GLASS: C = [0.55, 0.7, 0.78], GREEN: C = [0.3, 0.52, 0.24], TEAL: C = [0.17, 0.44, 0.45];
 const FABRIC: C = [0.28, 0.33, 0.42], FABRIC_W: C = [0.62, 0.38, 0.26], CHROME: C = [0.74, 0.74, 0.73], TILE: C = [0.86, 0.88, 0.88];
 
+/** A box with its edges eased, so every worktop, frame and cushion catches a line of light. */
+export function softBox(scene: Scene, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ease?: number) {
+  const lo = [Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1)], hi = [Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)];
+  const least = Math.min(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), e = ease ?? (least < 0.012 ? 0 : Math.min(0.011, least * 0.2));
+  const p: number[] = [], n: number[] = [], uv: number[] = [], ix: number[] = [];
+  const poly = (pts: number[][], nx: number, ny: number, nz: number, uvs: number[][]) => {
+    const k = p.length / 3, l = Math.hypot(nx, ny, nz);
+    // keep the winding facing out
+    const a = pts[0], b = pts[1], d = pts[2], cx = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), cy = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), cz = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
+    const flip = cx * nx + cy * ny + cz * nz > 0;
+    pts.forEach((q, i) => { p.push(q[0], q[1], q[2]); n.push(nx / l, ny / l, nz / l); uv.push(uvs[i][0], uvs[i][1]); });
+    for (let i = 1; i < pts.length - 1; i++) flip ? ix.push(k, k + i + 1, k + i) : ix.push(k, k + i, k + i + 1);
+  };
+  const at = (ax: number, s: number, inset: number) => (s > 0 ? hi[ax] - inset : lo[ax] + inset);
+  const Q = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  for (let ax = 0; ax < 3; ax++) {
+    const u = (ax + 1) % 3, w = (ax + 2) % 3;
+    for (const s of [-1, 1]) {
+      const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const q = [0, 0, 0]; q[ax] = at(ax, s, 0); q[u] = at(u, a, e); q[w] = at(w, b, e); return q; });
+      const N = [0, 0, 0]; N[ax] = s;
+      poly(pts, N[0], N[1], N[2], Q);
+    }
+    if (!e) continue;
+    for (const a of [-1, 1]) for (const b of [-1, 1]) {
+      const mk = (end: number, flat: boolean) => { const q = [0, 0, 0]; q[ax] = at(ax, end, e); q[u] = at(u, a, flat ? 0 : e); q[w] = at(w, b, flat ? e : 0); return q; };
+      const N = [0, 0, 0]; N[u] = a; N[w] = b;
+      poly([mk(-1, true), mk(1, true), mk(1, false), mk(-1, false)], N[0], N[1], N[2], Q);
+    }
+  }
+  if (e) for (const a of [-1, 1]) for (const b of [-1, 1]) for (const d of [-1, 1]) poly([[at(0, a, 0), at(1, b, e), at(2, d, e)], [at(0, a, e), at(1, b, 0), at(2, d, e)], [at(0, a, e), at(1, b, e), at(2, d, 0)]], a, b, d, [[0, 0], [0.02, 0], [0, 0.02]]);
+  const m = new Mesh('p', scene), v = new VertexData();
+  v.positions = p; v.normals = n; v.uvs = uv; v.indices = ix; v.applyToMesh(m);
+  return m;
+}
+
 export class PB {
   parts: Mesh[] = [];
   constructor(private scene: Scene) {}
@@ -33,10 +68,7 @@ export class PB {
     return m;
   }
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: C) {
-    const m = MeshBuilder.CreateBox('p', { width: Math.abs(x1 - x0), height: Math.abs(y1 - y0), depth: Math.abs(z1 - z0) }, this.scene);
-    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    m.bakeCurrentTransformIntoVertices();
-    return this.col(m, c);
+    return this.col(softBox(this.scene, x0, y0, z0, x1, y1, z1), c);
   }
   cyl(cx: number, cz: number, y0: number, y1: number, r: number, c: C, tess = 14, rTop?: number) {
     const m = MeshBuilder.CreateCylinder('p', { height: y1 - y0, diameterBottom: r * 2, diameterTop: (rTop ?? r) * 2, tessellation: tess }, this.scene);
@@ -50,6 +82,12 @@ export class PB {
     m.rotation.z = Math.PI / 2;
     m.position.set((x0 + x1) / 2, y, z);
     m.bakeCurrentTransformIntoVertices();
+    return this.col(m, c);
+  }
+  /** cylinder lying along z, centred on (x, y, z) */
+  spin(x: number, y: number, z: number, r: number, len: number, c: C, tess = 12) {
+    const m = MeshBuilder.CreateCylinder('p', { height: len, diameter: r * 2, tessellation: tess }, this.scene);
+    m.rotation.x = Math.PI / 2; m.position.set(x, y, z); m.bakeCurrentTransformIntoVertices();
     return this.col(m, c);
   }
   sphere(x: number, y: number, z: number, r: number, c: C, sy = 1, seg = 8) {
@@ -422,7 +460,7 @@ function model(pb: PB, id: string) {
       for (const x of [0.32, 1.68]) pb.strut(x, 2.4, 0.585, x + (x < 1 ? -0.17 : 0.17), 2.75, 0.585, 0.07, BEAM);
       pb.box(0.36, 2.06, 0.615, 1.64, 2.36, 0.735, [0.83, 0.65, 0.43]); pb.box(0.36, 2.36, 0.615, 1.64, 2.4, 0.7, [0.76, 0.58, 0.38]);
       for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) pb.oval(0.5 + 0.25 * i, 2.115 + r * 0.09, 0.737, 0.19, 0.046, 0.02, OAK);
-      pb.box(0.24, 0, 0.72, 1.76, 0.06, 1.95, [0.24, 0.42, 0.47]);
+      pb.box(0.24, 0, 0.72, 1.76, 0.02, 1.95, [0.24, 0.42, 0.47]);
       pb.cyl(1.78, 0.32, 0, 0.3, 0.13, STEEL_L, 14, 0.15); pb.cyl(1.78, 0.32, 0.29, 0.3, 0.13, WHITE, 14);
       break;
     }
@@ -475,17 +513,42 @@ function model(pb: PB, id: string) {
       pb.box(0.14, 0.62, 0.47, W - 0.14, 1.72, 0.54, OAK); pb.box(0.19, 0.67, 0.53, W - 0.19, 1.67, 0.55, [0.73, 0.58, 0.41]);
       for (const [x, y, w, h, c] of [[0.27, 1.2, 0.3, 0.36, WHITE], [0.66, 1.26, 0.26, 0.3, [0.56, 0.76, 0.74]], [1.05, 1.16, 0.28, 0.42, WHITE], [1.42, 1.3, 0.24, 0.26, [0.93, 0.8, 0.5]], [0.3, 0.76, 0.24, 0.32, [0.93, 0.93, 0.9]], [0.68, 0.78, 0.4, 0.36, WHITE], [1.24, 0.76, 0.34, 0.3, [0.62, 0.78, 0.84]]] as [number, number, number, number, C][]) pb.box(x, y, 0.55, x + w, y + h, 0.557, c);
       break;
-    case 'pullup':
-      for (const x of [0.12, W - 0.2]) { pb.box(x, 0, 0.9, x + 0.09, 2.5, 0.99, STEEL); pb.box(x - 0.02, 0, 0.45, x + 0.11, 0.06, 1.45, STEEL); }
-      pb.bar(0.12, W - 0.12, 2.35, 0.95, 0.03, STEEL);
-      for (const x of [1.35, 1.75]) { pb.box(x - 0.012, 1.98, 0.94, x + 0.012, 2.35, 0.96, BLACK); pb.torus(x, 1.88, 0.95, 0.2, 0.03, WOOD); }
+    case 'pullup': {
+      // welded box-section frame with braced feet, a knurled bar and a pair of wooden rings
+      const PC = [0.13, 0.14, 0.16] as C;
+      for (const x of [0.1, W - 0.17]) {
+        pb.box(x, 0.05, 0.915, x + 0.07, 2.46, 0.985, PC); pb.box(x - 0.015, 0, 0.35, x + 0.085, 0.05, 1.55, PC);
+        pb.strut(x + 0.035, 0.06, 0.45, x + 0.035, 0.72, 0.93, 0.045, PC); pb.strut(x + 0.035, 0.06, 1.45, x + 0.035, 0.72, 0.97, 0.045, PC);
+        for (const z of [0.42, 1.48]) pb.cyl(x + 0.035, z, 0.05, 0.062, 0.018, STEEL_L, 6);
+        pb.box(x - 0.012, 2.27, 0.895, x + 0.082, 2.43, 1.005, PC); pb.bar(x < 1 ? x - 0.02 : x + 0.06, x < 1 ? x + 0.01 : x + 0.09, 2.35, 0.95, 0.028, STEEL_L, 8);
+      }
+      pb.bar(0.12, W - 0.12, 2.35, 0.95, 0.0165, STEEL_L, 14);
+      for (const x of [0.36, 1.0]) pb.bar(x, x + 0.16, 2.35, 0.95, 0.021, BLACK, 12);
+      for (const x of [2.015, 2.485]) {
+        pb.box(x - 0.014, 2.27, 0.946, x + 0.014, 2.372, 0.954, [0.75, 0.32, 0.12]); pb.box(x - 0.02, 2.262, 0.938, x + 0.02, 2.29, 0.962, STEEL_L);
+        pb.torus(x, 2.17, 0.95, 0.2, 0.029, [0.8, 0.6, 0.36]);
+      }
+      pb.box(0.3, 0, 0.55, W - 0.3, 0.018, 1.75, [0.13, 0.14, 0.15]);
       break;
-    case 'weights':
-      pb.box(0.45, 0.36, 0.3, 0.8, 0.45, 1.5, [0.2, 0.22, 0.26]); pb.box(0.55, 0, 0.4, 0.7, 0.36, 0.5, STEEL); pb.box(0.55, 0, 1.3, 0.7, 0.36, 1.4, STEEL);
-      pb.box(1.5, 0.25, 0.15, 2.85, 0.3, 0.55, STEEL); pb.box(1.5, 0.6, 0.1, 2.85, 0.65, 0.5, STEEL); for (const x of [1.5, 2.8]) pb.box(x, 0, 0.1, x + 0.05, 0.8, 0.55, STEEL);
-      for (let r = 0; r < 2; r++) for (let i = 0; i < 4; i++) { const x = 1.62 + i * 0.32, y = 0.36 + r * 0.35; pb.bar(x, x + 0.22, y, 0.33, 0.025, STEEL_L, 6); pb.bar(x, x + 0.07, y, 0.33, 0.07, [0.2, 0.21, 0.24], 8); pb.bar(x + 0.15, x + 0.22, y, 0.33, 0.07, [0.2, 0.21, 0.24], 8); }
-      for (const [x, z, r] of [[1.65, 1.3, 0.14], [2.05, 1.45, 0.165], [2.5, 1.3, 0.13]]) pb.kettlebell(x, z, r);
+    }
+    case 'weights': {
+      const PAD = [0.15, 0.16, 0.19] as C, FR = [0.13, 0.14, 0.16] as C;
+      // flat bench to sit on
+      pb.box(0.5, 0.37, 0.3, 0.8, 0.455, 1.32, PAD); pb.box(0.52, 0.34, 0.33, 0.78, 0.37, 1.29, WOOD);
+      for (const z of [0.42, 1.18]) { pb.box(0.615, 0.05, z - 0.03, 0.685, 0.35, z + 0.03, FR); pb.box(0.42, 0, z - 0.035, 0.88, 0.05, z + 0.035, FR); }
+      pb.box(0.63, 0.11, 0.42, 0.67, 0.16, 1.18, FR);
+      // two-tier dumbbell rack with hex dumbbells sitting in it
+      for (const x of [1.42, 2.86]) { pb.strut(x, 0, 0.62, x, 0.92, 0.2, 0.05, FR); pb.box(x - 0.025, 0, 0.1, x + 0.025, 0.04, 0.68, FR); }
+      for (const [y, z] of [[0.36, 0.42], [0.74, 0.25]]) for (const d of [-0.09, 0.09]) pb.box(1.42, y, z + d - 0.02, 2.86, y + 0.035, z + d + 0.02, STEEL);
+      for (let r = 0; r < 2; r++) for (let i = 0; i < 5; i++) {
+        const x = 1.6 + i * 0.27, y = r ? 0.845 : 0.465, z = r ? 0.25 : 0.42, k = 0.055 + (r ? 0 : 0.014) + i * 0.003;
+        for (const d of [-0.085, 0.085]) pb.spin(x, y, z + d, k, 0.07, [0.17, 0.18, 0.2], 6);
+        pb.spin(x, y, z, 0.014, 0.12, STEEL_L, 8); pb.spin(x, y, z + 0.122, k * 0.55, 0.004, i % 2 ? [0.72, 0.28, 0.1] : STEEL_L, 12);
+      }
+      for (const [x, z, r] of [[1.18, 0.24, 0.12], [1.17, 0.52, 0.105]]) pb.kettlebell(x, z, r);
+      pb.box(1.45, 0, 0.82, 2.95, 0.016, 1.95, [0.12, 0.13, 0.14]);
       break;
+    }
     case 'stretch_mat':
       pb.box(0.1, 0, 0.2, 0.9, 0.03, 1.8, [0.25, 0.45, 0.7]); pb.box(1.1, 0, 0.2, 1.9, 0.03, 1.8, [0.7, 0.3, 0.35]);
       pb.cyl(1.0, 0.1, 0, 0.15, 0.075, [0.2, 0.2, 0.2], 10);

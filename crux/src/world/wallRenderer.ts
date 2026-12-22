@@ -2,7 +2,7 @@ import { Contact } from '../engine/contact';
 // Renders climbing walls: sculpted panel surfaces with thickness, structural
 // sides, padding, anchors, quickdraws, idle ropes and all route holds (thin
 // instances, coloured per route).
-import { Color3, DynamicTexture, PBRMaterial, Matrix, Mesh, MeshBuilder, Quaternion, Scene, TransformNode, Vector3, VertexData, type ShadowGenerator } from '@babylonjs/core';
+import { Color3, DynamicTexture, PBRMaterial, Matrix, Mesh, MeshBuilder, Quaternion, Scene, StandardMaterial, TransformNode, Vector3, Vector4, VertexData, type ShadowGenerator } from '@babylonjs/core';
 import { V3, RNG, easeOutBack } from '../util/math';
 import { wallWorldRect } from '../sim/layout';
 import { HOLD_COLORS, HOLD_SHAPES, type HoldShape } from '../content/walls';
@@ -12,12 +12,18 @@ import { rotYaw, surfaceLocal } from '../climbing/wallGeometry';
 import type { MatLib } from '../engine/materials';
 import { matField, belayDevice, ropeAnchor } from './padding';
 import { buildBean, buildHoldMesh } from './holdMeshes';
+import { boardLayout, RUNGS, rungS } from '../climbing/boards';
 import { computeNormals, flipWinding } from '../character/humanMesh';
 
 interface WallVis { root: TransformNode; key: string; pick: Mesh }
 
 const holdColorCache = HOLD_COLORS.map(c => Color3.FromHexString(c.hex).toLinearSpace());
 const volumeColors = ['#2f6fa8','#c98a4a','#35658f'].map(c => Color3.FromHexString(c).toLinearSpace());
+
+/** fixed board holds: yellow, black, white, bare wood, then the two LED-board resins; 10 and up are ordinary hold colours */
+const BOARD_TONES = ['#e2b52c', '#24262a', '#e9e6dc', '#c59a63', '#e8e3d2', '#d4593a'].map((c) => Color3.FromHexString(c).toLinearSpace());
+const SPRAY = [0, 1, 2, 3, 4, 5, 6, 9];
+const LEDS = { start: new Color3(0.1, 1.6, 0.35), hand: new Color3(0.12, 0.5, 2.6), foot: new Color3(1.9, 0.75, 0.1), top: new Color3(2.4, 0.12, 0.1) };
 
 const disciplineOf = (f: WallFrame) => f.def.discipline;
 
@@ -104,6 +110,7 @@ export class WallRenderer {
   reset() { this.first = true; }
   /** raise new walls; true when the holds need adding */
   step(dt: number) {
+    this.syncLights();
     let done = false;
     for (const [id, r] of this.rising) {
       if (r.root.isDisposed()) { this.rising.delete(id); continue; }
@@ -179,7 +186,7 @@ export class WallRenderer {
       }
       panel.setVerticesData('color', col);
     }
-    panel.material = this.mats.wall(w.color);
+    panel.material = f.def.style === 'rungs' ? this.mats.get('deckPly') : this.mats.wall(w.color);
     panel.parent = root;
     panel.receiveShadows = true;
     if (this.shadow) this.shadow.addShadowCaster(panel);
@@ -338,8 +345,10 @@ export class WallRenderer {
         }
       }
     }
+    if (f.def.style === 'rungs') this.numbers(w, f, root);
+    if (f.def.style === 'board') this.tablet(w, f, root);
     // laminated route cards at reading height
-    for (const r of w.routes) {
+    if (f.def.style === 'free') for (const r of w.routes) {
       const u = Math.max(0.35, Math.min(W - 0.35, r.lane[0] + 0.3 + ((r.id * 7) % 5) * 0.12)), sc = disc === 'boulder' || disc === 'kids' ? 0.95 : 1.15;
       const q = wallPoint(f, u, sc + matH).addScaled(wallNormal(f, u, sc + matH), 0.012);
       const card = this.card(r.id % 4).createInstance('card');
@@ -355,7 +364,7 @@ export class WallRenderer {
     sides.metadata = { kind: 'wall', id: w.id };
     const dust=new Contact();
     let count=0;
-    for (const route of w.routes) for (const h of route.holds) {
+    for (const h of f.def.style === 'board' || f.def.style === 'spray' ? boardLayout(f.def, W, w.id) : w.routes.flatMap((r) => r.holds)) {
       if(h.volume || h.shape==='rung')continue;
       const n=wallNormal(f,h.u,h.s),up=wallUp(f,h.u,h.s), right=V3.cross(up,n).normalize();
       const p=wallPoint(f,h.u,h.s).addScaled(n,0.004);
@@ -394,6 +403,60 @@ export class WallRenderer {
     return m;
   }
 
+  private ledSrc: Mesh | null = null;
+  private ledKey = '';
+  /** the lights under the holds of whatever problem is up on each board */
+  syncLights() {
+    let key = '';
+    for (const w of this.all) if (wallFrame(w).def.style === 'board') for (const r of w.routes) key += `${r.id}.${r.rev ?? 0}@${w.x},${w.z},${w.rot};`;
+    if (key === this.ledKey) return;
+    this.ledKey = key;
+    if (!this.ledSrc) {
+      if (!key) return;
+      const m = MeshBuilder.CreateSphere('board led', { diameterX: 0.034, diameterY: 0.034, diameterZ: 0.016, segments: 6 }, this.scene), mat = new StandardMaterial('board led', this.scene);
+      mat.disableLighting = true; mat.emissiveColor = Color3.White(); m.material = mat; m.isPickable = false; this.ledSrc = m;
+    }
+    const mm: number[] = [], cc: number[] = [], q = new Quaternion(), rot = Matrix.Identity(), mtx = new Matrix(), one = new Vector3(1, 1, 1);
+    for (const w of this.all) {
+      const f = wallFrame(w); if (f.def.style !== 'board') continue;
+      for (const r of w.routes) {
+        const used = new Set<number>([...r.startContacts.filter((i) => i >= 0), ...r.beta.map((b) => b.hold)]);
+        for (const i of used) {
+          const h = r.holds[i], n = wallNormal(f, h.u, h.s), up = wallUp(f, h.u, h.s), p = wallPoint(f, h.u, h.s - 0.093).addScaled(n, 0.008), right = V3.cross(up, n).normalize();
+          Matrix.FromValuesToRef(right.x, right.y, right.z, 0, up.x, up.y, up.z, 0, n.x, n.y, n.z, 0, 0, 0, 0, 1, rot);
+          rot.decompose(undefined, q); Matrix.ComposeToRef(one, q, new Vector3(p.x, p.y, p.z), mtx);
+          for (let k = 0; k < 16; k++) mm.push(mtx.m[k]);
+          const c = h.top ? LEDS.top : h.start ? LEDS.start : h.foot ? LEDS.foot : LEDS.hand; cc.push(c.r, c.g, c.b, 1);
+        }
+      }
+    }
+    this.ledSrc.setEnabled(mm.length > 0); this.ledSrc.thinInstanceCount = 0;
+    if (mm.length) { this.ledSrc.thinInstanceSetBuffer('matrix', new Float32Array(mm), 16, true); this.ledSrc.thinInstanceSetBuffer('color', new Float32Array(cc), 4, true); this.ledSrc.thinInstanceRefreshBoundingInfo(false); }
+  }
+
+  private nums: PBRMaterial | null = null;
+  /** rung numbers, stencilled beside the ladder */
+  private numbers(w: ClimbWall, f: WallFrame, root: TransformNode) {
+    if (!this.nums) {
+      const t = new DynamicTexture('rung numbers', { width: 640, height: 64 }, this.scene, true), c = t.getContext() as unknown as CanvasRenderingContext2D;
+      c.clearRect(0, 0, 640, 64); c.fillStyle = '#23272c'; c.font = '700 50px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      for (let i = 0; i < RUNGS; i++) c.fillText(String(i + 1), 32 + i * 64, 35);
+      t.update(true); t.hasAlpha = true;
+      const m = new PBRMaterial('rung numbers', this.scene); m.albedoTexture = t; m.roughness = 0.8; m.metallic = 0; m.transparencyMode = 1; m.alphaCutOff = 0.4; m.backFaceCulling = false; this.nums = m;
+    }
+    for (const r of w.routes) for (let i = 0; i < RUNGS; i++) {
+      const c = (r.lane[0] + r.lane[1]) / 2, u = c - 0.375, s = rungS(i), q = wallPoint(f, u, s).addScaled(wallNormal(f, u, s), 0.004), nn = wallNormal(f, u, s);
+      const pl = MeshBuilder.CreatePlane('rung no', { width: 0.075, height: 0.075, frontUVs: new Vector4(i / RUNGS, 0, (i + 1) / RUNGS, 1) }, this.scene);
+      pl.position.set(q.x, q.y, q.z); pl.rotation.set(Math.asin(Math.max(-1, Math.min(1, nn.y))), Math.atan2(-nn.x, -nn.z), 0);
+      pl.material = this.nums; pl.parent = root; pl.isPickable = false;
+    }
+  }
+  /** the phone holder people pick a problem on */
+  private tablet(w: ClimbWall, f: WallFrame, root: TransformNode) {
+    const q = wallLocalToWorld(f, w.width + 0.07, 1.36, 0.16), b = MeshBuilder.CreateBox('board tablet', { width: 0.028, height: 0.24, depth: 0.17 }, this.scene), g = MeshBuilder.CreateBox('board tablet', { width: 0.03, height: 0.2, depth: 0.135 }, this.scene);
+    for (const [m, x, mat] of [[b, 0, 'black'], [g, 0.003, 'led']] as const) { const a = wallLocalToWorld(f, w.width + 0.05 + x, 1.36, 0.16); m.position.set(a.x, q.y, a.z); m.rotation.y = rotYaw(w.rot); m.material = this.mats.get(mat) ?? this.mats.get('ropeDark'); m.parent = root; m.isPickable = false; }
+  }
+
   private rebuildHolds(walls: ClimbWall[]) {
     const buckets = new Map<HoldShape | 'bean', { m: number[]; c: number[] }>();
     for (const s of [...HOLD_SHAPES, 'bean'] as const) buckets.set(s, { m: [], c: [] });
@@ -411,6 +474,31 @@ export class WallRenderer {
       const folds=[0,f.length];
       let height=0;
       for (const seg of f.shape.profile)folds.push(height+=seg.len);
+      if (f.def.style !== 'free') {
+        const put = (shape: HoldShape, u: number, t: number, a: number, x: number, y: number, z: number, col: Color3) => {
+          wallPoint(f, u, t, p); wallNormal(f, u, t, n); wallUp(f, u, t, up);
+          const c = Math.cos(a), sn = Math.sin(a), right = V3.cross(up, n).normalize();
+          Matrix.FromValuesToRef(right.x * c - up.x * sn, right.y * c - up.y * sn, right.z * c - up.z * sn, 0, up.x * c + right.x * sn, up.y * c + right.y * sn, up.z * c + right.z * sn, 0, n.x, n.y, n.z, 0, 0, 0, 0, 1, rot);
+          rot.decompose(undefined, q); sc.set(x, y, z); tr.set(p.x, p.y, p.z);
+          Matrix.ComposeToRef(sc, q, tr, mtx);
+          const b = buckets.get(shape)!;
+          for (let i = 0; i < 16; i++) b.m.push(mtx.m[i]);
+          b.c.push(col.r, col.g, col.b, 1);
+        };
+        if (f.def.style === 'rungs') {
+          const wood = new Color3(0.62, 0.4, 0.2), pale = new Color3(0.74, 0.53, 0.3);
+          for (const r of w.routes) {
+            const c = (r.lane[0] + r.lane[1]) / 2, half = (r.lane[1] - r.lane[0]) / 2;
+            for (let i = 0; i < RUNGS; i++) {
+              put('rung', c, rungS(i), 0, 1, 1, 1, wood);
+              // finer rungs either side, where there's room
+              if (half > 0.9) { put('rung', c - half + 0.3, rungS(i), 0, 0.72, 0.8, 0.68, pale); put('rung', c + half - 0.3, rungS(i), 0, 0.72, 0.62, 0.5, pale); }
+            }
+            for (const k of [0.62, 0.95]) put('rung', c, k, 0, 1.6, 1.3, 1.1, wood);
+          }
+        } else for (const h of boardLayout(f.def, w.width, w.id)) put(h.shape, h.u, h.s, h.rot, h.size, h.size, h.size, h.tone >= 10 ? holdColorCache[SPRAY[h.tone - 10]] : BOARD_TONES[h.tone]);
+        continue;
+      }
       for (const r of w.routes) {
         const col = holdColorCache[r.color % holdColorCache.length];
         for (const h of r.holds) {

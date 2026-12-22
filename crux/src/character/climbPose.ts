@@ -41,7 +41,7 @@ export function buildClimbGeom(frame: WallFrame, route: Route): ClimbGeom {
   const anchor = wallPoint(frame, laneU, frame.length - 0.15).addScaled(wallNormal(frame, laneU, frame.length - 0.15), 0.08);
   const qd = route.quickdraws.map((s) => wallPoint(frame, laneU + 0.18, s).addScaled(wallNormal(frame, laneU, s), 0.1).addScaled(WUP, -0.13));
   const top = frame.def.discipline === 'autobelay' ? autoAnchor(frame, laneU) : ropeAnchor(frame, laneU);
-  return { key: `${route.id}|${frame.key}`, frame, route, hp, hn, hu, root, yaw: wallFacingYaw(frame), anchor, qd, laneU, top };
+  return { key: `${route.id}.${route.rev ?? 0}|${frame.key}`, frame, route, hp, hn, hu, root, yaw: wallFacingYaw(frame), anchor, qd, laneU, top };
 }
 
 export class ClimbAnimator {
@@ -103,6 +103,7 @@ export class ClimbAnimator {
     if (ph === 'fall' || ph === 'jump' || ph === 'land') { this.poseFall(rig, sess, g, time, seed); return res; }
     if (ph === 'lower' || ph === 'hang' || ph === 'take') { this.poseRope(rig, sess, g, time, seed, dt); return res; }
     this.hangT = -1;
+    if (g.frame.def.style === 'rungs') { this.poseCampus(rig, sess, g, time, seed, dt); return res; }
 
     // ---------- contacts ----------
     const reverse = !!sess.reverse && ph === 'move';
@@ -360,6 +361,68 @@ export class ClimbAnimator {
     this.vel.copy(this.fPel.v);
     this.lastPhase = ph;
     return res;
+  }
+
+  private load = 0;
+  /** Campus board: feet off, hanging plumb from the top hand and driving up off the lower one. */
+  private poseCampus(rig: Rig, sess: ClimbSession, g: ClimbGeom, time: number, seed: number, dt: number) {
+    const s = rig.layout.scaleY, r = g.route, ph = sess.phase, J = rig.layout.joints;
+    const shH = J[B.armL].y - J[B.pelvis].y, arm = (rig.armLen + rig.foreLen) * 0.985;
+    const flat = wallNormal(g.frame, g.laneU, 1); flat.y = 0; flat.normalize();
+    const fwd = flat.clone().scale(-1), right = V3.cross(WUP, fwd).normalize();
+    contactsAt(r, sess.step, this.c);
+    const grip = (l: number, h: number) => this.handTarget(g, h, new V3(), s);
+    const P = [grip(0, this.c[0]), grip(1, this.c[1])];
+    const st = ph === 'move' ? r.beta[sess.step] : undefined, mt = clamp(sess.t / Math.max(0.05, sess.dur), 0, 1);
+    // the shoulders sit under the higher hand, unless both hands are level
+    const under = (a: V3, b: V3) => { const hi = Math.max(a.y, b.y), lo = Math.min(a.y, b.y); return Math.min(hi - arm * (hi - lo > 0.1 ? 0.9 : 0.955), lo + 0.08 * s); };
+    let sh = under(P[0], P[1]), lat = (P[0].clone().sub(g.root).dot(right) + P[1].clone().sub(g.root).dot(right)) / 2, mover = -1;
+    if (st && st.limb < 2) {
+      mover = st.limb;
+      const to = grip(mover, st.hold), other = P[1 - mover], a = P[mover].clone();
+      const after = under(to, other);
+      const slip = sess.failAt === sess.step;
+      // sink a little, pull, and let go as the body goes light
+      const rise = smoother((mt - 0.12) / 0.62), dip = Math.sin(Math.PI * clamp(mt / 0.24, 0, 1)) * 0.035 * s, float = Math.sin(Math.PI * clamp((mt - 0.42) / 0.5, 0, 1)) * 0.05 * s;
+      sh = lerp(sh, after, slip ? rise * 0.8 : rise) - dip + float;
+      const k = smoother((mt - 0.4) / 0.42) * (slip ? 0.86 : 1);
+      P[mover].copy(a).lerp(to, k).addScaled(flat, Math.sin(Math.PI * k) * 0.13 * s).addScaled(right, (mover ? 1 : -1) * Math.sin(Math.PI * k) * 0.05);
+      lat += (other.clone().sub(g.root).dot(right) - lat) * Math.sin(Math.PI * clamp(mt * 1.1, 0, 1)) * 0.7;
+    }
+    const mount = ph === 'mount' ? smoother((mt - 0.3) / 0.6) : 1, reach = ph === 'mount' ? smoother(mt / 0.42) : 1;
+    this.load = mount;
+    const grips = P[0].clone().add(P[1]).scale(0.5), out = grips.clone().sub(g.root).dot(flat);
+    const tired = clamp((sess.effort - 0.3) * 1.2, 0, 1);
+    const pel = g.root.clone().addScaled(right, lat).addScaled(flat, out + 0.17 * s);
+    pel.y = sh - shH + Math.sin(time * 2.4 + seed) * 0.004;
+    // never through the panel below the rungs
+    const from = g.root.clone(); from.y += rig.restPelvis.y - (ph === 'mount' ? Math.sin(Math.PI * clamp(mt / 0.42, 0, 1)) * 0.05 * s : 0);
+    pel.copy(from.lerp(pel, mount));
+    if (!this.hasPelvis) { this.fPel.snap(pel); this.hasPelvis = true; for (const k of [0, 1]) this.feet[k].snap(new V3(g.root.x, g.root.y + 0.085 * s, g.root.z).addScaled(right, (k ? 1 : -1) * 0.1 * s)); }
+    else pel.copy(this.fPel.to(pel, ph === 'mount' ? 16 : 19, dt));
+    this.pelvisW.copy(pel);
+    const push = clamp(this.fPel.v.y, -1, 1.4), tilt = mover < 0 ? 0 : (mover ? -1 : 1) * Math.sin(Math.PI * mt);
+    const lean = WUP.clone().addScaled(flat, (0.05 + 0.1 * Math.max(0, push)) * mount).addScaled(right, tilt * 0.12).normalize();
+    const face = fwd.clone().addScaled(right, tilt * 0.24).normalize();
+    rig.torso(this.toLocalP(g, pel), this.dirLocal(g, WUP.clone().addScaled(right, -tilt * 0.06).normalize()), this.dirLocal(g, fwd.clone().addScaled(right, -tilt * 0.12).normalize()), this.dirLocal(g, lean), this.dirLocal(g, face));
+    for (let l = 0; l < 2; l++) {
+      const side = l ? 1 : -1, tgt = reach < 1 ? pel.clone().addScaled(right, side * 0.24 * s).addScaled(WUP, -0.05 * s).addScaled(fwd, 0.08 * s).lerp(P[l], reach).addScaled(flat, -Math.sin(Math.PI * reach) * 0.05) : P[l];
+      rig.armIK(side, this.toLocalP(g, tgt), this.dirLocal(g, WUP.clone().scale(-0.75).addScaled(right, side * 0.75).addScaled(flat, 0.3)), this.dirLocal(g, reach < 0.5 ? fwd.clone().addScaled(WUP, 0.3).normalize() : WUP.clone().addScaled(flat, -0.45).normalize()), this.dirLocal(g, fwd));
+      this.handW[l].copy(tgt);
+    }
+    // knees bent and shins trailing; they kick through a little on every pull
+    for (let l = 0; l < 2; l++) {
+      const side = l ? 1 : -1;
+      const air = pel.clone().addScaled(right, side * 0.05 * s).addScaled(WUP, -(rig.thighLen * 0.9 + rig.shinLen * 0.32 + (l ? 0.03 : 0) * s)).addScaled(flat, (rig.shinLen * 0.78 + (l ? 0.03 : 0) * s) - clamp(push, -0.6, 1) * 0.16 * s);
+      const floor = new V3(g.root.x, g.root.y + 0.085 * s, g.root.z).addScaled(right, side * 0.1 * s);
+      const p = this.feet[l].to(floor.lerp(air, smooth(mount * 1.4)), 11, dt).clone();
+      p.y = Math.max(p.y, g.root.y + 0.07 * s);
+      rig.legIK(side, this.toLocalP(g, p), this.dirLocal(g, fwd.clone().addScaled(right, side * 0.14)), this.dirLocal(g, fwd.clone().lerp(WUP.clone().scale(-1).addScaled(flat, 0.35), mount).normalize()));
+    }
+    const eyes = pel.clone().addScaled(lean, 0.62 * s), at = st && mover >= 0 ? grip(mover, st.hold) : P[P[0].y > P[1].y ? 0 : 1].clone().addScaled(WUP, 0.25);
+    rig.look(this.dirLocal(g, at.sub(eyes)), 1);
+    if (tired > 0.1 && ph !== 'mount') rig.pelvisPos.x += Math.sin(time * 45) * 0.0015 * tired;
+    this.vel.copy(this.fPel.v); this.lastPhase = ph;
   }
 
   /** Coming off a boulder: drop, soak it up through the legs, roll back onto the mat. */

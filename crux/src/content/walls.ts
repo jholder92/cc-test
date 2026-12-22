@@ -19,6 +19,7 @@ export interface WallTypeDef {
   gradeRange: [number, number]; // natural difficulty range of routes on this geometry
   research?: string;          // required research id
   stars?: number;             // reputation stars needed
+  minAbility?: number;        // training boards: how strong you need to be to enjoy it
   style: 'free' | 'board' | 'rungs' | 'spray';
   desc: string;
   autoBelay?: boolean;
@@ -147,26 +148,26 @@ export const WALL_TYPES: WallTypeDef[] = [
   {
     id: 't_spray', name: 'Spray Wall', discipline: 'training', group: 'Training',
     profile: [v(0.4, 0), v(3.8, 40)], minW: 3, maxW: 8, defW: 4, fallZone: 2.5, costPerM: 3000, upkeepPerM: 2.5, laneWidth: 1.4,
-    appeal: 0.9, gradeRange: [4, 15], research: 'r_spray', style: 'spray',
+    appeal: 0.9, minAbility: 2.2, gradeRange: [2, 15], research: 'r_spray', style: 'spray',
     desc: 'Densely covered 40° wall where climbers invent their own problems. Loved by strong regulars.',
   },
   {
     id: 't_board', name: 'Moon-Style System Board', discipline: 'training', group: 'Training',
     profile: [v(0.35, 0), v(3.2, 40)], minW: 2.5, maxW: 4, defW: 2.5, fallZone: 2.5, costPerM: 4800, upkeepPerM: 2, laneWidth: 2.5,
-    appeal: 1.2, gradeRange: [5, 16], research: 'r_boards', style: 'board',
+    appeal: 1.2, minAbility: 3.6, gradeRange: [3, 16], research: 'r_boards', style: 'board',
     desc: 'Standardised grid of holds on a 40° board. Climbers worldwide share problems — big appeal to elites.',
   },
   {
     id: 't_kilter', name: 'Adjustable LED Board', discipline: 'training', group: 'Training',
     profile: [v(0.35, 0), v(3.6, 35)], minW: 3, maxW: 4, defW: 3.5, fallZone: 2.5, costPerM: 7200, upkeepPerM: 3, laneWidth: 3.5,
-    appeal: 1.45, gradeRange: [3, 16], research: 'r_ledboard', style: 'board',
+    appeal: 1.45, minAbility: 1, gradeRange: [0, 16], research: 'r_ledboard', style: 'board',
     desc: 'App-connected angle-adjustable board with LED-lit problems for every level.',
   },
   {
     id: 't_campus', name: 'Campus Board', discipline: 'training', group: 'Training',
-    profile: [v(0.6, 0), v(2.6, 15)], minW: 1.5, maxW: 3, defW: 1.5, fallZone: 2, costPerM: 1600, upkeepPerM: 0.8, laneWidth: 1.5,
-    appeal: 0.7, gradeRange: [7, 15], research: 'r_campus', style: 'rungs',
-    desc: 'Wooden rungs on a slight overhang for explosive finger strength. Feet stay off.',
+    profile: [v(1.72, 0), v(2.48, 15)], minW: 1.5, maxW: 4, defW: 2, fallZone: 2, costPerM: 1600, upkeepPerM: 0.8, laneWidth: 1.5,
+    appeal: 0.8, minAbility: 4, gradeRange: [4, 15], research: 'r_campus', style: 'rungs',
+    desc: 'Ten numbered wooden rungs on a slight overhang, climbed hand over hand with the feet off. Strong regulars use it for power.',
   },
 ];
 

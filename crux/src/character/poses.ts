@@ -20,7 +20,7 @@ export interface PoseCtx {
   turn: number;         // turning on the spot: step phase (0 = not turning)
   partnerSide: number;  // -1 / 1: which side a partner is on
   /** belaying: progress through one arm movement, what the hands are doing, and how hard the rope is locked off */
-  feed: number; belay: 'pay' | 'take' | 'lower'; lock: number; lean: number;
+  feed: number; feeding: number; belay: 'pay' | 'take' | 'lower'; lock: number; lean: number;
   jolt: number;         // 0..1 belayer being pulled up by a fall
 }
 
@@ -511,13 +511,13 @@ const TAKE = {
 
 /** Belaying. Hands only work the rope when the climber gives them a reason to; otherwise they hold and watch. */
 export function poseBelay(rig: Rig, c: PoseCtx) {
-  const s = rig.layout.scaleY, pull = c.jolt, lock = c.lock, u = c.feed;
+  const s = rig.layout.scaleY, pull = c.jolt, lock = c.lock, u = c.feed, on = c.feeding;
   const low = c.belay === 'lower';
   // braced and sitting back when the rope is loaded, a step in when paying out for a clip
   stand(rig, c, { stance: 1.15 + lock * 0.35, lean: -0.05 - pull * 0.12 - lock * 0.07 + c.lean * 0.1, sway: 0.55 * (1 - lock), chestYaw: -0.1, crouch: (0.012 + lock * 0.045) * s - pull * 0.02 });
   const k = c.belay === 'take' ? TAKE : PAY;
-  let g = u > 0 && !low ? along(u, k.g) : [REST.g[1], REST.g[2], REST.g[3]!], b = u > 0 && !low ? along(u, k.b) : [REST.b[1], REST.b[2], REST.b[3]!];
   const mix = (a: number[], t: number[], w: number) => a.map((v, i) => lerp(v, t[i], w));
+  let g = mix([REST.g[1], REST.g[2], REST.g[3]!], along(u, k.g), low ? 0 : on), b = mix([REST.b[1], REST.b[2], REST.b[3]!], along(u, k.b), low ? 0 : on);
   g = mix(g, [0.42 + pull * 0.16, 0.28, -0.05], Math.max(lock, pull)); b = mix(b, [-0.21, 0.05, 0.21], Math.max(lock, pull));
   if (low) {
     // one hand on the device, the brake hand letting rope creep through in small shifts
@@ -609,60 +609,6 @@ export function poseHarness(rig: Rig, c: PoseCtx) {
     rig.armIK(side, tv, new V3(side, 0, -0.6), new V3(0, 1, 0.2).normalize(), new V3(-side, 0, 0));
   }
   rig.look(new V3(0, -0.9, 0.5), 1);
-}
-
-export function poseHang(rig: Rig, c: PoseCtx, boardH: number) {
-  const s = rig.layout.scaleY;
-  const cyc = (c.t + c.seed * 2) % 11;
-  const hanging = cyc > 1 && cyc < 8;
-  const J = rig.layout.joints;
-  const shoulderAbovePelvis = J[B.armL].y - J[B.pelvis].y;
-  // Leave clearance for the rounded head between the arms and the board.
-  const reach = Math.sqrt(Math.max(0, (rig.armLen + rig.foreLen)**2 - (0.217*s)**2))+rig.len[B.handL]*0.35;
-  if (hanging) {
-    const pull = c.ability > 0.5 ? Math.max(0, Math.sin((cyc - 1) * 1.1)) * 0.155 * s : 0;
-    const py = boardH - reach - shoulderAbovePelvis + pull + Math.sin(c.time * 1.2) * 0.005;
-    const pel = new V3(0, py, -0.02 * s);
-    rig.torso(pel, new V3(0, 1, 0.05).normalize(), new V3(0, 0, 1), new V3(0, 1, 0.03).normalize(), new V3(0, 0, 1));
-    for (const side of [-1, 1]) {
-      tv.set(side * 0.1 * s, py - 0.42 * s, -0.22 * s);
-      rig.legIK(side, tv, new V3(side * 0.1, 0, 1), new V3(0, -0.6, 0.6).normalize());
-      tv.set(side * 0.295 * s, boardH - 0.075, 0.234);
-      rig.armIK(side, tv, new V3(side, 0, -0.4), new V3(0, 1, 0.1).normalize(), new V3(0, 0, 1));
-    }
-    rig.look(new V3(0, 0.15, 1), 1);
-  } else {
-    stand(rig, c, { sway: 0.6 });
-    if (cyc >= 8) {
-      // shake out arms
-      const sh = Math.sin(c.time * 18) * 0.15;
-      armFK(rig, -1, sh, 0.25, 0.1);
-      armFK(rig, 1, -sh, 0.25, 0.1);
-    } else relaxedArms(rig, c);
-    rig.look(new V3(0, 0.5, 1), 1);
-  }
-}
-
-export function poseStrength(rig: Rig, c: PoseCtx) {
-  const s = rig.layout.scaleY;
-  const v = c.variant % 2;
-  if (v === 0) {
-    // kettlebell swings
-    const k = (Math.sin(c.t * 2.6) + 1) / 2;
-    stand(rig, c, { crouch: (1 - k) * 0.18 * s, lean: (1 - k) * 0.6, stance: 1.6, sway: 0.1 });
-    for (const side of [-1, 1]) {
-      tv.set(side * 0.02 * s, lerp(0.42, rig.restPelvis.y + 0.45 * s, k), lerp(0.05, 0.6, k) * s);
-      rig.armIK(side, tv, new V3(side, -0.6, 0), new V3(0, -1, 0.2).normalize(), new V3(-side, 0, 0));
-    }
-    rig.look(new V3(0, 0, 1), 0.7);
-  } else {
-    // curls
-    stand(rig, c, { sway: 0.3, stance: 1.2 });
-    const k = (Math.sin(c.t * 2.2) + 1) / 2;
-    armFK(rig, -1, -0.05, 0.1, 0.2 + k * 1.9);
-    armFK(rig, 1, -0.05, 0.1, 0.2 + (1 - k) * 1.9);
-    rig.look(new V3(0, -0.1, 1), 0.7);
-  }
 }
 
 export function poseBrowse(rig: Rig, c: PoseCtx) {

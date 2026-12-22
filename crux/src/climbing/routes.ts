@@ -7,6 +7,7 @@ import { RNG, clamp, lerp } from '../util/math';
 import { profileLength, sampleProfile, type WallShape } from './wallGeometry';
 import type { Discipline } from './grades';
 import type { HoldShape, WallTypeDef } from '../content/walls';
+import { boardLayout, nearestHold, RUNGS, rungS } from './boards';
 
 export const enum Limb { LH = 0, RH = 1, LF = 2, RF = 3 }
 
@@ -54,9 +55,13 @@ export interface Route {
   stats: RouteStats;
   wear: number;               // 0 fresh .. 1 worn (greasy holds, chalk)
   discipline: Discipline;
+  /** training boards: goes up each time somebody picks a new problem */
+  rev?: number;
 }
 
 export interface SetRouteParams {
+  /** picks the layout of a spray wall */
+  seed?: number;
   wall: WallTypeDef;
   shape: WallShape;
   lane: [number, number];
@@ -97,9 +102,28 @@ function pickShape(grade: number, foot: boolean, shapes: HoldShape[], angle: num
   return rng.weighted(opts, w);
 }
 
+/** Up a campus board hand over hand: every rung, every other rung, or 1-4-7. */
+function campusLadder(p: SetRouteParams) {
+  const c = (p.lane[0] + p.lane[1]) / 2, holds: Hold[] = [], beta: BetaStep[] = [];
+  // each rung has a place for the left hand (even) and one for the right (odd)
+  for (let i = 0; i < RUNGS; i++) for (const side of [-1, 1]) holds.push({ u: c + side * 0.155, s: rungS(i), shape: 'rung', size: 1, rot: 0, foot: false, start: i === 0 || undefined });
+  const skip = p.grade < 7 ? 1 : p.grade < 11 ? 2 : 3, far = Math.min(RUNGS - 1, p.grade < 6 ? 5 : p.grade < 9 ? 7 : 9);
+  let hand = p.rng.chance(0.5) ? 0 : 1, at = 0;
+  while (at < far) {
+    at = Math.min(far, at + skip);
+    beta.push({ limb: hand as Limb, hold: at * 2 + hand, dyn: skip > 1 || undefined });
+    hand = 1 - hand;
+  }
+  beta.push({ limb: hand as Limb, hold: at * 2 + hand });
+  holds[at * 2].top = holds[at * 2 + 1].top = true;
+  return { holds, beta, startContacts: [0, 1, -1, -1] as [number, number, number, number], quickdraws: [] as number[], styles: ['powerful'], quality: 0.8 };
+}
+
 /** Generate the holds and beta for one route. */
 export function setRoute(p: SetRouteParams) {
+  if (p.wall.style === 'rungs') return campusLadder(p);
   const { wall, shape, lane, grade, setterSkill, rng } = p;
+  const layout = wall.style === 'board' || wall.style === 'spray' ? boardLayout(wall, shape.width, p.seed ?? 1) : null;
   const L = profileLength(shape.profile);
   const holds: Hold[] = [];
   const beta: BetaStep[] = [];
@@ -129,6 +153,7 @@ export function setRoute(p: SetRouteParams) {
     return holds.length - 1;
   };
   const mkHold = (u: number, s: number, foot: boolean): Hold => {
+    if (layout) return nearestHold(layout, clamp(u, lane[0] + 0.1, lane[1] - 0.1), s, foot, lane);
     const ang = angleAt(s);
     const sh: HoldShape = isRungs ? 'rung' : pickShape(grade, foot, p.shapes, ang, rng);
     return {
@@ -142,7 +167,7 @@ export function setRoute(p: SetRouteParams) {
   const matchedStart = g < 0.25 || rng.chance(0.35);
   let lh: number, rh: number;
   if (matchedStart) {
-    const h = add({ ...mkHold(center + rng.range(-0.1, 0.1), startS, false), start: true, size: Math.max(1.1, holdSizeFor(grade, false, rng)) });
+    const h = add({ ...mkHold(center + rng.range(-0.1, 0.1), startS, false), start: true, ...(layout ? {} : { size: Math.max(1.1, holdSizeFor(grade, false, rng)) }) });
     lh = rh = h;
   } else {
     lh = add({ ...mkHold(center - 0.22, startS - rng.range(0, 0.15), false), start: true });
@@ -223,13 +248,13 @@ export function setRoute(p: SetRouteParams) {
       beta.push({ limb: m, hold: h });
       if (m === Limb.LH) lh = h; else rh = h;
       holds[h].top = true;
-      holds[h].size = Math.max(holds[h].size, 1.1);
+      if (!layout) holds[h].size = Math.max(holds[h].size, 1.1);
       break;
     }
   }
   // decorative / setting-quality extras: a few intermediate footholds and volumes
   const volumeAllowed = p.shapes.includes('volume');
-  if (volumeAllowed && !isRungs && !isBoard) {
+  if (volumeAllowed && !isRungs && !layout) {
     const nv = rng.int(1, roped ? 3 : 2);
     for (let i = 0; i < nv; i++) {
       holds.push({ u: center + rng.range(-laneHalf * 0.7, laneHalf * 0.7), s: rng.range(0.8, topS - 0.6), shape: 'volume', size: rng.range(1.1, 1.8), rot: rng.range(0, Math.PI), foot: true, volume: true });
@@ -237,7 +262,7 @@ export function setRoute(p: SetRouteParams) {
     styles.push('volumes');
   }
   const ex = rng.int(1, 3);
-  for (let i = 0; i < ex && !isRungs; i++) holds.push({ ...mkHold(center + rng.range(-laneHalf, laneHalf), rng.range(0.3, topS - 0.5), true) });
+  for (let i = 0; i < ex && !isRungs && !layout; i++) holds.push({ ...mkHold(center + rng.range(-laneHalf, laneHalf), rng.range(0.3, topS - 0.5), true) });
 
   if (dynCount >= 2) styles.push('dynamic');
   const crimps = holds.filter((h) => h.shape === 'crimp' || h.shape === 'edge').length;

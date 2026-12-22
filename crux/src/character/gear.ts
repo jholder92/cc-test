@@ -68,6 +68,9 @@ export function gear(scene: Scene): Record<string, Mesh> {
   make('drill', [col(box(0.045, 0.13, 0.05), 0x25292e, 0, -0.03, 0), col(cyl(0.17, 0.06, 0.066, 12), 0xe09a2a, 0, 0.055, 0.03, Math.PI / 2), col(cyl(0.05, 0.02, 0.04, 10), 0x2a2d31, 0, 0.055, 0.135, Math.PI / 2), col(box(0.062, 0.045, 0.09), 0xe09a2a, 0, -0.115, 0.01)]);
   make('clipboard', [col(box(0.22, 0.3, 0.012), 0x8c6239), col(box(0.196, 0.262, 0.003), 0xf4f0e6, 0, -0.01, 0.008), col(box(0.07, 0.022, 0.014), 0xb9bec4, 0, 0.136, 0.008), ...[0, 1, 2, 3].map((k) => col(box(0.14, 0.006, 0.001), 0x8b8f94, -0.012, 0.07 - k * 0.04, 0.0101))]);
   make('brush', [col(cyl(0.16, 0.018, 0.018, 8), 0xc79b5b), col(box(0.022, 0.03, 0.022), 0x3a3f45, 0, 0.09, 0.012)]);
+  // ---------- weights: the handle runs across the palm
+  make('kettle', [col(tube([[-0.05, -0.075, 0], [-0.062, -0.03, 0], [-0.045, 0.004, 0], [0.045, 0.004, 0], [0.062, -0.03, 0], [0.05, -0.075, 0]], 0.013), 0x2a2d31), col(ball(0.19, 0.19, 0.19, 12), 0x2a2d31, 0, -0.155, 0), col(cyl(0.012, 0.11, 0.11, 18), 0x1d2023, 0, -0.246, 0), col(cyl(0.036, 0.194, 0.194, 20), 0xd0683a, 0, -0.155, 0)]);
+  make('dumbbell', [col(cyl(0.15, 0.028, 0.028, 10), 0xb9bec4, 0, 0, 0, Math.PI / 2), ...[-1, 1].flatMap((d) => [col(cyl(0.062, 0.115, 0.115, 6), 0x2a2d31, 0, 0, d * 0.098, Math.PI / 2), col(cyl(0.004, 0.07, 0.07, 14), 0xd0683a, 0, 0, d * 0.131, Math.PI / 2)])]);
   // ---------- pizza
   const slice = (r: number, h: number, y: number, c: number) => { const m = MeshBuilder.CreateCylinder('sl', { height: h, diameter: r * 2, tessellation: 5, arc: 0.13, enclose: true }, scene); return col(m, c, 0, y, -r * 0.4, 0, 2.0); };
   make('slice', [slice(0.13, 0.012, 0, 0xd59a4f), slice(0.118, 0.006, 0.008, 0xf0c35a), col(cyl(0.004, 0.03), 0xb2351f, 0.0, 0.012, 0.01), col(cyl(0.004, 0.026), 0xb2351f, 0.018, 0.012, 0.04)]);

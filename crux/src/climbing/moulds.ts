@@ -8,7 +8,7 @@ export const MOULDS = {
   pocket: [0.106, 0.085, 0.07, 0.31, 0.15],
   foot: [0.048, 0.038, 0.035, 0.2, -0.18],
   sloper: [0.153, 0.108, 0.08, 0.52, 0.23],
-  rung: [0.42, 0.027, 0.044, 0, 0],
+  rung: [0.32, 0.0225, 0.038, 0, 0],
 };
 /** How far a hold rises above its centre line and stands out from the panel, once rotated and scaled. */
 export function holdReach(h: { shape: string; size: number; rot: number; volume?: boolean }) {
