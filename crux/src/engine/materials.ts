@@ -1,4 +1,5 @@
 // Canvas materials for the gym, CC0 PBR sets for the surrounding site.
+import { handheld } from './device';
 import { surface } from './surfaces';
 import { finishOf } from './gi';
 import { Color3, DynamicTexture, PBRMaterial, Scene, Texture } from '@babylonjs/core';
@@ -38,7 +39,7 @@ export function createMaterials(scene: Scene): MatLib {
     const key = file + '|' + scale;
     let t = texCache.get(key);
     if (!t) {
-      t = new Texture('tex/' + file, scene, { noMipmap: false, samplingMode: Texture.TRILINEAR_SAMPLINGMODE });
+      t = new Texture((handheld ? 'tex/s/' : 'tex/') + file, scene, { noMipmap: false, samplingMode: Texture.TRILINEAR_SAMPLINGMODE });
       t.uScale = scale;
       t.vScale = scale;
       t.anisotropicFilteringLevel = 8;

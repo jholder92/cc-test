@@ -61,9 +61,9 @@ function thinned(mesh: Mesh, joined: Joined, cell: number): VertexData {
   // corners share a point if they are in the same place, face much the same way and are about the same colour
   const t = new Int32Array(kept.length * 7);
   kept.forEach((i, r) => { t[7 * r] = at[i]; for (let k = 0; k < 3; k++) { t[7 * r + 1 + k] = Math.round(nor[3 * i + k] * 2); if (col) t[7 * r + 4 + k] = Math.round(col[4 * i + k] * 9); } });
-  const { id, first } = rows(t, kept.length, 7), v = new VertexData(), P: number[] = [], N: number[] = [], C: number[] = [], U: number[] = [];
-  for (const r of first) { const i = kept[r], j = at[i]; for (let k = 0; k < 3; k++) { P.push(pos[3 * j + k]); N.push(nor[3 * i + k]); } if (col) for (let k = 0; k < 4; k++) C.push(col[4 * i + k]); if (uv) U.push(uv[2 * i], uv[2 * i + 1]); }
-  v.positions = P; v.normals = N; if (col) v.colors = C; if (uv) v.uvs = U; v.indices = Array.from(id); return v;
+  const { id, first } = rows(t, kept.length, 7), v = new VertexData(), m = first.length, P = new Float32Array(m * 3), N = new Float32Array(m * 3), C = new Float32Array(col ? m * 4 : 0), U = new Float32Array(uv ? m * 2 : 0);
+  for (let q = 0; q < m; q++) { const i = kept[first[q]], j = at[i]; for (let k = 0; k < 3; k++) { P[3 * q + k] = pos[3 * j + k]; N[3 * q + k] = nor[3 * i + k]; } if (col) for (let k = 0; k < 4; k++) C[4 * q + k] = col[4 * i + k]; if (uv) { U[2 * q] = uv[2 * i]; U[2 * q + 1] = uv[2 * i + 1]; } }
+  v.positions = P; v.normals = N; if (col) v.colors = C; if (uv) v.uvs = U; v.indices = new Uint32Array(id); return v;
 }
 
 /** big sharp screens keep the detail for longer */

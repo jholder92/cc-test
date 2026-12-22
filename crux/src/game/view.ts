@@ -1,6 +1,7 @@
 // GameView: connects the simulation to the 3D scene. Owns the engine, camera,
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
+import { forgetModels } from '../world/models';
 import { setGloss } from '../engine/bounce';
 import { wallBrands } from '../sim/sponsors';
 import type { Body } from '../world/dropZones';
@@ -177,6 +178,7 @@ export class GameView {
       n = sc.isReady(false) && !sc.isLoading && !this.rig.gi?.busy ? n + 1 : 0;
       if (n > 3) break;
     }
+    forgetModels();
   }
 
   private slow = 0; private quick = 0; private retries = 2;

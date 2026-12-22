@@ -14,6 +14,7 @@ import { undo } from '../sim/undo';
 import type { Blueprint } from '../content/blueprints';
 import { saveGame, recordScenarioStars } from '../sim/save';
 import { audio } from '../audio/audio';
+import { handheld, watchPlay } from '../engine/device';
 import { V3 } from '../util/math';
 import { TopBar, CashBar, EventHud, Objectives, RadialMenu, MenuBar, Toasts, DilemmaModal, ToolHint, CameraPad, type PanelId } from './hud';
 import { BuildDrawer } from './BuildDrawer';
@@ -65,12 +66,16 @@ export interface Ctx {
 
 const BUBBLES: Record<string, string> = { happy: '😊', angry: '😠', disgust: '🤢', hurt: '🤕', sad: '😞', thirsty: '💧', wait: '⏳', love: '🥰' };
 
-export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: { initial: GameState; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onLoad: (st: GameState) => void }) {
+/** when the graphics were last taken away */
+let lostAt = -1e9;
+
+export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onLost, note, onNoted }: { initial: GameState; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onLoad: (st: GameState) => void; onLost: (st: GameState, ease: boolean) => void; note: string; onNoted: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const simRef = useRef<Sim | null>(null);
   const viewRef = useRef<GameView | null>(null);
+  const playRef = useRef<ReturnType<typeof watchPlay> | null>(null);
   const [ready, setReady] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -124,7 +129,20 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
         if (settingsRef.current.autosave) saveGame(s, 'auto');
       },
     });
-    view.init(canvasRef.current!, sim, settings.renderer, settings.quality).then(async () => {
+    const canvas = canvasRef.current!; let hiddenAt = -1e9;
+    const keep = () => { hiddenAt = performance.now(); if (settingsRef.current.autosave) saveGame(sim.st, 'auto'); };
+    const watch = playRef.current = watchPlay(() => settingsRef.current.quality, keep);
+    const lost = () => {
+      if (disposed) return;
+      // phones also take the graphics away from a page that has been in the background; that is no fault of the setting
+      const idle = document.hidden || performance.now() - hiddenAt < 5000, again = performance.now() - lostAt < 20000; lostAt = performance.now();
+      if (settingsRef.current.autosave) saveGame(sim.st, 'auto');
+      if (again && settingsRef.current.quality === 'low') { setReady(false); setErr('This device ran out of graphics memory. Your gym is saved.'); return; }
+      const go = () => { if (!disposed) onLost(sim.st, !idle); };
+      if (document.hidden) document.addEventListener('visibilitychange', go, { once: true }); else go();
+    };
+    canvas.addEventListener('webglcontextlost', lost);
+    view.init(canvas, sim, settings.renderer, settings.quality).then(async () => {
       if (disposed) { view.dispose(); return; }
       view.cam.edgeScroll = settings.edgeScroll;
       // with a finger, tools that work by tapping leave dragging free to move the view
@@ -147,13 +165,14 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
         if (audioT > 0.5) { audioT = 0; audio.paused = sim.paused; audio.setOccupancy(sim.occupancyNow); const w = WEATHER[town(sim.st).weather[0]]; audio.setRain(w.id === 'snow' ? 0 : w.wet); }
       });
       setReady(true);
+      if (note) { toast('info', 'Graphics turned down a step', note); onNoted(); }
     }).catch((e) => { console.error(e); setErr(String(e?.message ?? e)); });
     const iv = setInterval(() => setTick((t) => t + 1), 250);
-    return () => { disposed = true; clearInterval(iv); try { view.dispose(); } catch { /* not initialised */ } };
+    return () => { disposed = true; watch.stop(); canvas.removeEventListener('webglcontextlost', lost); clearInterval(iv); try { view.dispose(); } catch { /* not initialised */ } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { if (viewRef.current?.cam) { viewRef.current.cam.edgeScroll = settings.edgeScroll; viewRef.current.cam.scroll = settings.scroll ?? 'auto'; } if (viewRef.current?.rig) viewRef.current.setQuality(settings.quality); }, [settings.edgeScroll, settings.quality, settings.scroll]);
+  useEffect(() => { if (viewRef.current?.cam) { viewRef.current.cam.edgeScroll = settings.edgeScroll; viewRef.current.cam.scroll = settings.scroll ?? 'auto'; } if (viewRef.current?.rig && viewRef.current.quality !== settings.quality) { if (handheld && settings.autosave && simRef.current) saveGame(simRef.current.st, 'auto'); playRef.current?.mark(); viewRef.current.setQuality(settings.quality); } }, [settings.edgeScroll, settings.quality, settings.scroll]);
 
   // ------------------------------------------------------------ 3D labels
   const labelPool = useRef<HTMLDivElement[]>([]);

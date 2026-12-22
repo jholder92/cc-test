@@ -1,5 +1,6 @@
 // Engine bootstrap. The baked-light material plugin is GLSL and is what gives the gym
 // its look, so WebGL2 is the default; ?webgpu opts in to WebGPU with flat ambient light.
+import { packGeometry } from './device';
 import { Engine, WebGPUEngine, type AbstractEngine } from '@babylonjs/core';
 
 export async function createEngine(canvas: HTMLCanvasElement, prefer: 'auto' | 'webgl'): Promise<{ engine: AbstractEngine; kind: 'webgpu' | 'webgl2' | 'webgl' }> {
@@ -16,6 +17,8 @@ export async function createEngine(canvas: HTMLCanvasElement, prefer: 'auto' | '
       console.warn('WebGPU init failed, falling back to WebGL', err);
     }
   }
-  const e = new Engine(canvas, true, { stencil: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }, true);
+  packGeometry();
+  // the picture is smoothed before it reaches the canvas, so the canvas itself needn't pay for that again
+  const e = new Engine(canvas, false, { stencil: true, preserveDrawingBuffer: true, powerPreference: 'high-performance', loseContextOnDispose: true }, true);
   return { engine: e, kind: e.webGLVersion >= 2 ? 'webgl2' : 'webgl' };
 }

@@ -62,6 +62,8 @@ export function saveGame(st: GameState, slot: string) {
   }
 }
 
+/** The game as it would come back from a save, without needing one. */
+export const copyGame = (st: GameState): GameState => migrate(JSON.parse(JSON.stringify(st, (k, v) => (k.startsWith('_') ? undefined : v))));
 export function loadGame(slot: string): GameState | null {
   try {
     const s = localStorage.getItem(PREFIX + slot);

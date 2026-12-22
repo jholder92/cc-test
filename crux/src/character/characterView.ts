@@ -1,5 +1,6 @@
 // Babylon binding for a simulated person: skinned mesh, skeleton, gear, and
 // the per-frame animation driver that turns simulation state into movement.
+import { slim } from '../engine/device';
 import { finishOf } from '../engine/gi';
 import { Axis, Bone, Matrix, Vector3, VertexData, Color3, Color4, Mesh, PBRMaterial, Quaternion, Scene, Skeleton, TransformNode, VertexBuffer, type ShadowGenerator, type InstancedMesh } from '@babylonjs/core';
 import { Contact } from '../engine/contact';
@@ -108,10 +109,11 @@ export class CharacterView {
     const mesh = this.skin = new Mesh('climber' + id, scene);
     const data = new VertexData();
     data.positions = geo.positions; data.normals = geo.normals; data.indices = geo.indices as unknown as number[];
-    data.matricesIndices = geo.boneIdx; data.matricesWeights = geo.boneW;
     data.applyToMesh(mesh);
-    mesh.setVerticesData(VertexBuffer.ColorKind, geo.colors, true);
-    mesh.setVerticesData('gymRest', geo.rest, false, 3); mesh.setVerticesData('gymKind', geo.kind, false, 4);
+    slim(mesh, VertexBuffer.MatricesIndicesKind, geo.boneIdx, 'whole'); slim(mesh, VertexBuffer.MatricesWeightsKind, geo.boneW, 'short');
+    this.recolour = slim(mesh, VertexBuffer.ColorKind, geo.colors, 'short', true);
+    mesh.setVerticesData('gymRest', geo.rest, false, 3); slim(mesh, 'gymKind', geo.kind, 'byte');
+    geo.boneIdx = geo.boneW = geo.kind = new Float32Array(0);
     this.joined = pieces(geo.positions, geo.indices, false); this.triangles(false);
     mesh.skeleton = skeleton;
     mesh.parent = this.root;
@@ -124,6 +126,7 @@ export class CharacterView {
     shadow?.addShadowCaster(mesh, false);
   }
 
+  private recolour!: (c: Float32Array) => void;
   private joined!: Joined; private spans: [number, number][] = []; private span = -1;
   /** The same body with all, some and few of its triangles, packed end to end; only the stretch that suits the distance is drawn. */
   private triangles(climbing: boolean) {
@@ -189,7 +192,7 @@ export class CharacterView {
     if (this.shoes !== a.shoes) {
       this.shoes = a.shoes;
       shoeColors(this.geo, this.geo.colors, a.shoes === 'street' ? this.ap.streetShoe : this.ap.climbShoe, [0.16, 0.17, 0.19], a.shoes !== 'street');
-      this.skin.updateVerticesData(VertexBuffer.ColorKind, this.geo.colors);
+      this.recolour(this.geo.colors);
       this.triangles(a.shoes !== 'street');
     }
     const onWall = this.climbing = a.anim === 'climb' && !!a.climb;

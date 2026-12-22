@@ -17,8 +17,10 @@ import {
   CascadedShadowGenerator,
   Color3,
   Color4,
+  Constants,
   DefaultRenderingPipeline,
   DirectionalLight,
+  GeometryBufferRenderer,
   HemisphericLight,
   ImageProcessingConfiguration,
   SSAO2RenderingPipeline,
@@ -33,6 +35,7 @@ import { ShaderStore } from '@babylonjs/core';
 import { geometryVertexShader } from '@babylonjs/core/Shaders/geometry.vertex';
 import { bounceLight, room } from './bounce';
 import { finish } from './finish';
+import { handheld } from './device';
 import { GlobalLight, installGI, type Lamp, type Voxels, ground } from './gi';
 import { Sky } from './sky';
 
@@ -208,7 +211,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       occlusion?.dispose(true);
       occlusion = undefined;
       const high = q === 'high', low = q === 'low';
-      const pixels = high ? 4096 : low ? 1024 : 2048;
+      const pixels = low ? 1024 : handheld ? (high ? 2048 : 1536) : high ? 4096 : 2048;
       if (shadow.mapSize !== pixels) shadow.mapSize = pixels;
       if (csm) (shadow as CascadedShadowGenerator).numCascades = low ? 2 : 3;
       shadow.filteringQuality = high ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM;
@@ -216,6 +219,8 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       rig.baseScale = (low ? 1.25 : 1) / Math.min(high ? 2 : 1.5, window.devicePixelRatio || 1);
       engine.setHardwareScalingLevel(rig.baseScale);
       if (!low && caps.ssao) {
+        // one number for depth instead of four, and half precision for the facing
+        if (caps.floatTargets) scene.enableGeometryBufferRenderer(1, Constants.TEXTUREFORMAT_DEPTH24_STENCIL8, { [GeometryBufferRenderer.DEPTH_TEXTURE_TYPE]: { textureType: Constants.TEXTURETYPE_FLOAT, textureFormat: Constants.TEXTUREFORMAT_R }, [GeometryBufferRenderer.NORMAL_TEXTURE_TYPE]: { textureType: Constants.TEXTURETYPE_HALF_FLOAT, textureFormat: Constants.TEXTUREFORMAT_RGBA } });
         occlusion = new SSAO2RenderingPipeline('ambient', scene, { ssaoRatio: high ? 0.75 : 0.5, blurRatio: high ? 1 : 0.5 }, [camera], true);
         occlusion.radius = 0.9;
         occlusion.samples = high ? 16 : 8;
@@ -224,7 +229,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
         occlusion.maxZ = 420;
         occlusion.minZAspect = 0.5;
         occlusion.expensiveBlur = high;
-        occlusion.textureSamples = high ? 4 : 1;
+        occlusion.textureSamples = high && !handheld ? 4 : 1;
       }
       traced = occlusion && caps.halfFloatTargets && !engine.isWebGPU ? bounceLight(scene, camera, high) : [];
       const p = new DefaultRenderingPipeline('Daylight', caps.halfFloatTargets, scene, [camera]);
