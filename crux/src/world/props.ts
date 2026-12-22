@@ -973,7 +973,7 @@ export class PropRenderer {
         const gs = GLAZING[o.type]; if (gs) { const q = this.pane(o.type).createInstance('glazing'); q.parent = m; q.isPickable = false; }
         if (o.type === 'pizza_counter') {
           const g = MeshBuilder.CreatePlane('fire', { width: 0.62, height: 0.34, sideOrientation: Mesh.DOUBLESIDE }, this.scene); g.bakeTransformIntoVertices(Matrix.Translation(0, 0.17, 0));
-          g.material = this.glowMat; g.parent = m; g.position.set(0.52, 0.985, 0.62); g.rotation.y = -Math.PI / 2; g.isPickable = false; this.glow.set(o.id, g);
+          g.material = this.glowMat; g.parent = m; g.position.set(0.5, 0.945, 0.62); g.rotation.y = -Math.PI / 2; g.isPickable = false; this.glow.set(o.id, g);
         }
       }
       if (!this.first) { this.pops.push({ m, t: -0.09 * order++ }); m.scaling.setAll(0.001); const r = o.rot % 2 ? [def.d, def.w] : [def.w, def.d]; this.onBuilt?.(o.x + r[0] / 2, o.z + r[1] / 2, r[0], r[1]); }
