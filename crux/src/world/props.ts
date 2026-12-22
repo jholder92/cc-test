@@ -680,7 +680,9 @@ function model(pb: PB, id: string) {
       const boards = (n: number, f: (k: number, c: C) => void) => { for (let k = 0; k < n; k++) f(k, k % 3 === 1 ? CEDAR_D : CEDAR); };
       boards(16, (k, c) => { const y = (k * H) / 16, h = H / 16 + 0.002; pb.box(x0, y, z0, x1, y + h, z0 + 0.07, c); for (const x of [x0, x1 - 0.07]) pb.box(x, y, z0 + 0.07, x + 0.07, y + h, z1, c); for (const [a, b] of [[x0, d0], [d1, x1]]) pb.box(a, y, z1 - 0.07, b, y + h, z1, c); });
       pb.box(d0, 2.02, z1 - 0.08, d1, H, z1 + 0.01, CEDAR_D); for (const x of [d0 - 0.05, d1 - 0.02]) pb.box(x, 0, z1 - 0.09, x + 0.07, 2.05, z1 + 0.03, [0.5, 0.34, 0.22]);
-      pb.box(x0 - 0.05, H, z0 - 0.05, x1 + 0.05, H + 0.09, z1 + 0.16, [0.24, 0.25, 0.27]);
+      // the lid is left as open beams, so you can see who is in there
+      for (const z of [z0 - 0.03, z1 - 0.06]) pb.box(x0 - 0.05, H, z, x1 + 0.05, H + 0.09, z + 0.12, [0.5, 0.34, 0.22]); for (const x of [x0 - 0.05, x1 - 0.05]) pb.box(x, H, z0, x + 0.1, H + 0.09, z1, [0.5, 0.34, 0.22]);
+      for (let i = 0; i < 6; i++) pb.box(x0 + 0.36 + i * 0.42, H + 0.02, z0, x0 + 0.42 + i * 0.42, H + 0.1, z1, CEDAR_D);
       for (let i = 0; i < 4; i++) pb.box(x0 + 0.07, 0.42, z0 + 0.1 + i * 0.13, x1 - 0.07, 0.46, z0 + 0.21 + i * 0.13, CEDAR); pb.box(x0 + 0.1, 0.1, z0 + 0.52, x1 - 0.1, 0.4, z0 + 0.55, CEDAR_D);
       pb.box(0.2, 0, z1 - 0.56, 0.6, 0.6, z1 - 0.16, BLACK); for (let i = 0; i < 9; i++) pb.sphere(0.27 + (i % 3) * 0.13, 0.63, z1 - 0.49 + Math.floor(i / 3) * 0.13, 0.075, [0.36 + (i % 4) * 0.04, 0.35, 0.34]);
       pb.cyl(2.5, z1 - 0.34, 0, 0.3, 0.15, CEDAR, 14, 0.17); pb.box(x1 - 0.4, 1.5, z1 + 0.005, x1 - 0.15, 1.75, z1 + 0.03, WHITE);
@@ -925,7 +927,6 @@ const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: num
     for (let i = 0; i < 11; i++) { const x = W * (0.1 + ((i * 29) % 80) / 100), y = H * (0.16 + ((i * 17) % 50) / 100), s = H * (0.045 + (i % 3) * 0.014), d = i % 2 ? 1 : -1, k = ['#ffb03a', '#ffe36b', '#ff7a59', '#e9f6ff'][i % 4]; c.fillStyle = k; c.beginPath(); c.ellipse(x, y, s * 1.5, s * 0.8, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(x - d * s * 1.2, y); c.lineTo(x - d * s * 2.3, y - s * 0.8); c.lineTo(x - d * s * 2.3, y + s * 0.8); c.fill(); if (i % 2) { c.fillStyle = '#fff'; c.fillRect(x - s * 0.2, y - s * 0.75, s * 0.35, s * 1.5); } blob(x + d * s * 0.9, y - s * 0.15, s * 0.16, '#111'); }
   } },
 };
-GLOWS.podcast = { x: 1.5, y: 2.36, z: 1.966, w: 1.0, h: 0.2, draw(c, W, H) { c.fillStyle = '#2a0d10'; c.fillRect(0, 0, W, H); c.fillStyle = '#ff5b4d'; c.shadowColor = '#ff2a1a'; c.shadowBlur = 26; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${H * 0.62}px system-ui, sans-serif`; c.fillText('ON AIR', W * 0.54, H * 0.53); c.beginPath(); c.arc(W * 0.16, H * 0.5, H * 0.17, 0, 7); c.fill(); } };
 GLOWS.taproom = { x: 0.306, y: 1.175, z: 1.22, w: 0.2, h: 0.2, yaw: -Math.PI / 2, draw(c, W, H) { c.fillStyle = '#0f3a40'; c.fillRect(0, 0, W, H); c.fillStyle = '#f5c270'; for (let i = 0; i < 6; i++) c.fillRect(W * 0.1, H * (0.12 + i * 0.13), W * (0.5 + (i % 3) * 0.13), H * 0.06); } };
 /** where a brand's name goes on a shop fixture: x, y, z, width, height */
 const LABEL: Record<string, [number, number, number, number, number]> = { shop_shelf: [1, 1.94, 0.136, 1.7, 0.16], shop_harness: [1, 2.015, 0.356, 1.16, 0.22], shop_clothes: [1, 1.8, 0.17, 1.4, 0.3], shop_chalk: [1, 1.68, 0.3, 0.7, 0.26] };
@@ -969,7 +970,7 @@ export class PropRenderer {
   /** called where something has just been built */
   onBuilt: ((x: number, z: number, w: number, d: number) => void) | null = null;
   /** is somebody on it right now? */
-  busy: (id: number) => boolean = () => false; private movers = new Map<number, Moving>();
+  busy: (id: number, spot?: number) => boolean = () => false; private movers = new Map<number, Moving>();
   constructor(private scene: Scene, private shadow: ShadowGenerator, private mats: MatLib) {
     this.mat = mats.get('joinery');
     const g = this.glowMat = new StandardMaterial('embers', scene);
@@ -1093,7 +1094,7 @@ export class PropRenderer {
   /** Things drop into place with a small bounce; the oven flickers. */
   step(dt: number) {
     this.time += dt;
-    if (dt > 0) for (const [id, m] of this.movers) m.step(dt, this.busy(id));
+    if (dt > 0) for (const [id, m] of this.movers) m.step(dt, this.busy(id), (i) => this.busy(id, i));
     if (this.glow.size) { const f = 0.82 + 0.1 * Math.sin(this.time * 9) + 0.08 * Math.sin(this.time * 23.7); this.glowMat.emissiveColor.set(f, 0.46 * f, 0.1 * f); for (const g of this.glow.values()) g.scaling.y = 0.82 + 0.16 * Math.sin(this.time * 7.3); }
     for (const p of this.pops) {
       p.t += dt;

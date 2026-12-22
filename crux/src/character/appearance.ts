@@ -30,6 +30,15 @@ export interface Appearance {
   chalkBag: RGB;
   /** use the clothing colours exactly as given (named guests) */
   exact?: boolean;
+  /** dressed for the spa: swimwear and bare feet */
+  swim?: boolean;
+}
+
+const SWIM = [0x1f6f78, 0xc8553d, 0x2b3a67, 0x3f7d58, 0x8a3b5c, 0xe0a030];
+/** The same person in swimming things. */
+export function swimwear(ap: Appearance): Appearance {
+  const c = hex(SWIM[Math.abs(ap.seed) % SWIM.length]);
+  return { ...ap, exact: true, swim: true, top: 'tank', topColor: c, bottom: 'shorts', bottomColor: c, headwear: 'none', glasses: false };
 }
 
 const hex = (h: number): RGB => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];

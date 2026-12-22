@@ -31,6 +31,7 @@ export const CRAVINGS: CravingDef[] = [
   { id: 'locker', name: 'A locker', say: 'Wish there were lockers for my stuff.', build: ['lockers'], fix: 'Add lockers in the changing room.' },
   { id: 'shoes', name: 'Rental shoes', say: 'There were no rental shoes in my size.', build: ['shoe_rack'], fix: 'Add a rack, or buy more pairs for the one you have.' },
   { id: 'shower', name: 'A shower', say: 'I’d stay longer if there was a shower.', build: ['shower'], fix: 'Add showers in the changing room.' },
+  { id: 'spachange', name: 'Somewhere to get changed', say: 'I’d use the sauna if there was somewhere to get changed.', build: ['spa_change'], fix: 'Put changing cubicles in the spa. Nobody uses the sauna or plunge without them.' },
   { id: 'easier', name: 'Easier routes', say: 'Not enough easy routes for me.', panel: 'routes', fix: 'Shift your grade mix down and reset a wall.' },
   { id: 'harder', name: 'Harder routes', say: 'Nothing hard enough to challenge me.', panel: 'routes', fix: 'Shift your grade mix up and reset a wall.' },
   { id: 'fresh', name: 'New routes', say: 'Some of these routes have been up forever.', panel: 'routes', fix: 'Reset the oldest wall.' },

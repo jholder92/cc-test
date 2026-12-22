@@ -1,6 +1,7 @@
 // GameView: connects the simulation to the 3D scene. Owns the engine, camera,
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
+import { setGloss } from '../engine/bounce';
 import { wallBrands } from '../sim/sponsors';
 import type { Body } from '../world/dropZones';
 import { HeatMap } from '../world/heatmap';
@@ -23,7 +24,7 @@ import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
 import { PropRenderer, clutter } from '../world/props';
 import { CharacterView } from '../character/characterView';
-import { generateAppearance, guestAppearance } from '../character/appearance';
+import { generateAppearance, guestAppearance, swimwear } from '../character/appearance';
 import type { Sim } from '../sim/sim';
 import { GROUND_PHASES, type Agent } from '../sim/agentTypes';
 import type { ClimbSession } from '../sim/agentTypes';
@@ -36,7 +37,7 @@ import { worldToLocalXZ } from '../climbing/wallGeometry';
 import { canPlaceObject, canPlaceWall, objWorldRect, wallWorldRect } from '../sim/layout';
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
-import { lampsOf, voxelise } from '../world/lightScene';
+import { lampsOf, glossOf, voxelise } from '../world/lightScene';
 import { GUESTS, ROLE_BY_ID } from '../content/progression';
 
 export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: number } | { kind: 'wall'; id: number } | null;
@@ -115,7 +116,7 @@ export class GameView {
     this.dressing = new EventDressing(scene, this.mats, this.rig.shadow);
     this.walls.brandFor = (id) => wallBrands(this.sim.st).get(id) ?? null;
     this.walls.onHit = (kind, x, y, z, k) => { if (kind === 'pool') this.fx.splash(x, y, z, k); else if (kind === 'pit') this.fx.puff(x, y + 0.2, z, 10, 0.8, 0.4); };
-    this.props.busy = (id) => { const o = this.sim.st.objects.find((q) => q.id === id), who = o && this.sim.reservations.get(this.sim.spotKey(o, 0)), a = who !== undefined ? this.sim.byId.get(who) : undefined; return !!a && (a.anim === 'tread' || a.anim === 'dj' || a.anim === 'ring'); };
+    this.props.busy = (id, spot = 0) => { const o = this.sim.st.objects.find((q) => q.id === id), who = o && this.sim.reservations.get(this.sim.spotKey(o, spot)), a = who !== undefined ? this.sim.byId.get(who) : undefined; return !!a && (a.anim === 'tread' || a.anim === 'ring' || !!a.curtain); };
     this.walls.onBuilt = (w) => { const r = wallWorldRect(w); for (let i = 0; i < 7; i++) this.fx.puff(r.x0 + ((i + 0.5) / 7) * (r.x1 - r.x0), 0.2, r.z0 + ((i * 3 % 7 + 0.5) / 7) * (r.z1 - r.z0), 12, 1, 0.5); };
     this.props.onBuilt = (x, z, w, d) => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.fx.puff(x + i * w * 0.45, 0.1, z + j * d * 0.45, 9, 0.5, 0.3); };
     this.setSim(sim);
@@ -213,7 +214,7 @@ export class GameView {
     this.building.applyCutaway(Math.cos(c.alpha), Math.sin(c.alpha));
     // bounced light follows the layout and whichever walls are standing
     const lit = sim.layoutVersion + '|' + this.building.shellKey;
-    if (this.rig.gi && lit !== this.litSeen) { this.litSeen = lit; this.rig.relight(voxelise(st, this.building.height, this.building.shellKey), lampsOf(st, this.building.height)); }
+    if (this.rig.gi && lit !== this.litSeen) { this.litSeen = lit; this.rig.relight(voxelise(st, this.building.height, this.building.shellKey), lampsOf(st, this.building.height)); setGloss(this.rig.scene, st.lot.w, st.lot.h, glossOf(st)); }
     this.rig.gi?.step(5);
     this.reflect();
     // time of day
@@ -277,6 +278,7 @@ export class GameView {
     for (const a of sim.agents) {
       seen.add(a.id);
       let v = this.views.get(a.id);
+      if (v && v.swim !== !!a.swim) { v.dispose(); this.views.delete(a.id); v = undefined; } // back out of the cubicle in something else
       if (!v) {
         if (this.createdThisFrame >= 3) continue;
         const nv = this.makeView(a);
@@ -341,7 +343,9 @@ export class GameView {
       const p = ai.person;
       ap = generateAppearance(p.appearanceSeed, { female: p.female, age: p.age });
     }
+    if (a.swim) ap = swimwear(ap);
     const v = new CharacterView(this.rig.scene, ap, a.id, this.rig.shadow);
+    v.swim = !!a.swim;
     v.ability = ai.person ? Math.min(1, ai.person.ability / 12) : 0.6;
     void sim;
     return v;

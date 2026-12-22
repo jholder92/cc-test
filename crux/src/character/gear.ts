@@ -43,6 +43,9 @@ export function gear(scene: Scene): Record<string, Mesh> {
   const pocket = box(0.07, 0.06, 0.02); pocket.position.set(0, -0.006, -0.062); const sleeve = box(0.018, 0.09, 0.016); sleeve.position.set(0.068, 0.005, 0);
   tinted('chalk', Mesh.MergeMeshes([sack, rim, band, hem, pocket, sleeve], true)!, 0.9);
   make('chalkFill', [col(cyl(0.11, 0.008), 0xc79a5a, 0.068, 0.045, 0), col(box(0.013, 0.04, 0.02), 0x2b2f36, 0.068, 0.11, 0), col(cyl(0.004, 0.118), 0xf6f3ec, 0, 0.066, 0), col(ring(0.133, 0.0225, 18), 0xe8e2d6, 0, 0.071, 0)]);
+  // a rolled towel slung round the neck
+  { const pts: Vector3[] = []; for (let i = 0; i <= 26; i++) { const t = i / 26, e = Math.abs(t * 2 - 1), sd = t < 0.5 ? -1 : 1, d = Math.max(0, (e - 0.42) / 0.58); const an = Math.min(1, e / 0.42) * Math.PI * 0.62; pts.push(new Vector3(sd * (0.105 * Math.sin(an) + 0.012 * d) * 1.05, 0.035 - 0.03 * Math.min(1, e / 0.42) - 0.27 * d, -0.1 * Math.cos(an) + 0.09 * Math.min(1, d * 1.6) + (d > 0 ? 0.008 : 0))); }
+    tinted('towel', MeshBuilder.CreateTube('towel', { path: pts, radiusFunction: (i) => 0.034 + 0.004 * Math.sin(i * 1.7), tessellation: 10, cap: Mesh.CAP_ALL }, scene), 0.96); }
   tinted('badge', box(0.065, 0.09, 0.006), 0.5);
 
   // ---------- harness: padded belt, buckle, gear loops, tie-in points and belay loop

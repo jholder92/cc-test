@@ -34,6 +34,25 @@ const LEDS = { start: new Color3(0.1, 1.6, 0.35), hand: new Color3(0.12, 0.5, 2.
 
 const disciplineOf = (f: WallFrame) => f.def.discipline;
 
+/** Chalk as it really gets on a wall: finger drags, palm dabs and speckle, not a cloud. */
+function chalkMarks(scene: Scene) {
+  const old = scene.getMaterialByName('chalk marks') as PBRMaterial | null; if (old) return old;
+  const S = 512, H = S / 2, t = new DynamicTexture('chalk marks', { width: S, height: S }, scene, true), c = t.getContext() as unknown as CanvasRenderingContext2D;
+  let q = 7; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  c.clearRect(0, 0, S, S); c.lineCap = 'round';
+  for (let k = 0; k < 4; k++) {
+    const X = (k & 1) * H + H / 2, Y = (k >> 1) * H + H / 2;
+    const dot = (x: number, y: number, s: number, a: number) => { if (Math.hypot(x, y) > H * 0.47) return; c.fillStyle = `rgba(255,253,248,${a})`; c.beginPath(); c.ellipse(X + x, Y + y, s, s * (0.6 + r() * 0.5), r() * 3, 0, 7); c.fill(); };
+    // four fingers drag down through grainy dabs, then the heel of the hand and a dusting
+    for (let f = 0; f < 4; f++) { const x0 = (f - 1.5) * 25 + r() * 8, y0 = -34 - r() * 26 + Math.abs(f - 1.4) * 9, len = 34 + r() * 46, lean = (r() - 0.5) * 22; for (let i = 0; i < 230; i++) { const u = r() ** 1.5; dot(x0 + lean * u + (r() - 0.5) * 17, y0 + len * u + (r() - 0.5) * 8, 1 + r() * 3.4, 0.3 * (1 - u * 0.75)); } }
+    for (let i = 0; i < 260; i++) { const a = r() * 6.283, d = Math.sqrt(r()); dot(Math.cos(a) * d * 50 + 4, 40 + Math.sin(a) * d * 22, 1 + r() * 3.2, 0.16); }
+    for (let i = 0; i < 260; i++) { const a = r() * 6.283, d = r(); dot(Math.cos(a) * d * 112, Math.sin(a) * d * 104, 0.6 + r() * 1.3, 0.34 * (1 - d * 0.7)); }
+  }
+  t.update(); t.hasAlpha = true; t.anisotropicFilteringLevel = 8;
+  const m = new PBRMaterial('chalk marks', scene); m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = 2; m.alpha = 0.78; m.roughness = 1; m.metallic = 0; m.environmentIntensity = 0; m.backFaceCulling = false; m.disableDepthWrite = true; m.zOffset = -1;
+  return m;
+}
+
 export class WallRenderer {
   private gates = new Map<number,TransformNode>();
   private belays = new Map<number, ReturnType<typeof belayDevice> & { low: number; high: number }>();
@@ -407,7 +426,7 @@ export class WallRenderer {
     panel.metadata = { kind: 'wall', id: w.id };
     sides.isPickable = true;
     sides.metadata = { kind: 'wall', id: w.id };
-    const dust=new Contact();
+    const dust=new Contact(), marks={pos:[] as number[],idx:[] as number[],uv:[] as number[],nor:[] as number[]};
     let count=0;
     for (const h of f.def.style === 'board' || f.def.style === 'spray' ? boardLayout(f.def, W, w.id) : isSpecial(f.def) ? [] : w.routes.flatMap((r) => r.holds)) {
       if(h.volume || h.shape==='rung')continue;
@@ -416,13 +435,22 @@ export class WallRenderer {
       const size=h.size*(h.shape==='foot'?0.069:0.152);
       dust.imprint(p,right,up,size*1.16,size*0.82,0.28);
       if(++count%3===0 && size>0.084 && h.u>0.24 && h.u<W-0.24 && h.s<L-0.25){
-        p.addScaled(up,size*0.67);
-        dust.imprint(p,right,up,size*1.27,size*0.81,0.18,true);
-        dust.imprint(p.addScaled(right,size*0.45),right,up,size*0.73,size*0.31,0.19,true);
+        this.smear(marks, p.addScaled(up,size*0.42).addScaled(n,0.003), right, up, size*1.25, count);
       }
     }
     if(count)dust.build(root);
+    if(marks.idx.length){ const m=new Mesh('chalk marks',this.scene),v=new VertexData(); v.positions=marks.pos; v.indices=marks.idx; v.uvs=marks.uv; v.normals=marks.nor; v.applyToMesh(m); m.material=chalkMarks(this.scene); m.isPickable=false; m.receiveShadows=true; m.parent=root; }
     return { root, key, pick: panel };
+  }
+
+  /** a hand's worth of chalk on the panel above a hold, one of four, turned a little each time */
+  private smear(q: { pos: number[]; idx: number[]; uv: number[]; nor: number[] }, p: V3, right: V3, up: V3, r: number, i: number) {
+    const a = ((i * 37) % 11 - 5) * 0.07, c = Math.cos(a) * r, s = Math.sin(a) * r, n = V3.cross(right, up).normalize(), o = q.pos.length / 3, k = (i * 7) % 4, flip = i % 2;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const X = x * c - y * s, Y = x * s + y * c; q.pos.push(p.x + right.x * X + up.x * Y, p.y + right.y * X + up.y * Y, p.z + right.z * X + up.z * Y); q.nor.push(n.x, n.y, n.z);
+      q.uv.push(((k & 1) + ((flip ? -x : x) * 0.98 + 1) / 2) / 2, ((k >> 1) + (y * 0.98 + 1) / 2) / 2);
+    }
+    q.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
 
   private meshFrom(name: string, pos: number[], idx: number[], uv: number[] | null, f: WallFrame, panel: boolean) {

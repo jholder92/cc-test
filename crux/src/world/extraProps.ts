@@ -61,6 +61,34 @@ export function extraModel(pb: PB, id: string): boolean {
       pb.bar(1.62, 1.98, 1.1, 0.12, 0.02, STEEL); pb.box(1.6, 0, 0.1, 1.64, 1.12, 0.14, STEEL); pb.box(1.96, 0, 0.1, 2.0, 1.12, 0.14, STEEL); pb.box(1.66, 0.62, 0.1, 1.94, 1.12, 0.15, ORANGE);
       return true;
     }
+    case 'spa_change': {
+      const C1: C = [0.74, 0.57, 0.42], C2: C = [0.66, 0.49, 0.35], H = 2.12, z1 = 1.55;
+      for (let k = 0; k < 14; k++) { const y = (k * H) / 14, h = H / 14 - 0.004, c = k % 3 === 1 ? C2 : C1; pb.box(0.05, y, 0.05, 1.95, y + h, 0.1, c); for (const x of [0.05, 0.975, 1.9]) pb.box(x, y, 0.1, x + 0.05, y + h, z1, c); }
+      for (const x of [0.04, 0.965, 1.89]) pb.box(x, 0, z1 - 0.05, x + 0.07, H + 0.02, z1 + 0.03, [0.42, 0.29, 0.19]);
+      // open slats on top, like a beach hut without its lid
+      for (const z of [0.03, z1 - 0.02]) pb.box(0, H, z, 2, H + 0.08, z + 0.09, [0.42, 0.29, 0.19]);
+      for (let i = 0; i < 13; i++) pb.box(0.02 + i * 0.158, H + 0.08, 0, 0.09 + i * 0.158, H + 0.115, z1 + 0.12, i % 3 === 1 ? C2 : C1);
+      pb.bar(0.1, 1.9, 1.98, z1 - 0.05, 0.012, STEEL);
+      for (const x of [0, 0.93]) {
+        for (let i = 0; i < 3; i++) pb.box(x + 0.12, 0.42, 0.12 + i * 0.12, x + 0.95, 0.46, 0.22 + i * 0.12, C1);
+        for (let i = 0; i < 3; i++) { pb.strut(x + 0.3 + i * 0.22, 1.6, 0.1, x + 0.3 + i * 0.22, 1.63, 0.17, 0.012, STEEL); if (i !== 1) pb.box(x + 0.22 + i * 0.22, 0.98, 0.12, x + 0.38 + i * 0.22, 1.6, 0.16, i ? CREAM : TEAL); }
+      }
+      // a basket of rolled towels on the end wall
+      pb.box(1.62, 0, 1.64, 1.98, 0.34, 1.96, [0.62, 0.47, 0.32]); for (let i = 0; i < 6; i++) pb.cyl(1.7 + (i % 3) * 0.1, 1.74 + Math.floor(i / 3) * 0.13, 0.2, 0.5 + (i % 2) * 0.04, 0.048, i % 2 ? CREAM : TEAL, 14);
+      return true;
+    }
+    case 'spa_lounger': {
+      for (const x of [0.75, 2.25]) {
+        for (const d of [-0.3, 0.3]) { pb.box(x + d - 0.025, 0.24, 0.3, x + d + 0.025, 0.3, 1.94, OAK_D); for (const z of [0.42, 1.76]) pb.box(x + d - 0.025, 0, z, x + d + 0.025, 0.26, z + 0.05, OAK_D); }
+        for (let i = 0; i < 9; i++) pb.box(x - 0.32, 0.3, 0.84 + i * 0.122, x + 0.32, 0.325, 0.94 + i * 0.122, OAK);
+        pb.pillow(x - 0.29, 0.315, 0.8, x + 0.29, 0.405, 1.93, [0.9, 0.88, 0.82], 0.3);
+        const b = pb.pillow(-0.29, 0, -0.05, 0.29, 0.82, 0.05, [0.9, 0.88, 0.82], 0.35); b.rotation.x = -0.62; b.position.set(x, 0.35, 0.78); b.bakeCurrentTransformIntoVertices();
+        const f = pb.box(-0.32, -0.02, -0.075, 0.32, 0.86, -0.045, OAK); f.rotation.x = -0.62; f.position.set(x, 0.35, 0.78); f.bakeCurrentTransformIntoVertices();
+        const h = pb.pillow(-0.19, 0.6, 0.035, 0.19, 0.78, 0.12, TEAL, 0.5); h.rotation.x = -0.62; h.position.set(x, 0.35, 0.78); h.bakeCurrentTransformIntoVertices();
+      }
+      pb.cyl(1.5, 0.9, 0, 0.42, 0.2, OAK, 22); pb.cyl(1.5, 0.9, 0.42, 0.45, 0.22, OAK_D, 22); pb.cyl(1.45, 0.86, 0.45, 0.68, 0.055, [0.72, 0.9, 0.82], 16, 0.07); pb.cyl(1.6, 0.98, 0.45, 0.55, 0.034, CREAM, 12);
+      return true;
+    }
     case 'taproom': {
       pb.box(0.1, 0, 0.06, 3.9, 2.5, 0.16, OAK_D); for (let j = 0; j < 7; j++) for (let i = 0; i < 18; i++) pb.box(0.14 + i * 0.207 + (j % 2) * 0.01, 1.06 + j * 0.102, 0.16, 0.34 + i * 0.207, 1.155 + j * 0.102, 0.176, (i * 3 + j * 5) % 7 ? [0.13, 0.36, 0.4] : [0.2, 0.47, 0.5]);
       pb.box(0.1, 0, 0.5, 3.9, 0.98, 1.4, OAK); for (let i = 0; i < 15; i++) pb.box(0.14 + i * 0.25, 0.08, 1.4, 0.36 + i * 0.25, 0.92, 1.425, i % 3 ? OAK : [0.74, 0.57, 0.4]); pb.box(0.02, 0.98, 0.42, 3.98, 1.05, 1.52, [0.29, 0.31, 0.33]);
@@ -73,14 +101,6 @@ export function extraModel(pb: PB, id: string): boolean {
       for (const [x, k] of [[1.72, 0], [2.32, 1]]) { pb.cyl(x, 1.25, 1.05, 1.2, 0.034, k ? [0.55, 0.28, 0.1] : [0.93, 0.66, 0.2], 14, 0.04); pb.cyl(x, 1.25, 1.2, 1.225, 0.041, PALE, 14); }
       pb.box(0.24, 1.05, 1.1, 0.3, 1.3, 1.34, DARK);
       for (let i = 0; i < 3; i++) pb.cyl(0.42 + i * 0.44, 0.33, 0, 0.62, 0.18, STEEL, 18);
-      return true;
-    }
-    case 'dj_booth': {
-      pb.box(0.42, 0, 0.85, 2.58, 1.0, 1.62, DARK); pb.box(0.34, 1.0, 0.76, 2.66, 1.05, 1.68, OAK);
-      for (const x of [0.86, 2.14]) { pb.box(x - 0.27, 1.05, 0.88, x + 0.27, 1.12, 1.42, [0.24, 0.26, 0.29]); pb.cyl(x - 0.03, 1.15, 1.12, 1.135, 0.2, STEEL, 30); pb.strut(x + 0.21, 1.17, 1.32, x + 0.06, 1.16, 1.13, 0.01, PALE); pb.cyl(x + 0.21, 1.34, 1.12, 1.17, 0.025, STEEL, 12); }
-      pb.box(1.24, 1.05, 0.9, 1.76, 1.14, 1.4, [0.3, 0.33, 0.37]); for (let i = 0; i < 4; i++) { pb.box(1.3 + i * 0.12, 1.14, 0.94, 1.315 + i * 0.12, 1.143, 1.14, DARK); pb.box(1.285 + i * 0.12, 1.14, 0.98 + ((i * 3) % 4) * 0.04, 1.33 + i * 0.12, 1.16, 1.01 + ((i * 3) % 4) * 0.04, PALE); for (let j = 0; j < 2; j++) pb.cyl(1.307 + i * 0.12, 1.22 + j * 0.09, 1.14, 1.165, 0.018, HUES[(i + j) % 6], 10); }
-      for (const x of [0.02, 2.62]) { pb.box(x, 0, 0.95, x + 0.36, 1.55, 1.4, [0.14, 0.15, 0.17]); for (const [y, r] of [[0.42, 0.155], [0.86, 0.155], [1.26, 0.075]]) { pb.spin(x + 0.18, y, 1.405, r, 0.02, [0.3, 0.32, 0.35], 24); pb.spin(x + 0.18, y, 1.417, r * 0.45, 0.02, ORANGE, 16); } }
-      pb.box(0.5, 0, 0.1, 1.5, 0.34, 0.42, OAK_D); for (let i = 0; i < 30; i++) pb.box(0.54 + i * 0.031, 0.06, 0.13, 0.556 + i * 0.031, 0.36, 0.4, HUES[(i * 5) % 6]);
       return true;
     }
     case 'send_bell': {
@@ -97,24 +117,11 @@ export function extraModel(pb: PB, id: string): boolean {
       pb.cyl(1.4, 0.38, 0.85, 0.95, 0.05, GOLD, 14); pb.cyl(1.68, 0.5, 0.85, 0.99, 0.13, DARK, 24); pb.cyl(1.68, 0.5, 0.99, 0.995, 0.05, OAK, 14); pb.box(0.2, 0.28, 0.24, 0.8, 0.52, 0.7, TEAL); pb.box(0.95, 0.28, 0.24, 1.55, 0.46, 0.7, CREAM);
       return true;
     }
-    case 'podcast': {
-      const H = 2.3; pb.box(0.04, 0, 0.04, 2.96, 0.05, 1.96, [0.32, 0.35, 0.4]); pb.box(0.04, 0.05, 0.04, 2.96, H, 0.11, [0.22, 0.27, 0.34]); for (const x of [0.04, 2.89]) pb.box(x, 0.05, 0.11, x + 0.07, H, 1.3, [0.22, 0.27, 0.34]);
-      for (const x of [0.04, 2.88]) pb.box(x, 0.05, 1.86, x + 0.08, H, 1.94, OAK); pb.box(0.04, H, 0.04, 2.96, H + 0.12, 1.96, OAK);
-      // foam wedges on the back wall
-      for (let j = 0; j < 5; j++) for (let i = 0; i < 9; i++) { const c: C = (i + j) % 2 ? [0.86, 0.45, 0.25] : [0.27, 0.33, 0.41], x = 0.2 + i * 0.29, y = 0.62 + j * 0.3; pb.box(x, y, 0.11, x + 0.27, y + 0.28, 0.15, c); for (let k = 0; k < 3; k++) (i + j) % 2 ? pb.box(x + 0.02 + k * 0.085, y + 0.015, 0.15, x + 0.06 + k * 0.085, y + 0.265, 0.185, c) : pb.box(x + 0.015, y + 0.02 + k * 0.088, 0.15, x + 0.255, y + 0.06 + k * 0.088, 0.185, c); }
-      pb.cyl(1.5, 1, 0.05, 0.7, 0.05, STEEL, 14); pb.cyl(1.5, 1, 0.7, 0.745, 0.42, OAK, 32);
-      for (const d of [-1, 1]) {
-        const x = 1.5 + d * 0.72, seat = d < 0 ? 0.55 : 2.45; pb.cyl(seat, 1, 0.05, 0.4, 0.04, STEEL, 10); pb.pillow(seat - 0.25, 0.36, 0.76, seat + 0.25, 0.5, 1.24, d < 0 ? TEAL : GOLD, 0.35); pb.pillow(d < 0 ? seat - 0.3 : seat + 0.18, 0.46, 0.78, d < 0 ? seat - 0.18 : seat + 0.3, 0.92, 1.22, d < 0 ? TEAL : GOLD, 0.35);
-        pb.strut(1.5 + d * 0.3, 0.745, 1.18, 1.5 + d * 0.34, 1.12, 1.16, 0.012, DARK); pb.strut(1.5 + d * 0.34, 1.12, 1.16, x - d * 0.24, 1.16, 1.02, 0.012, DARK); pb.sphere(x - d * 0.22, 1.16, 1.0, 0.052, DARK, 1.25); pb.torus(x - d * 0.22, 1.13, 1.0, 0.1, 0.01, STEEL);
-      }
-      pb.box(1.38, 0.745, 0.86, 1.62, 0.79, 1.02, DARK); pb.cyl(1.36, 1.2, 0.745, 0.84, 0.036, ORANGE, 12);
-      return true;
-    }
   }
   return false;
 }
 
-export interface Moving { step(dt: number, busy: boolean): void }
+export interface Moving { step(dt: number, busy: boolean, at?: (spot: number) => boolean): void }
 /** Parts that move on their own: the belt, the bell, the records. */
 export function extraParts(scene: Scene, mats: MatLib, type: string, parent: AbstractMesh, shadow?: ShadowGenerator): Moving | null {
   const node = new TransformNode('moving', scene); node.parent = parent;
@@ -140,14 +147,13 @@ export function extraParts(scene: Scene, mats: MatLib, type: string, parent: Abs
     node.position.set(0.66, 2.17, 0.42); let a = 0, v = 0; rope.receiveShadows = false;
     return { step(dt, busy) { v += (-a * 60 - v * 1.6) * dt + (busy && Math.abs(a) < 0.25 ? 5 * dt * Math.sign(v || 1) * 6 : 0); a = Math.max(-0.8, Math.min(0.8, a + v * dt)); node.rotation.z = a; } };
   }
-  if (type === 'dj_booth') {
-    const discs = [0.83, 2.11].map((x, i) => { const d = put(MeshBuilder.CreateCylinder('record', { height: 0.012, diameter: 0.37, tessellation: 34 }, scene), 'black'); d.position.set(x, 1.142, 1.15); const l = put(MeshBuilder.CreateCylinder('label', { height: 0.014, diameter: 0.12, tessellation: 20 }, scene), i ? 'gold' : 'orange'); l.parent = d; l.position.y = 0.001; const m = put(MeshBuilder.CreateBox('mark', { width: 0.02, height: 0.003, depth: 0.05 }, scene), 'ceramic'); m.parent = d; m.position.set(0.03, 0.008, 0); return d; });
-    // an equaliser across the front
-    const W = 256, H = 96, t = new DynamicTexture('eq', { width: W, height: H }, scene, false), c = t.getContext() as unknown as CanvasRenderingContext2D, m = new StandardMaterial('eq', scene); m.disableLighting = true; m.emissiveTexture = t; m.diffuseColor = m.specularColor = Color3.Black();
-    const p = MeshBuilder.CreatePlane('eq', { width: 2.0, height: 0.75 }, scene); p.rotation.y = Math.PI; p.position.set(1.5, 0.5, 1.625); p.material = m; p.parent = node; p.isPickable = false; p.onDisposeObservable.add(() => { t.dispose(); m.dispose(); });
-    let time = 0, wait = 0; const lv = new Array(16).fill(0.1);
-    const draw = (busy: boolean) => { c.fillStyle = '#12151d'; c.fillRect(0, 0, W, H); for (let i = 0; i < 16; i++) { const want = busy ? 0.2 + 0.75 * Math.abs(Math.sin(time * (2.1 + (i % 5) * 0.7) + i * 1.3)) * (0.6 + 0.4 * Math.abs(Math.sin(time * 6.4))) : 0.08 + 0.04 * Math.sin(time * 0.8 + i * 0.5); lv[i] += (want - lv[i]) * 0.5; const n = Math.round(lv[i] * 8); for (let j = 0; j < n; j++) { c.fillStyle = j > 5 ? '#ff5f52' : j > 3 ? '#ffc53d' : '#35d6b4'; c.fillRect(8 + i * 15, H - 14 - j * 10, 11, 7); } } t.update(); };
-    draw(false); return { step(dt, busy) { time += dt; for (const d of discs) d.rotation.y += dt * (busy ? 3.5 : 0.6); if ((wait -= dt) < 0) { wait = busy ? 0.06 : 0.25; draw(busy); } } };
+  if (type === 'spa_change') {
+    // one curtain per cubicle: gathered to the side when free, drawn across when somebody is in there
+    const n = 40, cs = [0, 1].map((k) => {
+      const rows = [0.16, 0.7, 1.3, 1.93].map((y) => Array.from({ length: n + 1 }, (_, i) => new Vector3((i / n) * 0.8, y, Math.sin((i / n) * Math.PI * 14) * (0.026 - 0.006 * y))));
+      const m = put(MeshBuilder.CreateRibbon('curtain', { pathArray: rows, sideOrientation: 2 }, scene), k ? 'curtainB' : 'curtainA'); m.position.set(0.12 + k * 0.96, 0, 1.5); m.scaling.x = 0.24; m.scaling.z = 1.7; return m;
+    });
+    return { step(dt, _b, at) { cs.forEach((m, k) => { const to = at?.(k) ? 1 : 0.24, q = m.scaling.x + (to - m.scaling.x) * Math.min(1, dt * 5); m.scaling.x = q; m.scaling.z = 1.7 - 0.7 * q; }); } };
   }
   node.dispose(); return null;
 }

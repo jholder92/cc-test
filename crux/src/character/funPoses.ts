@@ -55,16 +55,6 @@ export function poseTread(rig: Rig, c: PoseCtx, faceZ: number) {
   rig.look(new V3(0.2 * sway, 0.55, 1), 1);
 }
 /** one hand on the headphones, one on a record */
-export function poseDJ(rig: Rig, c: PoseCtx) {
-  const s = rig.layout.scaleY, beat = c.time * 2.05 * Math.PI * 2, bob = Math.abs(Math.sin(beat / 2)), hype = Math.sin(c.time * 0.31 + c.seed) > 0.72;
-  stand(rig, c, { crouch: 0.02 + 0.025 * bob, lean: 0.1, sway: 0.4 });
-  const head = rig.joint(B.head).clone(), scr = Math.sin(c.time * 7) * 0.05 * (Math.sin(c.time * 0.9) > 0.2 ? 1 : 0.1);
-  if (hype) armFK(rig, -1, 2.5 + 0.25 * Math.sin(beat), 0.25, 0.4);
-  else rig.armIK(-1, t1.set(head.x - 0.17 * s, head.y + 0.1 * s, head.z + 0.02 * s), new V3(-1, -0.4, 0.2), new V3(0.3, 0.9, 0).normalize(), new V3(1, 0, 0));
-  rig.armIK(1, t1.set((0.26 + scr) * s, 1.0 * s, 0.47 * s), new V3(1, -0.6, -0.2), new V3(-0.1, -0.35, 1).normalize(), new V3(0, -1, 0));
-  rig.look(new V3(0.15, -0.32 - bob * 0.16, 1), 1);
-}
-/** hauling on the bell rope */
 export function poseRing(rig: Rig, c: PoseCtx) {
   const s = rig.layout.scaleY, k = 0.5 + 0.5 * Math.sin(c.t * 7.5);
   stand(rig, c, { crouch: 0.03 * k, lean: 0.03, sway: 0.2 });

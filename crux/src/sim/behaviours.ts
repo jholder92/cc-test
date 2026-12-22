@@ -1,5 +1,6 @@
 // Behaviour coroutines for customers, staff, classes and events. Each agent
 // runs a generator; `yield` hands control back for one simulation step.
+import { dressAgain, spa } from './spa';
 import { sponsoredBy } from './sponsors';
 import { extra, extrasFor, pint, ringBell } from './extras';
 import { CLIP_IN, CLIP_OUT, GATE_NEAR } from '../climbing/belayGate';
@@ -94,6 +95,8 @@ function walkFailed(sim: Sim, a: Agent, x: number, z: number): false {
 }
 
 /** Walk to (near) a spot then step into it precisely. */
+/** Cabins you can only walk into from the front: how far out their doorway is. */
+const DOORWAY: Record<string, number> = { sauna: 1.7, spa_change: 1.4 };
 export function* goSpot(sim: Sim, a: Agent, w: SpotW, opts: { approach?: number } = {}): G<boolean> {
   const ap = opts.approach ?? 0;
   const fx = w.x - Math.sin(w.yaw) * ap, fz = w.z - Math.cos(w.yaw) * ap;
@@ -149,7 +152,7 @@ export function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: A
   const w = spotWorld(o, i);
   const ai = a.ai as AgentAI;
   if (opts.task) ai.task = opts.task;
-  const ok = yield* goSpot(sim, a, w);
+  const door = DOORWAY[o.type] ?? 0, ok = yield* goSpot(sim, a, w, { approach: -door });
   if (!ok || !sim.st.objects.includes(o)) { sim.release(key, a.id); return false; }
   if (w.kind === 'sit') { a.seatH = w.h; ai.lockY = sim.nav.heightAt(w.x, w.z); }
   if (w.y !== undefined) ai.lockY = w.y;
@@ -162,7 +165,7 @@ export function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: A
   sim.release(key, a.id);
   if (done && Math.hypot(a.x - w.x, a.z - w.z) < 0.4) {
     // step back out to a walkable cell
-    const back = sim.nav.nearestWalkable(w.x + Math.sin(w.yaw) * 0.45, w.z + Math.cos(w.yaw) * 0.45, 4);
+    const back = sim.nav.nearestWalkable(w.x + Math.sin(w.yaw) * (door || 0.45), w.z + Math.cos(w.yaw) * (door || 0.45), 4);
     if (back) yield* stepTo(sim, a, (back[0] + 0.5) * 0.5, (back[1] + 0.5) * 0.5, a.yaw);
   }
   return done;
@@ -276,14 +279,9 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
   a.shoes = 'street'; a.harness = false;
   if (!ai.leaving && v.classId === undefined && p.age > 17 && sim.hasService('recover') && sim.rng.chance(p.membership === 'premium' ? 0.6 : 0.3)) {
     const r = sim.findSpot('recover', a, ['sit']);
-    if (r) {
-      const hot = r.o.type === 'sauna';
-      if (r.o.type === 'cold_plunge') {
-        if (yield* useSpot(sim, a, r.o, r.i, 'plunge', sim.rng.range(9, 14), { task: 'In the cold plunge' })) { v.wet = true; sat(v, 'facilities', 0.06); sat(v, 'fun', 0.02); thought(a, v, sim.rng.pick(['I can see through time.', 'Two minutes in the plunge. I have become a new, colder person.', 'Why do I pay to do this?']), 'happy'); }
-      } else
-      if (yield* useSpot(sim, a, r.o, r.i, 'sit', sim.rng.range(12, 20), { variant: hot ? 0 : 1, task: hot ? 'In the sauna' : 'In the recovery pod', interruptible: true })) { sat(v, 'facilities', 0.05); thought(a, v, hot ? 'The sauna is the best bit' : 'My forearms feel human again', 'happy'); }
-    }
+    if (r && (yield* useSpot(sim, a, r.o, r.i, 'sit', sim.rng.range(12, 20), { variant: 1, task: 'In the recovery pod', interruptible: true }))) { sat(v, 'facilities', 0.05); thought(a, v, 'My forearms feel human again', 'happy'); }
   }
+  if (!ai.leaving && v.classId === undefined && p.age > 17 && (sim.hasService('sauna') || sim.hasService('plunge')) && sim.rng.chance(p.membership === 'premium' ? 0.75 : 0.42)) yield* spa(sim, a, p, v);
   if (!ai.leaving && sim.hasService('shower') && sim.rng.chance(p.membership === 'premium' ? 0.6 : 0.25)) {
     const sh = sim.findSpot('shower', a);
     if (sh) { yield* useSpot(sim, a, sh.o, sh.i, 'toilet', 10, { task: 'Showering' }); sat(v, 'facilities', 0.03); a.visible = true; }
@@ -487,7 +485,7 @@ export function groupPartner(sim: Sim, a: Agent): Agent | null {
   const free = (b: Agent | undefined) => {
     if (!b || b.climb || b.id === a.id) return false;
     const bi = b.ai as AgentAI;
-    return !!(bi as any).interruptible && !!bi.person?.belayCert && !bi.interrupt && !bi.leaving;
+    return !!(bi as any).interruptible && !b.swim && b.visible && !!bi.person?.belayCert && !bi.interrupt && !bi.leaving;
   };
   for (const id of ai.group) { const b = sim.byId.get(id); if (free(b)) return b!; }
   let best: Agent | null = null, bd = 16;
@@ -1143,6 +1141,7 @@ export function* leave(sim: Sim, a: Agent, p: Person, v: Visit): G {
   const ai = a.ai as AgentAI;
   ai.task = 'Leaving';
   a.shoes = 'street'; a.harness = false; a.carry = (v as any).bag ? 'bag' : 'none'; a.climb = null;
+  if (a.swim) yield* dressAgain(sim, a);
   const ep = entrancePoints(sim.st);
   yield* walkTo(sim, a, ep.inside.x + sim.rng.range(-0.5, 0.5), ep.inside.z, 60, 1.1);
   yield* walkTo(sim, a, ep.outside.x + sim.rng.range(-1, 1), ep.outside.z, 30, 0.6);

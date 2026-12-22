@@ -38,7 +38,7 @@ export const GYM_GRADES: GymGrade[] = [
       { label: 'Average satisfaction 60%', kind: 'satisfaction', target: 0.6 },
     ],
     gives: ['r_roof', 'r_bag', 'r_crack', 'r_ice', 'r_taps', 'r_boards', 'r_wellness'],
-    list: ['Roof sections', 'Highball wall over a giant airbag', 'Ice wall in its own freezer room', 'Crack wall', '40° system board', 'Yoga studio, sauna, cold plunge and co-working tables', 'Taproom and podcast booth', 'Your instructors can train to teach lead'],
+    list: ['Roof sections', 'Highball wall over a giant airbag', 'Ice wall in its own freezer room', 'Crack wall', '40° system board', 'A spa: changing cubicles, sauna, cold plunge and loungers', 'Yoga studio, co-working tables and a taproom', 'Your instructors can train to teach lead'],
   },
   {
     n: 4, name: 'Regional Centre', short: 'Regional', fee: 12000, blurb: 'People drive past other gyms to get to yours, and the federation knows your name.',

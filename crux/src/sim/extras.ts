@@ -1,6 +1,5 @@
-// The things that make people travel to a gym: a slackline, a slide, a treadwall, a taproom,
-// a DJ booth, a plunge pool, a podcast booth. Each is one go per person per visit, or it would
-// be all anybody did.
+// The things that make people travel to a gym: a slackline, a slide, a treadwall, a taproom.
+// Each is one go per person per visit, or it would be all anybody did.
 import type { Sim, Visit } from './sim';
 import type { Agent, AnimKind } from './agentTypes';
 import type { Person, PlacedObject } from './types';
@@ -10,7 +9,6 @@ import { SLIDE, slideY } from '../content/extras';
 import { act, sat, thought, useSpot, type G } from './behaviours';
 import type { AgentAI } from './sim';
 import { clamp } from '../util/math';
-import { post } from './town';
 
 const at = (o: PlacedObject, lx: number, lz: number) => { const d = OBJ_BY_ID[o.type]; return localToWorldXZ({ x: o.x, z: o.z, rot: o.rot, w: d.w, d: d.d }, lx, lz); };
 const yawOf = (o: PlacedObject, y: number) => { const a = at(o, 0, 0), b = at(o, Math.sin(y), Math.cos(y)); return Math.atan2(b.x - a.x, b.z - a.z); };
@@ -27,7 +25,6 @@ export function extrasFor(sim: Sim, p: Person, v: Visit): { o: PlacedObject; w: 
   const out: { o: PlacedObject; w: number }[] = [], done = (v.done ??= []), kid = p.age < 13, late = sim.st.minute > 17 * 60;
   const wt: Record<string, number> = {
     slackline: p.age > 8 ? 0.5 + p.prefTrain * 0.3 : 0.2, slide: kid ? 2.4 : 0.22 + p.social * 0.15, treadwall: !kid && p.ability > 1.5 ? 0.45 + p.prefTrain * 0.5 : 0,
-    dj_booth: p.age > 15 && (late ? 0.7 : 0.1) * p.social, podcast: p.age > 17 && p.membership !== 'none' ? 0.45 * p.social : 0,
     resole: p.membership !== 'none' && p.age > 15 ? 0.13 : 0,
   } as Record<string, number>;
   for (const o of sim.st.objects) { const w = wt[o.type]; if (w && !o.broken && !done.includes(o.type) && !sim.reservations.has(sim.spotKey(o, 0))) out.push({ o, w }); }
@@ -74,20 +71,6 @@ export function* useExtra(sim: Sim, a: Agent, p: Person, v: Visit, o: PlacedObje
     case 'treadwall':
       if (yield* useSpotHold(sim, a, o, 0, 'tread', r.range(14, 24), 'On the treadwall', 0.42)) { sat(v, 'fun', 0.03); sat(v, 'facilities', 0.03); v.energy = clamp(v.energy - 0.08, 0, 1); thought(a, v, r.pick(['Climbed forty metres and went nowhere.', 'The treadwall never runs out of wall.'])); }
       return;
-    case 'dj_booth':
-      if (yield* useSpot(sim, a, o, 0, 'dj', r.range(28, 46), { task: 'On the decks' })) {
-        sat(v, 'fun', 0.07); thought(a, v, 'They let me on the decks!', 'happy');
-        for (const b of sim.agents) if (b.kind === 'customer' && b !== a && Math.hypot(b.x - a.x, b.z - a.z) < 11 && b.ai.visit) sat(b.ai.visit, 'fun', 0.015);
-      }
-      return;
-    case 'podcast': {
-      const i = sim.reservations.has(sim.spotKey(o, 0)) ? 1 : 0;
-      if (yield* useSpot(sim, a, o, i, 'sit', r.range(26, 40), { variant: 2, task: 'Recording a podcast' })) {
-        sat(v, 'social', 0.05); sat(v, 'facilities', 0.03); const st = sim.st;
-        if ((st.flags as any).podDay !== st.day) { (st.flags as any).podDay = st.day; sim.count('episodes'); sim.income('Podcast ads', 35 + Math.round(st.reputation * 14), o); podPost(sim); }
-      }
-      return;
-    }
     case 'resole':
       if (yield* useSpot(sim, a, o, 0, 'browse', 5, { carry: 'shoes', task: 'Dropping shoes off to be resoled' })) { sim.income('Shoe repairs', 38, o); v.spent += 38; sat(v, 'facilities', 0.04); thought(a, v, 'New rubber for the old shoes. They can stay.'); }
       return;
@@ -96,13 +79,6 @@ export function* useExtra(sim: Sim, a: Agent, p: Person, v: Visit, o: PlacedObje
 /** like useSpot, with the feet held at a height */
 function* useSpotHold(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: AnimKind, sec: number, task: string, y?: number): G<boolean> {
   return yield* useSpot(sim, a, o, i, anim, sec, { task, onStart: () => { if (y !== undefined) (a.ai as AgentAI).lockY = y; } });
-}
-
-const EPISODES = ['“Is It Aid If You Use A Dog?”', '“Crimps And Punishment”', '“My Forearms, My Journey”', '“Beta Late Than Never”', '“We Need To Talk About Trevor’s Belaying”', '“Chalk And Cheese: A Snack Special”', '“How I Nearly Climbed Outside”'];
-function podPost(sim: Sim) {
-  const st = sim.st, n = st.counters.episodes ?? 1, ep = EPISODES[(n - 1) % EPISODES.length];
-  post(sim, { who: 'The Spray Wall Podcast', text: `Episode ${n}, ${ep}, recorded live at ${st.gymName}. You can hear somebody falling off in the background.`, tone: 1, likes: 20 + Math.round(st.reputation * 30) });
-  if (n % 5 === 0) st.modifiers.push({ id: 'pod' + n, label: 'Podcast listeners visiting', until: st.day + 4, demand: 1.06 });
 }
 
 /** Two pints, or a kombucha. Only ever after climbing. */

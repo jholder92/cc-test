@@ -19,6 +19,8 @@ export function migrate(st: any): GameState {
   st.prices.pizza ??= 9;
   // the two-storey hangboard tower was dropped: refund any that were built
   for (const o of (st.objects ?? []).filter((o: any) => o.type === 'mezzanine')) { st.objects.splice(st.objects.indexOf(o), 1); st.money += 4800; }
+  // so were the DJ and podcast booths
+  for (const [t, back] of [['dj_booth', 3200], ['podcast', 3900]] as const) for (const o of (st.objects ?? []).filter((o: any) => o.type === t)) { st.objects.splice(st.objects.indexOf(o), 1); st.money += back; }
   // older saves made almost nobody a lead climber: re-roll once with the current odds
   if (!st.flags.leadOdds2) {
     for (const p of st.people ?? []) {

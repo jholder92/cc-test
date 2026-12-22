@@ -285,6 +285,9 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     [1.016, 0.106, 0.095, shade(shirt, 0.75)],
     [1.03, 0.095, 0.088],
   ];
+  // in the spa: trunks and a bare chest, or a one-piece under swim shorts
+  const vest = body.female || !['short', 'crop', 'buzz', 'curly', 'bald'].includes(ap.hairStyle);
+  if (ap.swim) for (const q of torso) q[3] = q[0] < -0.02 ? (q[3] === pale ? shade(pants, 0.8) : pants) : vest && q[0] < 0.95 ? shirt : skin;
   tube(
     bd,
     torso.map(([u, x, z, c = shirt]) => {
@@ -416,6 +419,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
       [1.82, 0.041, 0.043, skin, 1],
       [2, 0.039, 0.043, skin, 1],
     ] as LimbSection[]).map(legRing));
+    if (ap.swim) { oval(foot, off(ankle, 0, -0.05, 0.05), 0.05, 0.04, 0.118, skin, 16); for (let t = 0; t < 5; t++) oval(foot, off(ankle, sign * (t * 0.017 - 0.034), -0.068, 0.155 - t * 0.009), 0.012 - t * 0.0008, 0.013, 0.02, skin, 8); continue; }
     if (shorts) band(shin, at(knee, ankle, 0.8), at(knee, ankle, 0.93), 0.05, 0.053, pale, 14, 0.0012);
     if (!shorts && ap.bottom !== 'leggings') band(shin, at(knee, ankle, 0.72), at(knee, ankle, 0.85), 0.071, 0.074, mix(pants, pale, 0.12));
     const shoe = off(ankle, 0, -0.033, 0.056);

@@ -43,6 +43,7 @@ const GRIP: Record<string, [number, number]> = {
   podium: [0.9, 0.9], highfive: [0.3, 0], restock: [0.4, 0.55], chant: [0.95, 0.95], film: [0.55, 0.75], boom: [0.95, 0.95], sign: [0.7, 0.8], pizza: [0.35, 0.35], shoes: [0.6, 0.6], harness: [0.75, 0.75],
 };
 
+const TOWELS: [number, number, number][] = [[0.88, 0.86, 0.8], [0.13, 0.4, 0.42], [0.75, 0.42, 0.2]];
 export class CharacterView {
   rig: Rig;
   root: TransformNode;
@@ -74,6 +75,8 @@ export class CharacterView {
   seed: number;
   ability = 0.5;
   outlined = false;
+  /** wearing swimming things */
+  swim = false;
 
   constructor(private scene: Scene, ap: Appearance, private id: number, private shadow?: ShadowGenerator) {
     this.ap = ap;
@@ -283,7 +286,6 @@ export class CharacterView {
         case 'slide': F.poseSlide(rig, ctx); break;
         case 'ladder': F.poseLadder(rig, ctx); break;
         case 'tread': F.poseTread(rig, ctx, 0.5); break;
-        case 'dj': F.poseDJ(rig, ctx); break;
         case 'ring': F.poseRing(rig, ctx); break;
         case 'plunge': F.posePlunge(rig, ctx); break;
         case 'instruct': P.poseInstruct(rig, ctx); break;
@@ -436,6 +438,7 @@ export class CharacterView {
     } else { this.wear(false, 'dough'); this.wear(false, 'peel'); }
 
     // ---------- worn
+    this.wear(this.swim && a.anim !== 'plunge' && !a.curtain, 'towel', 'towel', B.neck, new V3(0, -0.02 * s, -0.005 * s), new V3(), s, TOWELS[this.id % TOWELS.length]);
     this.wear(a.chalk && a.anim !== 'sit' && a.anim !== 'yoga', 'chalk', 'chalk', B.pelvis, new V3(0, -0.075 * s, -0.2 * s), new V3(0.16, 0, 0), s, this.ap.chalkBag.map((q) => q ** 2.2) as [number, number, number]);
     this.wear(a.chalk && a.anim !== 'sit' && a.anim !== 'yoga', 'chalkFill', 'chalkFill', B.pelvis, new V3(0, -0.075 * s, -0.2 * s), new V3(0.16, 0, 0), s);
     this.wear(this.ap.top === 'staff', 'badge', 'badge', B.chest, new V3(0.07 * s, 0.07 * s, 0.128 * s * (0.92 + this.ap.body.build * 0.3)), new V3(-0.15, 0, 0), 1, this.ap.topColor);

@@ -31,8 +31,9 @@ import {
 } from '@babylonjs/core';
 import { ShaderStore } from '@babylonjs/core';
 import { geometryVertexShader } from '@babylonjs/core/Shaders/geometry.vertex';
+import { bounceLight, room } from './bounce';
 import { finish } from './finish';
-import { GlobalLight, installGI, type Lamp, type Voxels } from './gi';
+import { GlobalLight, installGI, type Lamp, type Voxels, ground } from './gi';
 import { Sky } from './sky';
 
 export interface RenderCaps {
@@ -217,6 +218,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
         occlusion.expensiveBlur = high;
         occlusion.textureSamples = high ? 4 : 1;
       }
+      const traced = occlusion && caps.halfFloatTargets && !engine.isWebGPU ? bounceLight(scene, camera, high) : [];
       const p = new DefaultRenderingPipeline('Daylight', caps.halfFloatTargets, scene, [camera]);
       p.samples = low ? 1 : Math.max(1, Math.min(4, caps.msaa));
       p.fxaaEnabled = true;
@@ -233,7 +235,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       p.imageProcessing.exposure = 1.1;
       p.imageProcessing.contrast = 1;
       rig.pipeline = p;
-      last = finish(camera, low ? 0.35 : 0.5);
+      last = [...finish(camera, low ? 0.35 : 0.5), ...traced];
     },
     setTimeOfDay(minute) {
       const ease = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -249,18 +251,19 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       // after dark the key is a faint cool moon; the gym lights itself
       sun.diffuse = Color3.Lerp(warm, new Color3(0.55, 0.7, 1), night);
       rig.beam = warm.scale((0.8 + 0.5 * golden) * (1 - night) * (1 - grey));
-      sun.intensity = 2.5 * (1 - 0.12 * golden) * (1 - 0.9 * night) * (1 - 0.78 * grey);
+      sun.intensity = 3.15 * (1 - 0.12 * golden) * (1 - 0.9 * night) * (1 - 0.78 * grey);
       const L = (a: Color3, b: Color3, c: Color3) => Color3.Lerp(Color3.Lerp(a, b, golden), c, night);
       const dull = (c: Color3, to: Color3) => Color3.Lerp(c, to, grey * (1 - night) * 0.85);
       const haze = dull(L(new Color3(0.6, 0.71, 0.82), new Color3(0.82, 0.71, 0.61), new Color3(0.035, 0.055, 0.115)), new Color3(0.56, 0.61, 0.67));
       const top = dull(L(new Color3(0.13, 0.31, 0.66), new Color3(0.2, 0.32, 0.56), new Color3(0.008, 0.014, 0.045)), new Color3(0.36, 0.42, 0.5));
       dome.set(top, haze, L(new Color3(1, 0.9, 0.7), new Color3(1, 0.55, 0.22), new Color3(0.02, 0.03, 0.05)).scale(1 - 0.85 * grey * (1 - night)), sun.direction, (0.85 - 0.5 * night) * (1 - 0.3 * grey));
       if (gi) {
-        const k = (0.86 - 0.08 * golden) * (1 - 0.12 * grey);
+        const k = (0.7 - 0.07 * golden) * (1 - 0.12 * grey);
         const day: [number, number, number] = [k * (1 + 0.05 * golden - 0.05 * grey), k * (1 - 0.03 * golden), k * (1 - 0.1 * golden + 0.05 * grey)];
         gi.setTint([day[0] + (0.1 - day[0]) * night, day[1] + (0.125 - day[1]) * night, day[2] + (0.19 - day[2]) * night]);
-        const lamp = 0.26 + Math.max(0.2 * golden, 0.24 * grey * (1 - night)) + 0.42 * night;
+        const lamp = 0.34 + Math.max(0.18 * golden, 0.24 * grey * (1 - night)) + 0.36 * night;
         gi.setLamps([lamp, lamp * 0.83, lamp * 0.6]);
+        room.lamps = Math.min(1, lamp / 0.68); room.wet = ground.wet * (1 - ground.snow);
         const up = L(new Color3(0.72, 0.77, 0.86), new Color3(0.58, 0.58, 0.66), new Color3(0.13, 0.16, 0.26));
         const down = L(new Color3(0.36, 0.36, 0.36), new Color3(0.36, 0.31, 0.27), new Color3(0.09, 0.09, 0.11));
         gi.setOpenAir([up.r, up.g, up.b], [down.r, down.g, down.b]);

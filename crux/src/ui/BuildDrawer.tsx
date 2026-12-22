@@ -15,7 +15,7 @@ import { gradeLabel } from '../climbing/grades';
 import { countZoneCells } from '../sim/layout';
 import type { ZoneType } from '../sim/types';
 
-const CAT_ICON: Record<string, string> = { Extras: '🛝', Reception: '🛎️', Changing: '🚪', Hygiene: '🚿', 'Café': '☕', Retail: '🛍️', Seating: '🛋️', Training: '🏋️', Staff: '🗂️', Kids: '🧸', Events: '🏆', Decor: '🪴', Safety: '⛑️', Rewards: '🏅' };
+const CAT_ICON: Record<string, string> = { Extras: '🛝', Spa: '🧖', Reception: '🛎️', Changing: '🚪', Hygiene: '🚿', 'Café': '☕', Retail: '🛍️', Seating: '🛋️', Training: '🏋️', Staff: '🗂️', Kids: '🧸', Events: '🏆', Decor: '🪴', Safety: '⛑️', Rewards: '🏅' };
 
 function WallProfileIcon({ def }: { def: WallTypeDef }) {
   // side view of the wall profile: x = outward overhang, y = height

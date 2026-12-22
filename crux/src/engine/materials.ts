@@ -84,7 +84,7 @@ export function createMaterials(scene: Scene): MatLib {
   timber(mk('wood', {}));
   timber(mk('woodDark', { color: new Color3(0.68, 0.59, 0.53) }));
   scan('gym_oak', 0.9, 1)(mk('floor_wood', { env: 0.7 }));
-  scan('gym_floor', 0.25, 1)(mk('floor_concrete', { env: 0.7, color: new Color3(0.76, 0.77, 0.79) }));
+  scan('gym_floor', 0.25, 1)(mk('floor_concrete', { env: 0.7, color: new Color3(0.6, 0.615, 0.645) }));
   scan('gym_vinyl', 1.5, 0.8, { albedo: false, rough: false })(surface(scene, 'vinyl', 0.62)(mk('mat', {})));
   surface(scene, 'brick', 0.91)(mk('brick', {}));
   scan('gym_brick', 0.625, 1)(mk('stock', {}));
@@ -107,6 +107,8 @@ export function createMaterials(scene: Scene): MatLib {
   mk('gold', { color: Color3.FromHexString('#edb428').toLinearSpace(), rough: 0.73 });
   mk('binding', { color: Color3.FromHexString('#c9451f').toLinearSpace(), rough: 0.78 });
   photo('floor_tile', 'tiles', { scale: 1, rough: 0.6, env: 0.8, tint: new Color3(1.25, 1.25, 1.25) });
+  photo('floor_spa', 'tiles', { scale: 0.75, rough: 0.5, env: 0.8, tint: new Color3(0.3, 0.37, 0.4) });
+  mk('curtainA', { color: Color3.FromHexString('#2f8f8a').toLinearSpace(), rough: 0.92, env: 0.3 }); mk('curtainB', { color: Color3.FromHexString('#e0d3ba').toLinearSpace(), rough: 0.92, env: 0.3 });
   photo('floor_rubber', 'rubber', { scale: 0.5, rough: 1, env: 0.3 });
   photo('floor_carpet', 'carpet', { scale: 1, rough: 1, env: 0.2, tint: new Color3(0.75, 0.8, 0.95) });
   photo('cladding', 'cladding', { scale: 0.5, rough: 0.8, metal: 0.55, env: 0.7, tint: new Color3(0.72, 0.76, 0.8) });
@@ -179,7 +181,7 @@ export function createMaterials(scene: Scene): MatLib {
   mk('townGlass', { color: new Color3(0.035, 0.05, 0.065), rough: 0.12 });
   // ---- how each surface wears and shines beyond its texture
   const wear: [string, Parameters<typeof finishOf>[1]][] = [
-    ['floor_concrete', { macro: 0.24, polish: 1, coat: 0.55 }], ['floor_wood', { macro: 0.16, polish: 0.8, coat: 0.3 }], ['floor_tile', { polish: 0.9, coat: 0.3 }], ['floor_rubber', { macro: 0.2 }], ['floor_carpet', { macro: 0.16 }],
+    ['floor_concrete', { macro: 0.24, polish: 1, coat: 0.55 }], ['floor_wood', { macro: 0.16, polish: 0.8, coat: 0.3 }], ['floor_tile', { polish: 0.9, coat: 0.3 }], ['floor_spa', { polish: 0.9, coat: 0.5, macro: 0.12 }], ['floor_rubber', { macro: 0.2 }], ['floor_carpet', { macro: 0.16 }],
     ['stock', { macro: 0.26 }], ['brick', { macro: 0.25 }], ['mat', { macro: 0.16, polish: 0.8 }], ['plaster', { macro: 0.12 }], ['slate', { sky: 0.9, macro: 0.4, polish: 0.4 }],
     ['asphalt', { sky: 1, snow: 0.52, macro: 0.42, polish: 0.35 }], ['ground', { sky: 1, snow: 0.8, macro: 0.4, polish: 0.35 }], ['flags', { sky: 1, snow: 0.74, macro: 0.24, polish: 0.2 }], ['lawn', { sky: 1, macro: 0.5 }], ['townBrick', { macro: 0.3 }], ['kerb', { sky: 1, snow: 0.8, macro: 0.2 }],
     ['hold', { coat: 0.25, grit: 0.36 }], ['volume', { macro: 0.06, grit: 0.22 }], ['ceramic', { coat: 0.9 }], ['sandstone', { macro: 0.24, grit: 0.36 }], ['ice', { coat: 0.8 }], ['snow', { grit: 0.35 }], ['coldPanel', { coat: 0.3 }], ['joinery', { polish: 0.3 }], ['glassDark', { coat: 1 }], ['townGlass', { coat: 1 }], ['roadPaint', { sky: 0.8, snow: 0.42, macro: 0.5 }], ['stone', { snow: 0.95, macro: 0.14 }],

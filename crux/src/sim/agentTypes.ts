@@ -7,7 +7,7 @@ export type AnimKind =
   | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover' | 'yoga'
   | 'mime' | 'mirror' | 'pizza' | 'selfie' | 'present' | 'wave' | 'podium' | 'highfive' | 'restock' | 'sign' | 'take' | 'wait_order'
   | 'chant' | 'film' | 'boom'
-  | 'slack' | 'slide' | 'ladder' | 'tread' | 'dj' | 'ring' | 'plunge';
+  | 'slack' | 'slide' | 'ladder' | 'tread' | 'ring' | 'plunge';
 
 export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land'
   // on the ground, still attached to the climb
@@ -74,6 +74,10 @@ export interface Agent {
   shoes: 'street' | 'climb';
   harness: boolean;
   chalk: boolean;
+  /** in swimwear, for the spa */
+  swim?: boolean;
+  /** behind a drawn curtain, getting changed */
+  curtain?: boolean;
   talking: number;       // agent id of conversation partner or -1
   bubble: string | null; // floating thought icon key
   bubbleT: number;

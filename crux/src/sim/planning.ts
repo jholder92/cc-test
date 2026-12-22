@@ -50,6 +50,9 @@ function check(sim: Sim, items: PlanItem[], zones: Plan['zones'], parts: Partiti
     else tmp.walls.push({ id: 1e9 + 5e6 + tmp.walls.length, type: i.type, x: i.x, z: i.z, rot: i.rot, width: i.width!, routes: [] } as any);
   }
   for (const p of parts) if (!st.partitions.some((q) => q.x === p.x && q.z === p.z && q.dir === p.dir)) cost += partCost(p);
+  // a room nobody can get into is no use: at least one doorway has to open onto clear floor
+  const doors = parts.filter((p) => p.door);
+  if (ok && doors.length && !doors.some((p) => { const side = p.dir === 0 ? (p.z <= rect.z0 ? -1 : 1) : p.x <= rect.x0 ? -1 : 1, x = p.dir === 0 ? p.x + 0.5 : p.x + side * 0.4, z = p.dir === 0 ? p.z + side * 0.4 : p.z + 0.5; return sim.nav.walkableW(x - 0.2, z - 0.2) && sim.nav.walkableW(x + 0.2, z + 0.2); })) { ok = false; reason = 'The doorway would be blocked'; }
   if (locks.size) bad(null, [...new Set([...locks].map(howToGet))].join('. '));
   return { items, zones, parts, rect, cost, ok, reason, locked: locks.size > 0 || items.some((i) => i.kind === 'wall' && !!tooTall(st, i.type)) };
 }

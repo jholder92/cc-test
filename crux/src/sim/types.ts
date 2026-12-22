@@ -6,7 +6,7 @@ import type { Appearance } from '../character/appearance';
 import type { TownState } from './town';
 export type ZoneType =
   | 'none' | 'lobby' | 'reception' | 'changing' | 'toilets' | 'cafe' | 'retail' | 'training' | 'staff'
-  | 'storage' | 'office' | 'kids' | 'spectator' | 'social' | 'physio';
+  | 'storage' | 'office' | 'kids' | 'spectator' | 'social' | 'physio' | 'spa';
 
 export interface PlacedObject {
   id: number;

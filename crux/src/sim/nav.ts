@@ -1,6 +1,7 @@
 // Navigation grid (0.5 m cells) with edge blockers for walls/partitions,
 // A* with octile heuristic and string-pulled paths, plus a crowd density map.
 export const NAV_RES = 0.5;
+const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
 class Heap {
   private a: number[] = []; private f: Float32Array;
@@ -90,11 +91,20 @@ export class NavGrid {
   nearestWalkable(wx: number, wz: number, maxR = 8): [number, number] | null {
     const [cx, cz] = this.cellOf(wx, wz);
     if (this.walkable(cx, cz)) return [cx, cz];
-    for (let r = 1; r <= maxR; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
-      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-      if (this.walkable(cx + dx, cz + dz)) return [cx + dx, cz + dz];
+    // spread out through furniture but never through a wall, so nobody steps off a seat into the next room
+    const n = 2 * maxR + 1, seen = new Uint8Array(n * n), list = [cx, cz]; seen[maxR * n + maxR] = 1;
+    let best: [number, number] | null = null, bd = Infinity;
+    for (let q = 0; q < list.length; q += 2) {
+      const x = list[q], z = list[q + 1];
+      if (this.walkable(x, z)) { const d = Math.max(Math.abs(x - cx), Math.abs(z - cz)) + 0.01 * Math.hypot((x + 0.5) * NAV_RES - wx, (z + 0.5) * NAV_RES - wz); if (d < bd) { bd = d; best = [x, z]; } }
+      for (const [dx, dz] of STEPS) {
+        const nx = x + dx, nz = z + dz, ox = nx - cx + maxR, oz = nz - cz + maxR;
+        if (ox < 0 || oz < 0 || ox >= n || oz >= n || !this.inside(nx, nz) || seen[oz * n + ox]) continue;
+        if (this.inside(x, z) && (dx ? this.bx[this.idx(Math.min(x, nx), z)] : this.bz[this.idx(x, Math.min(z, nz))])) continue;
+        seen[oz * n + ox] = 1; list.push(nx, nz);
+      }
     }
-    return null;
+    return best;
   }
 
   /** A* path in world coordinates (flattened x,z pairs). Returns null if unreachable. */
