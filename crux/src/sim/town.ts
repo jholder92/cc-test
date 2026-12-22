@@ -148,7 +148,8 @@ export type Weight = 'now' | 'soon' | 'nice';
 /** Is a shortage a real problem? Weighs how many people mention it against how much they mind. */
 export function weigh(st: GameState, id: string, n: Need): { level: Weight; share: number } {
   const share = Math.min(1, needScore(n) / Math.max(12, st.today.visitors + (st.ledger.at(-1)?.visitors ?? 0) * 0.6)), hurt = share * (HURT[id] ?? 0.03);
-  return { level: hurt >= 0.018 ? 'now' : hurt >= 0.006 ? 'soon' : 'nice', share };
+  // the small grumbles never become urgent, however many people share them
+  return { level: hurt >= 0.018 && HURT[id] >= 0.05 ? 'now' : hurt >= 0.006 ? 'soon' : 'nice', share };
 }
 /** Pick the few shortages worth showing, and notice when the player has dealt with one. */
 function reviewNeeds(sim: Sim) {
