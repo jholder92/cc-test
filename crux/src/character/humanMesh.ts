@@ -335,10 +335,12 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     const shorts = ap.bottom === 'shorts',
       legs = shorts ? skin : pants;
     oval(hip, off(thigh, 0, -0.012, 0), 0.094, 0.09, 0.108, pants, 10);
-    if (shorts) put('leg', { mirror: sign < 0 }); else put('leg', { mirror: sign < 0, keep: (y) => y < 0.23 });
+    if (shorts) put('leg', { mirror: sign < 0 }); // under trousers there is only the sock, so nothing can poke through
     if (sign > 0) put(shorts ? 'shorts' : ap.bottom === 'leggings' ? 'leggings' : ap.bottom === 'joggers' ? 'joggers' : 'trousers', { trim: ap.bottom === 'climbpants' || ap.bottom === 'trousers' ? mix(pants, pale, 0.17) : shade(pants, 0.82) });
     if (ap.swim) { put('barefoot', { mirror: sign < 0 }); continue; }
-    lathe(shin, at(knee, ankle, 0.82), at(knee, ankle, 1.02), pale, [[0, 0.043, 0.048], [0.08, 0.047, 0.0525], [0.3, 0.0425, 0.0475], [0.45, 0.0385, 0.043], [1, 0.034, 0.037]], 16, 0.0008); // socks
+    // socks run right down into the shoe; below leggings they sit just inside the hem
+    if (ap.bottom === 'leggings') lathe(shin, at(knee, ankle, 0.84), at(knee, ankle, 1.05), pale, [[0, 0.035, 0.039], [0.1, 0.0385, 0.0425], [0.5, 0.0395, 0.0435], [0.68, 0.036, 0.039], [1, 0.022, 0.024]], 16, 0.0008);
+    else lathe(shin, at(knee, ankle, 0.82), at(knee, ankle, 1.05), pale, [[0, 0.043, 0.048], [0.08, 0.047, 0.0525], [0.3, 0.0435, 0.0485], [0.45, 0.0405, 0.0455], [0.7, 0.037, 0.0405], [1, 0.022, 0.024]], 16, 0.0008);
     // both pairs of shoes are packed; only the pair being worn is drawn
     for (const climbing of [false, true]) {
       const from = put(climbing ? 'climber' : 'trainer', { mirror: sign < 0 });

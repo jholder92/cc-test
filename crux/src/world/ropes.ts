@@ -239,6 +239,7 @@ export class Ropes {
         this.strand(id + 'live', dt, h, first, h.distTo(first) * 1.04 + 0.1, 12, col, 0.0115, wall, me);
       } else this.strand(id + 'live', dt, end, first, end.distTo(first) * (1 + slack) + (lead && !loaded ? 0.14 : 0), 24, col, 0.0115, wall, both, 1, 1.7);
       for (let i = 0; i + 1 < pins.length; i++) this.strand(id + 'd' + (pins.length - i), dt, pins[i], pins[i + 1], pins[i].distTo(pins[i + 1]) * (loaded ? 1.001 : 1.012), 6, col, 0.0115, wall, me);
+      for (const p of pins) this.turn(p, col, 0.0117);
       if (pins.length) { const l = pins[pins.length - 1]; this.strand(id + 'belay', dt, guide, l, l.distTo(guide) * (loaded ? 1.002 : 1.03), 26, col, 0.0115, wall, both, 1, 1.3); }
       if (rigged) {
         const dev = bv!.boneWorld(B.pelvis, 0, 0.0, 0.225), brake = bv!.palmWorld(1), pile = new V3(b!.x, wall.floor + 0.02, b!.z);
@@ -308,6 +309,22 @@ export class Ropes {
     s.seen = this.tick;
     s.step(dt, a, b, rest, wall, bodies);
     this.tube(s, col, r, flat);
+  }
+
+  /** A ball where the rope bends round metal, so two lengths meeting there read as one. */
+  private turn(at: V3, col: RGB, r: number) {
+    const R = 5, nv = (R + 1) * SIDES, ni = R * SIDES * 6;
+    if (this.nv + nv > this.cap || this.ni + ni > this.idx.length) this.grow(nv, ni);
+    const base = this.nv;
+    for (let k = 0; k <= R; k++) for (let q = 0; q < SIDES; q++) {
+      const e = (k / R) * Math.PI, a = (q / SIDES) * Math.PI * 2, x = Math.sin(e) * Math.cos(a), y = Math.cos(e), z = -Math.sin(e) * Math.sin(a), o = this.nv * 3, j = this.nv * 4;
+      this.pos[o] = at.x + x * r; this.pos[o + 1] = at.y + y * r; this.pos[o + 2] = at.z + z * r;
+      this.nor[o] = x; this.nor[o + 1] = y; this.nor[o + 2] = z;
+      this.col[j] = col[0]; this.col[j + 1] = col[1]; this.col[j + 2] = col[2]; this.col[j + 3] = 1; this.nv++;
+      if (!k) continue;
+      const b = base + (k - 1) * SIDES + q, c = base + (k - 1) * SIDES + ((q + 1) % SIDES), d = b + SIDES, f = c + SIDES, I = this.idx, i = this.ni;
+      I[i] = b; I[i + 1] = d; I[i + 2] = c; I[i + 3] = c; I[i + 4] = d; I[i + 5] = f; this.ni += 6;
+    }
   }
 
   private grow(nv: number, ni: number) {
