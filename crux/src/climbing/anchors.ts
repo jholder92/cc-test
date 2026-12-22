@@ -1,5 +1,6 @@
 // Where ropes turn at the top of a wall. Shared by the renderer and the animation.
-import { wallLocalToWorld, wallNormal, wallPoint, type WallFrame } from './wallFrame';
+import { V3 } from '../util/math';
+import { wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from './wallFrame';
 
 export function ropeAnchor(f: WallFrame, u: number) {
   const top = wallPoint(f, u, f.length - 0.15), n = wallNormal(f, u, f.length - 0.15);
@@ -7,4 +8,10 @@ export function ropeAnchor(f: WallFrame, u: number) {
 }
 export function autoAnchor(f: WallFrame, u: number) {
   return wallLocalToWorld(f, u, f.height - 0.76, 0.32);
+}
+/** A bolt on a lead wall: where its hanger sits, where the quickdraw swings from, and where the rope runs through it. */
+export function boltAt(f: WallFrame, u: number, s: number) {
+  const at = Math.min(s + 0.14, f.length - 0.2), n = wallNormal(f, u, at), up = wallUp(f, u, at), bolt = wallPoint(f, u, at);
+  const eye = bolt.clone().addScaled(up, -0.036).addScaled(n, 0.012), flat = Math.max(0.2, Math.hypot(n.x, n.z));
+  return { bolt, n, eye, yaw: Math.atan2(n.x, n.z), rope: new V3(eye.x + (n.x / flat) * 0.006, eye.y - 0.252, eye.z + (n.z / flat) * 0.006) };
 }

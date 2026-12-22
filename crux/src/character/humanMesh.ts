@@ -29,7 +29,7 @@ export interface HumanGeometry {
 }
 
 /** Bones after the shared rig. Order matters: skin indices refer to it. */
-export const X = { fingL: 20, tipL: 21, fingR: 22, tipR: 23, thumbL: 24, thumbR: 25, eyes: 26, mouth: 27, brows: 28, gazeL: 29, gazeR: 30 } as const;
+export const X = { fingL: 20, tipL: 21, fingR: 22, tipR: 23, thumbL: 24, thumbR: 25, eyes: 26, mouth: 27, brows: 28, gazeL: 29, gazeR: 30, laugh: 31 } as const;
 export interface ExtraBone { parent: number; pos: V3 }
 
 /** how high above the middle of the eye the upper lid rests */
@@ -274,8 +274,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   const fit = fitter(J, s, { breadth, build: body.build, muscle: mus, fem }), spot = new V3();
   const paint = (m: number): RGB => m === M.skin ? skin : m === M.top ? shirt : m === M.legs ? pants : m === M.hair ? hair : m === M.dark ? rubber : m === M.pale ? pale : accent;
   /** Add a sculpted piece. `keep` leaves out what other clothes would hide. */
-  function put(name: Piece, o: { mirror?: boolean; trim?: RGB; tint?: (x: number, y: number, z: number, m: number) => RGB | null; keep?: (y: number) => boolean; under?: Uint8Array | null; shape?: (p: V3) => void } = {}) {
-    const g = part(name), start = bd.count, inHead = !g.b || name.startsWith('hair'), q = new V3(), sx = o.mirror ? -1 : 1, used = o.keep || o.under ? new Int32Array(g.n).fill(-1) : null;
+  function put(name: Piece, o: { mirror?: boolean; trim?: RGB; tint?: (x: number, y: number, z: number, m: number) => RGB | null; keep?: (y: number) => boolean; shape?: (p: V3) => void } = {}) {
+    const g = part(name), start = bd.count, inHead = !g.b || name.startsWith('hair'), q = new V3(), sx = o.mirror ? -1 : 1, used = o.keep ? new Int32Array(g.n).fill(-1) : null;
     const add = (i: number) => {
       const x = g.p[3 * i], y = g.p[3 * i + 1], z = g.p[3 * i + 2], m = g.cls[i];
       if (inHead) { spot.set(x, y, z); o.shape?.(spot); q.set(face.x + spot.x * HEAD * s, face.y + spot.y * HEAD * s, face.z + spot.z * HEAD * s); }
@@ -287,7 +287,6 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     if (!used) for (let i = 0; i < g.n; i++) add(i);
     const id = (i: number) => (used ? (used[i] < 0 ? (used[i] = add(i)) : used[i]) : start + i);
     for (let f = 0; f < g.i.length; f += 3) {
-      if (o.under && (o.under[f / 24 | 0] >> (f / 3 & 7)) & 1) continue;
       const a = g.i[f], b = g.i[f + 1], c = g.i[f + 2];
       if (o.keep && !(o.keep(g.p[3 * a + 1]) || o.keep(g.p[3 * b + 1]) || o.keep(g.p[3 * c + 1]))) continue;
       if (o.mirror) bd.tri(id(a), id(b), id(c)); else bd.tri(id(a), id(c), id(b));
@@ -302,10 +301,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   const vest = body.female || !['short', 'crop', 'buzz', 'curly', 'bald'].includes(ap.hairStyle);
   const edges = accentTrim ? accent : shade(shirt, 0.82);
   if (!ap.coat) {
-    const bare = ap.swim ? true : sleeveless;
-    const garment = ap.swim && !vest ? null : ap.swim || ap.top === 'tank' ? 'tank' : ap.top === 'sportsbra' ? 'bra' : ap.top === 'hoodie' ? 'hoodie' : ap.top === 'longsleeve' ? 'long' : 'tee';
-    if (bare) put('bust', { under: garment ? part(garment).hides : null });
-    if (garment) put(garment, { trim: edges });
+    const garment = ap.swim && !vest ? 'bare' : ap.swim || ap.top === 'tank' ? 'tank' : ap.top === 'sportsbra' ? 'bra' : ap.top === 'hoodie' ? 'hoodie' : ap.top === 'longsleeve' ? 'long' : 'tee';
+    put(garment, { trim: edges });
   }
   if (ap.coat) {
     const inner = lin(ap.topAccent), brass: RGB = [0.42, 0.36, 0.26], c0 = bd.count;
@@ -320,7 +317,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
       e = J[fore],
       h = J[hand],
       long = ap.top === 'hoodie' || ap.top === 'longsleeve';
-    put('arm', { mirror: sign < 0, keep: long || ap.coat ? (y) => y < 0.93 : sleeveless || ap.swim ? undefined : (y) => y < 1.232 });
+    if (ap.coat || !(sleeveless || ap.swim)) put('arm', { mirror: sign < 0, keep: long || ap.coat ? (y) => y < 0.93 : (y) => y < 1.232 }); // bare arms are part of the body
     // a round shoulder inside the sleeve keeps its shape with the arm overhead
     if (!ap.coat && !sleeveless && !ap.swim) oval(arm, off(a, sign * 0.004, -0.03, 0), 0.056, 0.066, 0.066, shirt, 10);
     if (ap.wristband && sign < 0) band(fore, at(e, h, 1.01), at(e, h, 1.07), 0.0445, 0.0445, lin(ap.wristband), 14);
@@ -350,7 +347,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     }
   }
   const head = (x: number, y: number, z: number) => off(face, x * HEAD, y * HEAD, z * HEAD);
-  const stub = ap.facialHair === 'stubble', beardC = mix(skin, hair, 0.4);
+  const stub = ap.facialHair === 'stubble', beardC = mix(skin, ap.brow ? lin(ap.brow) : hair, ap.brow ? 0.62 : 0.4);
   put(body.female || body.age < 14 ? 'head_b' : 'head_a', { tint: (_x, y, z) => { const m = stub ? clamp((-0.07 - y) / 0.03, 0, 1) * clamp((z + 0.06) / 0.05, 0, 1) * clamp((0.184 - z) / 0.01, 0, 1) : 0; return m ? mix(skin, beardC, m * 0.75) : skin; } });
   extra[X.eyes - 20] = { parent: B.head, pos: head(0, -0.014, 0.1475) };
   extra[X.mouth - 20] = { parent: B.head, pos: head(0, -0.127, 0.172) };
@@ -394,6 +391,20 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   } else for (let i = -3; i < 3; i++) {
     const pt = (k: number) => head(k * 0.0145, -0.128 + 0.0008 * k * k, 0.1745 - 0.0007 * k * k);
     lathe(X.mouth, pt(i), pt(i + 1), mouth, [[0, 0.0045 - Math.abs(i) * 0.0003], [1, 0.0045 - Math.abs(i + 1) * 0.0003]], 7);
+  }
+  // the open mouth for laughing, cheering and talking: teeth, tongue and a soft lip. It is folded away the rest of the time
+  extra[X.laugh - 20] = { parent: B.head, pos: head(0, -0.1175, 0.17) };
+  {
+    const L = 14, W = 0.05, U = (q: number, p: number) => Math.max(0, 1 - Math.abs(q) ** 2.4) ** p, y0 = -0.1185, up = (x: number) => 0.009 * (x / W) ** 2, zAt = (x: number, y: number) => 0.1742 - 0.0105 * (x / W) ** 2 - 0.05 * Math.max(0, -0.128 - y);
+    const sheet = (c: (j: number) => RGB, hi: (q: number) => number, lo: (q: number) => number, dz: number, bulge = 0.002) => {
+      const at: number[][] = [], R = 5; for (let i = 0; i <= L; i++) { const q = (i / L) * 2 - 1, x = q * W; at.push(Array.from({ length: R + 1 }, (_, j) => { const y = y0 + up(x) + hi(q) + (lo(q) - hi(q)) * (j / R), k = head(x, y, zAt(x, y) + dz + bulge * Math.sin((j / R) * Math.PI)); return bd.v(k, c(j / R), X.laugh); })); }
+      for (let i = 0; i < L; i++) for (let j = 0; j < R; j++) bd.quad(at[i][j], at[i][j + 1], at[i + 1][j + 1], at[i + 1][j]);
+    };
+    const inside: RGB = [0.1, 0.018, 0.02], lip = lin(ap.lip);
+    sheet(() => shade(lip, 0.8), (q) => 0.0045 * U(q, 0.5) + 0.001, (q) => -0.0435 * U(q, 0.62) - 0.001, 0.0008);
+    sheet((j) => shade(inside, 1.25 - j * 0.5), (q) => 0.001 * U(q, 0.5), (q) => -0.0385 * U(q, 0.6), 0.0022);
+    sheet(() => [0.62, 0.2, 0.19], (q) => -0.0385 * U(q, 0.6) + 0.0145 * U(q * 1.45, 0.6), (q) => -0.0375 * U(q, 0.6), 0.0026, 0.0022);
+    sheet(() => [0.9, 0.885, 0.85], (q) => 0.0006 * U(q, 0.5), (q) => -0.0112 * U(q, 0.42), 0.0032, 0.0022);
   }
   if (ap.facialHair === 'beard') put('beard', { tint: () => shade(hair, 0.92) });
   if (ap.facialHair === 'moustache') for (const d of [-1, 1]) { const m = shade(hair, 0.8); oval(B.head, head(d * 0.028, -0.098, 0.186), 0.018, 0.038, 0.017, m, 12, d * 1.25); oval(B.head, head(d * 0.068, -0.094, 0.172), 0.0105, 0.022, 0.01, m, 10, d * 2.15); }

@@ -141,31 +141,112 @@ def bones_of(ob, arms=True, legs=False, spread=.085):
     left = np.clip(left, 0, 1); u = (p[:, 1] - .936) / .485; a = np.clip(u / .26, 0, 1); b = np.clip((u - .26) / .41, 0, 1); W[:, PELVIS] += left * (1 - a); W[:, SPINE] += left * a * (1 - b); W[:, CHEST] += left * a * b
     return W / W.sum(1, keepdims=True)
 def moves(arms=True, legs=False):
-    return [m for side in (1, -1) for m in (([([ARM[side], FORE[side]], jt('arm', side), OPEN, side)] if arms else []) + ([([THIGH[side], SHIN[side]], jt('thigh', side), STANCE, side)] if legs else []))]
-def wear(name, blobs, tris, cut=(), blend=.016, voxel=.0058, creases=None, W=None, arms=True, legs=False, tone=None, reach=.12, edges=(), shells=(), over=False):
+    return [m for side in (1, -1) for m in (([([ARM[side], FORE[side], HAND[side], *((22, 23, 25) if side > 0 else (20, 21, 24))], jt('arm', side), OPEN, side)] if arms else []) + ([([THIGH[side], SHIN[side]], jt('thigh', side), STANCE, side)] if legs else []))]
+def wear(name, blobs, tris, cut=(), blend=.016, voxel=.0058, creases=None, W=None, arms=True, legs=False, tone=None, reach=.12, edges=(), shells=()):
     reset(); hi = sculpt(blobs, voxel, blend, cut, creases); ob = lighter(hi, tris); bpy.data.objects.remove(hi)
     c0 = which(ob, blobs)
     for (bs, keep, *own), n in shells:                         # a skin laid over part of the sculpt: rubber, a toe cap
         h2 = sculpt(bs, voxel, blend, [*(own[0] if own else cut), Where(keep)]); o = lighter(h2, n); bpy.data.objects.remove(h2); c0 = np.concatenate([c0, which(o, bs)]); ob = join([ob, o])
     n0 = len(c0); ob, cls = trimmed(ob, c0, edges); p = verts(ob); w = bones_of(ob, arms, legs) if W is None else W(p)
     if edges and W is None:                              # hems and straps move exactly as the cloth or skin beneath them does
-        rp, rw = SKINNED['bust'] if over else (p[:n0], w[:n0])
-        for a in range(0 if over else n0, len(p)): d = ((rp - p[a]) ** 2).sum(1); near = np.argpartition(d, 5)[:5]; k = 1 / (d[near] + 1e-6); w[a] = (rw[near] * k[:, None]).sum(0) / k.sum()
+        rp, rw = p[:n0], w[:n0]
+        for a in range(n0, len(p)): d = ((rp - p[a]) ** 2).sum(1); near = np.argpartition(d, 5)[:5]; k = 1 / (d[near] + 1e-6); w[a] = (rw[near] * k[:, None]).sum(0) / k.sum()
     SKINNED[name] = (p, w); store(name, ob, cls, np.array(ob['tone'][:]), w, moves(arms, legs), reach)
-    if over:                                             # skin that never sees daylight is left out, so it can't push through when somebody reaches up
-        q = SKINNED['bust'][0]; low = min(e.at[1] for e in edges if isinstance(e, Ring)) + .02
-        under = (field(q, blobs, blend) < -.0015) & (np.min([c.dist(q) for c in cut], 0) > .011) & (q[:, 1] > low)
-        t = np.frombuffer(base64.b64decode(MODELS['bust']['i']), '<u2').reshape(-1, 3); gone = under[t].all(1); MODELS[name]['h'] = base64.b64encode(np.packbits(gone, bitorder='little').tobytes()).decode(); print(f'  hides {gone.sum()} of {len(t)} skin triangles')
 def trimmed(ob, cls, edges):
     if not edges: ob['tone'] = [1.] * len(cls); return ob, cls
     parts = [solid(e) for e in edges]; tone = [1.] * len(cls) + [(.68 if e.color in SEAMS and not isinstance(e, Ring) else .74 if o['ribs'] and (i // 6) % 2 else 1.) for o, e in zip(parts, edges) for i in range(len(o.data.vertices))]; cls = np.concatenate([cls] + [np.full(len(o.data.vertices), e.color) for o, e in zip(parts, edges)]); ob = join([ob] + parts); ob['tone'] = tone; return ob, cls
 S2 = (1, -1); SEAMS = (LEGS, UPPER)
 
+def arm_shape():
+    """a right arm and hand, hanging: its shapes, and which bones each point follows"""
+    a, b, h = J['arm'], J['fore'], J['hand']; r = [(t, x * LIMB, z * LIMB) for t, x, z in ARM_R]; o = lambda x, y, z: h + np.array([x, y, z])
+    blobs = [Both([Loft(a, b, [q for q in r if q[0] < 1] + [(1.02, .0425, .044)], SKIN), Loft(b, h, [(-.02, .0425, .044)] + [(t - 1, x, z) for t, x, z in r if t > 1], SKIN)]), Blob(a + (.01, -.03, 0), (.044, .07, .052), SKIN),
+             Blob(o(-.002, -.042, .002), (.0245, .052, .043), SKIN), Blob(o(-.012, -.042, .026), (.02, .032, .02), SKIN)]
+    fr = []
+    for f in range(4):
+        z = .0325 - f * .0215; ln = (.95, 1.08, 1.02, .78)[f]; k = .0143 - f * .0005; m = o(0, -.112, z)
+        fr += [limb(o(-.001, -.07, z), m, k, k, SKIN), limb(m, o(-.004, -.114 - .032 * ln, z * .92), k, k * .88, SKIN)]
+    th = [limb(o(-.012, -.028, .034), o(-.021, -.064, .06), .019, .0165, SKIN), limb(o(-.021, -.064, .06), o(-.024, -.09, .07), .0165, .0135, SKIN)]
+    def W(p):
+        w = np.zeros((len(p), 26)); y = p[:, 1]; elbow = smooth(((a[1] - y) / (a[1] - b[1]) - .86) / .28); wrist = smooth((h[1] + .012 - y) / .03); kn = smooth((h[1] - .066 - y) / .02); tip = smooth((h[1] - .106 - y) / .016)
+        t = np.min([q.dist(p) for q in th], 0); f = np.min([q.dist(p) for q in fr], 0); d = smooth(.5 + (np.minimum(f, blobs[2].dist(p)) - t) / .012) * (y < h[1] - .02)
+        w[:, ARM[1]] = 1 - elbow; w[:, FORE[1]] = elbow * (1 - wrist); w[:, HAND[1]] = wrist * (1 - kn); w[:, FING] = wrist * kn * (1 - tip); w[:, TIP] = wrist * kn * tip; w *= (1 - d)[:, None]; w[:, THUMB] = d; return w
+    return blobs + fr + th, W
+class Melt(Blob):
+    """shapes already melted together with a softness of their own"""
+    def __init__(s, blobs, blend, cut=(), color=0): s.blobs, s.blend, s.cut, s.color, s.to, s.r1 = blobs, blend, cut, color, None, 0; lo = np.min([np.minimum(b.at, b.at if b.to is None else b.to) - max(b.size.max(), b.r1) for b in blobs], 0); hi = np.max([np.maximum(b.at, b.at if b.to is None else b.to) + max(b.size.max(), b.r1) for b in blobs], 0); s.at, s.size = (lo + hi) / 2, (hi - lo) / 2
+    def dist(s, p): return field(p, s.blobs, s.blend, s.cut)
+class Swung(Blob):
+    """a right arm lifted away from the body, on either side"""
+    def __init__(s, inner, side): s.inner, s.side, s.color, s.to, s.r1 = inner, side, inner.color, None, 0; q = np.array([armed(flip(inner.at + inner.size * np.array(k), side), side) for k in ((1, 1, 1), (1, -1, 1), (-1, 1, 1), (-1, -1, 1), (1, 1, -1), (1, -1, -1), (-1, 1, -1), (-1, -1, -1))]); s.at, s.size = (q.min(0) + q.max(0)) / 2, (q.max(0) - q.min(0)) / 2
+    def dist(s, p): return s.inner.dist(swing(p, jt('arm', s.side), -OPEN, s.side) * np.array([s.side, 1, 1]))
+LEFT = {ARM[1]: ARM[-1], FORE[1]: FORE[-1], HAND[1]: HAND[-1], FING: 20, TIP: 21, THUMB: 24}
+def bare_body(name, tris, region=None, cloth=(), creases=None, edges=(), height=.0042, hem=.0095):
+    """Chest, arms and hands in one skin. A vest is part of the same surface: the skin is cut cleanly along the
+    line where `region` crosses zero, everything inside becomes cloth raised a few millimetres, with a bound edge."""
+    chest = [trunk(-.004, low=-.1, color=SKIN)] + [l for s in S2 for l in limb2('arm', s, [(-.1, .032, .046), (.06, .05, .06), (.18, .058, .064), (.32, .05, .055)], SKIN)] + [Blob((s * .07, 1.265, .067), (.064, .044, .027), SKIN) for s in S2] + [Blob((s * .06, 1.3, -.105), (.07, .08, .03), SKIN, (0, 0, s * .3)) for s in S2] + [limb((s * .02, 1.398, .055), (s * .15, 1.405, .0), .011, .011, SKIN) for s in S2] + [limb((s * .085, 1.388, -.026), (s * .165, 1.366, -.03), .033, .034, SKIN) for s in S2]
+    grooves = [limb((0, .85, .132), (0, 1.3, .146), .008, .012, 0), limb((0, .85, -.134), (0, 1.35, -.157), .008, .012, 0)]; one, aw = arm_shape(); torso = Melt(chest, .02, grooves); arms = [Swung(Melt(one, .0052), s) for s in S2]
+    def ripple(g):
+        d = np.zeros(len(g))
+        if region is None: return d
+        near = np.abs(g[:, 0]) < .3; q = g[near]; k = smooth(-region(q) / .03); d[near] = k * (field(q, list(cloth), .016) - field(q, chest, .02, grooves) + (creases(q) if creases else 0)); return d
+    reset(); hi = sculpt([torso] + arms, .0046, .0035, ripple=ripple); ob = lighter(hi, tris); bpy.data.objects.remove(hi); ob.data.calc_loop_triangles()
+    p = verts(ob); t = np.array([x.vertices[:] for x in ob.data.loop_triangles]); cn = np.empty(len(ob.data.loops) * 3); ob.data.corner_normals.foreach_get('vector', cn); n = np.zeros_like(p); np.add.at(n, np.array([l.vertex_index for l in ob.data.loops]), cn.reshape(-1, 3)[:, [0, 2, 1]]); n /= np.linalg.norm(n, axis=1, keepdims=True); w = bones_of(ob)
+    for s in S2:                                              # wrists, fingers and thumbs
+        q = swing(p, jt('arm', s), -OPEN, s) * np.array([s, 1, 1]); far = (p[:, 0] * s > .24) & (q[:, 1] < J['fore'][1] + .06); k = aw(q[far]); m = np.zeros_like(k)
+        for b in LEFT: m[:, b if s > 0 else LEFT[b]] = k[:, b]
+        w[far] = m
+    P0, N0, W0 = list(p), list(n), list(w); zone = np.zeros(len(t), int)
+    def split(level, want, into):
+        """cut every triangle of zone `want` along region = level; what lies inside joins zone `into`. Gives back the cut line."""
+        nonlocal t, zone
+        val = region(np.array(P0)) - level; made, out, z, line = {}, [], [], []
+        def at(a, b):
+            key = (min(a, b), max(a, b))
+            if key not in made:
+                a, b = key; lo, hi = (a, b) if val[a] < 0 else (b, a); u0, u1 = 0., 1.
+                for _ in range(14): u = (u0 + u1) / 2; v = region((P0[lo] * (1 - u) + P0[hi] * u)[None])[0] - level; u0, u1 = (u, u1) if v < 0 else (u0, u)
+                P0.append(P0[lo] * (1 - u) + P0[hi] * u); q = N0[lo] * (1 - u) + N0[hi] * u; N0.append(q / np.linalg.norm(q)); W0.append(W0[lo] * (1 - u) + W0[hi] * u); made[key] = len(P0) - 1
+            return made[key]
+        for tri, k in zip(t, zone):
+            inside = val[tri] < 0
+            if k != want or not inside.any(): out.append(tuple(tri)); z.append(k); continue
+            if inside.all(): out.append(tuple(tri)); z.append(into); continue
+            i = int(np.argmax(inside if inside.sum() == 1 else ~inside)); a, b, c = tri[i], tri[(i + 1) % 3], tri[(i + 2) % 3]; ab, ca = at(a, b), at(c, a); solo, rest = (into, want) if inside.sum() == 1 else (want, into)
+            out += [(a, ab, ca), (ab, b, c), (ab, c, ca)]; z += [solo, rest, rest]; line.append((ab, ca) if solo == into else (ca, ab))
+        t, zone = np.array(out), np.array(z); return line
+    V, NN, WW, cls, tone, F = [], [], [], [], [], []
+    if region is not None:
+        rim = split(0., 0, 1); split(-hem, 1, 2)
+    lift = lambda i, k: 0. if k == 0 else height if k == 2 else height + .0022 * smooth(1 + region(P0[i][None])[0] / hem)
+    ids = {}
+    def vert(i, k):
+        if (i, k) not in ids: ids[i, k] = len(V); V.append(P0[i] + N0[i] * lift(i, k)); NN.append(N0[i]); WW.append(W0[i]); cls.append((SKIN, TRIM, TOP)[k]); tone.append(1.)
+        return ids[i, k]
+    F += [tuple(vert(i, k) for i in tri) for tri, k in zip(t, zone)]
+    if region is not None:                                    # the little step from cloth down to skin
+        side = {}
+        def step(i):
+            if i not in side:
+                e = .002; g = np.array([region((P0[i] + np.eye(3)[a] * e)[None])[0] - region((P0[i] - np.eye(3)[a] * e)[None])[0] for a in range(3)]); g -= N0[i] * (g @ N0[i]); g /= max(np.linalg.norm(g), 1e-9); side[i] = len(V)
+                for h, o, m in ((lift(i, 1), 0, N0[i] * .6 + g * .8), (lift(i, 1) * .55, .0012, g), (-.0012, .0008, g)): V.append(P0[i] + N0[i] * h + g * o); NN.append(m / np.linalg.norm(m)); WW.append(W0[i]); cls.append(TRIM); tone.append(.86)
+            return side[i]
+        for a, b in rim: x, y = step(a), step(b); F += [(x, y, y + 1), (x, y + 1, x + 1), (x + 1, y + 1, y + 2), (x + 1, y + 2, x + 2)]
+    V, NN, WW = np.array(V), np.array(NN), np.array(WW); fn = np.cross(V[[f[1] for f in F]] - V[[f[0] for f in F]], V[[f[2] for f in F]] - V[[f[0] for f in F]]); want = NN[[f[0] for f in F]] + NN[[f[1] for f in F]] + NN[[f[2] for f in F]]; good = (fn * want).sum(1) > 0
+    # the engine reads triangles the way the sculptor stores them, so keep its handedness
+    first = np.array([x.vertices[:] for x in ob.data.loop_triangles][:400]); hand = np.sign(np.median((np.cross(p[first[:, 1]] - p[first[:, 0]], p[first[:, 2]] - p[first[:, 0]]) * n[first[:, 0]]).sum(1))); F = [f if g == (hand > 0) else (f[0], f[2], f[1]) for f, g in zip(F, good)]
+    bpy.data.objects.remove(ob); ob = link('body', [P(*x) for x in V], F); ob.data.shade_smooth(); ob.data.normals_split_custom_set_from_vertices([tuple(x) for x in NN[:, [0, 2, 1]]])
+    c = np.array(cls); n0 = len(c); ob['tone'] = tone; ob, c = trimmed_more(ob, c, tone, edges); q = verts(ob); W = np.concatenate([WW, np.zeros((len(q) - n0, 26))])
+    for a in range(n0, len(q)): d = ((V - q[a]) ** 2).sum(1); near = np.argpartition(d, 5)[:5]; k = 1 / (d[near] + 1e-6); W[a] = (WW[near] * k[:, None]).sum(0) / k.sum()
+    store(name, ob, c, np.array(ob['tone'][:]), W, moves(), .1)
+def trimmed_more(ob, cls, tone, edges):
+    if not edges: return ob, cls
+    ob, c = trimmed(ob, cls, edges); return ob, c
 def tops():
     neckhole = Blob((0, 1.468, .004), (.086, .055, .084), 0); collar = lambda c: Ring((0, 1.43, -.01), .079, .077, .0115, c, .24, .0165, 26)
     pit = lambda d, l=.045: [((side * .145, 1.27, .06), (side * .55, .8, 0), l, .09, d) for side in S2] + [((side * .145, 1.27, -.09), (side * .5, -.85, 0), l, .07, d * .45) for side in S2]
     waist = lambda d: [((side * .12, .96, z), (side * .35, 1, .1), .042, .1, d) for side in S2 for z in (.08, -.1)]
-    hem = lambda grow=0.: Ring((0, .882, -.001), .191 + grow, .142 + grow, .0095, TRIM, 0, .024, 34); hollow = Loft((0, .92, 0), (0, .84, 0), [(0, .176, .127), (1, .18, .13)])
+    hem = lambda grow=0.: Ring((0, .882, -.001), .199 + grow, .151 + grow, .0095, TRIM, 0, .024, 34); hollow = Loft((0, .92, 0), (0, .84, 0), [(0, .176, .127), (1, .18, .13)])
     slv = [(-.1, .036, .05), (.04, .054, .066), (.18, .066, .075), (.34, .076, .081), (.62, .082, .085)]
     yoke = [limb((s * .085, 1.394, -.026), (s * .172, 1.366, -.03), .036, .037, TOP) for s in S2]
     def cuffs(u, r): return [Ring(armed(jt('arm', s) + (jt('fore', s) - jt('arm', s)) * u, s), r, r, .0085, TRIM, 0, .019, 15) for s in S2]
@@ -174,7 +255,7 @@ def tops():
         return rings
     holes = [Loft(armed(jt('arm', s) + (jt('fore', s) - jt('arm', s)) * .48, s), armed(jt('arm', s) + (jt('fore', s) - jt('arm', s)) * .8, s), [(0, .05, .052), (1, .054, .056)]) for s in S2]
     tee = [trunk(.004)] + yoke + [l for s in S2 for l in limb2('arm', s, slv, TOP)]
-    wear('tee', tee, 1900, [neckhole], edges=[collar(TRIM), hem()] + turned(cuffs(.605, .066)), creases=folds(*pit(.0036), *waist(.0034)))
+    wear('tee', tee, 1900, [neckhole], edges=[collar(TRIM), hem()] + turned(cuffs(.605, .07)), creases=folds(*pit(.0036), *waist(.0034)))
     lng = [(-.1, .036, .05), (.04, .054, .066), (.18, .065, .073), (.4, .068, .072), (.8, .064, .066), (1, .064, .067), (1.2, .063, .064), (1.6, .056, .057), (1.86, .053, .054)]
     elbow = lambda d: [(armed(jt('fore', s), s), armed(jt('fore', s), s) - armed(jt('arm', s), s), .034, .085, d) for s in S2] + [(armed(jt('hand', s) * .75 + jt('fore', s) * .25, s), armed(jt('fore', s), s) - armed(jt('arm', s), s), .026, .07, d) for s in S2]
     wrist = [Ring(armed(jt('fore', s) + (jt('hand', s) - jt('fore', s)) * .9, s), .037, .039, .0085, TRIM, 0, .024, 12) for s in S2]
@@ -184,14 +265,11 @@ def tops():
     pouch = [Slab((0, 1.005, .118), (.088, .045, .02), TOP, .015, (.03, 0, 0))]; cord = [limb((s * .032, 1.365, .098), (s * .036, 1.25, .137), .0042, .0055, PALE) for s in S2] + [Blob((s * .036, 1.245, .138), (.0065, .012, .0065), PALE) for s in S2]
     band = Ring((0, .895, -.001), .188, .139, .013, TRIM, 0, .028, 34)
     wear('hoodie', [trunk(.012)] + yoke + [l for s in S2 for l in limb2('arm', s, lng, TOP, .006)] + hood + pouch, 2900, edges=cord[:2] + [band] + turned([Ring(r.at, .038, .04, .01, TRIM, 0, .026, 12) for r in wrist]), cut=[neckhole, Blob((0, 1.43, -.095), (.075, .045, .045), 0)], blend=.013, creases=folds(*pit(.004, .055), *waist(.004), *elbow(.004)))
-    # bare shoulders, chest and back, for vests and the spa
-    chest = [trunk(-.004, low=-.1, color=SKIN)] + [l for s in S2 for l in limb2('arm', s, [(-.1, .032, .046), (.06, .05, .06), (.18, .058, .064), (.32, .05, .055)], SKIN)] + [Blob((s * .07, 1.265, .067), (.064, .044, .027), SKIN) for s in S2] + [Blob((s * .06, 1.3, -.105), (.07, .08, .03), SKIN, (0, 0, s * .3)) for s in S2] + [limb((s * .02, 1.398, .055), (s * .15, 1.405, .0), .011, .011, SKIN) for s in S2]
-    wear('bust', chest + [limb((s * .085, 1.388, -.026), (s * .165, 1.366, -.03), .033, .034, SKIN) for s in S2], 1300, [limb((0, 1.0, .125), (0, 1.3, .14), .012, .012, 0), limb((0, 1.0, -.125), (0, 1.33, -.15), .012, .012, 0)], blend=.02)
-    scoop = [Blob((0, 1.44, .04), (.082, .1, .1), 0), Blob((0, 1.45, -.09), (.08, .06, .07), 0)] + [Blob((s * .205, 1.345, -.02), (.058, .098, .13), 0, (0, 0, s * .12)) for s in S2]
-    straps = [hug(chest, .02, (s * .098, 1.33, -.03), [(s * .02, math.cos(a), math.sin(a)) for a in np.linspace(1.62, -.72, 11)], (s * .034, 0, 0), TOP, .0065) for s in S2]
-    bosom = [Blob((s * .07, 1.265, .072), (.072, .05, .037), TOP) for s in S2] + [Blob((s * .06, 1.3, -.105), (.079, .089, .039), TOP, (0, 0, s * .3)) for s in S2]    # and over the shoulder blades
-    wear('tank', [trunk(.005)] + bosom, 1300, scoop, over=True, edges=[Ring((0, .885, -.001), .193, .144, .006, TRIM, 0, .011)] + straps, creases=folds(*waist(.0034)), arms=True)
-    wear('bra', [trunk(.004, low=.41)] + bosom, 900, scoop, over=True, edges=[Ring((0, 1.137, -.0135), .184, .138, .005, TRIM, 0, .012)] + straps)
+    # bare arms: vests, sports tops and the spa
+    scoop = [Blob((0, 1.44, .045), (.084, .105, .1), 0), Blob((0, 1.455, -.09), (.08, .062, .07), 0)]; arm = [Blob((s * .205, 1.345, -.02), (.073, .1, .16), 0, (0, 0, s * .12)) for s in S2] + [limb((s * .275, 1.3, -.02), armed(jt('hand', s), s) + np.array([s * .2, -.15, 0]), .1, .16, 0) for s in S2]
+    vest = lambda g: np.max([-b.dist(g) for b in scoop + arm], 0); top = lambda g: np.maximum(vest(g), 1.137 + .012 * np.clip(-g[:, 2] / .12, -1, 1) - g[:, 1])
+    bosom = [Blob((s * .07, 1.265, .072), (.072, .05, .034), TOP) for s in S2]
+    bare_body('bare', 4300); bare_body('tank', 4400, vest, [trunk(.003)] + bosom, folds(*waist(.0034)), [Ring((0, .885, -.001), .1945, .1455, .0075, TRIM, 0, .013)]); bare_body('bra', 4400, top, [trunk(.0)] + bosom)
     neck = [Loft((0, 1.36, -.032), (0, 1.555, -.008), [(0, .1, .07), (.28, .073, .064), (.5, .058, .058), (.8, .054, .06), (1, .05, .058)], SKIN)] + [limb((s * .012, 1.4, .04), (s * .05, 1.52, -.012), .011, .013, SKIN) for s in S2]
     def nw(p): W = np.zeros((len(p), 26)); h = smooth((p[:, 1] - 1.47) / .06); c = 1 - smooth((p[:, 1] - 1.385) / .05); W[:, HEAD] = h; W[:, CHEST] = c * (1 - h); W[:, NECK] = (1 - c) * (1 - h); return W
     wear('neck', neck, 420, blend=.012, voxel=.005, W=nw, arms=False)
@@ -263,19 +341,7 @@ def bottoms():
 
 def hand():
     """a whole right arm down to the fingertips: smooth and simple, with a soft mitten of a hand"""
-    a, b, h = J['arm'], J['fore'], J['hand']; r = [(t, x * LIMB, z * LIMB) for t, x, z in ARM_R]; o = lambda x, y, z: h + np.array([x, y, z])
-    blobs = [Both([Loft(a, b, [q for q in r if q[0] < 1] + [(1.02, .0425, .044)], SKIN), Loft(b, h, [(-.02, .0425, .044)] + [(t - 1, x, z) for t, x, z in r if t > 1], SKIN)]), Blob(a + (.01, -.03, 0), (.044, .07, .052), SKIN),
-             Blob(o(-.002, -.042, .002), (.0245, .052, .043), SKIN), Blob(o(-.012, -.042, .026), (.02, .032, .02), SKIN)]
-    fr = []
-    for f in range(4):
-        z = .0325 - f * .0215; ln = (.95, 1.08, 1.02, .78)[f]; k = .0143 - f * .0005; m = o(0, -.112, z)
-        fr += [limb(o(-.001, -.07, z), m, k, k, SKIN), limb(m, o(-.004, -.114 - .032 * ln, z * .92), k, k * .88, SKIN)]
-    th = [limb(o(-.012, -.028, .034), o(-.021, -.064, .06), .019, .0165, SKIN), limb(o(-.021, -.064, .06), o(-.024, -.09, .07), .0165, .0135, SKIN)]
-    def W(p):
-        w = np.zeros((len(p), 26)); y = p[:, 1]; elbow = smooth(((a[1] - y) / (a[1] - b[1]) - .86) / .28); wrist = smooth((h[1] + .012 - y) / .03); kn = smooth((h[1] - .066 - y) / .02); tip = smooth((h[1] - .106 - y) / .016)
-        t = np.min([q.dist(p) for q in th], 0); f = np.min([q.dist(p) for q in fr], 0); d = smooth(.5 + (np.minimum(f, blobs[2].dist(p)) - t) / .012) * (y < h[1] - .02)
-        w[:, ARM[1]] = 1 - elbow; w[:, FORE[1]] = elbow * (1 - wrist); w[:, HAND[1]] = wrist * (1 - kn); w[:, FING] = wrist * kn * (1 - tip); w[:, TIP] = wrist * kn * tip; w *= (1 - d)[:, None]; w[:, THUMB] = d; return w
-    wear('arm', blobs + fr + th, 1500, blend=.0052, voxel=.004, W=W, arms=False, reach=.05)
+    blobs, W = arm_shape(); wear('arm', blobs, 1500, blend=.0052, voxel=.004, W=W, arms=False, reach=.05)
 
 def feet():
     j = J['foot'] + (0, -.033, .056); o = lambda x, y, z: j + np.array([x, y, z])

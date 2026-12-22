@@ -15,9 +15,11 @@ import type { ClimbWall } from '../sim/types';
 import { wallFrame, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
 import { rotYaw, surfaceLocal } from '../climbing/wallGeometry';
 import type { MatLib } from '../engine/materials';
+import { dyed, gearMetal, sculpted } from './models';
 import { GATE, gatePose, onGate } from '../climbing/belayGate';
 import type { ClimbSession } from '../sim/agentTypes';
 import { matField, belayDevice, ropeAnchor } from './padding';
+import { boltAt } from '../climbing/anchors';
 import { buildBean, buildHoldMesh } from './holdMeshes';
 import { boardLayout, RUNGS, rungS } from '../climbing/boards';
 import { computeNormals, flipWinding } from '../character/humanMesh';
@@ -71,7 +73,7 @@ export class WallRenderer {
   }
   private vis = new Map<number, WallVis>();
   private holdSrc = new Map<HoldShape | 'bean', Mesh>();
-  private qdSrc: Mesh;
+  private bolt: Mesh; private hooks: Mesh; private draws: Mesh[];
   private holdsDirty = true;
   private all: ClimbWall[] = [];
   constructor(private scene: Scene, private mats: MatLib, private shadow?: ShadowGenerator) {
@@ -84,16 +86,10 @@ export class WallRenderer {
       this.holdSrc.set(s, m);
       if (shadow) shadow.addShadowCaster(m);
     }
-    const strap=MeshBuilder.CreateCylinder('sling',{height:0.132,diameter:0.023,tessellation:8},scene);
-    const clips=[-1,1].map(d=>{
-      const m=MeshBuilder.CreateTorus('carabiner',{diameter:0.061,thickness:0.012,tessellation:12},scene);
-      m.position.y=d*0.094;m.rotation.x=Math.PI/2;m.scaling.z=1.42;return m;
-    });
-    const qd=Mesh.MergeMeshes([strap,...clips],true)!;
-    qd.setEnabled(false);
-    qd.material = mats.get('steelLight');
-    qd.isPickable = false;
-    this.qdSrc = qd;
+    // bolts, quickdraws and lowering hooks, sculpted in Blender
+    const metal = (m: Mesh) => { m.material = gearMetal(scene); m.isPickable = false; m.setEnabled(false); shadow?.addShadowCaster(m); return m; };
+    this.bolt = metal(sculpted(scene, 'bolt')); this.hooks = metal(sculpted(scene, 'hooks'));
+    this.draws = ([[0x2f3a4a, 0xe0702c], [0xd94a3d, 0x3b4048], [0x2a7fb8, 0xf0c24a], [0x3b8f63, 0x8b55d8]] as [number, number][]).map(([m, a]) => metal(dyed(scene, 'quickdraw', m, a)));
   }
 
   private cards: Mesh[] = [];
@@ -381,8 +377,10 @@ export class WallRenderer {
           const q = wallPoint(f, u, L - 0.1), arm = MeshBuilder.CreateTube('bracket', { path: [new Vector3(q.x, q.y + 0.06, q.z), new Vector3(an.x, an.y + 0.05, an.z)], radius: 0.028, tessellation: 6 }, scene);
           arm.material = this.mats.get('webbing'); arm.parent = root; arm.isPickable = false; this.shadow?.addShadowCaster(arm);
         }
-        const anchor = MeshBuilder.CreateTorus('anc', { diameter: 0.08, thickness: 0.015, tessellation: 10 }, scene);
-        anchor.position.set(an.x, an.y, an.z); anchor.material = this.mats.get('steelLight'); anchor.parent = root; anchor.isPickable = false;
+        if (disc !== 'autobelay') { // a pair of steel lowering hooks: the rope lies in the bottom of them
+          const nn = wallNormal(f, u, L - 0.15), anchor = this.hooks.createInstance('hooks'), yaw = Math.atan2(nn.x, nn.z);
+          anchor.position.set(an.x - Math.sin(yaw) * 0.02, an.y + 0.068, an.z - Math.cos(yaw) * 0.02); anchor.rotation.y = yaw; anchor.parent = root; anchor.isPickable = false;
+        }
         if (disc === 'autobelay') {
           const gate=belayDevice(f,u,root,this.mats,w.routes.indexOf(r),this.shadow);
           this.belays.set(r.id, { ...gate, low: GATE.up, high: GATE.up });
@@ -402,9 +400,10 @@ export class WallRenderer {
         }
         if (disc === 'lead') {
           for (const s of r.quickdraws) {
-            const q = this.qdSrc.createInstance('qd');
-            const qp = wallPoint(f, u + 0.18, s).addScaled(wallNormal(f, u, s), 0.05);
-            q.position.set(qp.x, qp.y - 0.06, qp.z); q.parent = root; q.isPickable = false;
+            const b = boltAt(f, u + 0.18, s), h = this.bolt.createInstance('bolt'), q = this.draws[r.id % this.draws.length].createInstance('quickdraw');
+            h.position.set(b.bolt.x, b.bolt.y, b.bolt.z); h.rotation.set(-Math.asin(Math.max(-1, Math.min(1, b.n.y))), b.yaw, 0);
+            q.position.set(b.eye.x, b.eye.y, b.eye.z); q.rotation.set(0, b.yaw + (((r.id * 7 + s * 31) % 5) - 2) * 0.06, 0);
+            for (const i of [h, q]) { i.parent = root; i.isPickable = false; }
           }
         }
       }

@@ -1,13 +1,14 @@
 // Models sculpted in Blender (see /blender), unpacked into ordinary meshes.
-import { Color3, Mesh, VertexData, type Scene } from '@babylonjs/core';
+import { Color3, Mesh, PBRMaterial, VertexData, type Scene } from '@babylonjs/core';
+import gearModels from '../models/gear.json';
 import animals from '../models/animals.json';
 import holds from '../models/holds.json';
 import soft from '../models/soft.json';
 import things from '../models/things.json';
 
 interface Packed { n: number; lo: number[]; hi: number[]; p: string; m: string; c: string; i: string }
-const ALL = { ...animals, ...holds, ...soft, ...things } as Record<string, Packed>;
-export type ModelName = keyof typeof animals | keyof typeof holds | keyof typeof soft | keyof typeof things;
+const ALL = { ...animals, ...holds, ...soft, ...things, ...gearModels } as Record<string, Packed>;
+export type ModelName = keyof typeof animals | keyof typeof holds | keyof typeof soft | keyof typeof things | keyof typeof gearModels;
 const bytes = (s: string) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
 interface Raw { p: Float32Array; n: Float32Array; c: Uint8Array; i: Uint16Array | Uint32Array }
 const cache = new Map<string, Raw>();
@@ -27,9 +28,26 @@ export function sculpted(scene: Scene, name: ModelName, tint: [number, number, n
   }
   v.positions = r.p.slice(); v.normals = r.n.slice(); v.colors = col; v.uvs = uv; v.indices = r.i.slice(); v.applyToMesh(mesh); return mesh;
 }
+/** One with two dyes: pure red in the model takes the main colour and pure green the accent. `mirror` makes the other hand's version. */
+export function dyed(scene: Scene, name: ModelName, main: number, accent: number, mirror = false): Mesh {
+  const mesh = sculpted(scene, name), r = raw(name), col = mesh.getVerticesData('color')!, two = [main, accent].map((h) => [16, 8, 0].map((s) => (((h >> s) & 255) / 255) ** 2.2));
+  for (let i = 0; i < r.p.length / 3; i++) {
+    const R = r.c[4 * i], G = r.c[4 * i + 1]; if (r.c[4 * i + 2] || !R === !G) continue;
+    const d = two[R ? 0 : 1], k = ((R || G) / 255) ** 2.2 * (r.c[4 * i + 3] / 255); for (let j = 0; j < 3; j++) col[4 * i + j] = d[j] * k;
+  }
+  mesh.setVerticesData('color', col);
+  if (mirror) { const p = mesh.getVerticesData('position')!, n = mesh.getVerticesData('normal')!, ix = mesh.getIndices()!; for (let i = 0; i < p.length; i += 3) { p[i] = -p[i]; n[i] = -n[i]; } for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; } mesh.setVerticesData('position', p); mesh.setVerticesData('normal', n); mesh.setIndices(ix); }
+  return mesh;
+}
 /** A climbing hold: plain tones only, because each route brings its own colour. */
 export function mould(scene: Scene, name: keyof typeof holds): Mesh {
   const r = raw(name), mesh = new Mesh('hold_' + name, scene), v = new VertexData(), n = r.p.length / 3, col = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) { const t = (r.c[4 * i] / 255) * (r.c[4 * i + 3] / 255) * 1.1; col[4 * i] = col[4 * i + 1] = col[4 * i + 2] = t; col[4 * i + 3] = 1; }
   v.positions = r.p.slice(); v.normals = r.n.slice(); v.colors = col; v.indices = r.i.slice(); v.applyToMesh(mesh); return mesh;
+}
+let shiny: PBRMaterial | null = null;
+/** Painted metal and webbing: the colours come from the model. */
+export function gearMetal(scene: Scene) {
+  if (shiny && shiny.getScene() === scene) return shiny;
+  shiny = new PBRMaterial('gear metalwork', scene); shiny.albedoColor = Color3.White(); shiny.roughness = 0.36; shiny.metallic = 0.35; return shiny;
 }

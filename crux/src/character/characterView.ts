@@ -12,7 +12,9 @@ import * as P from './poses';
 import * as F from './funPoses';
 import * as R from './rituals';
 import { Follow, Inertia } from './motion';
-import { gear, disposeGear } from './gear';
+import { gear, disposeGear, BAGS, KIT } from './gear';
+/** how far the harness sits above the hip joint */
+const HIP = 0.008;
 import * as T from './training';
 import { ClimbAnimator, buildClimbGeom, type ClimbGeom } from './climbPose';
 import { GROUND_PHASES, UNTIED, type Agent } from '../sim/agentTypes';
@@ -75,9 +77,10 @@ export class CharacterView {
   /** how far from the start holds the climber is standing, after landing out on the mat */
   private rope = { idle: 0, on: 0, at: 0, y: 0, id: -1, owed: 0, u: 0, take: false, lock: 0, lean: 0, clips: 0, look: new Follow() };
   private stray = new V3(); private strayYaw = 0;
-  private grip = [0.3, 0.3]; private blink = 1; private blinkAt = 0; private mouth = 1;
+  private grip = [0.3, 0.3]; private blink = 1; private blinkAt = 0; private mouth = 0;
   private glance = { x: 0, y: 0 }; private gaze = { x: 0, y: 0 }; private glanceAt = 0; private droop = 0;
   seed: number;
+  private kit = 0;
   ability = 0.5;
   outlined = false;
   /** wearing swimming things */
@@ -85,7 +88,7 @@ export class CharacterView {
 
   constructor(private scene: Scene, ap: Appearance, private id: number, private shadow?: ShadowGenerator) {
     this.ap = ap;
-    this.seed = (ap.seed % 1000) / 37; this.droop = ((ap.seed * 7) % 5) * 0.03;
+    this.kit = Math.abs(ap.seed * 13 + 5) % KIT.length; this.seed = (ap.seed % 1000) / 37; this.droop = ((ap.seed * 7) % 5) * 0.03;
     const geo = this.geo = buildHuman(ap);
     this.rig = new Rig(geo.layout);
     this.root = new TransformNode('char' + id, scene);
@@ -449,7 +452,7 @@ export class CharacterView {
     this.wear(hold === 'box', 'box', 'box', B.chest, new V3(0, -0.16 * s, 0.3 * s));
     this.wear(hold === 'bag', 'bag', 'bag', B.handL, new V3(0.02 * s, -0.09 * s, 0));
     this.wear(hold === 'shoes', 'shoesN', 'shoes', B.handR, new V3(-0.03 * s, -0.15 * s, 0.02), new V3(1.2, 0, 0));
-    this.wear(hold === 'harness', 'folded', 'folded', B.handR, new V3(-0.03 * s, -0.19 * s, 0), new V3(0, Math.PI / 2, 0));
+    this.wear(hold === 'harness', 'folded', 'hung' + this.kit, B.handR, new V3(-0.03 * s, -0.13 * s, 0), new V3(0, Math.PI / 2, 0), s * 0.9);
     this.wear(hold === 'chalk', 'pouch', 'pouch', B.handR, new V3(-0.045 * s, -0.14 * s, 0.01), new V3(0, 0, 0));
     const swing = a.anim === 'strength' && a.animVar % 3 < 2;
     this.wear(swing, 'kettle', 'kettle', B.handR, new V3(-0.055 * s, -0.085 * s, 0), new V3(0, 0, 0), s);
@@ -464,17 +467,20 @@ export class CharacterView {
 
     // ---------- worn
     this.wear(this.swim && a.anim !== 'plunge' && !a.curtain, 'towel', 'towel', B.neck, new V3(0, -0.02 * s, -0.005 * s), new V3(), s, TOWELS[this.id % TOWELS.length]);
-    this.wear(a.chalk && a.anim !== 'sit' && a.anim !== 'yoga', 'chalk', 'chalk', B.pelvis, new V3(0, -0.075 * s, -0.2 * s), new V3(0.16, 0, 0), s, this.ap.chalkBag.map((q) => q ** 2.2) as [number, number, number]);
-    this.wear(a.chalk && a.anim !== 'sit' && a.anim !== 'yoga', 'chalkFill', 'chalkFill', B.pelvis, new V3(0, -0.075 * s, -0.2 * s), new V3(0.16, 0, 0), s);
     this.wear(this.ap.top === 'staff', 'badge', 'badge', B.chest, new V3(0.07 * s, 0.07 * s, 0.128 * s * (0.92 + this.ap.body.build * 0.3)), new V3(-0.15, 0, 0), 1, this.ap.topColor);
     // stepping into a harness: it comes up over the knees before it's buckled
     const don = a.anim === 'harness' && !a.harness, up = don ? smooth((c.t - 0.9) / 1.7) : 1;
     const on = a.harness || !!sess?.roped || (don && c.t > 0.5);
-    const g = 1.2 * (0.958 + this.ap.body.build * 0.16) * (this.ap.body.female ? 0.96 : 1);
-    const h = this.wear(on, 'harness', 'harness', B.pelvis, new V3(), new V3(), [g * s, s, g * s]);
-    if (h) h.pos.set(0, (-0.03 - (1 - up) * 0.42) * s, (1 - up) * 0.09 * s);
+    const g = 1.0 * (0.958 + this.ap.body.build * 0.16) * (this.ap.body.female ? 0.96 : 1);
+    const h = this.wear(on, 'harness', 'harness' + this.kit, B.pelvis, new V3(), new V3(), [g * s, s, g * s]);
+    if (h) h.pos.set(0, (HIP - (1 - up) * 0.42) * s, (1 - up) * 0.09 * s);
+    // a chalk bag sits on the back of the belt; with no harness it has a thin belt of its own
+    const bag = !!a.chalk && a.anim !== 'sit' && a.anim !== 'yoga', hue = this.ap.chalkBag.reduce((q, c, i) => q + Math.round(c * 255) * (i * 7 + 1), 0) % BAGS.length;
+    this.wear(bag, 'chalk', 'chalk' + hue, B.pelvis, new V3(0, (HIP - 0.062) * s, -0.243 * g * s), new V3(0.12, 0, 0), s * 0.98);
+    this.wear(bag && !on, 'chalkBelt', 'chalkBelt', B.pelvis, new V3(0, HIP * s, 0), new V3(), [g * s, s, g * s]);
+    this.wear(on && !don && !sess?.auto && a.belaying === undefined, 'racked', 'racked', B.pelvis, new V3(-0.194 * g * s, (HIP - 0.052) * s, -0.09 * g * s), new V3(0, -1.0, 0), s * 0.92);
     for (const side of [-1, 1]) {
-      const l = this.wear(on, 'strap' + side, 'strap', side < 0 ? B.thighL : B.thighR, new V3(), new V3(), [s, s, s]);
+      const l = this.wear(on, 'strap' + side, (side < 0 ? 'legL' : 'legR') + this.kit, side < 0 ? B.thighL : B.thighR, new V3(), new V3(), [s, s, s]);
       if (l) l.pos.set(0, (-0.115 - (1 - up) * 0.28) * s, 0);
     }
     const roped = !!sess?.roped && !sess.auto, tied = roped && (sess!.tied || !UNTIED.has(sess!.phase)) && !(sess!.phase === 'tiein' && c.k < 0.3) && !(sess!.phase === 'untie' && c.k > 0.72);
@@ -500,7 +506,7 @@ export class CharacterView {
     this.blink = since < 0.18 ? smooth(Math.abs(since - 0.07) / 0.09) : a.anim === 'talk' && a.animVar === 12 ? 0.36 : 1;
     const speaking = (a.anim === 'talk' && a.animVar === 10) || a.anim === 'present' || a.anim === 'instruct' || (a.anim === 'deskStaff' && a.animVar === 1);
     const laugh = (a.anim === 'talk' && a.animVar === 12) || a.anim === 'cheer' || a.anim === 'podium' || a.anim === 'selfie';
-    this.mouth = damp(this.mouth, speaking ? 1 + Math.max(0, noise1(time * 7, this.seed) + 0.25) * 6.5 : laugh ? 4.2 : 1, 18, dt);
+    this.mouth = damp(this.mouth, speaking ? Math.max(0, noise1(time * 7, this.seed) + 0.22) * 1.5 : laugh ? 0.94 + 0.06 * Math.sin(time * 9 + this.seed) : 0, 18, dt);
     for (const i of [0, 1]) this.grip[i] = damp(this.grip[i], grip[i], 11, dt);
     const bones = this.skeleton.bones;
     const curl = (b: number, ax: number, ay: number, az: number, ang: number) => { _q.setAxisAngle(ax, ay, az, ang); bones[b].setRotationQuaternion(tq.set(_q.x, _q.y, _q.z, _q.w)); };
@@ -516,7 +522,10 @@ export class CharacterView {
     this.gaze.x = damp(this.gaze.x, this.glance.x, 22, dt); this.gaze.y = damp(this.gaze.y, this.glance.y, 22, dt);
     Quaternion.RotationYawPitchRollToRef(clamp(this.gaze.x, -0.32, 0.32), clamp(this.gaze.y, -0.16, 0.16), 0, _lid);
     bones[X.gazeL].setRotationQuaternion(_lid); bones[X.gazeR].setRotationQuaternion(_lid);
-    bones[X.mouth].setScale(ts.set(1 - Math.min(0.22, (this.mouth - 1) * 0.05), this.mouth, 1));
+    // the resting smile gives way to an open mouth as it parts
+    const m = this.mouth, open = m > 0.1, o = Math.min(1, m);
+    bones[X.mouth].setScale(open ? ts.setAll(0.001) : ts.set(1, 1 + o, 1));
+    bones[X.laugh].setScale(open ? ts.set(speaking ? 0.62 + o * 0.12 : 0.72 + o * 0.28, 0.16 + 0.84 * o, 1) : ts.setAll(0.001));
     bones[X.brows].setPosition(tp.set(this.brow().x, this.brow().y + (speaking ? noise1(time * 1.3, this.seed + 9) * 0.004 : laugh ? 0.004 : 0), this.brow().z));
   }
   private _brow: V3 | null = null;

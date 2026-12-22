@@ -11,7 +11,7 @@ import { wallBase, wallDirToWorld, wallFacingYaw, wallLocalToWorld, wallNormal, 
 import { EDGE, RIM, STAGES, SURFACE, depthOf, dropTo } from '../climbing/landing';
 import { GROUND_PHASES, type ClimbSession } from '../sim/agentTypes';
 import { Follow } from './motion';
-import { autoAnchor, ropeAnchor } from '../climbing/anchors';
+import { autoAnchor, boltAt, ropeAnchor } from '../climbing/anchors';
 import { gapTo, standBase } from '../climbing/clearance';
 import { holdReach } from '../climbing/moulds';
 import { AXE, iceBump } from '../climbing/special';
@@ -42,7 +42,7 @@ export function buildClimbGeom(frame: WallFrame, route: Route): ClimbGeom {
   const laneU = (route.lane[0] + route.lane[1]) / 2;
   const root = standBase(frame, laneU);
   const anchor = wallPoint(frame, laneU, frame.length - 0.15).addScaled(wallNormal(frame, laneU, frame.length - 0.15), 0.08);
-  const qd = route.quickdraws.map((s) => wallPoint(frame, laneU + 0.18, s).addScaled(wallNormal(frame, laneU, s), 0.1).addScaled(WUP, -0.13));
+  const qd = route.quickdraws.map((s) => boltAt(frame, laneU + 0.18, s).rope);
   const top = frame.def.discipline === 'autobelay' ? autoAnchor(frame, laneU) : ropeAnchor(frame, laneU);
   return { key: `${route.id}.${route.rev ?? 0}|${frame.key}`, frame, route, hp, hn, hu, root, yaw: wallFacingYaw(frame), anchor, qd, laneU, top };
 }
