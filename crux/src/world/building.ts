@@ -160,13 +160,15 @@ export class BuildingRenderer {
     });
     this.beams.rebuild(panes, this.root);
     // ---------- partitions (interior walls)
-    const part = new Batch(), partGlass = new Batch(), frames = new Batch(), trims = new Batch();
+    const part = new Batch(), partGlass = new Batch(), dado = new Batch(), frames = new Batch(), trims = new Batch();
     const PT = 0.1, PH = 2.7;
     for (const p of st.partitions) {
       let x0: number, x1: number, z0: number, z1: number;
       if (p.dir === 0) { x0 = p.x; x1 = p.x + 1; z0 = p.z - PT / 2; z1 = p.z + PT / 2; } else { z0 = p.z; z1 = p.z + 1; x0 = p.x - PT / 2; x1 = p.x + PT / 2; }
       const ax = p.dir === 0 ? 0 : 0.018, az = p.dir === 0 ? 0.018 : 0;
       trims.box(x0 - ax * 1.6, PH, z0 - az * 1.6, x1 + ax * 1.6, PH + 0.045, z1 + az * 1.6);
+      // painted to waist height, with a rail along the top of the paint
+      if (!p.door) { const e = p.window ? 0.9 : 1.12; dado.box(x0 - ax * 0.35, 0.1, z0 - az * 0.35, x1 + ax * 0.35, e, z1 + az * 0.35); trims.box(x0 - ax, e, z0 - az, x1 + ax, e + 0.045, z1 + az); }
       if (!p.door) trims.box(x0 - ax, 0, z0 - az, x1 + ax, 0.11, z1 + az);
       else if (p.dir === 0) trims.box(x0, 2.15, z0 - 0.02, x1, 2.21, z1 + 0.02); else trims.box(x0 - 0.02, 2.15, z0, x1 + 0.02, 2.21, z1);
       if (p.door) {
@@ -180,6 +182,7 @@ export class BuildingRenderer {
       } else part.box(x0, 0, z0, x1, PH, z1, 0.5);
     }
     const pm2 = part.build('partitions', s, this.root); pm2.material = this.mats.get('plaster'); pm2.receiveShadows = true; pm2.isPickable = false; this.meshes.push(pm2); this.shadow?.addShadowCaster(pm2);
+    const da = dado.build('dado', s, this.root); da.material = this.mats.get('dado'); da.receiveShadows = true; da.isPickable = false; this.meshes.push(da);
     const tr = trims.build('room trim', s, this.root); tr.material = this.mats.get('woodDark'); tr.receiveShadows = true; tr.isPickable = false; this.meshes.push(tr);
     const pg = partGlass.build('partGlass', s, this.root); pg.material = this.mats.get('glass'); pg.isPickable = false; this.meshes.push(pg);
     const fr = frames.build('frames', s, this.root); fr.material = this.mats.get('black'); fr.isPickable = false; this.meshes.push(fr);
@@ -200,7 +203,7 @@ export class BuildingRenderer {
     const n = ep.normal;
     const dx = cx + n.x * 0.5, dz = cz + n.z * 0.5;
     const canopy = MeshBuilder.CreateBox('canopy', { width: along[0] ? 4 : 1.6, height: 0.15, depth: along[1] ? 4 : 1.6 }, s);
-    canopy.position.set(dx + n.x * 0.8, 3.0, dz + n.z * 0.8); canopy.material = this.mats.get('webbing'); canopy.parent = this.root; canopy.isPickable = false;
+    canopy.position.set(dx + n.x * 0.98, 3.0, dz + n.z * 0.98); canopy.material = this.mats.get('webbing'); canopy.parent = this.root; canopy.isPickable = false;
     this.meshes.push(canopy); this.shadow?.addShadowCaster(canopy);
     const doors = MeshBuilder.CreateBox('doors', { width: along[0] ? 1.9 : 0.06, height: 2.5, depth: along[1] ? 1.9 : 0.06 }, s);
     doors.position.set(dx + n.x * 0.12, 1.25, dz + n.z * 0.12); doors.material = this.mats.get('glass'); doors.parent = this.root; doors.isPickable = false;

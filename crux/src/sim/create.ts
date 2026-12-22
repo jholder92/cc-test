@@ -1,4 +1,6 @@
 // New-game creation: scenario lots, starting layouts, population and staff.
+import { addFriends } from './friends';
+import { startSteps } from './pace';
 import type { GameState, Person, Staff, StaffRole, ZoneType, Prices, ClimbWall, PlacedObject, Partition, MembershipKind } from './types';
 import { SCENARIO_BY_ID, ROLE_BY_ID, STAFF_TRAITS, FIRST_NAMES_F, FIRST_NAMES_M, LAST_NAMES, type ScenarioDef } from '../content/progression';
 import { OBJ_BY_ID } from '../content/objects';
@@ -389,7 +391,7 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
     nextId: 1, setterQueue: [], energyPrice: 1, competitorPressure: scenarioId === 'urban' ? 0.25 : 0.1,
     sandbox, difficulty: sandbox ? sandbox.difficulty : sc.difficulty, holdSet: preset.holdSet ?? 'basic',
     settingPolicy: { cadenceDays: 28, gradeMix: scenarioId === 'comp' ? [0.6, 1, 1.2, 1.3, 1.1] : scenarioId === 'community' ? [2, 1.5, 0.8, 0.3, 0.1] : [1.2, 1.4, 1.1, 0.6, 0.2], auto: true },
-    floorDirt: (preset.wear ?? 0) * 0.4, counters: {}, history: { members: [], rep: [], money: [] }, flags: { walls3: 1, leadOdds2: 1 },
+    floorDirt: (preset.wear ?? 0) * 0.4, counters: {}, history: { members: [], rep: [], money: [] }, flags: { friends1: 1, walls3: 1, leadOdds2: 1 },
   };
   st.rngState = rng.state;
   const warnings: string[] = [];
@@ -434,13 +436,14 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
     for (const r of w.routes) { r.wear = clamp((preset.wear ?? 0) * rng.range(0.5, 1.2), 0, 0.9); r.setDay = -rng.int(Math.round(age * 0.3), Math.max(1, age)); }
   }
   // starting membership base
-  for (let i = 0; i < sc.members; i++) {
+  addFriends(st, rng);
+  for (let i = Math.min(2, sc.members); i < sc.members; i++) {
     const kind = rng.chance(0.12) ? 'youth' : 'regular';
     const p = makePerson(st, rng, kind as Person['kind'], { membership: kind === 'youth' ? 'youth' : 'member', abilityMix: sc.abilityMix });
     p.memberSince = -rng.int(10, 600); p.visits = rng.int(5, 200); p.lastVisit = -rng.int(1, 6); p.loyalty = rng.range(0.4, 0.9);
     st.people.push(p);
   }
-  st.floors = [];
+  st.floors = []; startSteps(st);
   st.stats.maxMembers = sc.members;
   st.messages.push({ id: st.nextId++, day: 0, minute: st.minute, kind: 'info', title: `Welcome to ${st.gymName}`, body: sc.desc, read: false });
   return { st, warnings };

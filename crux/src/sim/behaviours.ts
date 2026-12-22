@@ -1,5 +1,7 @@
 // Behaviour coroutines for customers, staff, classes and events. Each agent
 // runs a generator; `yield` hands control back for one simulation step.
+import { panAt } from './friends';
+import { onJoin, onTop } from './pace';
 import { dressAgain, spa } from './spa';
 import { sponsoredBy } from './sponsors';
 import { extra, extrasFor, pint, ringBell } from './extras';
@@ -242,6 +244,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
         while (t < 1.5) { yield; t += sim.dt; if (ai.resumed) { ai.resumed = false; break; } }
         (ai as any).interruptible = false;
       }
+      if (sim.st.town?.paella === sim.st.day && !(v as any).lunch && p.age > 5 && !v.party) yield* lunchOutside(sim, a, p, v);
       // hungry with nothing to eat: a vending machine will do, otherwise they start dreaming of lunch
       if (v.hunger > 0.72 && !sim.hasService('coffee') && !sim.hasService('pizza')) yield* snack(sim, a, v);
       const choice = chooseActivity(sim, a, p, v);
@@ -281,7 +284,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
     const r = sim.findSpot('recover', a, ['sit']);
     if (r && (yield* useSpot(sim, a, r.o, r.i, 'sit', sim.rng.range(12, 20), { variant: 1, task: 'In the recovery pod', interruptible: true }))) { sat(v, 'facilities', 0.05); thought(a, v, 'My forearms feel human again', 'happy'); }
   }
-  if (!ai.leaving && v.classId === undefined && p.age > 17 && (sim.hasService('sauna') || sim.hasService('plunge')) && sim.rng.chance(p.membership === 'premium' ? 0.75 : 0.42)) yield* spa(sim, a, p, v);
+  if (!ai.leaving && v.classId === undefined && p.age > 17 && !p.friend && (sim.hasService('sauna') || sim.hasService('plunge')) && sim.rng.chance(p.membership === 'premium' ? 0.75 : 0.42)) yield* spa(sim, a, p, v);
   if (!ai.leaving && sim.hasService('shower') && sim.rng.chance(p.membership === 'premium' ? 0.6 : 0.25)) {
     const sh = sim.findSpot('shower', a);
     if (sh) { yield* useSpot(sim, a, sh.o, sh.i, 'toilet', 10, { task: 'Showering' }); sat(v, 'facilities', 0.03); a.visible = true; }
@@ -802,6 +805,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     if (firstSend) (r as any)._sentBy.push(p.id);
     if ((r as any)._sentBy.length > 400) (r as any)._sentBy.splice(0, 200);
     const hard = r.grade - p.ability;
+    onTop(sim, a, p, r, firstSend ? hard : 0);
     sat(v, 'fun', hard > 0.5 ? 0.05 : 0.025);
     if (hard > 0.5) { thought(a, v, `Finally sent ${r.name}!`, 'happy'); p.ability = clamp(p.ability + 0.04 * (p.potential > p.ability ? 1 : 0.2), 0, 17); }
     a.bubble = 'happy'; a.bubbleT = 2.5;
@@ -1179,6 +1183,8 @@ export function finishVisit(sim: Sim, a: Agent, p: Person, v: Visit) {
     const room = clamp(1 - activeMembers(st) / marketPotential(sim), 0, 1);
     let chance = clamp((s - 0.58) * 0.5, 0, 0.2) * attract * room * (p.visits > 1 ? 1.5 : 0.7) * (sim.has('r_membership') ? 1.2 : 1);
     if (p.kind === 'family') chance *= 0.5;
+    // the first fortnight at a new gym: anyone who has a decent time wants to be a founding member
+    if (st.scenarioId === 'arch' && st.day < 14 && !st.scenarioDone) chance = Math.max(chance, clamp((s - 0.54) * 0.9, 0, 0.22) * attract * room);
     if (sim.rng.next() < chance) joinMembership(sim, p);
   }
   if (v.classId !== undefined) {
@@ -1204,6 +1210,23 @@ export function joinMembership(sim: Sim, p: Person) {
   p.kind = p.kind === 'beginner' || p.kind === 'casual' ? 'regular' : p.kind;
   st.today.newMembers++;
   p.lapsed = false;
+  const me = sim.agents.find((a) => a.personId === p.id); onJoin(sim, p, me && { x: me.x, z: me.z });
+}
+
+/** The big pan is on outside: the cook looks after it, and people wander out for a plate. */
+function* lunchOutside(sim: Sim, a: Agent, p: Person, v: Visit): G {
+  const cook = p.friend === 'flight', pan = panAt(sim.st);
+  if (!cook && !p.friend && !sim.rng.chance(0.6)) { (v as any).lunch = true; return; }
+  let i = 0; if (!cook) { i = 1; while (i < 7 && !sim.reserve(`pan:${i}`, a.id)) i++; if (i >= 7) return; }
+  (v as any).lunch = true; const at = pan.place(i), shoes = a.shoes; a.ai.task = cook ? 'Stirring the paella' : 'Going for paella';
+  if (yield* walkTo(sim, a, at.x, at.z, 40, 0.25)) {
+    a.shoes = 'street'; yield* stepTo(sim, a, at.x, at.z, at.yaw, 0);
+    const look = () => (cook || sim.rng.chance(0.5) ? { x: pan.x, y: 0.8, z: pan.z } : null);
+    if (cook) for (let k = 0; k < 7; k++) { yield* act(sim, a, 'clean', 5, { variant: 2, look, task: 'Stirring the paella' }); yield* act(sim, a, 'talk', 4, { task: 'Handing out prawns' }); }
+    else for (let k = 0; k < 3; k++) { yield* act(sim, a, 'idle', sim.rng.range(4, 7), { look, carry: 'plate', task: 'Eating paella' }); yield* act(sim, a, 'talk', sim.rng.range(3, 5), { carry: 'plate', task: 'Eating paella' }); }
+    v.hunger = 0; v.energy = Math.min(1, v.energy + 0.2); sat(v, 'food', 0.06); sat(v, 'social', 0.04); a.bubble = 'love'; a.bubbleT = 4;
+  }
+  a.carry = 'none'; if (!cook) sim.release(`pan:${i}`, a.id); a.shoes = shoes;
 }
 
 export function gymCapacity(sim: Sim) {

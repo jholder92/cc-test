@@ -249,8 +249,10 @@ export function poseTalk(rig: Rig, c: PoseCtx) {
 export function crossArms(rig: Rig) {
   const s = rig.layout.scaleY;
   for (const side of [-1, 1]) {
-    tv.set(-side * 0.1 * s, rig.pelvisPos.y + (0.33 + side * 0.012) * s, 0.18 * s);
-    rig.armIK(side, tv, new V3(side, -0.5, 0.2), new V3(-side, 0.1, 0).normalize(), new V3(0, 0, -1));
+    // one hand rests on the other arm, the other is tucked in underneath
+    const over = side > 0;
+    tv.set(-side * (over ? 0.07 : 0.085) * s, rig.pelvisPos.y + (over ? 0.335 : 0.305) * s, (over ? 0.222 : 0.158) * s);
+    rig.armIK(side, tv, new V3(side, -0.5, 0.2), new V3(-side, over ? 0.18 : 0.06, over ? -0.28 : -0.62).normalize(), new V3(-side * (over ? 0.28 : 0.62), 0, -1).normalize());
   }
 }
 function hips(rig: Rig, side: number) {

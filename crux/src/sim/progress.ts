@@ -128,7 +128,7 @@ function contractsDaily(sim: Sim) {
 }
 
 // ------------------------------------------------------------------ milestones & objectives
-function milestonesDaily(sim: Sim) {
+export function checkGoals(sim: Sim) {
   const st = sim.st;
   for (const m of MILESTONES) {
     if (st.milestones.includes(m.id)) continue;
@@ -250,11 +250,13 @@ const DILEMMAS: DilemmaDef[] = [
   },
 ];
 
-function dilemmasDaily(sim: Sim) {
+/** Put a decision on the desk: a particular one, or whatever suits the gym today. */
+export function raiseDilemma(sim: Sim, want?: string) {
   const st = sim.st;
   st.dilemmas = st.dilemmas.filter((d) => d.expires > st.day);
-  if (st.dilemmas.length || st.day < 3 || !sim.rng.chance(0.24)) return;
-  const pool = [...DILEMMAS, ...HAPPENINGS].filter((d) => d.weight(sim) > 0 && (st.flags['dl_' + d.id] ?? -99) < st.day - 20);
+  if (st.dilemmas.length) return;
+  const heavy = st.day < 8 ? ['energy', 'competitor', 'poach'] : []; // nothing unkind in the first week
+  const pool = [...DILEMMAS, ...HAPPENINGS].filter((d) => (want ? d.id === want : !heavy.includes(d.id)) && d.weight(sim) > 0 && (st.flags['dl_' + d.id] ?? -99) < st.day - 20);
   if (!pool.length) return;
   const d = sim.rng.weighted(pool, pool.map((p) => p.weight(sim)));
   const made = d.make(sim);
@@ -349,8 +351,8 @@ export function dailyProgress(sim: Sim) {
   growthDaily(sim);
   contractOffers(sim);
   contractsDaily(sim);
-  milestonesDaily(sim);
-  dilemmasDaily(sim);
+  checkGoals(sim);
+  st.dilemmas = st.dilemmas.filter((d) => d.expires > st.day);
   st.modifiers = st.modifiers.filter((m) => m.until > st.day);
   st.competitorPressure = clamp(st.competitorPressure - 0.002, 0.05, 1);
   // energy market drift

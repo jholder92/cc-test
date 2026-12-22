@@ -58,7 +58,7 @@ export interface Ctx {
   tick: number;
 }
 
-const BUBBLES: Record<string, string> = { happy: '😊', angry: '😠', disgust: '🤢', hurt: '🤕', sad: '😞', thirsty: '💧', wait: '⏳' };
+const BUBBLES: Record<string, string> = { happy: '😊', angry: '😠', disgust: '🤢', hurt: '🤕', sad: '😞', thirsty: '💧', wait: '⏳', love: '🥰' };
 
 export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: { initial: GameState; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onLoad: (st: GameState) => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -88,7 +88,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
   const settingsRef = useRef(settings); settingsRef.current = settings;
 
   const toast = useCallback((kind: GameMessage['kind'], title: string, body = '') => {
-    setToasts((t) => [...t.slice(-4), { id: Math.random(), day: 0, minute: 0, kind, title, body, t: performance.now() }]);
+    setToasts((t) => [...t.slice(-3), { id: Math.random(), day: 0, minute: 0, kind, title, body, t: performance.now() }]);
   }, []);
 
   // ------------------------------------------------------------ boot
@@ -102,7 +102,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     sim.listeners.push({
       message: (m) => {
         if (m.kind === 'info' && /offer/i.test(m.title)) { /* quieter */ }
-        setToasts((t) => [...t.slice(-4), { ...m, t: performance.now() }]);
+        setToasts((t) => [...t.slice(-3), { ...m, t: performance.now() }]);
         audio.play(m.kind === 'milestone' ? 'milestone' : m.kind === 'good' ? 'good' : m.kind === 'bad' ? 'bad' : m.kind === 'warn' ? 'warn' : 'click');
       },
       sound: (k, x, z) => {
@@ -166,7 +166,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       const a = sim.byId.get(id);
       if (!a || !v.root.isEnabled()) continue;
       const isSel = sel?.kind === 'agent' && sel.id === id;
-      const named = !!a.guest || !!a.star || sim.events.some((e) => e.star === id && ['final', 'race', 'podium'].includes(e.phase));
+      const pal = !!(a.ai as { person?: { friend?: string } }).person?.friend, named = pal || !!a.guest || !!a.star || sim.events.some((e) => e.star === id && ['final', 'race', 'podium'].includes(e.phase));
       const want = !isSel && !named && a.want && mid ? a.want : null;
       if (!isSel && !named && !want && !(a.bubble && close)) continue;
       v.pelvisWorld(p);
@@ -175,7 +175,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       const el = get();
       if (isSel || named) {
         const name = a.kind === 'staff' ? sim.st.staff.find((s) => s.id === a.staffId)?.name : sim.persons.get(a.personId)?.name;
-        el.className = a.guest ? 'label3d guest' : named && !isSel ? 'label3d star' : 'label3d';
+        el.className = pal ? 'label3d pal' : a.guest ? 'label3d guest' : named && !isSel ? 'label3d star' : 'label3d';
         el.textContent = `${a.bubble ? BUBBLES[a.bubble] + ' ' : ''}${name ?? ''}`;
       } else if (want) {
         const grow = Math.min(1, (performance.now() - (born.current.get(id) ?? (born.current.set(id, performance.now()), performance.now()))) / 220);

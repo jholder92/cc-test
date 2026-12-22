@@ -2,7 +2,7 @@ import { RNG } from '../util/math';
 import type { BodyParams } from './skeletonDef';
 
 export type RGB = [number, number, number];
-export type HairStyle = 'short' | 'buzz' | 'crop' | 'long' | 'ponytail' | 'bun' | 'curly' | 'bob' | 'bald' | 'braid';
+export type HairStyle = 'short' | 'buzz' | 'crop' | 'long' | 'ponytail' | 'bun' | 'curly' | 'bob' | 'bald' | 'braid' | 'swept';
 export type TopStyle = 'tee' | 'tank' | 'longsleeve' | 'hoodie' | 'sportsbra' | 'staff';
 export type BottomStyle = 'shorts' | 'leggings' | 'trousers' | 'climbpants' | 'joggers';
 export type Headwear = 'none' | 'beanie' | 'headband' | 'cap';
@@ -32,6 +32,12 @@ export interface Appearance {
   exact?: boolean;
   /** dressed for the spa: swimwear and bare feet */
   swim?: boolean;
+  /** outdoor jackets, taken off to climb */
+  coat?: 'puffer' | 'flight';
+  /** frame shape when `glasses` is on */
+  frames?: 'wire' | 'bold';
+  smile?: 'open' | 'wide';
+  wristband?: RGB; watch?: boolean;
 }
 
 const SWIM = [0x1f6f78, 0xc8553d, 0x2b3a67, 0x3f7d58, 0x8a3b5c, 0xe0a030];
@@ -140,4 +146,23 @@ export function guestAppearance(look: 'honnold' | 'midtbo' | 'caldwell'): Appear
   if (look === 'honnold') return { ...common, seed: 1, body: body(1.8, 0.55, 0.16, 1.03, 1.02), skin: hex(0xdba883), hair: hex(0x2a1d14), hairStyle: 'short', facialHair: 'none', top: 'tee', topColor: hex(0xc8472f), bottom: 'climbpants', bottomColor: hex(0x55585a), climbShoe: hex(0xe2b13c), chalkBag: hex(0x2f6f73) };
   if (look === 'midtbo') return { ...common, seed: 9, body: body(1.76, 1, 0.3, 1.02, 1.1), skin: hex(0xe6b894), hair: hex(0xc79a5a), hairStyle: 'short', facialHair: 'stubble', top: 'tank', topColor: hex(0x2c3138), bottom: 'shorts', bottomColor: hex(0x3f6f78), climbShoe: hex(0x2f80ed), chalkBag: hex(0xc7653b) };
   return { ...common, seed: 25, body: body(1.78, 0.62, 0.22, 1.01, 1.03), skin: hex(0xdfae8a), hair: hex(0x8c6640), hairStyle: 'crop', facialHair: 'stubble', top: 'longsleeve', topColor: hex(0x3f6d8f), bottom: 'climbpants', bottomColor: hex(0x7d6a4c), climbShoe: hex(0xd0563a), chalkBag: hex(0x46523a) };
+}
+
+export type FriendLook = 'puffer' | 'flight';
+/** Two good friends of the gym. They keep their jackets on until it is time to climb. */
+export function friendAppearance(look: FriendLook, outdoors: boolean): Appearance {
+  const base = generateAppearance(look.length * 131 + 3, { female: false, age: 31 });
+  const common = { ...base, exact: true, headwear: 'none' as Headwear, glasses: true, topAccent: hex(0xe9e6df), smile: undefined };
+  if (look === 'puffer') return {
+    ...common, seed: 4, skin: hex(0xeec4a6), lip: hex(0xc4756a), hair: hex(0x5f4430), hairStyle: 'swept', facialHair: 'none', frames: 'wire', smile: 'open',
+    body: { height: 1.83, female: false, build: 0.1, muscle: 0.28, shoulder: 0.99, hip: 0.95, ape: 1.01, legRatio: 1.02, headScale: 1, age: 31 },
+    top: 'longsleeve', topColor: outdoors ? hex(0x2b303c) : hex(0x1f4aa8), coat: outdoors ? 'puffer' : undefined,
+    bottom: 'trousers', bottomColor: hex(0x20242d), streetShoe: hex(0x4b423b), climbShoe: hex(0xf2c94c), climbShoeAccent: hex(0x23262d), chalkBag: hex(0xd2543a),
+  };
+  return {
+    ...common, seed: 6, skin: hex(0xf0c5ab), lip: hex(0xc47a6e), hair: hex(0xa86a42), hairStyle: 'bald', facialHair: 'stubble', frames: 'bold', smile: 'wide', wristband: hex(0x4aa3dc), watch: true,
+    body: { height: 1.8, female: false, build: 0.46, muscle: 0.55, shoulder: 1.07, hip: 1, ape: 1, legRatio: 0.99, headScale: 1, age: 31 },
+    top: 'longsleeve', topColor: outdoors ? hex(0x84604c) : hex(0x23252c), topAccent: hex(0x262b38), coat: outdoors ? 'flight' : undefined,
+    bottom: 'trousers', bottomColor: hex(0xc2ae8c), streetShoe: hex(0x6a4a35), climbShoe: hex(0x2f80ed), climbShoeAccent: hex(0x23262d), chalkBag: hex(0x3f7d58),
+  };
 }

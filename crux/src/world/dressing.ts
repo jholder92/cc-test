@@ -116,7 +116,7 @@ export class Dressing {
       for (const c of clear) {
         if (c.dir !== w.dir || c.line !== w.line || c.side !== w.side) continue;
         let g0 = -1; const gaps: [number, number][] = [];
-        for (let t = c.t0 + 0.25; t <= c.t1; t += 0.25) { const ok = t < c.t1 - 0.2 && !window(t, 0.3); if (ok && g0 < 0) g0 = t; if (!ok && g0 >= 0) { gaps.push([g0, t - 0.25]); g0 = -1; } }
+        for (let t = c.t0 + 0.25; t <= c.t1; t += 0.25) { const pier = (t - w.a - 4) % 5, ok = t < c.t1 - 0.2 && !window(t, 0.3) && !(t > w.a + 3 && Math.min(Math.abs(pier), Math.abs(pier - 5), Math.abs(pier + 5)) < 0.36); if (ok && g0 < 0) g0 = t; if (!ok && g0 >= 0) { gaps.push([g0, t - 0.25]); g0 = -1; } }
         for (const [a, b] of gaps) {
           const m = (a + b) / 2, len = b - a;
           const n = Math.min(4, Math.floor(len / 0.95)); if (!n) continue;

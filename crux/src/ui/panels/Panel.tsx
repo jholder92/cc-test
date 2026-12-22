@@ -1,3 +1,4 @@
+import { stepsNow } from '../../sim/pace';
 import { useState } from 'react';
 import type { Ctx } from '../GameScreen';
 import type { PanelId } from '../hud';
@@ -32,7 +33,7 @@ export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: st
     case 'rep': body = <RepPanel ctx={ctx} />; break;
     case 'goals': body = <GoalsPanel ctx={ctx} />; break;
     case 'messages': body = <MessagesPanel ctx={ctx} />; break;
-    case 'settings': body = <><SettingsBody settings={ctx.settings} setSettings={ctx.setSettings} />
+    case 'settings': body = <><SettingsBody settings={ctx.settings} setSettings={ctx.setSettings} st={ctx.sim.st} />
       <div className="card col">
         <h4>Testing</h4>
         <label className="row"><input type="checkbox" checked={!!ctx.sim.st.cheatMoney} onChange={(e) => { ctx.sim.st.cheatMoney = e.target.checked; if (e.target.checked) ctx.sim.st.cheated = true; }} /> Unlimited money</label>
@@ -164,7 +165,9 @@ function GoalsPanel({ ctx }: { ctx: Ctx }) {
   const st = ctx.sim.st;
   const sc = SCENARIO_BY_ID[st.scenarioId];
   const prog = (kind: string, target: number, param?: string) => Math.min(1, metric(st, kind, param) / target);
+  const steps = stepsNow(st);
   return <>
+    {steps.length > 0 && <div className="card col"><h3>First steps</h3>{steps.map((s) => <div key={s.id} className="col" style={{ gap: 2 }}><div className="row"><b>{s.label}</b><span className="spacer" /><b className="good">£{s.pay}</b></div><span className="muted">{s.tip}</span></div>)}</div>}
     {st.objectives.length > 0 && <div className="card col">
       <div className="row"><h3>{sc?.name}</h3><span className="spacer" /><Stars v={st.objectives.filter((o) => o.done).reduce((m, o) => Math.max(m, o.star), 0)} /></div>
       {st.objectives.map((o) => (

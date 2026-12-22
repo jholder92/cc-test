@@ -172,6 +172,13 @@ export class AudioEngine {
       case 'ice': this.noiseHit(t, 3400, 'bandpass', 0.16, 0.05, this.sfx); this.noiseHit(t + 0.02, 1100, 'lowpass', 0.14, 0.09, this.sfx); for (let i = 0; i < 4; i++) this.noiseHit(t + 0.1 + Math.random() * 0.35, 5200 + Math.random() * 2400, 'bandpass', 0.025, 0.03, this.sfx); break;
       case 'splash': this.noiseHit(t, 900, 'lowpass', 0.34, 0.32, this.sfx); this.noiseHit(t + 0.04, 2600, 'bandpass', 0.13, 0.7, this.sfx); for (let i = 0; i < 7; i++) this.noiseHit(t + 0.35 + Math.random() * 0.8, 1800 + Math.random() * 1600, 'bandpass', 0.03, 0.05, this.sfx); break;
       case 'thud': this.noiseHit(t, 160, 'lowpass', 0.4, 0.3, this.sfx); break;
+      case 'baa': { // a small wobbly voice through a nose
+        const o = ctx.createOscillator(), wob = ctx.createOscillator(), wg = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain(), f0 = 430 + Math.random() * 90, d = 0.5 + Math.random() * 0.2;
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.1, t + 0.1); o.frequency.linearRampToValueAtTime(f0 * 0.86, t + d);
+        wob.frequency.value = 10.5; wg.gain.value = 26; wob.connect(wg).connect(o.frequency); f.type = 'bandpass'; f.frequency.value = 1150; f.Q.value = 1.6;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.05); g.gain.setValueAtTime(0.06, t + d * 0.7); g.gain.linearRampToValueAtTime(0, t + d);
+        o.connect(f).connect(g).connect(this.sfx); o.start(t); wob.start(t); o.stop(t + d + 0.02); wob.stop(t + d + 0.02); break;
+      }
       case 'cheer': this.noiseHit(t, 1200, 'bandpass', 0.12, 0.6, this.sfx); break;
       case 'drill': { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 180; const g = ctx.createGain(); this.env(g, t, 0.02, 0.05, 0.5); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + 0.55); break; }
       case 'good': case 'milestone': for (const [i, n] of [[0, 72], [1, 76], [2, 79], [3, 84]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = this.hz(n); const g = ctx.createGain(); this.env(g, t + i * 0.09, 0.01, 0.12, 0.5); o.connect(g).connect(this.sfx); o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.55); } break;

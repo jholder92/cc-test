@@ -1,10 +1,12 @@
-import type { Settings } from '../../sim/types';
+import type { GameState, Settings } from '../../sim/types';
 import { Slider, pct } from '../common';
+import { FriendsCard } from '../NameBox';
 
-export function SettingsBody({ settings: s, setSettings }: { settings: Settings; setSettings: (s: Settings) => void }) {
+export function SettingsBody({ settings: s, setSettings, st }: { settings: Settings; setSettings: (s: Settings) => void; st?: GameState }) {
   const set = (p: Partial<Settings>) => setSettings({ ...s, ...p });
   return (
     <div className="col" style={{ gap: 12 }}>
+      <FriendsCard st={st} />
       <div className="card col">
         <h4>Audio</h4>
         <Slider label="Music" value={s.music} min={0} max={1} step={0.05} onChange={(v) => set({ music: v })} fmt={pct} />

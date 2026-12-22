@@ -257,6 +257,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     neck = J[B.neck];
   const extra: ExtraBone[] = [];
   const breadth = (0.958 + body.build * 0.16) * (body.female ? 0.96 : 1);
+  const coats: [number, number, number][] = []; // where the shiny outerwear is, and how shiny
+  const puffer = ap.coat === 'puffer', flight = ap.coat === 'flight';
   const sleeveless = ap.top === 'tank' || ap.top === 'sportsbra';
   oval(B.pelvis, off(waist, 0, -0.042, 0), 0.193 * breadth, 0.104, 0.114, pants, 18);
   lathe(B.neck, off(neck, 0, -0.042, 0), off(J[B.head], 0, 0.09, 0), skin, [
@@ -285,6 +287,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     [1.016, 0.106, 0.095, shade(shirt, 0.75)],
     [1.03, 0.095, 0.088],
   ];
+  if (ap.coat) { torso.splice(0, 3, [-0.05, 0.222, 0.158]); if (flight) for (const q of torso) q[3] = lin(ap.topAccent); }
   // in the spa: trunks and a bare chest, or a one-piece under swim shorts
   const vest = body.female || !['short', 'crop', 'buzz', 'curly', 'bald'].includes(ap.hairStyle);
   if (ap.swim) for (const q of torso) q[3] = q[0] < -0.02 ? (q[3] === pale ? shade(pants, 0.8) : pants) : vest && q[0] < 0.95 ? shirt : skin;
@@ -308,6 +311,49 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     true,
     true,
   );
+  if (ap.coat) {
+    // a jacket: its own shell over the body, padded in rolls or hanging open at the front
+    const first = bd.count, N = puffer ? 48 : 60, base: [number, number, number][] = [[-0.13, 0.226, 0.168], [-0.06, 0.237, 0.176], [0.06, 0.226, 0.163], [0.3, 0.206 + body.build * 0.014, 0.152 + body.build * 0.02], [0.62, 0.222 + mus * 0.01, 0.166], [0.8, 0.232 + mus * 0.012, 0.162], [0.91, 0.238, 0.15], [0.965, 0.22, 0.13], [1.0, 0.166, 0.114], [1.02, 0.128, 0.104]];
+    const line = (u: number, k: 1 | 2) => { let i = 0; while (i < base.length - 2 && base[i + 1][0] < u) i++; const p = base[i], q = base[i + 1]; return p[k] + (q[k] - p[k]) * clamp((u - p[0]) / (q[0] - p[0]), 0, 1); };
+    const rows = puffer ? 72 : 30, rolls = 9.5, rib = shade(shirt, 0.5), inner = lin(ap.topAccent), seam = shade(shirt, 0.42);
+    // how far round from the middle the shirt shows: a narrow gap at the waist, opening out to the collar
+    const gap = (u: number) => (flight ? 0.13 + 0.24 * clamp((u + 0.1) / 1.1, 0, 1) ** 1.5 : 0);
+    const shell: RingSpec[] = [];
+    for (let j = 0; j <= rows; j++) {
+      const u = -0.13 + (j / rows) * 1.15, w = ((u + 0.13) / 1.15) * rolls, puff = puffer ? Math.sqrt(Math.abs(Math.sin(w * Math.PI))) : 0, top = u > 0.26, hem = flight && u < -0.045;
+      const crease = puffer && puff < 0.42;
+      shell.push({
+        c: at(waist, neck, u), t: up, front, rx: (line(u, 1) + puff * 0.017 - (hem ? 0.012 : 0)) * breadth * s * TORSO, rz: (line(u, 2) + puff * 0.019 - (hem ? 0.012 : 0)) * breadth * s * TORSO,
+        b0: top ? B.spine : B.pelvis, b1: top ? B.chest : B.spine, w1: clamp(top ? (u - 0.26) / 0.41 : u / 0.26, 0, 1),
+        color: (a) => { const d = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); return d < gap(u) ? inner : puffer && d < 0.05 ? seam : hem ? (Math.round(a * 24) % 2 ? rib : shade(rib, 0.72)) : crease ? seam : shirt; },
+        offset: (a) => { const d = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); return (d < gap(u) ? -0.016 : puffer && d < 0.05 ? -0.006 : 0) * s; },
+      });
+    }
+    tube(bd, shell, N, true, true);
+    coats.push([first, bd.count, puffer ? 0.86 : 0.74]);
+    if (puffer) {
+      // high collar with the hood folded down behind it
+      const c0 = bd.count;
+      for (const [y, r, c] of [[-0.012, 0.118, 1], [0.022, 0.112, 0.93], [0.053, 0.105, 0.86]] as [number, number, number][]) oval(B.neck, off(neck, 0, y, 0.004), r, 0.0235 / LIMB, r * 0.96, shade(shirt, c), 24);
+      oval(B.chest, off(neck, 0, -0.012, -0.085), 0.178, 0.07, 0.092, shade(shirt, 1.12), 20); oval(B.chest, off(neck, 0, 0.022, -0.082), 0.15, 0.046, 0.075, shirt, 20);
+      for (const d of [-1, 1]) oval(B.chest, off(neck, d * 0.085, 0.004, -0.018), 0.05, 0.046, 0.085, shirt, 14, d * 0.3);
+      coats.push([c0, bd.count, 0.86]);
+      lathe(B.neck, off(neck, 0, 0.03, 0.097), off(neck, 0, -0.012, 0.112), [0.5, 0.5, 0.52], [[0, 0.003], [0.7, 0.005], [1, 0.0055]], 6);
+    } else {
+      // shirt collar, then the jacket's own wide collar lying open over it
+      for (const d of [-1, 1]) {
+        lathe(B.chest, off(neck, d * 0.07, 0.022, -0.02), off(neck, d * 0.026, -0.052, 0.087), shade(inner, 1.25), [[0, 0.016, 0.03], [0.3, 0.014, 0.032], [0.8, 0.01, 0.026], [1.02, 0.005, 0.008]], 10);
+        const c0 = bd.count;
+        lathe(B.chest, off(neck, d * 0.094, 0.024, -0.055), off(neck, d * 0.082, -0.096, 0.098), shade(shirt, 1.14), [[0, 0.026, 0.02], [0.2, 0.034, 0.024], [0.62, 0.052, 0.02], [0.86, 0.05, 0.017], [1.0, 0.024, 0.012]], 14);
+        coats.push([c0, bd.count, 0.62]);
+        // zip teeth down each edge, and a flap pocket
+        for (let j = 0; j < 9; j++) { const u0 = -0.1 + j * 0.105, u1 = u0 + 0.105, pt = (u: number) => { const g = gap(u) + 0.03, q = at(waist, neck, u); return new V3(q.x + d * Math.sin(g) * line(u, 1) * breadth * s * TORSO, q.y, q.z + Math.cos(g) * line(u, 2) * breadth * s * TORSO + 0.002 * s); }; lathe(u0 > 0.2 ? B.chest : B.spine, pt(u0), pt(u1), [0.42, 0.36, 0.24], [[0, 0.0036], [1, 0.0036]], 5); }
+        const p0 = bd.count; oval(B.spine, off(waist, d * 0.115 * breadth, 0.075, 0.118 * breadth), 0.056, 0.036, 0.018, shade(shirt, 0.93), 12); oval(B.spine, off(waist, d * 0.115 * breadth, 0.1, 0.122 * breadth), 0.06, 0.015, 0.02, shade(shirt, 1.12), 12); coats.push([p0, bd.count, 0.62]);
+      }
+      const c1 = bd.count; oval(B.chest, off(neck, 0, 0.02, -0.075), 0.112, 0.03, 0.036, shade(shirt, 1.14), 16); coats.push([c1, bd.count, 0.62]);
+      for (let j = 0; j < 4; j++) { const q = at(waist, neck, 0.28 + j * 0.16); oval(j ? B.chest : B.spine, new V3(q.x, q.y, q.z + (line(0.28 + j * 0.16, 2) * breadth * TORSO - 0.013) * s), 0.0065, 0.0065, 0.004, pale, 8); }
+    }
+  }
   if (ap.top === 'hoodie') {
     oval(B.spine, off(J[B.spine], 0, 0.005, 0.107 * breadth * TORSO), 0.1, 0.052, 0.03, shade(shirt, 0.88), 14);
     for (const d of [-1, 1]) lathe(B.chest, off(J[B.chest], d * 0.026, 0.1, 0.108 * breadth), off(J[B.chest], d * 0.03, 0.005, 0.128 * breadth), pale, [[0, 0.0055], [0.9, 0.0055], [1, 0.009]], 6);
@@ -375,7 +421,18 @@ export function buildHuman(ap: Appearance): HumanGeometry {
         [0.63, 0.074],
       ]);
     }
-    if (long) band(fore, at(e, h, 0.8), at(e, h, 0.97), 0.046, 0.046, shade(shirt, 0.77));
+    if (ap.coat) {
+      const c0 = bd.count, n = puffer ? 44 : 14, rolls = 6.5;
+      const secs: LimbSection[] = [];
+      for (let j = 0; j <= n; j++) {
+        const u = -0.12 + (j / n) * 1.98, puff = puffer ? Math.sqrt(Math.abs(Math.sin((j / n) * rolls * Math.PI))) : 0.35 + 0.3 * Math.sin(j * 1.9), r = lerp(0.079 + mus * 0.006, puffer ? 0.05 : 0.055, clamp(u / 1.85, 0, 1)) * (u < -0.02 ? 0.82 : 1) + puff * (puffer ? 0.013 : 0.005);
+        secs.push([u, r, r * 1.04, puffer && puff < 0.42 ? shade(shirt, 0.42) : shirt, clamp((u - 0.88) / 0.24, 0, 1)]);
+      }
+      limb(arm, secs); coats.push([c0, bd.count, puffer ? 0.86 : 0.74]);
+      band(fore, at(e, h, 0.82), at(e, h, 1.02), puffer ? 0.053 : 0.05, puffer ? 0.053 : 0.05, shade(shirt, puffer ? 0.8 : 0.5), 24, puffer ? 0 : 0.0016);
+    } else if (long) band(fore, at(e, h, 0.8), at(e, h, 0.97), 0.046, 0.046, shade(shirt, 0.77));
+    if (ap.wristband && sign < 0) band(fore, at(e, h, 1.01), at(e, h, 1.07), 0.0445, 0.0445, lin(ap.wristband), 14);
+    if (ap.watch && sign > 0) { band(fore, at(e, h, 1.0), at(e, h, 1.07), 0.044, 0.044, ink, 14); oval(fore, off(at(e, h, 1.035), sign * 0.036, 0, 0), 0.011, 0.024, 0.026, ink, 10); }
     // hand: palm, four jointed fingers and a thumb. Fingers bend as a pair of rows.
     oval(hand, off(h, 0, -0.018, 0.002), 0.036, 0.04, 0.04, skin, 10);
     oval(hand, off(h, 0, -0.047, 0.004), 0.033, 0.057, 0.055, skin, 14);
@@ -421,24 +478,41 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     ] as LimbSection[]).map(legRing));
     if (ap.swim) { oval(foot, off(ankle, 0, -0.05, 0.05), 0.05, 0.04, 0.118, skin, 16); for (let t = 0; t < 5; t++) oval(foot, off(ankle, sign * (t * 0.017 - 0.034), -0.068, 0.155 - t * 0.009), 0.012 - t * 0.0008, 0.013, 0.02, skin, 8); continue; }
     if (shorts) band(shin, at(knee, ankle, 0.8), at(knee, ankle, 0.93), 0.05, 0.053, pale, 14, 0.0012);
-    if (!shorts && ap.bottom !== 'leggings') band(shin, at(knee, ankle, 0.72), at(knee, ankle, 0.85), 0.071, 0.074, mix(pants, pale, 0.12));
+    const long2 = ap.bottom === 'trousers' && !ap.swim;
+    if (long2) lathe(shin, at(knee, ankle, 0.7), at(knee, ankle, 1.02), pants, [[0, 0.058, 0.061], [0.1, 0.07, 0.073], [0.55, 0.069, 0.074], [0.9, 0.071, 0.08], [0.97, 0.072, 0.082, shade(pants, 0.8)], [1.02, 0.064, 0.072, shade(pants, 0.7)]], 16);
+    else if (!shorts && ap.bottom !== 'leggings') band(shin, at(knee, ankle, 0.72), at(knee, ankle, 0.85), 0.071, 0.074, mix(pants, pale, 0.12));
     const shoe = off(ankle, 0, -0.033, 0.056);
-    const start = bd.count;
-    oval(foot, shoe, 0.077, 0.059, 0.137, lin(ap.streetShoe), 16);
-    for (let i = start; i < bd.count; i++) {
-      bd.shoe.push(i);
-      bd.sole.push(0);
-    }
-    band(foot, off(shoe, 0, -0.059, 0), off(shoe, 0, -0.024, 0), 0.083, 0.147, rubber, 18);
-    oval(foot, off(shoe, 0, -0.01, 0.097), 0.07, 0.036, 0.052, rubber);
-    for (const z of [0, 0.044]) oval(foot, off(shoe, 0, 0.034, z), 0.079, 0.033, 0.016, rubber);
+    // each piece remembers what it is, so trainers and climbing shoes can be coloured differently
+    const piece = (what: number, f: () => void) => { const a = bd.count; f(); for (let i = a; i < bd.count; i++) { bd.shoe.push(i); bd.sole.push(what); } };
+    piece(0, () => { oval(foot, shoe, 0.074, 0.058, 0.136, lin(ap.streetShoe), 18); oval(foot, off(shoe, 0, 0.012, -0.066), 0.062, 0.058, 0.064, lin(ap.streetShoe), 14); });
+    piece(1, () => lathe(foot, off(shoe, 0, -0.063, 0), off(shoe, 0, -0.022, 0), rubber, [[0, 0.076, 0.138], [0.12, 0.081, 0.145], [0.55, 0.0815, 0.146], [0.9, 0.079, 0.142], [1, 0.075, 0.137]], 24));
+    piece(2, () => { oval(foot, off(shoe, 0, -0.012, 0.096), 0.066, 0.036, 0.051, rubber, 16); oval(foot, off(shoe, 0, 0.0, -0.124), 0.03, 0.036, 0.016, rubber, 10); });
+    piece(3, () => { for (const [z, y] of [[0.002, 0.036], [0.027, 0.0325], [0.052, 0.0265]]) oval(foot, off(shoe, 0, y, z), 0.062, 0.027, 0.0085, rubber, 10); });
+    piece(4, () => lathe(foot, off(ankle, 0, -0.028, -0.004), off(ankle, 0, 0.012, -0.006), rubber, [[0, 0.055, 0.066], [0.5, 0.057, 0.066], [0.85, 0.054, 0.062], [1, 0.046, 0.054]], 16));
   }
   const face = off(L.headCenter, 0, -0.007, 0.012);
   const head = (x: number, y: number, z: number) => off(face, x * HEAD, y * HEAD, z * HEAD);
-  oval(B.head, face, 0.198, 0.218, 0.19, skin, 26);
   // jaw and cheeks give the head a face shape rather than a ball
   const jawW = body.female ? 0.118 : 0.134 + mus * 0.008;
-  oval(B.head, head(0, -0.108, 0.034), jawW, 0.104, 0.133, skin, 20);
+  {
+    // skull and jaw are one skin: each point sits on whichever is further out, eased where they meet
+    const hr = girth(B.head), A = [0.198 * hr, 0.218 * hr, 0.19 * hr], D = [jawW * hr, 0.104 * hr, 0.133 * hr], o = V3.sub(head(0, -0.108, 0.034), face);
+    const stub = ap.facialHair === 'stubble', beardC = mix(skin, hair, 0.4), rows = 28, segs = 34, start = bd.count, p = new V3();
+    const reach = (x: number, y: number, z: number) => {
+      const r1 = 1 / Math.hypot(x / A[0], y / A[1], z / A[2]);
+      const a = (x / D[0]) ** 2 + (y / D[1]) ** 2 + (z / D[2]) ** 2, b = (x * o.x) / D[0] ** 2 + (y * o.y) / D[1] ** 2 + (z * o.z) / D[2] ** 2, c = (o.x / D[0]) ** 2 + (o.y / D[1]) ** 2 + (o.z / D[2]) ** 2 - 1, q = b * b - a * c;
+      const r2 = q > 0 ? (b + Math.sqrt(q)) / a : r1 * 0.8, k = 0.016 * hr, h = clamp(0.5 + (r2 - r1) / (2 * k), 0, 1); return r1 + (r2 - r1) * h + k * h * (1 - h) * 0.6;
+    };
+    bd.begin();
+    for (let j = 0; j <= rows; j++) for (let i = 0; i < segs; i++) {
+      const v = (j / rows) * Math.PI, u = (i / segs) * Math.PI * 2, x = Math.sin(v) * Math.sin(u), y = Math.cos(v), z = Math.sin(v) * Math.cos(u), r = reach(x, y, z);
+      p.set(face.x + x * r, face.y + y * r, face.z + z * r);
+      const fy = (y * r) / hr, fz = (z * r) / hr, m = stub ? clamp((-0.052 - fy) / 0.03, 0, 1) * clamp((fz + 0.06) / 0.05, 0, 1) : 0;
+      bd.v(p, m ? mix(skin, beardC, m * 0.75) : skin, B.head, B.head, 0);
+    }
+    for (let j = 0; j < rows; j++) for (let i = 0; i < segs; i++) { const a = start + j * segs + i, b = start + j * segs + ((i + 1) % segs); if (j > 0) bd.tri(a, a + segs, b); if (j < rows - 1) bd.tri(b, a + segs, b + segs); }
+    bd.end();
+  }
   extra[X.eyes - 20] = { parent: B.head, pos: head(0, -0.018, 0.17) };
   extra[X.mouth - 20] = { parent: B.head, pos: head(0, -0.112, 0.165) };
   extra[X.brows - 20] = { parent: B.head, pos: head(0, 0.034, 0.17) };
@@ -452,32 +526,52 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   }
   oval(B.head, head(0, -0.057, 0.184), 0.0225, 0.023, 0.022, shade(skin, 0.96), 12);
   const mouth = mix(ink, lin(ap.lip), 0.3);
-  for (let i = -3; i < 3; i++) {
+  // a proper grin shows teeth; everybody else keeps a small smile
+  const grin = ap.smile ?? (body.age > 12 && Math.abs(ap.seed >> 4) % 4 === 0 ? 'open' : undefined);
+  if (grin === 'open') {
+    const M = 12, W = 0.047, cy = (x: number) => -0.111 + 0.0125 * (x / W) ** 2, zAt = (x: number) => 0.1655 - 0.0085 * (x / W) ** 2;
+    const strip = (c: RGB, hi: (q: number) => number, lo: (q: number) => number, dz: number) => tube(bd, Array.from({ length: M + 1 }, (_, i) => { const q = (i / M) * 2 - 1, x = q * W, a = hi(q), b = lo(q); return { c: head(x, cy(x) + (a + b) / 2, zAt(x) + dz), t: new V3(1, 0, 0), front, rx: Math.max(0.0006, (a - b) / 2) * HEAD * s, rz: 0.0042 * HEAD * s, b0: X.mouth, b1: X.mouth, w1: 0, color: () => c }; }), 8, true, true);
+    strip(mouth, (q) => 0.0055 * (1 - q * q) ** 0.5 + 0.0012, (q) => -0.0235 * (1 - q * q) ** 0.6 - 0.0012, 0);
+    strip([0.9, 0.88, 0.84], (q) => 0.0028 * (1 - q * q) ** 0.5, (q) => -0.0085 * (1 - q * q) ** 0.6, 0.0022);
+    strip(lin(ap.lip), (q) => -0.0185 * (1 - q * q) ** 0.6, (q) => -0.0255 * (1 - q * q) ** 0.6 - 0.0006, 0.0012);
+  } else if (grin === 'wide') for (let i = -4; i < 4; i++) {
+    const pt = (k: number) => head(k * 0.0145, -0.114 + 0.00105 * k * k, 0.1665 - 0.00062 * k * k), r = (k: number) => 0.0052 - Math.abs(k) * 0.0004;
+    lathe(X.mouth, pt(i), pt(i + 1), mouth, [[0, r(i)], [1, r(i + 1)]], 7);
+    if (i === 3) for (const d of [-1, 1]) oval(X.mouth, head(d * 0.0635, -0.097, 0.154), 0.005, 0.0085, 0.004, shade(skin, 0.72), 8);
+  } else for (let i = -3; i < 3; i++) {
     const pt = (k: number) => head(k * 0.0135, -0.113 + 0.0012 * k * k, 0.1665 - 0.0007 * k * k);
     lathe(X.mouth, pt(i), pt(i + 1), mouth, [[0, 0.0045 - Math.abs(i) * 0.0003], [1, 0.0045 - Math.abs(i + 1) * 0.0003]], 7);
   }
-  if (ap.facialHair === 'beard' || ap.facialHair === 'stubble') {
-    const full = ap.facialHair === 'beard', bc = full ? shade(hair, 0.92) : mix(skin, hair, 0.34), g = full ? 0.011 : 0.0035;
+  if (ap.facialHair === 'beard') {
+    const full = true, bc = shade(hair, 0.92), g = 0.013;
     oval(B.head, head(0, -0.128, 0.03), jawW + g, 0.092, 0.137 + g * 0.6, bc, 20);
     for (const d of [-1, 1]) oval(B.head, head(d * 0.158, -0.062, 0.03), 0.03 + g, 0.07, 0.042, bc, 12, d * 0.24);
     // clear skin around the mouth
     if (full) { oval(B.head, head(0, -0.106, 0.146), 0.052, 0.024, 0.027, skin, 14); for (const d of [-1, 1]) oval(B.head, head(d * 0.029, -0.086, 0.174), 0.009, 0.031, 0.009, bc, 10, d * 1.25); }
   } else if (ap.facialHair === 'moustache') for (const d of [-1, 1]) oval(B.head, head(d * 0.029, -0.086, 0.178), 0.011, 0.034, 0.011, hair, 10, d * 1.3);
   if (ap.glasses) {
-    const rim: RGB = ap.seed % 3 ? [0.03, 0.028, 0.03] : [0.3, 0.17, 0.07];
+    const wire = ap.frames === 'wire', bold = ap.frames === 'bold', rx = wire ? 0.05 : bold ? 0.053 : 0.046, ry = wire ? 0.047 : bold ? 0.043 : 0.041, th = wire ? 0.0032 : bold ? 0.0088 : 0.0052;
+    const rim: RGB = wire ? [0.06, 0.055, 0.055] : bold ? [0.022, 0.018, 0.016] : ap.seed % 3 ? [0.03, 0.028, 0.03] : [0.3, 0.17, 0.07];
     for (const d of [-1, 1]) {
-      const N = 14, c0 = head(d * 0.073, -0.016, 0.196);
-      const pt = (k: number) => { const a = (k / N) * Math.PI * 2; return new V3(c0.x + Math.cos(a) * 0.046 * HEAD * s, c0.y + Math.sin(a) * 0.041 * HEAD * s, c0.z - Math.abs(Math.cos(a)) * 0.004 * s); };
-      for (let k = 0; k < N; k++) lathe(B.head, pt(k), pt(k + 1), rim, [[-0.06, 0.0052], [1.06, 0.0052]], 5);
-      lathe(B.head, head(d * 0.119, -0.012, 0.19), head(d * 0.2, -0.006, 0.01), rim, [[0, 0.0055], [1, 0.0055]], 5);
+      const N = wire || bold ? 26 : 16, c0 = head(d * (bold ? 0.079 : 0.073), -0.016, 0.196);
+      const pt = (k: number) => { const a = (k / N) * Math.PI * 2; const sq = bold ? 0.72 : 1, cx = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** sq, sy = Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** sq; return new V3(c0.x + cx * rx * (bold && sy < 0 ? 1 + sy * 0.12 : 1) * HEAD * s, c0.y + sy * ry * HEAD * s, c0.z - Math.abs(Math.cos(a)) * 0.004 * s); };
+      tube(bd, Array.from({ length: N + 1 }, (_, k) => { const c = pt(k); return { c, t: V3.sub(pt(k + 1), pt(k - 1)).normalize(), front, rx: th * HEAD * s, rz: th * HEAD * s * (bold ? 1.25 : 1), b0: B.head, b1: B.head, w1: 0, color: () => rim }; }), 7, false, false);
+      lathe(B.head, head(d * (0.073 + rx), bold ? 0.006 : -0.012, 0.19), head(d * 0.2, -0.006, 0.01), rim, [[0, th * 1.05], [1, th * 0.9]], 5);
     }
-    lathe(B.head, head(-0.028, -0.008, 0.2), head(0.028, -0.008, 0.2), rim, [[0, 0.005], [1, 0.005]], 5);
+    lathe(B.head, head(-0.028, -0.004, 0.2), head(0.028, -0.004, 0.2), rim, [[0, th * 0.95], [1, th * 0.95]], 5);
   }
   // ---------------- hair and headwear
   const hw = ap.exact ? ap.headwear : ap.headwear !== 'none' ? ap.headwear : ap.seed % 11 === 0 ? 'cap' : ap.seed % 13 === 0 ? 'beanie' : ap.seed % 9 === 0 ? 'helmet' : 'none';
   const covered = hw === 'beanie' || hw === 'cap' || hw === 'helmet', style = ap.hairStyle, h2 = shade(hair, 1.14);
   if (style === 'buzz') oval(B.head, head(0, 0.034, -0.02), 0.2045, 0.196, 0.192, mix(hair, skin, 0.18), 24);
-  else if (style !== 'bald') {
+  else if (style === 'swept') {
+    // short and a little wavy, brushed up off a high forehead
+    oval(B.head, head(0, 0.03, -0.068), 0.2085, 0.186, 0.15, hair, 22);
+    oval(B.head, head(0, 0.122, -0.046), 0.198, 0.112, 0.176, hair, 24);
+    for (const d of [-1, 1]) { oval(B.head, head(0.182 * d, 0.058, 0.028), 0.026, 0.072, 0.05, hair, 12, -d * 0.14); oval(B.head, head(0.15 * d, 0.122, 0.052), 0.046, 0.06, 0.058, hair, 12, d * 0.5); }
+    for (let i = 0; i < 9; i++) { const q = i - 4; oval(B.head, head(q * 0.029, 0.188 - Math.abs(q) * 0.0075 + Math.sin(i * 2.1) * 0.006, 0.084 - Math.abs(q) * 0.006 + Math.cos(i * 1.7) * 0.006), 0.026, 0.048, 0.034, i % 2 ? h2 : hair, 10, -0.75 + Math.sin(i * 1.4) * 0.22); }
+    for (let i = 0; i < 8; i++) { const q = i - 3.5; oval(B.head, head(q * 0.036, 0.214 - Math.abs(q) * 0.011, 0.02 + Math.sin(i * 2.7) * 0.016), 0.03, 0.05, 0.034, i % 2 ? hair : h2, 10, -0.95 + Math.sin(i) * 0.3); }
+  } else if (style !== 'bald') {
     const lengthy = ['bob', 'long', 'curly'].includes(style), tied = ['bun', 'ponytail', 'braid'].includes(style);
     // back of the head
     oval(B.head, head(0, 0.02, -0.07), 0.211, covered ? 0.168 : 0.19, 0.15, hair, 20);
@@ -509,7 +603,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
       // swept back and tied
       if (!covered) for (const d of [-1, 1]) oval(B.head, head(d * 0.078, 0.134, 0.106), 0.05, 0.096, 0.05, d > 0 ? h2 : hair, 12, d * 1.15);
       const tie = accent;
-      if (style === 'bun') { oval(B.head, head(0, covered ? -0.03 : 0.12, -0.205), 0.074, 0.074, 0.07, h2, 14); oval(B.head, head(0, covered ? -0.02 : 0.108, -0.172), 0.05, 0.05, 0.03, tie, 12); }
+      if (style === 'bun') { oval(B.head, head(0, covered ? -0.03 : 0.12, -0.205), 0.074, 0.074, 0.07, h2, 14); oval(B.head, head(0, covered ? -0.022 : 0.1, -0.176), 0.043, 0.043, 0.022, tie, 12); }
       else {
         const y0 = covered ? -0.02 : 0.085, n = style === 'braid' ? 7 : 5;
         oval(B.head, head(0, y0, -0.212), 0.037, 0.037, 0.028, tie, 12);
@@ -547,12 +641,14 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   // sort every point into skin, hair, hard or cloth, so each can take the light its own way
   const n = positions.length / 3, rest = new Float32Array(n * 3), kind = new Float32Array(n * 4), hard = new Uint8Array(n);
   for (const i of bd.shoe) hard[i] = 1;
+  const gloss = new Float32Array(n); for (const [a, b, v] of coats) gloss.fill(v, a, b);
   const like = (i: number, c: RGB, tol: number) => { const r = [0, 1, 2].map((k) => bd.col[i * 4 + k] / Math.max(1e-3, c[k])), m = (r[0] + r[1] + r[2]) / 3; return m > 0.35 && m < 1.6 && r.every((q) => Math.abs(q / m - 1) < tol); };
   for (let i = 0; i < n; i++) {
     const b = bd.bi[i * 4], onHead = b === B.head || b >= X.eyes, o = onHead ? face : null;
     for (let k = 0; k < 3; k++) rest[i * 3 + k] = (positions[i * 3 + k] - (o ? (k === 0 ? o.x : k === 1 ? o.y : o.z) : 0)) / s;
     const l = bd.col[i * 4] + bd.col[i * 4 + 1] + bd.col[i * 4 + 2], w = i * 4;
-    if (hard[i] || like(i, rubber, 0.08) || (onHead && (like(i, ink, 0.08) || l > 2.5))) kind[w + 2] = 1;
+    if (gloss[i]) kind[w + 2] = gloss[i];
+    else if (hard[i] || like(i, rubber, 0.08) || (onHead && (like(i, ink, 0.08) || l > 2.5))) kind[w + 2] = 1;
     else if (like(i, skin, onHead ? 0.16 : 0.03)) kind[w] = 1;
     else if (onHead && like(i, hair, 0.16)) kind[w + 1] = 1;
     kind[w + 3] = onHead ? 1 : 0;
@@ -622,12 +718,13 @@ export function computeNormals(p: Float32Array, idx: Uint32Array, n: Float32Arra
 }
 
 /** Recolour shoes: climbing shoes (tight, bright) or street shoes. */
-export function shoeColors(geo: HumanGeometry, colors: Float32Array, upper: RGB, sole: RGB) {
-  const u = lin(upper),
-    so = lin(sole);
+export function shoeColors(geo: HumanGeometry, colors: Float32Array, upper: RGB, sole: RGB, climbing = false) {
+  // street shoes get a pale sole, laces and a toe cap; climbing shoes are dark rubber and straps
+  const u = lin(upper), so = lin(sole), dark = u[0] + u[1] + u[2] < 0.2, street = !climbing, pale: RGB = dark ? [0.62, 0.6, 0.55] : [0.76, 0.74, 0.69];
+  const paint: RGB[] = street ? [u, pale, shade(u, 0.72), pale, shade(u, 0.55)] : [u, so, so, so, shade(u, 0.6)];
   for (let k = 0; k < geo.shoeVerts.length; k++) {
     const i = geo.shoeVerts[k];
-    const c = geo.shoeSoleMask[k] ? so : u;
+    const c = paint[geo.shoeSoleMask[k]];
     colors[i * 4] = c[0];
     colors[i * 4 + 1] = c[1];
     colors[i * 4 + 2] = c[2];

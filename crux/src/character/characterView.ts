@@ -76,7 +76,7 @@ export class CharacterView {
   ability = 0.5;
   outlined = false;
   /** wearing swimming things */
-  swim = false;
+  swim = false; outdoors = false;
 
   constructor(private scene: Scene, ap: Appearance, private id: number, private shadow?: ShadowGenerator) {
     this.ap = ap;
@@ -165,7 +165,7 @@ export class CharacterView {
   update(dt: number, a: Agent, world: CharacterWorld, lod: number) {
     if (this.shoes !== a.shoes) {
       this.shoes = a.shoes;
-      shoeColors(this.geo, this.geo.colors, a.shoes === 'street' ? this.ap.streetShoe : this.ap.climbShoe, [0.16, 0.17, 0.19]);
+      shoeColors(this.geo, this.geo.colors, a.shoes === 'street' ? this.ap.streetShoe : this.ap.climbShoe, [0.16, 0.17, 0.19], a.shoes !== 'street');
       this.skin.updateVerticesData(VertexBuffer.ColorKind, this.geo.colors);
     }
     const onWall = a.anim === 'climb' && !!a.climb;

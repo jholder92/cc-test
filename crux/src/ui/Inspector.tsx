@@ -1,3 +1,5 @@
+import { FRIENDS } from '../sim/friends';
+import { NameBox } from './NameBox';
 import { BRANDS, OWN_LABEL } from '../content/brands';
 import { rangeOf } from '../sim/sponsors';
 import { markUrl } from '../world/logos';
@@ -73,8 +75,8 @@ function AgentInspector({ ctx, id }: { ctx: Ctx; id: number }) {
     <div className="ihead">
       <div className="avatar" style={{ background: p.membership !== 'none' ? 'var(--s1)' : 'var(--s3)' }}>{initials(p.name)}</div>
       <div className="col" style={{ gap: 2 }}>
-        <h3>{p.name}</h3>
-        <span className="muted">{p.age} · {KIND[p.kind] ?? p.kind} · {MEMBERSHIP[p.membership]}</span>
+        {p.friend ? <><NameBox key={p.id} id={p.friend} st={sim.st} /><span className="muted">Your friend · {MEMBERSHIP[p.membership]}</span></> : <><h3>{p.name}</h3>
+        <span className="muted">{p.age} · {KIND[p.kind] ?? p.kind} · {MEMBERSHIP[p.membership]}</span></>}
       </div>
     </div>
     <div className="ibody">
@@ -92,6 +94,7 @@ function AgentInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         <StatLine label="Toilet" v={v.bladder} color="var(--s2)" />
       </>}
       <StatLine label="Loyalty" v={p.loyalty} color="var(--s3)" />
+      {p.friend && <div className="thought" style={{ fontStyle: 'normal', borderLeft: '3px solid var(--accent)' }}>{FRIENDS.find((f) => f.id === p.friend)!.about}</div>}
       {face && <div className="thought" style={{ fontStyle: 'normal', borderLeft: '3px solid var(--accent-2)' }}>{face.line}</div>}
       {v?.craves?.length ? <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}><span className="muted">Wants</span>{v.craves.map((c: string) => <button key={c} className="btn small" title={CRAVING_BY_ID[c].fix} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => answerWant(ctx, c)}><WantIcon id={c} />{CRAVING_BY_ID[c].name}</button>)}</div> : null}
       {thoughts.slice(-3).reverse().map((t, i) => <div key={i} className="thought">“{t}”</div>)}

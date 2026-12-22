@@ -10,6 +10,7 @@ import { OBJ_BY_ID } from '../content/objects';
 import { RNG, clamp, dampAngle } from '../util/math';
 import { customerLife, staffLife } from './behaviours';
 import { Footfall } from './footfall';
+import { keepBack } from './pace';
 import { startDay, endDay, minuteTick, type Arrival } from './daily';
 import { stepEvent } from './events';
 import type { Route } from '../climbing/routes';
@@ -118,6 +119,8 @@ export class Sim {
   /** what the speakers just said; n goes up each time */
   tannoy: { text: string; n: number } | null = null;
   nextTannoy = 0; closing = -1;
+  /** pacing (see pace.ts): when something was last said, and when each sort of moment may come round again */
+  lastNews = -999; nextNews = 0; momentAt = new Map<string, number>(); dayTop = -1; night = false;
   /** somewhere to throw confetti; n goes up each time */
   party: { x: number; z: number; n: number } | null = null;
   private hash = new Map<number, number[]>();
@@ -163,7 +166,9 @@ export class Sim {
 
   // ---------------------------------------------------------------- messages
   notify(kind: GameMessage['kind'], title: string, body: string, focus?: { x: number; z: number }) {
+    if (keepBack(this, { kind, title, body, focus })) return;
     const m: GameMessage = { id: this.st.nextId++, day: this.st.day, minute: Math.floor(this.st.minute), kind, title, body, focus };
+    this.lastNews = this.st.day * 1440 + this.st.minute;
     this.st.messages.push(m);
     if (this.st.messages.length > 120) this.st.messages.splice(0, this.st.messages.length - 120);
     for (const l of this.listeners) l.message?.(m);
@@ -331,7 +336,7 @@ export class Sim {
     if (!this.dayEnded && st.minute >= DAY_CLOSE + 8 && (this.agents.length === 0 || st.minute >= DAY_CLOSE + 70)) {
       for (const a of [...this.agents]) this.removeAgent(a);
       this.dayEnded = true;
-      endDay(this);
+      this.night = true; endDay(this); this.night = false;
       for (const l of this.listeners) l.dayEnd?.(st.day - 1);
       st.minute = DAY_OPEN - 25;
       this.dayEnded = false;

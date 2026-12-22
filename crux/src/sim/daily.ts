@@ -15,6 +15,7 @@ import { bandOf } from '../climbing/grades';
 import { gymCapacity } from './behaviours';
 import { launchEvent } from './events';
 import { dailyProgress } from './progress';
+import { paceTick, planDay } from './pace';
 import { bondMorale, town, townDaily, townDemand, townTick } from './town';
 import { wallLanes, settingCost, setWall } from './setting';
 import { RNG } from '../util/math';
@@ -81,7 +82,7 @@ export function scheduleArrivals(sim: Sim, from: number) {
   const frac = clamp((DAY_CLOSE - 60 - from) / (DAY_CLOSE - 60 - DAY_OPEN), 0, 1);
   // members
   for (const p of st.people) {
-    if (p.membership === 'none') continue;
+    if (p.membership === 'none' || p.friend) continue;
     let prob = (p.visitsPerWeek / 7) * (isWeekend(st.day) ? 1.2 : 0.95) * clamp(0.55 + p.satisfaction * 0.6, 0.4, 1.2) * frac;
     if (p.membership === 'offpeak') prob *= 0.9;
     if (st.day - p.lastVisit < 1) prob *= 0.35;
@@ -91,11 +92,19 @@ export function scheduleArrivals(sim: Sim, from: number) {
     if (m < 0) continue;
     out.push({ minute: m, people: [{ p, visit: newVisit(sim, p, m) }] });
   }
+  // your two friends: first through the door on day one, and most days after that
+  const pals = st.people.filter((p) => p.friend);
+  if (pals.length && (st.day < 2 || (town(st).lamb ?? -1) >= st.day || st.flags.friends1 === 1 || rng.chance(0.85))) {
+    const m = st.day === 0 ? from + 3 : st.day === 1 ? Math.max(from, 15.6 * 60) : Math.max(from + 5, Math.min(DAY_CLOSE - 210, sampleMinute(rng, st.day, from)));
+    if (m < DAY_CLOSE - 60) st.flags.friends1 = 2;
+    if (m < DAY_CLOSE - 60) out.push({ minute: m, people: pals.map((p) => ({ p, visit: newVisit(sim, p, m, { budget: 230 }) })) });
+  }
   // casual visitors (returning or new), in groups
-  let n = Math.round(dm.casual * frac * rng.range(0.85, 1.15));
+  const opening = st.day === 0 && from < 9 * 60; // the first morning draws a small crowd
+  let n = Math.round(dm.casual * frac * rng.range(0.85, 1.15) * (opening ? 1.25 : 1));
   const pool = st.people.filter((p) => p.membership === 'none' && !p.lapsed && p.kind !== 'class' && st.day - p.lastVisit > 2);
   while (n > 0) {
-    const m = sampleMinute(rng, st.day, from);
+    const m = opening && rng.chance(0.4) ? from + rng.range(8, 170) : sampleMinute(rng, st.day, from);
     if (m < 0) break;
     const groupKind = rng.weighted(['solo', 'friends', 'family', 'beginners'], [3, 3, isWeekend(st.day) ? 2.2 : 0.8, 1.2]);
     const people: { p: Person; visit: Visit }[] = [];
@@ -179,6 +188,7 @@ export function startDay(sim: Sim, resume: boolean) {
     if (sim.agents.some((a) => a.staffId === s.id)) continue;
     sim.spawnStaff(s);
   }
+  if (!resume || st.flags.planned !== st.day) { st.flags.planned = st.day; planDay(sim); }
   sim.arrivals = scheduleArrivals(sim, Math.max(DAY_OPEN, st.minute));
   // a party that was here when the game was saved comes back through the door
   const ch = town(st).challenge; if (resume && ch?.status === 'running') { ch.status = 'booked'; ch.done = 0; ch.minute = st.minute + 2; }
@@ -195,7 +205,7 @@ function avgAge(st: GameState, w: { routes: { setDay: number }[] }) {
 /** Called once per game minute. */
 export function minuteTick(sim: Sim) {
   const st = sim.st;
-  townTick(sim);
+  townTick(sim); paceTick(sim);
   const m = st.minute;
   const wd = weekday(st.day);
   // classes start ~20 minutes before their slot
@@ -300,7 +310,7 @@ export function endDay(sim: Sim) {
     const sF = 1 + 4 * Math.max(0, 0.66 - p.satisfaction) - Math.max(0, p.satisfaction - 0.75);
     const absent = st.day - p.lastVisit > 21 ? 2.2 : 1;
     let pc = 0.0022 * priceF * sF * absent * (1 + st.competitorPressure) * (1.2 - p.loyalty * 0.5) * (sim.has('r_membership') ? 0.8 : 1) * (sim.has('r_social') ? 0.9 : 1);
-    if (sim.rng.next() < pc) {
+    if (!p.friend && sim.rng.next() < pc) {
       p.membership = 'none'; p.lapsed = p.satisfaction < 0.55; t.cancellations++;
       if (sim.rng.chance(0.35)) p.thoughts.unshift(p.satisfaction < 0.55 ? 'Cancelled — the gym wasn\'t worth it.' : priceF > 1.3 ? 'Cancelled — membership is too expensive.' : 'Cancelled — moving on.');
       pc = 0;

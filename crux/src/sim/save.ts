@@ -1,5 +1,6 @@
 // Persistent saves in localStorage (compressed via a compact JSON form of
 // routes) with an autosave slot and manual slots.
+import { addFriends } from './friends';
 import type { GameState } from './types';
 import { SAVE_VERSION, leadChance } from './create';
 import { GYM_GRADES, gradeGives } from '../content/growth';
@@ -40,6 +41,8 @@ export function migrate(st: any): GameState {
     for (const w of st.walls ?? []) if (['l_feature', 'r_vertical', 'r_slab', 't_campus', 't_board', 't_kilter', 't_spray'].includes(w.type)) setWall(st, w, null, new RNG(w.id * 77 + 5));
     st.flags.walls3 = 1;
   }
+  // your two friends join any gym that was started before they turned up
+  if (!st.flags.friends1) { addFriends(st, new RNG(st.seed + 91)); st.flags.friends1 = 1; }
   st.version = SAVE_VERSION;
   return st as GameState;
 }

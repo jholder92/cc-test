@@ -95,6 +95,8 @@ export interface Person {
   sends: number;
   canLead: boolean;
   belayCert: boolean;
+  /** one of your two friends (see friends.ts) */
+  friend?: 'puffer' | 'flight';
 }
 
 export interface LedgerDay {
@@ -243,6 +245,8 @@ export interface GameState {
   counters: Record<string, number>;
   history: { members: number[]; rep: number[]; money: number[] };
   flags: Record<string, number>;
+  /** first steps still to do, and overnight news waiting to be told (see pace.ts) */
+  steps?: string[]; news?: Pick<GameMessage, 'kind' | 'title' | 'body' | 'focus'>[];
   /** weather, rivals, challenges, regulars and the rest (see sim/town.ts) */
   town?: TownState;
 }

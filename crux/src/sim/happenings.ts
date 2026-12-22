@@ -1,5 +1,7 @@
 // Small, silly things that happen to people who run climbing gyms. Each one is a decision with
 // a price or a pay-off; none of them can sink you.
+import { friend, friendName } from './friends';
+import { entrancePoints } from './layout';
 import type { Sim } from './sim';
 import type { Dilemma } from './types';
 import { BRAND_BY_ID, NEWS } from '../content/brands';
@@ -22,6 +24,40 @@ const member = (s: Sim) => { const l = s.st.people.filter((p) => p.membership !=
 const gbp = (n: number) => `£${n.toLocaleString()}`;
 
 export const HAPPENINGS: Happening[] = [
+  {
+    id: 'lamb', weight: (s) => (friend(s.st, 'puffer') && !((town(s.st).lamb ?? -1) >= s.st.day) ? 1 : 0),
+    make: (s) => { const n = friendName(s.st, 'puffer'); return { title: `${n} has been followed in by a lamb`, body: `It’s very small and completely in love. ${n} says it was just standing there. It’s wearing no shoes at all, which technically breaks your rules.`, options: [
+      { label: 'It can stay until tomorrow', effect: 'stay', detail: 'Free. There will be photos, and possibly hay.' },
+      { label: 'Give it a job', effect: 'job', detail: '£60 for the smallest lanyard you can buy. It stays four days.' },
+      { label: 'Ring the farm', effect: 'farm', detail: '+£80, a thank-you and a jar of chutney' },
+    ] }; },
+    answer: (s, how) => {
+      const n = friendName(s.st, 'puffer');
+      if (how === 'farm') { s.income('Events', 80); rep(s, 0.02); s.notify('good', 'The lamb is home safe', `The farmer sent chutney. ${n} is pretending to have something in both eyes.`); return; }
+      if (how === 'job') s.expense('Marketing', 60);
+      const d = how === 'job' ? 4 : 2; town(s.st).lamb = s.st.day + d - 1; s.st.floorDirt = clamp(s.st.floorDirt + 0.02, 0, 1); mod(s, 'lamb', 'There’s a lamb', d + 1, how === 'job' ? 1.14 : 1.1);
+      s.notify('good', how === 'job' ? 'Meet your new Head of Morale' : 'The lamb is staying', `It follows ${n} everywhere and waits at the edge of the mat while they climb.`);
+      post(s, { who: n, pid: friend(s.st, 'puffer')?.id, text: 'I went out for milk and now I have a lamb. Everyone at the gym is being very calm about it.', tone: 1, likes: 214 });
+    },
+  },
+  {
+    id: 'paella', weight: (s) => (friend(s.st, 'flight') ? 0.9 : 0),
+    make: (s) => { const n = friendName(s.st, 'flight'); return { title: `${n} has brought a very large pan`, body: `It’s a metre across and there are prawns. ${n} would like to set it up outside the door and cook paella for the whole gym, and is already holding the spoon.`, options: [
+      { label: 'Light the burner, it’s on us', effect: 'free', detail: '£140. Everybody eats, and everybody tells somebody.' },
+      { label: 'Sell it by the plate', effect: 'sell', detail: '+£240 or so, depending on who’s in' },
+      { label: 'Could it be sandwiches?', effect: 'no', detail: `Free. ${n} will be brave about it.` },
+    ] }; },
+    answer: (s, how) => {
+      const n = friendName(s.st, 'flight'), who = friend(s.st, 'flight')?.id;
+      if (how === 'no') { s.notify('info', 'There were sandwiches', `They were good sandwiches. ${n} cut them into the shape of prawns.`); return; }
+      town(s.st).paella = s.st.day; const ep = entrancePoints(s.st); let ate = 0;
+      for (const a of s.agents) { const v = (a.ai as any).visit; if (a.kind !== 'customer' || !v) continue; ate++; v.hunger = 0; v.energy = Math.min(1, v.energy + 0.25); v.sat.food = Math.min(0.3, (v.sat.food ?? 0) + (how === 'free' ? 0.12 : 0.06)); if (!a.climb) { a.bubble = 'love'; a.bubbleT = 6; } }
+      if (how === 'free') { s.expense('Stock', 140); rep(s, 0.05); mod(s, 'paella', 'That paella', 5, 1.12); } else { s.income('Café', 180 + ate * 9); rep(s, 0.02); }
+      s.party = { x: ep.inside.x - ep.normal.x, z: ep.inside.z - ep.normal.z, n: (s.party?.n ?? 0) + 1 };
+      s.notify('good', `Lunch for ${Math.max(2, ate)} is served`, how === 'free' ? `${n} counted the prawns out personally. People you’ve never met are asking when you do this again.` : 'It sold out in eleven minutes. Somebody has asked to buy the pan.', { x: ep.outside.x, z: ep.outside.z });
+      post(s, { who: n, pid: who, text: 'THE PAN. THE PRAWNS. I cannot stress enough how big the pan was.', tone: 1, likes: 482 });
+    },
+  },
   {
     id: 'pit', weight: (s) => (landing(s, 'pit') ? 1.6 : 0),
     make: () => ({ title: 'Something is ringing in the foam pit', body: 'It has been ringing since Tuesday. Nobody has emptied the pit since it was built, and the cubes have started to have a sort of confidence about them.', options: [
@@ -253,4 +289,4 @@ export const HAPPENINGS: Happening[] = [
   },
 ];
 export const HAPPENING_BY_ID: Record<string, Happening> = Object.fromEntries(HAPPENINGS.map((h) => [h.id, h]));
-export function happeningsDaily(sim: Sim) { const t = town(sim.st); if (t.penguin !== undefined && t.penguin <= sim.st.day) { t.penguin = undefined; sim.notify('info', 'The penguin has gone home', 'It left the lanyard folded neatly on the desk, and a fish.'); } }
+export function happeningsDaily(sim: Sim) { const t = town(sim.st); if (t.lamb !== undefined && t.lamb <= sim.st.day) { t.lamb = undefined; sim.notify('info', 'The lamb has gone back to the farm', `${friendName(sim.st, 'puffer')} walked it home. There is a small woolly gap in everyone’s day.`); } if (t.penguin !== undefined && t.penguin <= sim.st.day) { t.penguin = undefined; sim.notify('info', 'The penguin has gone home', 'It left the lanyard folded neatly on the desk, and a fish.'); } }

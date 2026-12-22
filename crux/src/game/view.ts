@@ -20,11 +20,12 @@ import { createMaterials, type MatLib } from '../engine/materials';
 import { Ropes } from '../world/ropes';
 import { Effects } from '../world/fx';
 import { EventDressing } from '../world/eventDressing';
+import { Occasions } from '../world/occasions';
 import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
 import { PropRenderer, clutter } from '../world/props';
 import { CharacterView } from '../character/characterView';
-import { generateAppearance, guestAppearance, swimwear } from '../character/appearance';
+import { friendAppearance, generateAppearance, guestAppearance, swimwear } from '../character/appearance';
 import type { Sim } from '../sim/sim';
 import { GROUND_PHASES, type Agent } from '../sim/agentTypes';
 import type { ClimbSession } from '../sim/agentTypes';
@@ -45,6 +46,9 @@ export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: nu
 export interface Ghost { kind: 'object' | 'wall'; type: string; x: number; z: number; rot: number; width?: number; moveId?: number }
 
 const HERO_TILT = 1.2;
+
+/** still dressed for the street: jackets come off with the shoes */
+const outdoors = (a: Agent) => !!(a.ai as any).person?.friend && a.shoes === 'street' && !a.climb;
 
 export class GameView {
   engine!: AbstractEngine;
@@ -68,7 +72,7 @@ export class GameView {
   private stockSeen = -1;
   ropes!: Ropes;
   fx!: Effects;
-  private dressing!: EventDressing;
+  private dressing!: EventDressing; occasions!: Occasions;
   private fxSeen = new Map<number, string>();
   private partySeen = new WeakMap<object, number>();
   /** soft contact shadow under every grounded person (one thin-instanced draw) */
@@ -114,6 +118,7 @@ export class GameView {
     this.fx = new Effects(scene);
     this.heat = new HeatMap(scene); this.falling = new Falling(scene); this.leak = new LeakView(scene, this.rig.shadow);
     this.dressing = new EventDressing(scene, this.mats, this.rig.shadow);
+    this.occasions = new Occasions(scene, this.mats, this.rig.shadow, (x, y, z) => this.fx.puff(x, y, z, 3, 0.25, 0.7));
     this.walls.brandFor = (id) => wallBrands(this.sim.st).get(id) ?? null;
     this.walls.onHit = (kind, x, y, z, k) => { if (kind === 'pool') this.fx.splash(x, y, z, k); else if (kind === 'pit') this.fx.puff(x, y + 0.2, z, 10, 0.8, 0.4); };
     this.props.busy = (id, spot = 0) => { const o = this.sim.st.objects.find((q) => q.id === id), who = o && this.sim.reservations.get(this.sim.spotKey(o, spot)), a = who !== undefined ? this.sim.byId.get(who) : undefined; return !!a && (a.anim === 'tread' || a.anim === 'ring' || !!a.curtain); };
@@ -138,7 +143,7 @@ export class GameView {
     this.sim = sim;
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
-    this.dressing?.dispose();
+    this.dressing?.dispose(); this.occasions?.reset();
     this.layoutSeen = -1; this.routeSeen = -1; this.litSeen = ''; this.props.reset(); this.walls.reset(); this.building.dressing.reset();
     const st = sim.st;
     this.measure();
@@ -231,6 +236,7 @@ export class GameView {
     const step = dt * (sim.paused ? 0 : sim.speed);
     this.updateRopes(step);
     this.updateEffects(step);
+    this.occasions.step(step, sim);
     this.dressing.update(sim, step, (id) => { const v = this.views.get(id); return v && v.root.isEnabled() ? v.pelvisWorld(new V3()) : null; });
     this.updateGhost();
     this.updateSelection();
@@ -279,7 +285,7 @@ export class GameView {
     for (const a of sim.agents) {
       seen.add(a.id);
       let v = this.views.get(a.id);
-      if (v && v.swim !== !!a.swim) { v.dispose(); this.views.delete(a.id); v = undefined; } // back out of the cubicle in something else
+      if (v && (v.swim !== !!a.swim || v.outdoors !== outdoors(a))) { v.dispose(); this.views.delete(a.id); v = undefined; } // back out of the cubicle in something else
       if (!v) {
         if (this.createdThisFrame >= 3) continue;
         const nv = this.makeView(a);
@@ -342,11 +348,11 @@ export class GameView {
     else if (ai.staff) ap = ai.staff.appearance ?? generateAppearance(ai.staff.id * 13 + 5, { staffColor: ROLE_BY_ID[ai.staff.role].color });
     else {
       const p = ai.person;
-      ap = generateAppearance(p.appearanceSeed, { female: p.female, age: p.age });
+      ap = p.friend ? friendAppearance(p.friend, outdoors(a)) : generateAppearance(p.appearanceSeed, { female: p.female, age: p.age });
     }
     if (a.swim) ap = swimwear(ap);
     const v = new CharacterView(this.rig.scene, ap, a.id, this.rig.shadow);
-    v.swim = !!a.swim;
+    v.swim = !!a.swim; v.outdoors = outdoors(a);
     v.ability = ai.person ? Math.min(1, ai.person.ability / 12) : 0.6;
     void sim;
     return v;

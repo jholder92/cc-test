@@ -44,7 +44,7 @@ export interface TownState {
   roof?: { patched?: boolean; sound: number };
   /** the plastic-holds protest, the nature channel, and the day the holds went plant-based */
   protest?: { minute: number; until: number; on?: number; told?: boolean; convert?: boolean }; quiet?: number; plant?: number;
-  sponsors?: SponsorState; /** the penguin goes home on this day */ penguin?: number;
+  sponsors?: SponsorState; /** the penguin goes home on this day */ penguin?: number; /** the lamb stays until this day; lunch is outside on this one */ lamb?: number; paella?: number;
   tv?: { day: number; fee: number; on?: boolean; done?: boolean };
 }
 
@@ -179,7 +179,7 @@ export function replyTo(sim: Sim, id: number): Result {
   if (!p) return { ok: false, reason: 'They’ve moved away' };
   if (!sim.canAfford(REPLY_COST)) return { ok: false, reason: 'Not enough money' };
   sim.expense('Goodwill', REPLY_COST);
-  f.replied = true; p.satisfaction = clamp(p.satisfaction + 0.2, 0, 1); p.lapsed = false; p.loyalty = clamp(p.loyalty + 0.1, 0, 1);
+  f.replied = true; sim.count('replies'); p.satisfaction = clamp(p.satisfaction + 0.2, 0, 1); p.lapsed = false; p.loyalty = clamp(p.loyalty + 0.1, 0, 1);
   return { ok: true };
 }
 

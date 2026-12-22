@@ -114,6 +114,7 @@ export function createMaterials(scene: Scene): MatLib {
   photo('cladding', 'cladding', { scale: 0.5, rough: 0.8, metal: 0.55, env: 0.7, tint: new Color3(0.72, 0.76, 0.8) });
   photo('brickPaint', 'paintbrick', { scale: 1, rough: 1, env: 0.35, tint: new Color3(1.12, 1.11, 1.08) });
   mk('glassDark', { color: new Color3(0.08, 0.1, 0.12), rough: 0.1, metal: 0.3, env: 1 });
+  photo('dado', 'plaster', { scale: 0.5, rough: 0.72, env: 0.6, tint: new Color3(0.3, 0.52, 0.53), bump: 0.4 });
   photo('plaster', 'plaster', { scale: 0.5, rough: 1, env: 0.4, tint: new Color3(1.55, 1.53, 1.48), bump: 0.5 });
   mk('steel', { color: new Color3(0.16, 0.17, 0.19), rough: 0.4, metal: 0.85, env: 0.9 });
   mk('duct', { color: new Color3(0.5, 0.52, 0.54), rough: 0.46, metal: 0.35, env: 0.8 });
@@ -182,7 +183,7 @@ export function createMaterials(scene: Scene): MatLib {
   // ---- how each surface wears and shines beyond its texture
   const wear: [string, Parameters<typeof finishOf>[1]][] = [
     ['floor_concrete', { macro: 0.24, polish: 1, coat: 0.55 }], ['floor_wood', { macro: 0.16, polish: 0.8, coat: 0.3 }], ['floor_tile', { polish: 0.9, coat: 0.3 }], ['floor_spa', { polish: 0.9, coat: 0.5, macro: 0.12 }], ['floor_rubber', { macro: 0.2 }], ['floor_carpet', { macro: 0.16 }],
-    ['stock', { macro: 0.26 }], ['brick', { macro: 0.25 }], ['mat', { macro: 0.16, polish: 0.35 }], ['plaster', { macro: 0.12 }], ['slate', { sky: 0.9, macro: 0.4, polish: 0.4 }],
+    ['stock', { macro: 0.26 }], ['brick', { macro: 0.25 }], ['mat', { macro: 0.16, polish: 0.35 }], ['plaster', { macro: 0.12 }], ['dado', { macro: 0.14, polish: 0.5 }], ['slate', { sky: 0.9, macro: 0.4, polish: 0.4 }],
     ['asphalt', { sky: 1, snow: 0.52, macro: 0.42, polish: 0.35 }], ['ground', { sky: 1, snow: 0.8, macro: 0.4, polish: 0.35 }], ['flags', { sky: 1, snow: 0.74, macro: 0.24, polish: 0.2 }], ['lawn', { sky: 1, macro: 0.5 }], ['townBrick', { macro: 0.3 }], ['kerb', { sky: 1, snow: 0.8, macro: 0.2 }],
     ['hold', { coat: 0.25, grit: 0.36 }], ['volume', { macro: 0.06, grit: 0.22 }], ['ceramic', { coat: 0.9 }], ['sandstone', { macro: 0.24, grit: 0.36 }], ['ice', { coat: 0.8 }], ['snow', { grit: 0.35 }], ['coldPanel', { coat: 0.3 }], ['joinery', { polish: 0.3 }], ['glassDark', { coat: 1 }], ['townGlass', { coat: 1 }], ['roadPaint', { sky: 0.8, snow: 0.42, macro: 0.5 }], ['stone', { snow: 0.95, macro: 0.14 }],
   ];

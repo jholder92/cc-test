@@ -228,7 +228,7 @@ tr.sel td { background: rgba(74,148,189,.1); }
 .cashbar .div, .radial .tray .div { width: 1px; height: 17px; background: rgba(255,255,255,.2); }
 .cashbar .dim { color: #b3c0cc; font-size: 13px; }
 .cashbar .speed { padding: 0; }
-.objectives { position: absolute; top: 56px; right: 0; width: 238px; background: rgba(35, 50, 66, 0.95); border-radius: 9px 0 0 9px; padding: 11px 14px 13px 15px; cursor: pointer; display: flex; flex-direction: column; gap: 5px; font-size: 14px; color: #e9eef2; box-shadow: 0 3px 12px rgba(20,30,45,.25); }
+.objectives { position: absolute; top: 56px; right: 46px; width: 244px; background: rgba(35, 50, 66, 0.95); border-radius: 9px; padding: 11px 14px 13px 15px; cursor: pointer; display: flex; flex-direction: column; gap: 5px; font-size: 14px; color: #e9eef2; box-shadow: 0 3px 12px rgba(20,30,45,.25); }
 .objectives .oh { display: flex; align-items: center; gap: 8px; font-weight: 600; text-transform: uppercase; font-size: 14px; margin-bottom: 1px; }
 .objectives .oh .dim { font-weight: 500; font-size: 12px; color: #a9b8c5; }
 .objectives .obj { display: flex; gap: 8px; line-height: 1.250; }
@@ -237,6 +237,14 @@ tr.sel td { background: rgba(74,148,189,.1); }
 .objectives .obj.done { color: #9fb0be; text-decoration: line-through; text-decoration-color: rgba(159,176,190,.6); }
 .objectives .obj.done .box { font-size: 0; }
 .objectives .obj.done .box::before { content: '✓'; font-size: 12px; color: #7ccf8a; margin-left: -3px; }
+.objectives .steps { display: flex; flex-direction: column; gap: 5px; margin: 2px 0 8px; padding: 8px 10px 9px; border-radius: 8px; background: rgba(255,255,255,.07); }
+.objectives .sh { font-size: 12px; font-weight: 600; color: #f0c069; }
+.objectives .step { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; line-height: 1.25; }
+.objectives .step b { color: #8fd49b; font-weight: 600; font-size: 13px; flex: none; }
+.objectives .tip { font-size: 12px; line-height: 1.35; color: #a9b8c5; }
+.namebox { background: transparent !important; border: 1px solid transparent !important; border-bottom: 1px dashed var(--line-2) !important; border-radius: 4px !important; font-size: 17px !important; font-weight: 650; padding: 1px 4px !important; width: 100%; max-width: 230px; }
+.namebox:hover, .namebox:focus { border: 1px solid var(--accent) !important; background: var(--panel-3) !important; outline: none; }
+.label3d.pal { background: rgba(255, 246, 226, .95); color: #4a2f12; font-weight: 650; }
 .objectives .collapse { margin-left: auto; width: 20px; height: 20px; border-radius: 5px; border: 0; background: rgba(255,255,255,.08); color: #c8d3dd; cursor: pointer; line-height: 1; }
 .objectives .collapse:hover { background: rgba(255,255,255,.18); }
 .objectives.closed { width: auto; padding: 8px 10px 8px 14px; }
