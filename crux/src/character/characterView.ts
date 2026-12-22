@@ -402,8 +402,8 @@ export class CharacterView {
     } else { this.wear(false, 'dough'); this.wear(false, 'peel'); }
 
     // ---------- worn
-    this.wear(a.chalk, 'chalk', 'chalk', B.pelvis, new V3(0, -0.075 * s, -0.2 * s), new V3(0.16, 0, 0), s, this.ap.chalkBag.map((q) => q ** 2.2) as [number, number, number]);
-    this.wear(a.chalk, 'chalkFill', 'chalkFill', B.pelvis, new V3(0, -0.075 * s, -0.2 * s), new V3(0.16, 0, 0), s);
+    this.wear(a.chalk && a.anim !== 'sit' && a.anim !== 'yoga', 'chalk', 'chalk', B.pelvis, new V3(0, -0.075 * s, -0.2 * s), new V3(0.16, 0, 0), s, this.ap.chalkBag.map((q) => q ** 2.2) as [number, number, number]);
+    this.wear(a.chalk && a.anim !== 'sit' && a.anim !== 'yoga', 'chalkFill', 'chalkFill', B.pelvis, new V3(0, -0.075 * s, -0.2 * s), new V3(0.16, 0, 0), s);
     this.wear(this.ap.top === 'staff', 'badge', 'badge', B.chest, new V3(0.07 * s, 0.07 * s, 0.128 * s * (0.92 + this.ap.body.build * 0.3)), new V3(-0.15, 0, 0), 1, this.ap.topColor);
     // stepping into a harness: it comes up over the knees before it's buckled
     const don = a.anim === 'harness' && !a.harness, up = don ? smooth((c.t - 0.9) / 1.7) : 1;

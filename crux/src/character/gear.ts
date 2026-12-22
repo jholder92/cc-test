@@ -36,8 +36,13 @@ export function gear(scene: Scene): Record<string, Mesh> {
 
   // ---------- chalk bag: fleece rim, cylinder, cord
   const bag = cyl(0.14, 0.134, 0.113, 18), rim = ring(0.133, 0.021, 18); rim.position.y = 0.07;
-  tinted('chalk', Mesh.MergeMeshes([bag, rim], true)!, 0.9);
-  make('chalkFill', [col(cyl(0.004, 0.118), 0xf6f3ec, 0, 0.066, 0), col(ring(0.133, 0.0225, 18), 0xe8e2d6, 0, 0.071, 0)]);
+  // a soft sack: rounded base, slight belly, a stitched band, a brush sleeve and a front pocket
+  bag.dispose();
+  const sack = MeshBuilder.CreateLathe('c', { shape: [[0, -0.075], [0.035, -0.074], [0.052, -0.064], [0.061, -0.04], [0.066, 0], [0.066, 0.04], [0.063, 0.07]].map(([r, y]) => new Vector3(r, y, 0)), tessellation: 20, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  const band = ring(0.134, 0.007, 20); band.position.y = 0.036; const hem = ring(0.128, 0.006, 20); hem.position.y = -0.03;
+  const pocket = box(0.07, 0.06, 0.02); pocket.position.set(0, -0.006, -0.062); const sleeve = box(0.018, 0.09, 0.016); sleeve.position.set(0.068, 0.005, 0);
+  tinted('chalk', Mesh.MergeMeshes([sack, rim, band, hem, pocket, sleeve], true)!, 0.9);
+  make('chalkFill', [col(cyl(0.11, 0.008), 0xc79a5a, 0.068, 0.045, 0), col(box(0.013, 0.04, 0.02), 0x2b2f36, 0.068, 0.11, 0), col(cyl(0.004, 0.118), 0xf6f3ec, 0, 0.066, 0), col(ring(0.133, 0.0225, 18), 0xe8e2d6, 0, 0.071, 0)]);
   tinted('badge', box(0.065, 0.09, 0.006), 0.5);
 
   // ---------- harness: padded belt, buckle, gear loops, tie-in points and belay loop

@@ -136,15 +136,15 @@ export const SCENARIOS: ScenarioDef[] = [
     money: 30000, rep: 1.0, members: 14, difficulty: 0.95, preset: 'arch',
     objectives: [
       { label: 'Have 3 bouldering walls', kind: 'walls_disc', target: 3, param: 'boulder', star: 1 },
-      { label: 'Reach 40 active members', kind: 'members', target: 40, star: 2 },
+      { label: 'Reach 30 active members', kind: 'members', target: 30, star: 2 },
       { label: 'Pass your inspection: Bouldering Gym', kind: 'grade', target: 2, star: 3 },
       { label: 'Host your first big night', kind: 'bigEvents', target: 1, star: 4 },
       { label: 'Reach 90 active members', kind: 'members', target: 90, star: 5 },
     ],
-    catchment: 260, marketDemand: 1.1, priceTolerance: 1, abilityMix: 0.9,
+    catchment: 300, marketDemand: 1.5, priceTolerance: 1, abilityMix: 0.9,
   },
   {
-    id: 'local', name: 'The Local Wall', subtitle: 'Level 2', style: 'industrial', unlockAfter: 'arch', grade: 2, unlocks: [], height: 6.8, roof: [{ to: 9.8, cost: 24000 }],
+    id: 'local', name: 'The Local Wall', subtitle: 'Level 2', style: 'industrial', unlockAfter: 'arch', grade: 2, unlocks: [], height: 6.8, roof: [{ to: 10, cost: 18000 }],
     desc: 'A tired bouldering centre on an industrial estate. The shed is low, but the frame will take a taller roof, and that means your first ropes.',
     lot: { w: 64, h: 40, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [1, 2], [2, 2], [3, 2], [4, 2], [1, 3], [2, 3], [3, 3], [4, 3]], plotCost: 11000, rent: 0.22 },
     money: 48000, rep: 1.4, members: 55, difficulty: 1, preset: 'local',
@@ -214,10 +214,10 @@ export const SCENARIOS: ScenarioDef[] = [
     catchment: 700, marketDemand: 1, priceTolerance: 1.15, abilityMix: 1.8,
   },
   {
-    id: 'community', name: 'Community Project', subtitle: 'Side project', style: 'scandi', unlockAfter: 'arch', side: true, grade: 1, unlocks: [], height: 6.6, roof: [{ to: 9.8, cost: 20000 }],
+    id: 'community', name: 'Community Project', subtitle: 'Side project', style: 'scandi', unlockAfter: 'arch', side: true, grade: 1, unlocks: [], height: 6.6, roof: [{ to: 10, cost: 15000 }],
     desc: 'A charity-backed centre in a town without a climbing wall. Tight budget, but grants reward inclusive programmes for beginners, schools and families.',
     lot: { w: 56, h: 40, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2]], plotCost: 9000, rent: 0.2 },
-    money: 26000, rep: 0.8, members: 10, difficulty: 0.95, preset: 'community',
+    money: 34000, rep: 1.0, members: 10, difficulty: 0.95, preset: 'community',
     objectives: [
       { label: 'Run 10 classes', kind: 'classesRun', target: 10, star: 1 },
       { label: 'Have 12 beginner routes', kind: 'routes_band', target: 12, param: 'beginner', star: 2 },

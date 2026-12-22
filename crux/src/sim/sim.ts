@@ -273,6 +273,7 @@ export class Sim {
     // arrivals
     while (this.arrivals.length && this.arrivals[0].minute <= st.minute) {
       const ar = this.arrivals.shift()!;
+      if (!st.walls.length) continue; // nobody turns up to an empty hall
       if (st.minute < DAY_CLOSE - 30) this.admit(ar);
     }
     // behaviours

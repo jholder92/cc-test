@@ -36,6 +36,7 @@ export function clearStretches(st: GameState): Stretch[] {
 
 export function standing(st: GameState): Standing[] {
   const out: Standing[] = [], order: Prop[] = ['radiator', 'extinguisher', 'radiator'];
+  if (st.scenarioId === 'sandbox_empty') return out; // empty means empty
   for (const s of clearStretches(st)) {
     let t = s.t0 + 0.35, i = Math.floor(hash2(s.line * 7 + s.side, s.t0 + s.dir * 50) * order.length);
     while (t < s.t1 - 0.4) {

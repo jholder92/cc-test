@@ -15,8 +15,11 @@ const PITCH = 0.5;
 /** Flat polygons with planar world UVs and vertex colours. */
 export class Faces {
   p: number[] = []; n: number[] = []; uv: number[] = []; c: number[] = []; i: number[] = [];
+  /** colour washed over every face */
+  constructor(private wash: P3 = [1, 1, 1]) {}
   /** Convex polygon; `out` fixes which side faces the viewer. */
   poly(pts: P3[], out: P3, uvScale = 0.5, tint = 1) {
+    const [tr, tg, tb] = this.wash;
     const k = this.p.length / 3;
     const [a, b, c] = pts;
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -26,7 +29,7 @@ export class Faces {
     const flip = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0;
     if (flip) n = n.map((x) => -x);
     for (const q of pts) {
-      this.p.push(...q); this.n.push(n[0], n[1], n[2]); this.c.push(tint, tint, tint, 1);
+      this.p.push(...q); this.n.push(n[0], n[1], n[2]); this.c.push(tint * tr, tint * tg, tint * tb, 1);
       if (Math.abs(n[1]) > 0.6) this.uv.push(q[0] * uvScale, q[2] * uvScale);
       else if (Math.abs(n[0]) > 0.6) this.uv.push(q[2] * uvScale, q[1] * uvScale);
       else this.uv.push(q[0] * uvScale, q[1] * uvScale);
@@ -54,6 +57,18 @@ export class Faces {
   }
 }
 
+/** What sets one building apart from the next: the colour of its brick and the shape of its windows. */
+interface Look { brick: P3; win: number; gap: number; spring: (H: number) => number; rise: number; pointed?: boolean; bars: number }
+const tall = (H: number) => Math.min(H - 2.2, 4.9 + Math.max(0, H - 11) * 0.9);
+const LOOKS: Record<string, Look> = {
+  industrial: { brick: [1, 1, 1], win: 2.4, gap: 2.4, spring: tall, rise: 0.62, bars: 4 },
+  // pale stone, and lancet windows most of the way up the nave
+  church: { brick: [1.16, 1.22, 1.26], win: 1.6, gap: 3.4, spring: (H) => H - 5, rise: 1.75, pointed: true, bars: 3 },
+  // whitewashed sheds
+  modern: { brick: [1.4, 1.62, 1.82], win: 3, gap: 2, spring: tall, rise: 0.02, bars: 3 },
+  scandi: { brick: [1.3, 1.46, 1.6], win: 2.4, gap: 2.4, spring: tall, rise: 0.3, bars: 3 },
+};
+
 export interface Run { a: number; b: number; line: number; dir: 0 | 1; side: number; doors: number[] }
 /** Join unit exterior edges into straight runs. */
 export function runsOf(edges: { x: number; z: number; dir: number; outsideSide: number; door?: boolean }[]) {
@@ -80,12 +95,13 @@ export function runsOf(edges: { x: number; z: number; dir: number; outsideSide: 
 export interface RunMeshes { nx: number; nz: number; always: Mesh[]; ends: { nx: number; nz: number; open: Mesh[]; mitred: Mesh[] }[]; solid: Mesh[]; holes: { t0: number; t1: number }[]; trusses: number[] }
 
 /** `blocked(t0,t1)` reports whether furniture or climbing walls hide a stretch of wall. */
-export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode, mats: MatLib, blocked: (t0: number, t1: number) => boolean): RunMeshes {
+export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode, mats: MatLib, blocked: (t0: number, t1: number) => boolean, style = 'industrial'): RunMeshes {
+  const look = LOOKS[style] ?? LOOKS.industrial;
   const nx = run.dir === 1 ? run.side : 0, nz = run.dir === 0 ? run.side : 0;
   // t along the run, d = depth into the building (negative = outside)
   const at = (t: number, y: number, d: number): P3 => (run.dir === 0 ? [t, y, run.line - nz * d] : [run.line - nx * d, y, t]);
   const inward: P3 = [-nx, 0, -nz], outward: P3 = [nx, 0, nz];
-  const brick = new Faces(), stone = new Faces(), glass = new Faces(), iron = new Joinery();
+  const brick = new Faces(look.brick), stone = new Faces(), glass = new Faces(), iron = new Joinery();
   const box = (f: Faces, t0: number, t1: number, y0: number, y1: number, d0: number, d1: number, uv = 0.5, tint = 1) => {
     const p = at(t0, y0, d0), q = at(t1, y1, d1);
     f.box(Math.min(p[0], q[0]), y0, Math.min(p[2], q[2]), Math.max(p[0], q[0]), y1, Math.max(p[2], q[2]), uv, tint);
@@ -95,10 +111,10 @@ export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode,
   type Opening = { t0: number; t1: number; y0: number; spring: number };
   const holes: Opening[] = [];
   if (run.doors.length) holes.push({ t0: Math.min(...run.doors), t1: Math.max(...run.doors) + 1, y0: 0, spring: 2.6 });
-  const W = 2.4;
+  const W = look.win;
   for (let t = run.a + 0.5; t + W < run.b - 0.4; t += 0.5) {
-    if (blocked(t - 0.2, t + W + 0.2) || holes.some((h) => t < h.t1 + 2.4 && t + W > h.t0 - 2.4)) continue;
-    holes.push({ t0: t, t1: t + W, y0: 1.25, spring: Math.min(H - 2.2, 4.9) });
+    if (blocked(t - 0.2, t + W + 0.2) || holes.some((h) => t < h.t1 + look.gap && t + W > h.t0 - look.gap)) continue;
+    holes.push({ t0: t, t1: t + W, y0: 1.25, spring: look.spring(H) });
   }
   holes.sort((p, q) => p.t0 - q.t0);
   let t = run.a - (len ? T : 0);
@@ -109,8 +125,8 @@ export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode,
       box(brick, h.t0, h.t1, 0, h.y0, -T, 0);
       box(stone, h.t0 - 0.12, h.t1 + 0.12, h.y0 - 0.12, h.y0, -T - 0.09, 0.08);
       // segmental arch: voussoirs over a shallow curve
-      const N = 14, mid = (h.t0 + h.t1) / 2, half = (h.t1 - h.t0) / 2, rise = 0.62;
-      const yAt = (x: number) => h.spring + rise * (1 - ((x - mid) / half) ** 2);
+      const N = 14, mid = (h.t0 + h.t1) / 2, half = (h.t1 - h.t0) / 2, rise = look.rise;
+      const yAt = (x: number) => { const q = Math.min(1, Math.abs(x - mid) / half); return h.spring + rise * (look.pointed ? Math.sqrt(Math.max(0, 1 - ((q + 1) / 2) ** 2)) / 0.866 : 1 - q * q); };
       for (let j = 0; j < N; j++) {
         const x0 = h.t0 + ((h.t1 - h.t0) * j) / N, x1 = h.t0 + ((h.t1 - h.t0) * (j + 1)) / N;
         const y0 = yAt(x0), y1 = yAt(x1);
@@ -123,13 +139,20 @@ export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode,
         iron.rail(at(x0, y0 - 0.04, -0.2), at(x1, y1 - 0.04, -0.2), 0.09, 0.08, IRON);
       }
       const top = h.spring + rise;
-      glass.poly([at(h.t0, h.y0, -0.2), at(h.t1, h.y0, -0.2), at(h.t1, h.spring, -0.2), at(mid, top, -0.2), at(h.t0, h.spring, -0.2)], inward, 0.5);
-      for (let j = 0; j <= 4; j++) { const x = h.t0 + 0.03 + ((h.t1 - h.t0 - 0.06) * j) / 4; iron.rail(at(x, h.y0, -0.2), at(x, yAt(x) - 0.03, -0.2), j % 4 ? 0.045 : 0.08, j % 4 ? 0.045 : 0.08, IRON); }
+      glass.poly([at(h.t0, h.y0, -0.2), at(h.t1, h.y0, -0.2), ...Array.from({ length: 9 }, (_, j) => { const x = h.t1 - ((h.t1 - h.t0) * j) / 8; return at(x, yAt(x), -0.2); })], inward, 0.5);
+      void top;
+      for (let j = 0; j <= look.bars; j++) { const x = h.t0 + 0.03 + ((h.t1 - h.t0 - 0.06) * j) / look.bars, e = j % look.bars ? 0.045 : 0.08; iron.rail(at(x, h.y0, -0.2), at(x, yAt(x) - 0.03, -0.2), e, e, IRON); }
       for (let y = h.y0 + 0.03; y < h.spring + 0.2; y += 0.68) iron.rail(at(h.t0, y, -0.2), at(h.t1, y, -0.2), 0.045, 0.045, IRON);
     } else box(brick, h.t0, h.t1, h.spring, H, -T, 0);
     t = h.t1;
   }
   box(brick, t, end, 0, H, -T, 0);
+  // blue-brick plinth, a stone string course, and corbels stepping out under the eaves
+  const clear = (f: (a: number, b: number) => void) => { let q = run.a; for (const h of holes) { if (h.y0 < 0.3) { f(q, h.t0); q = h.t1; } } f(q, run.b); };
+  clear((a, b) => { box(brick, a, b, 0, 0.3, 0, 0.035, 0.5, 0.52); box(brick, a, b, 0.3, 0.33, 0, 0.02, 0.5, 0.62); });
+  const course = Math.max(...holes.filter((h) => h.y0).map((h) => h.spring + look.rise), 3) + 0.62;
+  if (course < H - 1.2) { box(stone, run.a, run.b, course, course + 0.13, 0, 0.06); box(brick, run.a, run.b, course - 0.075, course, 0, 0.03, 0.5, 0.82); }
+  for (let q = run.a + 0.14; q < run.b - 0.1; q += 0.45) box(brick, q, q + 0.21, H - 0.52, H - 0.34, 0, 0.1, 0.5, 0.88);
   // brick piers and the steel eaves beam
   for (let q = run.a + 4; q < run.b - 1; q += 5) if (!holes.some((h) => q > h.t0 - 0.5 && q < h.t1 + 0.5) && !blocked(q - 0.4, q + 0.4)) box(brick, q - 0.24, q + 0.24, 0, H - 0.4, 0, 0.13, 0.5, 0.97);
   iron.rail(at(run.a - T, H - 0.13, 0.12), at(run.b + T, H - 0.13, 0.12), 0.2, 0.42, IRON);

@@ -31,7 +31,7 @@ export function TopBar({ ctx }: { ctx: Ctx }) {
   const cap = Math.round(gymCapacity(sim));
   const idx = SCENARIOS.findIndex((s) => s.id === st.scenarioId);
   const scen = SCENARIOS[idx];
-  const level = st.scenarioId === 'sandbox' || idx < 0 ? 'SANDBOX' : `LEVEL ${idx + 1}`;
+  const level = idx < 0 || SCENARIOS[idx].sandbox ? 'FREE BUILD' : SCENARIOS[idx].subtitle.toUpperCase();
   const sat = metric(st, 'satisfaction');
   const satPct = Math.round(sat * 100);
   const day = st.minute >= 7 * 60 && st.minute < 20 * 60;
@@ -116,7 +116,7 @@ export function Objectives({ ctx }: { ctx: Ctx }) {
   const toggle = (e: { stopPropagation(): void }) => { e.stopPropagation(); setOpen(!open); localStorage.setItem('crux.objectives', open ? 'closed' : 'open'); };
   return (
     <div className={`objectives ${open ? '' : 'closed'}`} onClick={() => ctx.openPanel('goals')} title="Open goals">
-      <div className="oh"><span>{st.scenarioId === 'sandbox' ? '' : `Level ${SCENARIOS.findIndex((x) => x.id === st.scenarioId) + 1} `}Objectives:</span><span className="dim">{done}/{list.length}</span>
+      <div className="oh"><span>Goals:</span><span className="dim">{done}/{list.length}</span>
         <button className="collapse" onClick={toggle} title={open ? 'Collapse' : 'Expand'}>{open ? '−' : '+'}</button></div>
       {open && list.map((o) => (
         <div key={o.id} className={`obj ${o.done ? 'done' : ''}`}>

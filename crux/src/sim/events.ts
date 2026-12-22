@@ -54,7 +54,7 @@ function pickVenue(sim: Sim, def: EventDef, guest?: GuestDef): Venue | null {
   const score = (w: ClimbWall) => {
     const d = WALL_BY_ID[w.type], disc = d.discipline;
     let s = w.width * 0.2 + d.appeal;
-    if (def.format === 'speed') s += disc === 'autobelay' ? 50 : 0;
+    if (def.format === 'speed') s += d.speed ? 70 : disc === 'autobelay' ? 50 : 0;
     else if (def.id.startsWith('lead')) s += disc === 'lead' ? 50 : 0;
     else if (def.id.startsWith('bloc')) s += disc === 'boulder' ? 50 : 0;
     else if (guest?.style === 'power') s += disc === 'boulder' ? 50 : disc === 'training' ? 5 : 0;

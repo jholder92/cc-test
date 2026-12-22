@@ -60,13 +60,15 @@ export function setLane(st: GameState, w: ClimbWall, laneIdx: number, setter: St
   const lane = lanes[laneIdx];
   const skill = setter ? clamp(setter.skill * 0.75 + setter.level * 0.05, 0, 1) : 0.45;
   const hs = holdSetFor(st);
-  const grade = opts.grade ?? pickGrade(st, w, rng, skill);
+  const grade = def.speed ? 3 : opts.grade ?? pickGrade(st, w, rng, skill);
   const used = new Set(w.routes.filter((r) => r.lane[0] !== lane[0]).map((r) => r.color));
   // black and white sets are left for special requests: they vanish on plywood
   const bright = HOLD_COLORS.map((c, i) => (c.id === 'black' || c.id === 'white' ? -1 : i)).filter((i) => i >= 0);
   let color = opts.color ?? rng.pick(bright);
   for (let k = 0; k < HOLD_COLORS.length && used.has(color) && opts.color === undefined; k++) color = bright[(bright.indexOf(color) + 1) % bright.length];
   const creative = setter?.traits.includes('creative') ? 0.08 : 0;
+  // a speed wall never changes: the same red route in both lanes, everywhere in the world
+  if (def.speed) { rng = new RNG(15); color = HOLD_COLORS.findIndex((c) => c.id === 'red'); }
   const res = setRoute({ wall: def, shape: f.shape, lane, grade, setterSkill: skill, shapes: hs.shapes, holdQuality: hs.quality + creative, rng, color, seed: w.id });
   // grading accuracy: a less skilled setter's grade label is less accurate
   const err = (1 - skill) * rng.gauss() * 0.9;

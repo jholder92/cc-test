@@ -220,6 +220,22 @@ export class WallRenderer {
       addQuad(d,c,b,a);
       addQuad(wallLocalToWorld(f,u,0,back),wallLocalToWorld(f,v,0,back),c,d);
     }
+    // the carpentry you see from behind: studs, noggins, a sole plate and a steel tie every bay
+    {
+      const top = Math.min(wallPoint(f, 0, L).y, wallPoint(f, W, L).y), wood: Mesh[] = [], iron: Mesh[] = [];
+      const bar = (list: Mesh[], u: number, y: number, wd: number, h: number, d: number, out = 0) => {
+        const m = MeshBuilder.CreateBox('stud', { width: wd, height: h, depth: d }, scene), q = wallLocalToWorld(f, u, y, back - d / 2 - out);
+        m.position.set(q.x, q.y, q.z); m.rotation.y = rotYaw(w.rot); list.push(m);
+        const uv = m.getVerticesData('uv')!; for (let i = 0; i < uv.length; i += 2) { uv[i] *= Math.max(wd, d) / 1.2; uv[i + 1] *= h / 1.2; } m.setVerticesData('uv', uv);
+      };
+      const bays = Math.max(2, Math.round(W / 0.9)), rows = Math.max(2, Math.round(top / 1.22));
+      for (let i = 0; i <= bays; i++) bar(wood, 0.05 + ((W - 0.1) * i) / bays, top / 2, 0.075, top, 0.055);
+      for (let j = 0; j <= rows; j++) bar(wood, W / 2, 0.04 + ((top - 0.08) * j) / rows, W, 0.075, 0.04);
+      for (let i = 0; i <= bays; i++) for (let j = 1; j < rows; j++) bar(iron, 0.05 + ((W - 0.1) * i) / bays, 0.04 + ((top - 0.08) * j) / rows, 0.15, 0.13, 0.008, 0.055);
+      for (const [list, mat] of [[wood, 'post'], [iron, 'steel']] as const) if (list.length) {
+        const m = Mesh.MergeMeshes(list as Mesh[], true, true)!; m.material = this.mats.get(mat); m.parent = root; m.isPickable = false; m.receiveShadows = true;
+      }
+    }
     const sides = this.meshFrom('wallside' + w.id, sp, si, suv, f, false);
     sides.material = this.mats.get('deckPly');
     this.shadow?.addShadowCaster(sides);

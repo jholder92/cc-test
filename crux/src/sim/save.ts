@@ -9,7 +9,7 @@ import { RNG } from '../util/math';
 const PREFIX = 'crux.save.';
 export interface SaveMeta { slot: string; gymName: string; scenarioId: string; day: number; money: number; reputation: number; savedAt: number; members: number }
 
-function migrate(st: any): GameState {
+export function migrate(st: any): GameState {
   st.version ??= 1;
   st.floorDirt ??= 0;
   st.counters ??= {};

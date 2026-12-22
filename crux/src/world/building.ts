@@ -248,7 +248,7 @@ export class BuildingRenderer {
         const a = r.dir === 0 ? [t0, r.line - (r.side > 0 ? 1.4 : 0), t1, r.line + (r.side > 0 ? 0 : 1.4)] : [r.line - (r.side > 0 ? 1.4 : 0), t0, r.line + (r.side > 0 ? 0 : 1.4), t1];
         return solid.some((q) => q.x0 < a[2] && q.x1 > a[0] && q.z0 < a[3] && q.z1 > a[1]) || st.partitions.some((p) => p.dir !== r.dir && (r.dir === 0 ? p.x > a[0] && p.x < a[2] && p.z >= a[1] && p.z <= a[3] : p.z > a[1] && p.z < a[3] && p.x >= a[0] && p.x <= a[2]));
       };
-      const rm = buildRun(r, BH, s, this.root, this.mats, blocked);
+      const rm = buildRun(r, BH, s, this.root, this.mats, blocked, st.lot.buildingStyle);
       this.runs.push(rm);
       info.push({ dir: r.dir, line: r.line, side: r.side, a: r.a, b: r.b, holes: rm.holes.concat(r.doors.length ? [{ t0: Math.min(...r.doors) - 1, t1: Math.max(...r.doors) + 2 }] : []), trusses: rm.trusses, drop: ROOF_D - 0.35 });
       this.meshes.push(...rm.always, ...rm.ends.flatMap((e) => [...e.open, ...e.mitred]));
@@ -256,11 +256,15 @@ export class BuildingRenderer {
     }
     this.dressing.rebuild(st, BH, info);
     // ---------- partitions (interior walls)
-    const part = new Batch(), partGlass = new Batch(), frames = new Batch();
+    const part = new Batch(), partGlass = new Batch(), frames = new Batch(), trims = new Batch();
     const PT = 0.1, PH = 2.7;
     for (const p of st.partitions) {
       let x0: number, x1: number, z0: number, z1: number;
       if (p.dir === 0) { x0 = p.x; x1 = p.x + 1; z0 = p.z - PT / 2; z1 = p.z + PT / 2; } else { z0 = p.z; z1 = p.z + 1; x0 = p.x - PT / 2; x1 = p.x + PT / 2; }
+      const ax = p.dir === 0 ? 0 : 0.018, az = p.dir === 0 ? 0.018 : 0;
+      trims.box(x0 - ax * 1.6, PH, z0 - az * 1.6, x1 + ax * 1.6, PH + 0.045, z1 + az * 1.6);
+      if (!p.door) trims.box(x0 - ax, 0, z0 - az, x1 + ax, 0.11, z1 + az);
+      else if (p.dir === 0) trims.box(x0, 2.15, z0 - 0.02, x1, 2.21, z1 + 0.02); else trims.box(x0 - 0.02, 2.15, z0, x1 + 0.02, 2.21, z1);
       if (p.door) {
         part.box(x0, 2.15, z0, x1, PH, z1, 0.5);
         const fw = 0.06;
@@ -272,6 +276,7 @@ export class BuildingRenderer {
       } else part.box(x0, 0, z0, x1, PH, z1, 0.5);
     }
     const pm2 = part.build('partitions', s, this.root); pm2.material = this.mats.get('plaster'); pm2.receiveShadows = true; pm2.isPickable = false; this.meshes.push(pm2); this.shadow?.addShadowCaster(pm2);
+    const tr = trims.build('room trim', s, this.root); tr.material = this.mats.get('woodDark'); tr.receiveShadows = true; tr.isPickable = false; this.meshes.push(tr);
     const pg = partGlass.build('partGlass', s, this.root); pg.material = this.mats.get('glass'); pg.isPickable = false; this.meshes.push(pg);
     const fr = frames.build('frames', s, this.root); fr.material = this.mats.get('black'); fr.isPickable = false; this.meshes.push(fr);
 

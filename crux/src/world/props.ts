@@ -52,7 +52,7 @@ export function softBox(scene: Scene, x0: number, y0: number, z0: number, x1: nu
 export class PB {
   parts: Mesh[] = [];
   constructor(readonly scene: Scene) {}
-  private col(m: Mesh, c: C, a = 1) {
+  col(m: Mesh, c: C, a = 1) {
     const n = m.getTotalVertices();
     const cols = new Float32Array(n * 4);
     const pos=m.getVerticesData('position')!;
@@ -194,11 +194,55 @@ export class PB {
     m.updateVerticesData('position', p); const n: number[] = []; VertexData.ComputeNormals(p, m.getIndices()!, n); m.updateVerticesData('normal', n);
     this.col(m, c);
   }
+  /** thin rectangle facing +z, for print and screens */
+  flatPanel(x: number, y: number, z: number, w: number, h: number, c: C) {
+    const m = MeshBuilder.CreatePlane('p', { width: w, height: h, sideOrientation: Mesh.BACKSIDE }, this.scene);
+    m.position.set(x + w / 2, y + h / 2, z); m.bakeCurrentTransformIntoVertices();
+    return this.col(m, c);
+  }
   build(name: string) {
     const m = Mesh.MergeMeshes(this.parts, true, true, undefined, false, false)!;
     m.name = name;
     return m;
   }
+}
+
+const dim = (c: C, k: number): C => [c[0] * k, c[1] * k, c[2] * k];
+/** Rucksack standing upright: body, lid, front pocket, straps, buckles and a grab loop. */
+function rucksack(pb: PB, x: number, y: number, z: number, k: number, c: C) {
+  const d = dim(c, 0.72), l = dim(c, 1.12);
+  pb.oval(x, y + 0.19 * k, z, 0.3 * k, 0.42 * k, 0.24 * k, c); pb.box(x - 0.125 * k, y, z - 0.09 * k, x + 0.125 * k, y + 0.33 * k, z + 0.09 * k, c);
+  pb.oval(x, y + 0.35 * k, z + 0.01 * k, 0.27 * k, 0.12 * k, 0.24 * k, l, 0.12); pb.box(x - 0.095 * k, y + 0.03 * k, z + 0.08 * k, x + 0.095 * k, y + 0.19 * k, z + 0.145 * k, d);
+  pb.box(x - 0.08 * k, y + 0.165 * k, z + 0.14 * k, x + 0.08 * k, y + 0.175 * k, z + 0.15 * k, [0.85, 0.85, 0.82]);
+  for (const s of [-1, 1]) { pb.box(x + s * 0.07 * k - 0.009, y + 0.2 * k, z + 0.105 * k, x + s * 0.07 * k + 0.009, y + 0.36 * k, z + 0.125 * k, BLACK); pb.box(x + s * 0.07 * k - 0.016, y + 0.235 * k, z + 0.12 * k, x + s * 0.07 * k + 0.016, y + 0.262 * k, z + 0.136 * k, STEEL); pb.oval(x + s * 0.145 * k, y + 0.12 * k, z, 0.05 * k, 0.17 * k, 0.12 * k, d); }
+  pb.ring(x, y + 0.41 * k, z - 0.05 * k, 0.03 * k, 0.035 * k, 0.01 * k, BLACK);
+}
+/** Climbing helmet: shell, vents, brim and chin strap. */
+function helmetAt(pb: PB, x: number, y: number, z: number, c: C) {
+  const m = MeshBuilder.CreateSphere('p', { diameterX: 0.27, diameterY: 0.3, diameterZ: 0.32, segments: 12, slice: 0.52 }, pb.scene); m.position.set(x, y + 0.02, z); m.bakeCurrentTransformIntoVertices(); pb.col(m, c);
+  const r = MeshBuilder.CreateTorus('p', { diameter: 0.285, thickness: 0.022, tessellation: 22 }, pb.scene); r.scaling.z = 1.17; r.position.set(x, y + 0.022, z); r.bakeCurrentTransformIntoVertices(); pb.col(r, dim(c, 0.7));
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) pb.oval(x + s * 0.062, y + 0.135 - Math.abs(i - 1) * 0.016, z - 0.075 + i * 0.075, 0.026, 0.03, 0.058, [0.12, 0.13, 0.15], 0, s * 0.15);
+  pb.oval(x, y + 0.03, z + 0.165, 0.18, 0.02, 0.07, dim(c, 0.85));
+}
+/** Pinned paper facing +z: a heading, lines of text or a picture, and a pin. */
+function sheet(pb: PB, x: number, y: number, z: number, w: number, h: number, c: C, kind: number) {
+  const ink: C = [0.3, 0.33, 0.38], hue = [BRAND, TEAL, [0.8, 0.6, 0.2] as C][kind % 3];
+  pb.flatPanel(x, y, z, w, h, c);
+  if (kind % 2) { pb.flatPanel(x + w * 0.1, y + h * 0.42, z + 0.003, w * 0.8, h * 0.48, hue); pb.flatPanel(x + w * 0.2, y + h * 0.42, z + 0.005, w * 0.32, h * 0.26, dim(hue, 0.65)); }
+  else pb.flatPanel(x + w * 0.1, y + h * 0.78, z + 0.003, w * 0.66, h * 0.11, hue);
+  for (let i = 0, n = kind % 2 ? 3 : 6; i < n; i++) pb.flatPanel(x + w * 0.1, y + h * (0.08 + i * 0.105), z + 0.003, w * (i % 3 === 0 ? 0.5 : 0.8), h * 0.035, ink);
+  pb.sphere(x + w / 2, y + h - 0.018, z + 0.008, 0.012, [0.85, 0.25, 0.2], 1, 4);
+}
+/** Slatted timber bench on a pair of splayed trestles, with a shoe shelf underneath. */
+function slatBench(pb: PB, x0: number, x1: number, zc: number, d: number, h: number) {
+  const n = Math.round(d / 0.115), p = d / n;
+  for (let i = 0; i < n; i++) pb.box(x0, h - 0.042, zc - d / 2 + i * p, x1, h, zc - d / 2 + (i + 1) * p - 0.012, WOOD);
+  for (const x of [x0 + 0.16, x1 - 0.22]) {
+    pb.box(x, h - 0.1, zc - d / 2 + 0.03, x + 0.06, h - 0.042, zc + d / 2 - 0.03, WOOD_D); pb.box(x + 0.005, 0.11, zc - d / 2 + 0.05, x + 0.055, 0.15, zc + d / 2 - 0.05, WOOD_D);
+    for (const s of [-1, 1]) { pb.box(x, 0, zc + s * (d / 2 - 0.07) - 0.03, x + 0.06, h - 0.1, zc + s * (d / 2 - 0.07) + 0.03, WOOD_D); pb.cyl(x + 0.03, zc + s * (d / 2 - 0.07), 0, 0.012, 0.034, BLACK, 8); }
+  }
+  for (const s of [-1, 0, 1]) pb.box(x0 + 0.12, 0.15, zc + s * d * 0.23 - 0.03, x1 - 0.12, 0.172, zc + s * d * 0.23 + 0.03, WOOD);
+  for (const x of [x0 + 0.19, x1 - 0.19]) for (let i = 0; i < n; i++) pb.cyl(x, zc - d / 2 + (i + 0.5) * p - 0.006, h - 0.002, h + 0.002, 0.009, STEEL, 8);
 }
 
 /** Flat-woven rug with a border and stripes. */
@@ -228,18 +272,27 @@ function model(pb: PB, id: string) {
       pb.prism([[0.5, 1.2], [0.5, 1.98], [W, 1.98], [W, 1.2]], 1.0, 1.07, [0.87, 0.74, 0.56]);
       pb.prism([[-0.03, 0.96], [0.4, 1.98], [1.1, 1.98], [0.68, 0.76]], 1.0, 1.069, [0.87, 0.74, 0.56]);
       for (let x = 0.55; x < W - 0.1; x += 0.2) pb.box(x, 0.05, 1.9, x + 0.012, 1.0, 1.906, OAK);
-      pb.box(1.0, 1.24, 1.5, 1.62, 1.62, 1.54, [0.17, 0.19, 0.22]); pb.box(1.27, 1.07, 1.46, 1.35, 1.3, 1.5, STEEL); pb.box(1.16, 1.07, 1.38, 1.46, 1.09, 1.58, STEEL);
+      pb.box(0.5, 0, 1.9, W - 0.05, 0.09, 1.915, STEEL); pb.box(0.5, 0.955, 1.9, W - 0.05, 1.0, 1.94, OAK);
+      pb.box(1.0, 1.24, 1.5, 1.62, 1.62, 1.54, [0.17, 0.19, 0.22]); { const f = new PB(pb.scene), W0: C = [0.93, 0.95, 0.96]; f.flatPanel(-0.29, 1.265, 0, 0.58, 0.33, [0.16, 0.3, 0.36]); f.flatPanel(-0.29, 1.265, 0.002, 0.12, 0.33, [0.11, 0.21, 0.26]); for (let i = 0; i < 6; i++) { f.flatPanel(-0.145, 1.29 + i * 0.045, 0.003, 0.41 - (i % 3) * 0.05, 0.028, i % 2 ? [0.24, 0.43, 0.49] : [0.29, 0.5, 0.55]); f.flatPanel(-0.27, 1.3 + i * 0.045, 0.004, 0.08, 0.012, W0); }
+        for (const m of f.parts) { m.rotation.y = Math.PI; m.position.set(1.31, 0, 1.496); m.bakeCurrentTransformIntoVertices(); pb.parts.push(m); } }
+      pb.box(1.08, 1.07, 1.24, 1.5, 1.085, 1.37, BLACK); for (let r = 0; r < 3; r++) pb.box(1.1, 1.085, 1.255 + r * 0.037, 1.48, 1.09, 1.283 + r * 0.037, STEEL); pb.oval(1.6, 1.08, 1.31, 0.06, 0.03, 0.1, BLACK);
+      pb.box(2.05, 1.07, 1.75, 2.11, 1.2, 1.77, WHITE); pb.cyl(2.45, 1.75, 1.07, 1.17, 0.045, [0.35, 0.5, 0.48], 14); for (let i = 0; i < 4; i++) pb.strut(2.45 + (i - 1.5) * 0.012, 1.1, 1.75, 2.45 + (i - 1.5) * 0.04, 1.26, 1.75 + (i % 2) * 0.03, 0.008, [BRAND, TEAL, WHITE, [0.85, 0.7, 0.2] as C][i]);
+ pb.box(1.27, 1.07, 1.46, 1.35, 1.3, 1.5, STEEL); pb.box(1.16, 1.07, 1.38, 1.46, 1.09, 1.58, STEEL);
       pb.box(2.15, 1.07, 1.62, 2.32, 1.12, 1.82, STEEL);
       pb.cyl(2.65, 1.45, 1.07, 1.19, 0.05, [0.62, 0.35, 0.22]);
       pb.box(1.75, 1.07, 1.5, 2.02, 1.085, 1.7, WHITE);
       break;
     }
-    case 'kiosk':
-      pb.box(0.32, 0, 0.32, 0.68, 0.06, 0.68, STEEL);
-      pb.box(0.45, 0.06, 0.45, 0.55, 1.05, 0.55, STEEL);
-      pb.box(0.25, 1.0, 0.42, 0.75, 1.42, 0.5, BLACK);
-      pb.box(0.28, 1.03, 0.5, 0.72, 1.39, 0.51, [0.25, 0.55, 0.85]);
+    case 'kiosk': {
+      pb.cyl(0.5, 0.5, 0, 0.035, 0.21, STEEL, 24); pb.cyl(0.5, 0.5, 0.035, 0.06, 0.12, STEEL, 20, 0.05); pb.cyl(0.5, 0.47, 0.05, 1.08, 0.028, STEEL, 14);
+      const s = new PB(pb.scene), W0: C = [0.95, 0.97, 0.98];
+      s.box(-0.24, 0, -0.02, 0.24, 0.37, 0.015, BLACK); s.flatPanel(-0.215, 0.025, 0.017, 0.43, 0.32, [0.13, 0.36, 0.42]); s.flatPanel(-0.215, 0.29, 0.019, 0.43, 0.055, [0.09, 0.25, 0.3]);
+      s.flatPanel(-0.19, 0.31, 0.021, 0.12, 0.016, W0); for (let i = 0; i < 3; i++) { s.flatPanel(-0.19 + i * 0.13, 0.14, 0.02, 0.115, 0.12, [[0.92, 0.56, 0.24], [0.3, 0.68, 0.62], [0.86, 0.78, 0.55]][i] as C); s.flatPanel(-0.175 + i * 0.13, 0.155, 0.022, 0.085, 0.014, W0); }
+      s.flatPanel(-0.19, 0.05, 0.02, 0.375, 0.06, W0); s.flatPanel(-0.07, 0.073, 0.022, 0.135, 0.016, [0.13, 0.36, 0.42]);
+      for (const m of s.parts) { m.rotation.x = -0.28; m.position.set(0.5, 1.03, 0.5); m.bakeCurrentTransformIntoVertices(); pb.parts.push(m); }
+      pb.box(0.42, 0.9, 0.49, 0.58, 0.98, 0.55, STEEL); pb.box(0.435, 0.945, 0.55, 0.565, 0.955, 0.552, [0.4, 0.8, 0.5]);
       break;
+    }
     case 'shoe_rack': {
       const H = 2.0, R = 6, N = 6, w = (W - 0.08) / N;
       pb.box(0.02, 0, 0.08, W - 0.02, H, 0.11, OAK);
@@ -248,7 +301,7 @@ function model(pb: PB, id: string) {
       const pick: C[] = [[0.62, 0.68, 0.74], [0.8, 0.8, 0.78], [0.35, 0.48, 0.66], [0.66, 0.34, 0.33], [0.74, 0.74, 0.76], [0.45, 0.47, 0.52]];
       for (let k = 0; k < R; k++) for (let i = 0; i < N; i++) {
         const x = 0.04 + (i + 0.5) * w, y = k * (H - 0.04) / R + 0.04, c = pick[(i * 5 + k * 3) % 6];
-        for (const d of [-0.06, 0.06]) { pb.oval(x + d, y + 0.05, 0.42, 0.1, 0.06, 0.28, [0.3, 0.3, 0.32]); pb.oval(x + d, y + 0.085, 0.4, 0.096, 0.09, 0.24, c); }
+        for (const d of [-0.06, 0.06]) { pb.oval(x + d, y + 0.045, 0.42, 0.1, 0.05, 0.28, [0.3, 0.3, 0.32]); pb.oval(x + d, y + 0.075, 0.41, 0.094, 0.085, 0.25, c); pb.oval(x + d, y + 0.105, 0.33, 0.085, 0.1, 0.12, dim(c, 0.82)); pb.strut(x + d - 0.04, y + 0.112, 0.43, x + d + 0.04, y + 0.112, 0.43, 0.024, [0.2, 0.21, 0.24]); }
       }
       for (let i = 0; i < 5; i++) pb.oval(0.3 + Math.sin(i * 2.5) * 0.05, H + 0.13, 0.35 + Math.cos(i * 2.5) * 0.05, 0.1, 0.22, 0.1, GREEN, 0.4, i * 1.3);
       pb.cyl(0.3, 0.35, H, H + 0.08, 0.07, WHITE);
@@ -279,10 +332,12 @@ function model(pb: PB, id: string) {
       for (let i = 0; i < 4; i++) { pb.cyl(0.35 + i * 0.43, 0.35, 0.82, 1.0 + (i % 2) * 0.12, 0.06, [0.95, 0.75, 0.25], 10, 0.09); }
       pb.box(0.05, 1.9, 0.1, W - 0.05, 1.95, 0.6, WOOD_D);
       break;
-    case 'bench':
-      pb.box(0.06, 0, 0.26, W - 0.06, 0.4, 0.84, WOOD_D);
-      for (let i = 0; i < 5; i++) pb.box(0.02, 0.4, 0.22 + i * 0.134, W - 0.02, 0.45, 0.342 + i * 0.134, WOOD);
+    case 'bench': {
+      slatBench(pb, 0.02, W - 0.02, 0.555, 0.67, 0.45);
+      // a pair of street shoes left on the shelf
+      for (const s of [0, 1]) { pb.oval(W * 0.42 + s * 0.13, 0.215, 0.57, 0.1, 0.085, 0.27, [0.86, 0.85, 0.8]); pb.oval(W * 0.42 + s * 0.13, 0.25, 0.51, 0.09, 0.09, 0.13, [0.24, 0.42, 0.5]); }
       break;
+    }
     case 'lockers': {
       // open cubbies with rucksacks, helmet on top
       const H = 1.16, N = 5, w = (W - 0.08) / N;
@@ -293,9 +348,10 @@ function model(pb: PB, id: string) {
       for (let k = 0; k < 2; k++) for (let i = 0; i < N; i++) {
         if ((i + k * 3) % 7 === 5) continue;
         const x = 0.04 + (i + 0.5) * w, y = k * (H - 0.045) / 2 + 0.045, c = bag[(i * 3 + k * 4) % 7];
-        pb.oval(x, y + 0.2, 0.45, 0.27, 0.42, 0.26, c); pb.oval(x, y + 0.14, 0.57, 0.2, 0.2, 0.1, [c[0] * 0.8, c[1] * 0.8, c[2] * 0.8]);
+        rucksack(pb, x, y, 0.46, 0.96, c);
       }
-      pb.oval(W * 0.72, H + 0.08, 0.42, 0.3, 0.24, 0.34, [0.25, 0.5, 0.72]);
+      helmetAt(pb, W * 0.72, H, 0.42, [0.25, 0.5, 0.72]); helmetAt(pb, W * 0.3, H, 0.44, [0.88, 0.52, 0.18]);
+      pb.flat(W * 0.51, H + 0.03, 0.42, 0.24, 0.05, [0.3, 0.55, 0.5]); pb.flat(W * 0.51, H + 0.075, 0.42, 0.21, 0.05, [0.3, 0.55, 0.5]);
       break;
     }
     case 'shower':
@@ -316,12 +372,17 @@ function model(pb: PB, id: string) {
       for (const x of [0.5, 1.5]) { pb.cyl(x, 0.32, 0.8, 0.87, 0.18, WHITE); pb.cyl(x, 0.1, 0.86, 1.05, 0.02, CHROME, 6); }
       pb.box(0.1, 1.15, 0.02, W - 0.1, 1.95, 0.05, [0.75, 0.82, 0.86]);
       break;
-    case 'fountain':
-      pb.box(0.3, 0, 0.1, 0.7, 0.95, 0.5, STEEL_L);
-      pb.box(0.25, 0.95, 0.1, 0.75, 1.0, 0.58, CHROME);
-      pb.cyl(0.5, 0.45, 1.0, 1.08, 0.02, CHROME, 6);
-      pb.box(0.34, 1.0, 0.1, 0.66, 1.42, 0.2, STEEL_L); pb.box(0.4, 1.06, 0.2, 0.6, 1.3, 0.21, STEEL); pb.box(0.42, 1.33, 0.2, 0.58, 1.38, 0.212, [0.35, 0.62, 0.78]);
+    case 'fountain': {
+      // bottle filler: steel cabinet with a basin, a spout, a drip tray and a filter light
+      pb.box(0.28, 0.04, 0.1, 0.72, 0.9, 0.48, STEEL_L); pb.box(0.3, 0, 0.13, 0.7, 0.04, 0.45, BLACK);
+      for (let i = 0; i < 5; i++) pb.box(0.36, 0.14 + i * 0.035, 0.478, 0.64, 0.153 + i * 0.035, 0.484, STEEL);
+      pb.box(0.24, 0.9, 0.1, 0.76, 0.985, 0.58, CHROME); pb.cyl(0.5, 0.37, 0.984, 0.99, 0.15, STEEL, 24); pb.cyl(0.5, 0.37, 0.988, 0.994, 0.022, BLACK, 12);
+      pb.cyl(0.67, 0.34, 0.98, 1.05, 0.014, CHROME, 10); pb.strut(0.67, 1.05, 0.34, 0.6, 1.075, 0.36, 0.02, CHROME); pb.cyl(0.67, 0.5, 0.985, 1.0, 0.026, STEEL, 14);
+      pb.box(0.33, 0.985, 0.1, 0.67, 1.5, 0.2, STEEL_L); pb.box(0.39, 1.05, 0.196, 0.61, 1.34, 0.206, STEEL); pb.box(0.47, 1.3, 0.2, 0.53, 1.335, 0.26, CHROME); pb.box(0.41, 1.045, 0.2, 0.59, 1.06, 0.29, STEEL);
+      pb.flatPanel(0.4, 1.38, 0.203, 0.2, 0.08, [0.14, 0.3, 0.36]); pb.flatPanel(0.42, 1.4, 0.205, 0.09, 0.02, [0.55, 0.85, 0.9]); pb.sphere(0.575, 1.42, 0.203, 0.01, [0.4, 0.9, 0.5], 1, 5);
+      pb.cyl(0.5, 0.27, 1.06, 1.24, 0.034, TEAL, 14); pb.cyl(0.5, 0.27, 1.24, 1.27, 0.022, BLACK, 12);
       break;
+    }
     case 'cafe_counter': {
       pb.box(0.05, 0, 1.05, W - 0.05, 1.05, 1.9, [0.5,0.59,0.5]);
       pb.box(0.0, 1.05, 0.98, W, 1.12, 2.0, [0.87,0.74,0.56]);
@@ -361,9 +422,10 @@ function model(pb: PB, id: string) {
       pb.box(0.75, 0.9, 0.75, 0.9, 1.4, 0.78, BLACK);
       break;
     case 'table':
-      pb.box(0.62, 0.68, 0.62, 1.38, 0.73, 1.38, WOOD); pb.box(0.94, 0, 0.94, 1.06, 0.68, 1.06, STEEL); pb.box(0.74, 0, 0.74, 1.26, 0.03, 1.26, STEEL);
+      pb.box(0.62, 0.68, 0.62, 1.38, 0.73, 1.38, WOOD); pb.box(0.64, 0.665, 0.64, 1.36, 0.682, 1.36, OAK); pb.cyl(1, 1, 0.02, 0.68, 0.04, STEEL, 16); pb.cyl(1, 1, 0, 0.022, 0.27, STEEL, 28); pb.cyl(1, 1, 0.022, 0.05, 0.12, STEEL, 20, 0.045); pb.cyl(1, 1, 0.64, 0.665, 0.06, STEEL, 16, 0.16);
+      pb.box(0.98, 0.73, 0.76, 1.1, 0.735, 0.92, [0.93, 0.92, 0.88]); pb.box(1.0, 0.735, 0.78, 1.08, 0.737, 0.79, BRAND); pb.cyl(0.84, 1.14, 0.73, 0.736, 0.08, [0.9, 0.88, 0.84], 20);
       pb.cyl(0.85, 0.9, 0.73, 0.83, 0.04, WHITE, 10); pb.cyl(1.14, 1.12, 0.73, 0.82, 0.04, [0.85, 0.78, 0.66], 10);
-      for (const z of [0.18, 1.82]) { pb.box(0.45, 0, z - 0.17, 1.55, 0.4, z + 0.17, WOOD_D); for (let i = 0; i < 3; i++) pb.box(0.42, 0.4, z - 0.2 + i * 0.136, 1.58, 0.45, z - 0.075 + i * 0.136, WOOD); }
+      for (const z of [0.18, 1.82]) slatBench(pb, 0.42, 1.58, z, 0.36, 0.45);
       for (const x of [0.16, 1.84]) { pb.cyl(x, 1, 0.42, 0.46, 0.17, WOOD, 14); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pb.box(x + a * 0.11 - 0.015, 0, 1 + b * 0.11 - 0.015, x + a * 0.11 + 0.015, 0.42, 1 + b * 0.11 + 0.015, OAK); }
       break;
     case 'sofa':
@@ -512,7 +574,7 @@ function model(pb: PB, id: string) {
     case 'noticeboard':
       for (const x of [0.08, W - 0.12]) { pb.box(x, 0, 0.48, x + 0.05, 1.55, 0.53, STEEL); pb.box(x, 0, 0.15, x + 0.05, 0.05, 0.86, STEEL); }
       pb.box(0.14, 0.62, 0.47, W - 0.14, 1.72, 0.54, OAK); pb.box(0.19, 0.67, 0.53, W - 0.19, 1.67, 0.55, [0.73, 0.58, 0.41]);
-      for (const [x, y, w, h, c] of [[0.27, 1.2, 0.3, 0.36, WHITE], [0.66, 1.26, 0.26, 0.3, [0.56, 0.76, 0.74]], [1.05, 1.16, 0.28, 0.42, WHITE], [1.42, 1.3, 0.24, 0.26, [0.93, 0.8, 0.5]], [0.3, 0.76, 0.24, 0.32, [0.93, 0.93, 0.9]], [0.68, 0.78, 0.4, 0.36, WHITE], [1.24, 0.76, 0.34, 0.3, [0.62, 0.78, 0.84]]] as [number, number, number, number, C][]) pb.box(x, y, 0.55, x + w, y + h, 0.557, c);
+      for (const [x, y, w, h, c] of [[0.27, 1.2, 0.3, 0.36, WHITE], [0.66, 1.26, 0.26, 0.3, [0.56, 0.76, 0.74]], [1.05, 1.16, 0.28, 0.42, WHITE], [1.42, 1.3, 0.24, 0.26, [0.93, 0.8, 0.5]], [0.3, 0.76, 0.24, 0.32, [0.93, 0.93, 0.9]], [0.68, 0.78, 0.4, 0.36, WHITE], [1.24, 0.76, 0.34, 0.3, [0.62, 0.78, 0.84]]] as [number, number, number, number, C][]) sheet(pb, x, y, 0.556, w, h, c, Math.round(x * 7 + y * 3));
       break;
     case 'pullup': {
       // welded box-section frame with braced feet, a knurled bar and a pair of wooden rings
@@ -560,16 +622,16 @@ function model(pb: PB, id: string) {
       for (const z of [0.04, D - 0.1]) pb.box(0.04, 0, z, W - 0.04, 0.026, z + 0.06, [0.55, 0.4, 0.28]);
       for (const x of [0.04, W - 0.1]) pb.box(x, 0, 0.04, x + 0.06, 0.026, D - 0.04, [0.55, 0.4, 0.28]);
       const tone: C[] = [[0.3, 0.46, 0.48], [0.62, 0.42, 0.44], [0.4, 0.42, 0.58], [0.44, 0.52, 0.38], [0.72, 0.56, 0.36], [0.36, 0.34, 0.42]];
-      [[2.5, 0.75], [0.8, 2.1], [2.5, 2.1], [4.2, 2.1], [1.65, 3.3], [3.35, 3.3]].forEach(([x, z], i) => { pb.box(x - 0.78, 0.018, z - 0.3, x + 0.78, 0.026, z + 0.3, tone[i]); if (i) { pb.box(x + 0.58, 0.026, z + 0.36, x + 0.8, 0.1, z + 0.47, [0.8, 0.62, 0.42]); } });
+      [[2.5, 0.75], [0.8, 2.1], [2.5, 2.1], [4.2, 2.1], [1.65, 3.3], [3.35, 3.3]].forEach(([x, z], i) => { pb.box(x - 0.7, 0.018, z - 0.3, x + 0.7, 0.026, z + 0.3, tone[i]); if (i) { pb.box(x + 0.46, 0.026, z + 0.36, x + 0.68, 0.1, z + 0.47, [0.8, 0.62, 0.42]); } });
       for (let i = 0; i < 3; i++) pb.bar(0.25, 0.85, 0.12 + (i === 2 ? 0.17 : 0), 0.24 + (i % 2) * 0.22 + (i === 2 ? 0.11 : 0), 0.1, tone[(i * 2) % 6], 14);
       pb.box(W - 0.85, 0, 0.12, W - 0.2, 0.42, 0.46, WOOD); for (let i = 0; i < 4; i++) pb.bar(W - 0.8, W - 0.25, 0.49 + (i > 2 ? 0.1 : 0), 0.18 + (i % 3) * 0.11, 0.05, tone[i], 12);
       break;
     }
     case 'sauna': {
       // cedar cabin with an open doorway, slatted benches, a stove full of stones and a glowing lamp
-      const CEDAR: C = [0.72, 0.5, 0.33], CEDAR_D: C = [0.6, 0.41, 0.27], H = 2.2, x0 = 0.06, x1 = W - 0.06, z0 = 0.06, z1 = D - 0.12, d0 = 0.92, d1 = 2.08;
+      const CEDAR: C = [0.74, 0.57, 0.42], CEDAR_D: C = [0.66, 0.49, 0.35], H = 2.2, x0 = 0.06, x1 = W - 0.06, z0 = 0.06, z1 = D - 0.12, d0 = 0.92, d1 = 2.08;
       const boards = (n: number, f: (k: number, c: C) => void) => { for (let k = 0; k < n; k++) f(k, k % 3 === 1 ? CEDAR_D : CEDAR); };
-      boards(16, (k, c) => { const y = (k * H) / 16, h = H / 16 - 0.008; pb.box(x0, y, z0, x1, y + h, z0 + 0.07, c); for (const x of [x0, x1 - 0.07]) pb.box(x, y, z0 + 0.07, x + 0.07, y + h, z1, c); for (const [a, b] of [[x0, d0], [d1, x1]]) pb.box(a, y, z1 - 0.07, b, y + h, z1, c); });
+      boards(16, (k, c) => { const y = (k * H) / 16, h = H / 16 + 0.002; pb.box(x0, y, z0, x1, y + h, z0 + 0.07, c); for (const x of [x0, x1 - 0.07]) pb.box(x, y, z0 + 0.07, x + 0.07, y + h, z1, c); for (const [a, b] of [[x0, d0], [d1, x1]]) pb.box(a, y, z1 - 0.07, b, y + h, z1, c); });
       pb.box(d0, 2.02, z1 - 0.08, d1, H, z1 + 0.01, CEDAR_D); for (const x of [d0 - 0.05, d1 - 0.02]) pb.box(x, 0, z1 - 0.09, x + 0.07, 2.05, z1 + 0.03, [0.5, 0.34, 0.22]);
       pb.box(x0 - 0.05, H, z0 - 0.05, x1 + 0.05, H + 0.09, z1 + 0.16, [0.24, 0.25, 0.27]);
       for (let i = 0; i < 4; i++) pb.box(x0 + 0.07, 0.42, z0 + 0.1 + i * 0.13, x1 - 0.07, 0.46, z0 + 0.21 + i * 0.13, CEDAR); pb.box(x0 + 0.1, 0.1, z0 + 0.52, x1 - 0.1, 0.4, z0 + 0.55, CEDAR_D);
@@ -623,11 +685,15 @@ function model(pb: PB, id: string) {
       pb.cyl(1.0, 1.7, 0.4, 0.95, 0.35, [0.3, 0.35, 0.4], 18);
       pb.box(0.3, 1.1, 1.7, 0.8, 1.25, 1.72, BLACK);
       break;
-    case 'first_aid':
-      pb.box(0.2, 0, 0.1, 0.8, 0.75, 0.45, WOOD_D); pb.box(0.17, 0.75, 0.07, 0.83, 0.79, 0.48, WOOD);
-      pb.box(0.28, 0.79, 0.16, 0.72, 1.1, 0.38, [0.24, 0.52, 0.36]);
-      pb.box(0.47, 0.85, 0.38, 0.53, 1.04, 0.386, WHITE); pb.box(0.405, 0.915, 0.38, 0.595, 0.975, 0.386, WHITE);
+    case 'first_aid': {
+      pb.box(0.2, 0.06, 0.1, 0.8, 0.75, 0.45, WOOD_D); pb.box(0.23, 0, 0.13, 0.77, 0.06, 0.42, BLACK); pb.box(0.17, 0.75, 0.07, 0.83, 0.79, 0.48, WOOD);
+      for (const x of [0.215, 0.505]) { pb.box(x, 0.08, 0.448, x + 0.28, 0.735, 0.462, WOOD); } for (const x of [0.465, 0.52]) pb.box(x, 0.38, 0.46, x + 0.014, 0.5, 0.482, STEEL);
+      pb.box(0.27, 0.79, 0.15, 0.73, 1.0, 0.39, [0.2, 0.5, 0.34]); pb.box(0.265, 1.0, 0.145, 0.735, 1.1, 0.395, [0.24, 0.56, 0.39]);
+      pb.box(0.42, 1.1, 0.25, 0.445, 1.135, 0.29, BLACK); pb.box(0.555, 1.1, 0.25, 0.58, 1.135, 0.29, BLACK); pb.box(0.42, 1.13, 0.25, 0.58, 1.15, 0.29, BLACK);
+      for (const x of [0.33, 0.62]) pb.box(x, 0.97, 0.39, x + 0.05, 1.03, 0.404, STEEL_L);
+      pb.box(0.475, 0.86, 0.39, 0.525, 1.04, 0.401, WHITE); pb.box(0.41, 0.925, 0.39, 0.59, 0.975, 0.401, WHITE);
       break;
+    }
     case 'rope_store': {
       // harness rail on castors
       for (const x of [0.1, W - 0.14]) { pb.box(x, 0.06, 0.38, x + 0.04, 1.7, 0.42, STEEL); pb.box(x - 0.01, 0.05, 0.1, x + 0.05, 0.1, 0.72, STEEL); for (const z of [0.12, 0.7]) pb.sphere(x + 0.02, 0.04, z, 0.045, BLACK); }

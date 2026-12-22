@@ -5,11 +5,13 @@
 import { newGame, applicants } from '../src/sim/create';
 import { Sim } from '../src/sim/sim';
 import * as A from '../src/sim/actions';
-import { canResearch, startResearch, acceptContract, metric, activeMembers } from '../src/sim/progress';
-import { canPlaceWall, canPlaceObject, isOwned, wallWorldRect, objWorldRect, buildOccupancy, plotsW } from '../src/sim/layout';
+import { acceptContract, metric, activeMembers } from '../src/sim/progress';
+import { tooTall, canPlaceWall, canPlaceObject, isOwned, wallWorldRect, objWorldRect, buildOccupancy, plotsW } from '../src/sim/layout';
 import { WALL_BY_ID } from '../src/content/walls';
 import { OBJ_BY_ID } from '../src/content/objects';
-import { RESEARCH_BY_ID } from '../src/content/research';
+import { COURSES } from '../src/content/growth';
+import { bookInspection, buyImprovement, candidates, courseBlock, courseCost, gradeChecks, growReady, improvementBlock, nextGrade, nextRoof, raiseRoof, sendOnCourse } from '../src/sim/growth';
+import { IMP_BY_ID } from '../src/content/growth';
 import { CONTRACT_BY_ID } from '../src/content/progression';
 import { localToWorldXZ } from '../src/climbing/wallGeometry';
 import { wallFootprint } from '../src/climbing/wallFrame';
@@ -31,19 +33,15 @@ const STRATS: Record<string, Strategy> = {
   aggressive: { name: 'aggressive', reserve: 5000, marketing: 250, priceMul: 0.92, loan: true, wallsPerPlot: 1.1 },
 };
 
-// research the bot wants, per scenario, in order
-const RESEARCH_PLAN: Record<string, string[]> = {
-  local: ['r_membership', 'r_marketing', 'r_cafe', 'r_ropes', 'r_events', 'r_features', 'r_showers', 'r_holds2', 'r_settools', 'r_social', 'r_steep', 'r_coaching', 'r_brand'],
-  urban: ['r_membership', 'r_marketing', 'r_showers', 'r_features', 'r_holds2', 'r_events', 'r_steep', 'r_settools', 'r_brand', 'r_coaching', 'r_social', 'r_roof', 'r_autobelay'],
-  mega: ['r_membership', 'r_ropes', 'r_cafe', 'r_marketing', 'r_fingerboard', 'r_features', 'r_events', 'r_steep', 'r_showers', 'r_holds2', 'r_lead', 'r_autobelay', 'r_strength', 'r_coaching', 'r_retail', 'r_settools', 'r_brand', 'r_social', 'r_kids', 'r_volumes', 'r_campus', 'r_roof', 'r_recovery', 'r_sponsor', 'r_energy'],
-  comp: ['r_events', 'r_settools', 'r_analytics', 'r_grades', 'r_features', 'r_volumes', 'r_compwall', 'r_marketing', 'r_membership', 'r_cafe', 'r_lead', 'r_campus', 'r_coaching', 'r_youth', 'r_boards', 'r_perf', 'r_compsetting', 'r_complead', 'r_showers', 'r_brand', 'r_sponsor', 'r_steep', 'r_roof'],
-  community: ['r_membership', 'r_kids', 'r_marketing', 'r_events', 'r_access', 'r_social', 'r_ropes', 'r_features', 'r_cafe'],
-  sandbox: ['r_membership', 'r_marketing', 'r_cafe', 'r_ropes', 'r_events'],
-};
+// improvements and courses the bot pays for, in order
+const IMP_PLAN = ['r_membership', 'r_marketing', 'r_social', 'r_settools', 'r_brand', 'r_padding', 'r_hr'];
+const COURSE_PLAN = ['c_rope', 'c_lead', 'c_adaptive', 'c_coach', 'c_grade', 'c_youth'];
 // wall types to cycle through when building, per scenario
 const WALL_PLAN: Record<string, string[]> = {
-  local: ['b_vertical', 'b_slab', 'b_overhang', 'k_kids', 'r_vertical', 'b_arete', 'b_steep', 'r_slab', 'b_dihedral'],
-  urban: ['b_overhang', 'b_slab', 'b_vertical', 'b_arete', 'b_steep', 'b_dihedral', 'b_roof', 'r_auto'],
+  arch: ['b_slab', 'b_vertical', 'b_overhang', 'b_steep', 'b_arete'],
+  hackney: ['l_feature', 'b_overhang', 'r_feature', 'b_steep', 'b_slab', 't_board'],
+  local: ['b_vertical', 'b_slab', 'b_overhang', 'r_vertical', 'k_kids', 'r_auto', 'b_arete', 'b_steep', 'r_slab', 'b_dihedral'],
+  urban: ['b_overhang', 'b_slab', 'b_vertical', 'b_arete', 'b_steep', 'b_dihedral', 'b_roof', 'l_lead', 'r_auto', 'k_kids', 't_spray'],
   mega: ['b_vertical', 'b_slab', 'r_vertical', 'b_overhang', 'k_kids', 'r_slab', 'b_arete', 'l_lead', 'b_steep', 'r_auto', 'b_dihedral', 't_spray', 'r_vertical', 'b_roof', 'l_lead', 't_campus'],
   comp: ['b_steep', 'b_overhang', 'b_comp', 'b_roof', 'l_lead', 't_board', 'b_arete', 'b_dihedral', 'l_comp', 't_campus'],
   community: ['b_slab', 'b_vertical', 'k_kids', 'b_vertical', 'r_slab', 'b_overhang', 'k_kids'],
@@ -172,6 +170,8 @@ function hireRole(role: StaffRole) {
 // ---------------------------------------------------------------- daily decisions
 let wallIdx = 0, lastWallFail = -99;
 function decide() {
+  // a player who wants ropes saves for the roof before filling the floor
+  const roofGoal = scen === 'local' && !!nextRoof(st);
   const occ = Math.max(...peakWeek, 1);
   const members = activeMembers(st);
   const dailyCost = Object.values(dailyCosts(sim)).reduce((a, b) => a + b, 0);
@@ -186,11 +186,12 @@ function decide() {
   // walls: grow while the floor allows and customers are coming
   const plots = st.lot.owned.filter(Boolean).length;
   const wantWalls = Math.ceil(plots * strat.wallsPerPlot * (st.lot.plotSize / 8) ** 2 * 0.9);
-  if (st.walls.length < wantWalls && st.day - lastWallFail > 3) {
+  if (!roofGoal && st.walls.length < wantWalls && st.day - lastWallFail > 3) {
     const plan = process.env.WALLS ? process.env.WALLS.split(',') : WALL_PLAN[scen] ?? WALL_PLAN.local;
     for (let tries = 0; tries < plan.length; tries++) {
       const t = plan[(wallIdx + tries) % plan.length];
       if (!A.unlockedWall(sim, t).ok) continue;
+      if (tooTall(st, t)) continue;
       const def = WALL_BY_ID[t];
       const width = Math.min(def.maxW, Math.max(def.minW, def.defW));
       if (avail() < A.wallCost(t, width) + 1500) break;
@@ -214,7 +215,7 @@ function decide() {
   if (count('vending') < 1) place('vending');
   if (st.day > 10 && count('plant') < 4) place('plant');
   if (sim.has('r_cafe')) ensureZoned('cafe', 6, 5, [['cafe_counter', 1], ['table', 2 + Math.floor(occ / 40)]]);
-  if (sim.has('r_showers')) ensureZoned('changing', 5, 4, [['shower', 2]]);
+  if (sim.has('r_showers') && (scen !== 'arch')) ensureZoned('changing', 5, 4, [['shower', 2]]);
   if (sim.has('r_brand') && count('mural') < 2) place('mural');
   if (sim.has('r_fingerboard') && count('fingerboard') < 2) place('fingerboard');
   if (sim.has('r_strength') && count('pullup') < 1) place('pullup');
@@ -232,17 +233,15 @@ function decide() {
     if ((r.stock ?? 10) < want && avail() > 2000) A.buyShoes(sim, r.id, want - (r.stock ?? 10));
   }
 
-  if (!saving || avail() > 40000) {
-  // research
-  if (!st.research.active) {
-    for (const id of RESEARCH_PLAN[scen] ?? []) {
-      if (!canResearch(sim, id).ok) continue;
-      if (avail() < RESEARCH_BY_ID[id].cost) break;
-      if (startResearch(sim, id).ok) { log(`research ${id}`); break; }
-    }
+  // grow: inspection, courses, improvements, roof
+  if (growReady(st) && st.money > (nextGrade(st)?.fee ?? 0) + 4000 && bookInspection(sim).ok) log('inspection booked');
+  for (const id of COURSE_PLAN) {
+    const c = COURSES.find((x) => x.id === id)!;
+    if (courseBlock(sim, c) || (id === 'c_rope' ? st.money - 6000 : avail()) < courseCost(sim, c) || st.staff.some((x) => x.course)) continue;
+    const who = candidates(st, c)[0]; if (who && sendOnCourse(sim, id, who.id).ok) log(`course ${id}`);
   }
-
-  }
+  if (!saving || avail() > 40000) for (const id of IMP_PLAN) { if (improvementBlock(sim, id)) continue; if (avail() < IMP_BY_ID[id].cost + 4000) break; if (buyImprovement(sim, id).ok) { log(`bought ${id}`); break; } }
+  { const r = nextRoof(st); if (r && sim.has('r_ropes') && st.money > r.cost + 9000 && raiseRoof(sim).ok) { log(`roof ${r.to}`); lastWallFail = -99; } }
   // expand when the floor is full and the money is there
   const crowded = occ > gymCapacity(sim) * 0.85 && st.walls.length >= wantWalls;
   if ((st.day - lastWallFail <= 3 || crowded) && st.walls.length < wantWalls + 40) {
@@ -263,7 +262,7 @@ function decide() {
     ['setter', Math.max(1, Math.ceil(st.walls.length / 7))],
     ['cleaner', 1 + Math.floor(area / 900) + Math.floor(occ / 70)],
     ['maintenance', st.walls.length >= 3 ? 1 + Math.floor(st.walls.length / 14) : 0],
-    ['instructor', (scen === 'community' || st.walls.length >= 4 || st.classes.length) ? 1 + Math.floor(st.classes.length / 6) : 0],
+    ['instructor', (scen === 'community' || st.walls.length >= 3 || st.classes.length) ? 1 + Math.floor(st.classes.length / 6) : 0],
     ['cafe', count('cafe_counter') ? 1 + Math.floor(occ / 70) : 0],
     ['retail', count('shop_counter') ? 1 : 0],
     ['coach', sim.has('r_coaching') ? 1 : 0],
@@ -271,7 +270,7 @@ function decide() {
   ];
   if (scen === 'comp') want[1][1] = Math.max(want[1][1], 3);
   const essential = new Set<StaffRole>(['reception', 'setter', 'cleaner', 'maintenance']);
-  for (const [role, n] of want) if (staffCount(role) < n && (essential.has(role) || income > dailyCost * 0.9 || st.day < 5)) hireRole(role);
+  for (const [role, n] of want) if (staffCount(role) < n && (essential.has(role) || !roofGoal && income > dailyCost * 0.9 || st.day < 5)) hireRole(role);
   // keep morale up: small raises when unhappy
   const BASE: Record<string, number> = { reception: 95, setter: 135, instructor: 110, coach: 160, cleaner: 80, maintenance: 120, cafe: 85, retail: 85, manager: 190 };
   for (const s of st.staff) if (s.morale < 0.35 && s.salary < BASE[s.role] * (0.85 + s.skill * 0.6) * 1.2) A.setSalary(sim, s.id, s.salary * 1.06);
@@ -292,7 +291,7 @@ function decide() {
   // events
   const booked = st.events.filter((e) => e.status === 'booked').length;
   if (!booked) {
-    for (const t of ['lead_national', 'bloc_regional', 'bloc_local', 'social']) {
+    for (const t of ['lead_national', 'bloc_regional', 'guest_midtbo', 'bloc_local', 'social']) {
       if (!A.eventRequirements(sim, t).ok) continue;
       const lastT = [...st.events].reverse().find((e) => e.type === t);
       if (lastT && st.day - lastT.day < (t === 'social' ? 21 : 28)) continue;
@@ -327,7 +326,7 @@ while (st.day < DAYS) {
     peakToday = 0; lastDay = st.day;
     decide();
     for (const o of st.objectives) if (o.done && doneDay[o.id] === undefined) { doneDay[o.id] = st.day; log(`OBJECTIVE ★${o.star} ${o.label}`); }
-    if (st.day % 28 === 0) console.error(`d${st.day} money=${Math.round(st.money)} loan=${st.loan} members=${activeMembers(st)} rep=${st.reputation.toFixed(2)} walls=${st.walls.length} staff=${st.staff.length} peak=${Math.max(...peakWeek, 0)} plots=${st.lot.owned.filter(Boolean).length}`);
+    if (st.day % 28 === 0) console.error(`d${st.day} g${st.grade} h=${st.lot.height} [${gradeChecks(st).filter((c) => !c.ok).map((c) => c.label + ' ' + c.v.toFixed(1)).join('; ')}] money=${Math.round(st.money)} loan=${st.loan} members=${activeMembers(st)} rep=${st.reputation.toFixed(2)} walls=${st.walls.length} staff=${st.staff.length} peak=${Math.max(...peakWeek, 0)} plots=${st.lot.owned.filter(Boolean).length}`);
   }
   sim.update(0.1);
   if (process.env.DEBUG_TASKS) for (const a of sim.agents) if (a.kind === 'staff') { const k = (a.ai as any).staff.role + ': ' + String((a.ai as any).task).replace(/ [A-Z].*$/, '') + ' ' + a.anim; dbgTasks.set(k, (dbgTasks.get(k) ?? 0) + 1); }

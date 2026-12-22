@@ -119,7 +119,7 @@ export function raiseRoof(sim: Sim): Result {
 /** Where to go after this gym, and the deposit you'd bring: £5,000 for each star earned here. */
 export function nextPremises(st: GameState) {
   const at = SCENARIOS.findIndex((s) => s.id === st.scenarioId), sc = SCENARIOS[at];
-  const next = sc && !sc.sandbox ? SCENARIOS.find((s) => s.unlockAfter === sc.id && !s.side) : undefined;
+  const next = sc && !sc.sandbox && !sc.side ? SCENARIOS.slice(at + 1).find((s) => !s.side && !s.sandbox) : undefined;
   if (!next) return null;
   const stars = st.cheated ? 0 : st.objectives.filter((o) => o.done).length;
   return { next, stars, deposit: stars * 5000 };

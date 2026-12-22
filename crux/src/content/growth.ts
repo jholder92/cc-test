@@ -21,7 +21,7 @@ export const GYM_GRADES: GymGrade[] = [
       { label: '3 bouldering walls', kind: 'walls_disc', param: 'boulder', target: 3 },
       { label: '2 customer toilets', kind: 'objects', param: 'toilet', target: 2 },
       { label: 'First aid station', kind: 'objects', param: 'first_aid', target: 1 },
-      { label: '40 active members', kind: 'members', target: 40 },
+      { label: '30 active members', kind: 'members', target: 30 },
       { label: 'Cleanliness 65%', kind: 'cleanliness', target: 0.65 },
     ],
     gives: ['r_steep', 'r_features', 'r_volumes', 'r_campus', 'r_spray', 'r_strength', 'r_cafe', 'r_retail', 'r_showers', 'r_kids', 'r_events'],

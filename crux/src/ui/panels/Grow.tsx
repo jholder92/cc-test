@@ -15,7 +15,7 @@ type Tab = 'grade' | 'courses' | 'improve' | 'building';
 export function GrowPanel({ ctx }: { ctx: Ctx }) {
   const [tab, setTab] = useState<Tab>('grade');
   const done = (r: Result, title: string, body?: string) => { if (r.ok) { audio.play('cash'); ctx.toast('good', title, body); } else ctx.toast('bad', r.reason ?? 'Not possible'); };
-  const tabs: [Tab, string][] = [['grade', 'Gym grade'], ['courses', 'Courses'], ['improve', 'Improvements'], ['building', 'Building']];
+  const tabs: [Tab, string][] = [['grade', 'Grade'], ['courses', 'Courses'], ['improve', 'Improvements'], ['building', 'Building']];
   return <>
     <div className="tabs">{tabs.map(([id, l]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{l}</button>)}</div>
     {tab === 'grade' && <GradeTab ctx={ctx} done={done} />}
