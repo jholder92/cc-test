@@ -7,8 +7,9 @@ import { emptyDay, makePerson } from './create';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { CLASS_BY_ID, SCENARIO_BY_ID } from '../content/progression';
+import { finishCourse } from './growth';
 import { clamp } from '../util/math';
-import { ownedArea } from './layout';
+import { ownedArea, objectsProviding } from './layout';
 import { routeFreshness } from '../climbing/routes';
 import { bandOf } from '../climbing/grades';
 import { gymCapacity } from './behaviours';
@@ -222,14 +223,16 @@ function launchClass(sim: Sim, slotId: number) {
   // wall
   const walls = st.walls.filter((w) => def.wallPref.includes(WALL_BY_ID[w.type].discipline) && sim.wallOpen(w));
   const wall = walls.sort((a, b) => b.routes.filter((r) => r.grade <= def.gradeMax).length - a.routes.filter((r) => r.grade <= def.gradeMax).length)[0];
-  if (!wall) { sim.notify('warn', `${def.name} cancelled`, `There's no suitable ${def.wallPref.join('/')} wall for this class.`); return; }
+  const mats = def.mats ? objectsProviding(st, 'yoga')[0] : undefined;
+  if (def.mats && !mats) { sim.notify('warn', `${def.name} cancelled`, 'Build a yoga studio to run this class.'); return; }
+  if (!wall && !mats) { sim.notify('warn', `${def.name} cancelled`, `There's no suitable ${def.wallPref.join('/')} wall for this class.`); return; }
   // enrolment
   const price = (st.prices as any)[def.priceKey] as number;
   const ref = ({ classIntro: 28, classKids: 16, classCoaching: 35 } as Record<string, number>)[def.priceKey] ?? 30;
   const fill = clamp(0.25 + st.reputation * 0.14 + (sim.has('r_booking') ? 0.2 : 0), 0.15, 1) * clamp(Math.exp(-(price / ref - 1) * 1.5), 0.1, 1.3) * (isWeekend(st.day) && def.ages === 'kids' ? 1.3 : 1);
   const n = clamp(Math.round(slot.capacity * fill * sim.rng.range(0.7, 1.1)), 0, slot.capacity);
   if (n === 0) { sim.notify('info', `${def.name}: no bookings`, 'Nobody signed up this time. Reputation and lower prices fill classes.'); return; }
-  const cl: ClassRT = { slotId, type: slot.type, instructor: inst.id, wallId: wall.id, students: [], phase: 'gather', startMin: slot.hour * 60, endMin: slot.hour * 60 + def.duration, revenue: 0 };
+  const cl: ClassRT = { slotId, type: slot.type, instructor: inst.id, wallId: wall?.id ?? -1, matsId: mats?.id, students: [], phase: 'gather', startMin: slot.hour * 60, endMin: slot.hour * 60 + def.duration, revenue: 0 };
   sim.classes.push(cl);
   const gid = st.nextId++;
   for (let i = 0; i < n; i++) {
@@ -397,7 +400,7 @@ function staffDaily(sim: Sim) {
       s.skill = clamp(s.skill + 0.06, 0, 1);
       sim.notify('good', `${s.name} levelled up`, `Now level ${s.level}. They may expect a raise.`);
     }
-    if (s.trainingUntil && s.trainingUntil <= st.day) { s.trainingUntil = undefined; s.skill = clamp(s.skill + 0.1, 0, 1); sim.notify('good', 'Training complete', `${s.name} finished their course (+skill).`); }
+    if (s.trainingUntil && s.trainingUntil <= st.day) { s.trainingUntil = undefined; s.skill = clamp(s.skill + 0.1, 0, 1); if (!finishCourse(sim, s)) sim.notify('good', 'Training complete', `${s.name} finished their course (+skill).`); }
     if (s.morale < 0.3 && !s.quitWarning) { s.quitWarning = true; sim.notify('warn', `${s.name} is unhappy`, 'Low morale: consider a raise, a staff room, or fewer hours. They may quit.'); }
     if (s.morale < 0.18 && sim.rng.chance(0.25)) {
       st.staff.splice(st.staff.indexOf(s), 1);

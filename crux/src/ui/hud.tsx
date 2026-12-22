@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { growReady } from '../sim/growth';
 import type { GameMessage } from '../sim/types';
 import { DAYS } from '../sim/types';
 import type { Ctx } from './GameScreen';
@@ -9,7 +10,7 @@ import { gymCapacity } from '../sim/daily';
 import { canUndo } from '../sim/undo';
 import { audio } from '../audio/audio';
 
-export type PanelId = 'finance' | 'staff' | 'people' | 'research' | 'contracts' | 'routes' | 'rep' | 'programme' | 'goals' | 'messages' | 'settings' | 'save';
+export type PanelId = 'finance' | 'staff' | 'people' | 'grow' | 'contracts' | 'routes' | 'rep' | 'programme' | 'goals' | 'messages' | 'settings' | 'save';
 
 const repLabel = (r: number) => r < 1 ? 'Brand New' : r < 2 ? 'Quiet Spot' : r < 3 ? 'Local Favourite' : r < 4 ? 'Popular Spot' : r < 4.6 ? 'Destination Gym' : 'Legendary';
 
@@ -196,7 +197,7 @@ export function MenuBar({ ctx, panel, setPanel }: { ctx: Ctx; panel: PanelId | n
   const unread = st.messages.some((m) => !m.read);
   const offers = st.contracts.some((c) => c.status === 'offer');
   const items: [PanelId, string, string, boolean?][] = [
-    ['people', 'people', 'Climbers'], ['programme', 'programme', 'Classes & events'], ['research', 'research', 'Research', !st.research.active], ['contracts', 'contracts', 'Contracts', offers],
+    ['people', 'people', 'Climbers'], ['programme', 'programme', 'Classes & events'], ['grow', 'grow', 'Grow your gym', growReady(st)], ['contracts', 'contracts', 'Contracts', offers],
     ['rep', 'rep', 'Reputation'], ['goals', 'goals', 'Goals'], ['messages', 'messages', '', unread], ['save', 'save', ''], ['settings', 'settings', ''],
   ];
   return (

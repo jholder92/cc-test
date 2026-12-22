@@ -56,6 +56,8 @@ export interface Staff {
   appearance: Appearance;
   shift: 'all' | 'early' | 'late';
   trainingUntil?: number;
+  /** course being taken while away, and the ones passed */
+  course?: string; certs?: string[];
   traits: string[];
   quitWarning?: boolean;
 }
@@ -123,8 +125,6 @@ export interface Prices {
   classCoaching: number;
 }
 
-export interface ResearchState { done: string[]; active: { id: string; progress: number } | null; queue: string[] }
-
 export interface ContractReq { kind: string; target: number; param?: string; progress: number; base?: number }
 export interface Contract {
   id: number;
@@ -133,7 +133,7 @@ export interface Contract {
   title: string;
   desc: string;
   reqs: ContractReq[];
-  reward: { money: number; rep: number; research?: number; unlock?: string };
+  reward: { money: number; rep: number; courses?: number; unlock?: string };
   penalty: number;
   deadlineDays: number;
   acceptedDay?: number;
@@ -192,7 +192,7 @@ export interface GameState {
   minute: number;              // minute of day 0..1439
   money: number;
   loan: number;
-  lot: { w: number; h: number; plotSize: number; plotCost: number[]; owned: boolean[]; locked: boolean[]; rentPerM2: number; buildingStyle: string; entrance: { x: number; z: number; side: 0 | 1 | 2 | 3 } };
+  lot: { w: number; h: number; plotSize: number; plotCost: number[]; owned: boolean[]; locked: boolean[]; rentPerM2: number; buildingStyle: string; /** headroom under the roof in metres; unset = the roof goes up with whatever you build */ height?: number; entrance: { x: number; z: number; side: 0 | 1 | 2 | 3 } };
   zones: ZoneType[];           // per 1m cell (lot.w * lot.h)
   floors: string[];            // per zone type floor finish id
   objects: PlacedObject[];
@@ -203,7 +203,13 @@ export interface GameState {
   ledger: LedgerDay[];
   today: LedgerDay;
   prices: Prices;
-  research: ResearchState;
+  /** ids of everything opened up by grade, courses and improvements (see content/growth) */
+  unlocks: string[];
+  /** gym grade held, 1..5 */
+  grade: number;
+  inspection?: { day: number; grade: number };
+  /** money towards courses, from contracts */
+  courseCredit?: number;
   contracts: Contract[];
   milestones: string[];
   reputation: number;          // 0..5 stars (continuous)

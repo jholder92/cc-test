@@ -7,7 +7,8 @@ import { wallFootprint } from '../climbing/wallFrame';
 import type { Ctx } from './GameScreen';
 import { OBJECTS, ZONES, type ObjCategory } from '../content/objects';
 import { WALL_TYPES, WALL_PALETTES, type WallTypeDef } from '../content/walls';
-import { RESEARCH_BY_ID } from '../content/research';
+import { howToGet } from '../content/growth';
+import { tooTall } from '../sim/layout';
 import * as A from '../sim/actions';
 import { money } from './common';
 import { gradeLabel } from '../climbing/grades';
@@ -39,7 +40,7 @@ function MiniPlan({ b }: { b: Blueprint }) {
   </svg>;
 }
 const bpCost = (sim: Ctx['sim'], b: Blueprint) => b.objs.reduce((s, o) => s + (OBJ_BY_ID[o.t]?.cost ?? 0), 0) + b.walls.reduce((s, w) => s + (WALL_BY_ID[w.t] ? A.wallCost(w.t, w.w) : 0), 0) + b.zones.reduce((s, z) => s + (z.x1 - z.x0) * (z.z1 - z.z0) * 12, 0) + (sim ? 0 : 0);
-const bpNeeds = (sim: Ctx['sim'], b: Blueprint) => [...new Set([...b.objs.map((o) => OBJ_BY_ID[o.t]?.research), ...b.walls.map((w) => WALL_BY_ID[w.t]?.research)].filter((r): r is string => !!r && !sim.has(r)))];
+const bpNeeds = (sim: Ctx['sim'], b: Blueprint) => [...new Set([...[...b.objs.map((o) => OBJ_BY_ID[o.t]?.unlock), ...b.walls.map((w) => WALL_BY_ID[w.t]?.unlock)].filter((r): r is string => !!r && !sim.has(r)).map(howToGet), ...b.walls.map((w) => tooTall(sim.st, w.t)).filter((r): r is string => !!r)])];
 
 export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 'build' | 'walls' | 'zones'; close: () => void; initialCat?: string }) {
   const { sim } = ctx;
@@ -73,7 +74,7 @@ export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 
                 <span className="tag">{gradeLabel(w.gradeRange[0], w.discipline)}–{gradeLabel(w.gradeRange[1], w.discipline)}</span>
                 <span className="tag">{w.minW}–{w.maxW} m wide</span>
                 <span className="tag">£{w.costPerM.toLocaleString()}/m</span>
-                {!u.ok && <span className="tag bad">{w.research ? `Research: ${RESEARCH_BY_ID[w.research]?.name}` : u.reason}</span>}
+                {!u.ok && <span className="tag bad">{u.reason}</span>}
               </div>
               {on && <div className="row" style={{ marginTop: 6 }} onClick={(e) => e.stopPropagation()}>
                 <span className="muted">Width</span>
@@ -107,7 +108,7 @@ export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 
             <div className="desc">{b.desc}</div>
             <div className="row" style={{ marginTop: 4, gap: 4, flexWrap: 'wrap' }}>
               {!b.custom && <span className="tag">{b.w}×{b.d} m</span>}
-              {needs.map((r) => <span key={r} className="tag bad">Research: {RESEARCH_BY_ID[r]?.name ?? r}</span>)}
+              {needs.map((r) => <span key={r} className="tag bad">{r}</span>)}
               {b.custom && <button className="btn small ghost" onClick={(e) => { e.stopPropagation(); const l = mine.filter((q) => q.id !== b.id); setMine(l); saveBlueprints(l); }}>Delete</button>}
             </div>
           </div>
@@ -130,7 +131,7 @@ export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 
                 {o.upkeep > 0 && <span className="tag">£{o.upkeep}/day</span>}
                 {o.zone && <span className="tag">{o.zone.join(' / ')}</span>}
                 {o.staffRole && <span className="tag warn">needs {o.staffRole}</span>}
-                {!u.ok && <span className="tag bad">{o.research ? `Research: ${RESEARCH_BY_ID[o.research]?.name}` : u.reason}</span>}
+                {!u.ok && <span className="tag bad">{u.reason}</span>}
               </div>
             </div>
           </button>
@@ -146,7 +147,7 @@ export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 
           <div style={{ flex: 1 }}>
             <div className="row"><span className="name">{name}</span><span className="spacer" /><span className="dim">{z !== 'none' ? `${countZoneCells(sim.st, z)} m²` : ''}</span></div>
             <div className="desc">{desc}</div>
-            {locked && <span className="tag bad">Research: {locked}</span>}
+            {locked && <span className="tag bad">{locked}</span>}
           </div>
         </button>
       );
@@ -158,7 +159,7 @@ export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 
       </div>
       <h4 style={{ marginTop: 6 }}>Zones · £12/m²</h4>
       <div className="dim" style={{ fontSize: 11.5 }}>Facilities only work in the right room. Climbing walls can go anywhere with open floor.</div>
-      {ZONES.map((z) => zoneBtn(z.id, z.name, z.color, z.desc, z.research && !sim.has(z.research) ? RESEARCH_BY_ID[z.research]?.name : undefined))}
+      {ZONES.map((z) => zoneBtn(z.id, z.name, z.color, z.desc, z.unlock && !sim.has(z.unlock) ? howToGet(z.unlock) : undefined))}
       {zoneBtn('none', 'Open floor (erase)', 'repeating-linear-gradient(45deg,#333 0 4px,#222 4px 8px)', 'Clear zoning back to open climbing floor.')}
     </>;
   }

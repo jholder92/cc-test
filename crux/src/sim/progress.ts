@@ -1,8 +1,8 @@
-// Progression: research, contracts, milestones, scenario objectives and
+// Progression: contracts, milestones, scenario objectives and
 // systemic events (dilemmas with trade-offs).
 import type { Sim } from './sim';
 import type { GameState, Contract, Dilemma } from './types';
-import { RESEARCH_BY_ID } from '../content/research';
+import { growthDaily } from './growth';
 import { CONTRACTS, CONTRACT_BY_ID, MILESTONES } from '../content/progression';
 import { WALL_BY_ID } from '../content/walls';
 import { OBJ_BY_ID } from '../content/objects';
@@ -27,6 +27,9 @@ export function metric(st: GameState, kind: string, param?: string): number {
     case 'proVisits': return st.stats.proVisits;
     case 'classesRun': return st.stats.classesRun;
     case 'staff': return st.staff.length;
+    case 'staff_role': return st.staff.filter((s) => s.role === param).length;
+    case 'grade': return st.grade;
+    case 'height': return st.lot.height ?? 0;
     case 'cafe_total': return st.counters.cafeSales ?? 0;
     case 'disciplines': return new Set(st.walls.map((w) => WALL_BY_ID[w.type].discipline)).size;
     case 'walls_roped': return st.walls.filter((w) => ['toprope', 'lead', 'autobelay'].includes(WALL_BY_ID[w.type].discipline)).length;
@@ -57,54 +60,6 @@ const CUMULATIVE = new Set(['classes', 'routes_set', 'sends', 'visitors', 'event
 export function reqProgress(st: GameState, r: { kind: string; param?: string; base?: number }) {
   const v = metric(st, r.kind, r.param);
   return CUMULATIVE.has(r.kind) ? v - (r.base ?? 0) : v;
-}
-
-// ------------------------------------------------------------------ research
-export function canResearch(sim: Sim, id: string): { ok: boolean; reason?: string } {
-  const st = sim.st;
-  const def = RESEARCH_BY_ID[id];
-  if (!def) return { ok: false, reason: 'Unknown' };
-  if (st.research.done.includes(id)) return { ok: false, reason: 'Already researched' };
-  if (st.research.active?.id === id) return { ok: false, reason: 'In progress' };
-  for (const r of def.req) if (!st.research.done.includes(r)) return { ok: false, reason: `Requires ${RESEARCH_BY_ID[r].name}` };
-  if (def.stars && st.reputation < def.stars) return { ok: false, reason: `Requires ${def.stars}★ reputation` };
-  return { ok: true };
-}
-
-export function startResearch(sim: Sim, id: string) {
-  const st = sim.st;
-  const c = canResearch(sim, id);
-  if (!c.ok) return c;
-  if (st.research.active) { if (!st.research.queue.includes(id)) st.research.queue.push(id); return { ok: true, reason: 'Queued' }; }
-  const def = RESEARCH_BY_ID[id];
-  if (!sim.canAfford(def.cost)) return { ok: false, reason: 'Not enough money' };
-  sim.expense('Research', def.cost);
-  st.research.active = { id, progress: 0 };
-  return { ok: true };
-}
-
-function researchDaily(sim: Sim) {
-  const st = sim.st;
-  const a = st.research.active;
-  if (!a) {
-    // pull from queue
-    while (st.research.queue.length) {
-      const id = st.research.queue.shift()!;
-      const r = startResearch(sim, id);
-      if (r.ok) break;
-    }
-    return;
-  }
-  const def = RESEARCH_BY_ID[a.id];
-  const desks = st.objects.filter((o) => OBJ_BY_ID[o.type].provides.includes('research')).length;
-  const speed = 1 + Math.min(desks, 4) * 0.3 + (st.staff.some((s) => s.role === 'manager') ? 0.15 : 0);
-  a.progress += speed / def.days;
-  if (a.progress >= 1) {
-    st.research.done.push(a.id);
-    st.research.active = null;
-    sim.notify('good', 'Research complete', `${def.name}: ${def.unlocks.join(', ')}.`);
-    researchDaily(sim);
-  }
 }
 
 // ------------------------------------------------------------------ contracts
@@ -154,7 +109,7 @@ function contractsDaily(sim: Sim) {
       c.status = 'done';
       sim.income('Contracts', c.reward.money);
       st.reputation = clamp(st.reputation + c.reward.rep, 0, 5);
-      if (c.reward.research && st.research.active) st.research.active.progress += c.reward.research / RESEARCH_BY_ID[st.research.active.id].cost;
+      if (c.reward.courses) st.courseCredit = (st.courseCredit ?? 0) + c.reward.courses;
       if (c.reward.unlock) st.milestones.push(c.reward.unlock);
       const tag = CONTRACT_BY_ID[c.defId]?.tag;
       if (tag) sim.count('contracts:' + tag);
@@ -331,7 +286,7 @@ export function dailyProgress(sim: Sim) {
   const st = sim.st;
   if (st.flags.startPlots === undefined) { let n = 0; st.lot.owned.forEach((o) => (n += o ? 1 : 0)); st.flags.startPlots = n; }
   if (st.flags.proToday) { st.stats.proVisits++; st.flags.proToday = 0; sim.notify('good', 'A pro climber visited!', 'A professional athlete trained here today. Word gets around.'); }
-  researchDaily(sim);
+  growthDaily(sim);
   contractOffers(sim);
   contractsDaily(sim);
   milestonesDaily(sim);

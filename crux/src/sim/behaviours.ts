@@ -251,6 +251,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
         case 'social': yield* mingle(sim, a, v); break;
         case 'pizza': yield* pizza(sim, a, p, v); break;
         case 'play': yield* play(sim, a, v); break;
+        case 'work': yield* work(sim, a, v); break;
         case 'watch': yield* watchClimbing(sim, a, v); break;
       }
     }
@@ -263,6 +264,13 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
   const bench2 = sim.findSpot('change', a, ['sit']);
   if (bench2 && !ai.leaving) yield* useSpot(sim, a, bench2.o, bench2.i, 'shoes', sim.rng.range(4, 6), { task: 'Changing shoes' });
   a.shoes = 'street'; a.harness = false;
+  if (!ai.leaving && v.classId === undefined && p.age > 17 && sim.hasService('recover') && sim.rng.chance(p.membership === 'premium' ? 0.6 : 0.3)) {
+    const r = sim.findSpot('recover', a, ['sit']);
+    if (r) {
+      const hot = r.o.type === 'sauna';
+      if (yield* useSpot(sim, a, r.o, r.i, 'sit', sim.rng.range(12, 20), { variant: hot ? 0 : 1, task: hot ? 'In the sauna' : 'In the recovery pod', interruptible: true })) { sat(v, 'facilities', 0.05); thought(a, v, hot ? 'The sauna is the best bit' : 'My forearms feel human again', 'happy'); }
+    }
+  }
   if (!ai.leaving && sim.hasService('shower') && sim.rng.chance(p.membership === 'premium' ? 0.6 : 0.25)) {
     const sh = sim.findSpot('shower', a);
     if (sh) { yield* useSpot(sim, a, sh.o, sh.i, 'toilet', 10, { task: 'Showering' }); sat(v, 'facilities', 0.03); a.visible = true; }
@@ -405,6 +413,13 @@ export function* warmUp(sim: Sim, a: Agent, v: Visit): G {
   }
 }
 
+/** An hour's email with a view of the walls. */
+function* work(sim: Sim, a: Agent, v: Visit): G {
+  (v as any).worked = true;
+  const sp = sim.findSpot('work', a, ['sit']);
+  if (sp && (yield* useSpot(sim, a, sp.o, sp.i, 'sit', sim.rng.range(18, 40), { variant: 10, task: 'Working', interruptible: true }))) { sat(v, 'facilities', 0.03); v.energy = clamp(v.energy + 0.12, 0, 1); }
+}
+
 /** A game of table football or a go on the arcade machine. */
 function* play(sim: Sim, a: Agent, v: Visit): G {
   const sp = sim.findSpot('play', a, ['stand']);
@@ -431,6 +446,7 @@ function chooseActivity(sim: Sim, a: Agent, p: Person, v: Visit) {
   if (sim.hasService('browse') && !(v as any).shopped) add('shop', 0.12 + p.spend * 0.55);
   add('social', 0.25 + p.social * (ai.group.length ? 1.0 : 0.65));
   if (sim.hasService('play')) add('play', 0.22 + p.social * 0.35);
+  if (sim.hasService('work') && p.age > 19 && p.age < 60 && !(v as any).worked) add('work', sim.st.minute < 17 * 60 ? 0.5 : 0.12);
   add('watch', 0.25);
   return sim.rng.weighted(opts, w);
 }
@@ -1104,10 +1120,27 @@ export function gymCapacity(sim: Sim) {
 }
 
 // ============================================================ classes
+/** A class on the mats: everyone takes a spot and follows the teacher at the front. */
+function* onTheMats(sim: Sim, a: Agent, cl: ClassRT, spot: number, teach: boolean): G {
+  const ai = a.ai as AgentAI, o = sim.st.objects.find((x) => x.id === cl.matsId), name = CLASS_BY_ID[cl.type].name;
+  if (!o) { if (teach) cl.phase = 'done'; return; }
+  ai.task = teach ? `Teaching ${name}` : name;
+  const w = spotWorld(o, spot), key = sim.spotKey(o, spot);
+  if (!sim.reserve(key, a.id) || !(yield* goSpot(sim, a, w))) { sim.release(key, a.id); if (teach) cl.phase = 'done'; return; }
+  while (cl.phase !== 'done' && sim.st.objects.includes(o)) {
+    if (teach) { if (sim.st.minute >= cl.startMin) cl.phase = 'climb'; if (sim.st.minute >= cl.endMin || !cl.students.some((id) => sim.byId.has(id))) break; }
+    a.yaw = w.yaw; setAnim(a, cl.phase === 'climb' ? 'yoga' : 'idle');
+    yield;
+    if (ai.resumed) ai.resumed = false;
+  }
+  setAnim(a, 'idle'); sim.release(key, a.id);
+}
+
 function* attendClass(sim: Sim, a: Agent, p: Person, v: Visit): G {
   const ai = a.ai as AgentAI;
   const cl = sim.classes.find((c) => c.slotId === v.classId);
   if (!cl) return;
+  if (cl.matsId !== undefined) { yield* onTheMats(sim, a, cl, 1 + cl.students.indexOf(a.id), false); sat(v, 'fun', 0.07); v.energy = clamp(v.energy + 0.1, 0, 1); v.budget = 0; return; }
   const w = sim.wall(cl.wallId);
   if (!w) return;
   const f = wallFrame(w);
@@ -1165,6 +1198,7 @@ function* attendClass(sim: Sim, a: Agent, p: Person, v: Visit): G {
 
 function* runClass(sim: Sim, a: Agent, cl: ClassRT): G {
   const ai = a.ai as AgentAI;
+  if (cl.matsId !== undefined) { yield* onTheMats(sim, a, cl, 0, true); endClass(sim, ai, cl); return; }
   const w = sim.wall(cl.wallId);
   if (!w) { cl.phase = 'done'; return; }
   const f = wallFrame(w);
@@ -1207,6 +1241,10 @@ function* runClass(sim: Sim, a: Agent, cl: ClassRT): G {
     if (roped) (ai as any).belayReady = sim.agents.find((b) => (b.ai as any).instructorBelay === a.id && !b.climb)?.id ?? -1;
   }
   a.look = null;
+  endClass(sim, ai, cl);
+}
+
+function endClass(sim: Sim, ai: AgentAI, cl: ClassRT) {
   cl.phase = 'done';
   sim.st.stats.classesRun++;
   sim.count('class:' + cl.type);

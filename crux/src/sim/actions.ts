@@ -6,13 +6,14 @@ import { OBJ_BY_ID, SHOP_ITEMS, onShelf } from '../content/objects';
 import { WALL_BY_ID, HOLD_SETS } from '../content/walls';
 import { CLASS_BY_ID, EVENT_BY_ID, ROLE_BY_ID } from '../content/progression';
 import { ZONE_BY_ID } from '../content/objects';
-import { canPlaceObject, canPlaceWall, isOwned, plotsW, entranceCells } from './layout';
+import { tooTall, canPlaceObject, canPlaceWall, isOwned, plotsW, entranceCells } from './layout';
 import { newObject, newWall } from './create';
 import { setWall, settingCost, wallLanes } from './setting';
 import { clamp } from '../util/math';
 import { RNG } from '../util/math';
 import { wallFootprint } from '../climbing/wallFrame';
 import { remember } from './undo';
+import { howToGet } from '../content/growth';
 
 export interface Result { ok: boolean; reason?: string }
 const fail = (reason: string): Result => ({ ok: false, reason });
@@ -20,14 +21,14 @@ const fail = (reason: string): Result => ({ ok: false, reason });
 export function unlockedWall(sim: Sim, id: string) {
   const d = WALL_BY_ID[id];
   if (!d) return fail('Unknown');
-  if (d.research && !sim.has(d.research)) return fail('Requires research');
-  if (d.stars && sim.st.reputation < d.stars && !sim.st.sandbox?.allUnlocked) return fail(`Requires ${d.stars}★`);
+  if (d.unlock && !sim.has(d.unlock)) return fail(howToGet(d.unlock));
+  const tall = tooTall(sim.st, id); if (tall) return fail(tall);
   return { ok: true };
 }
 export function unlockedObject(sim: Sim, id: string) {
   const d = OBJ_BY_ID[id];
   if (!d) return fail('Unknown');
-  if (d.research && !sim.has(d.research)) return fail('Requires research');
+  if (d.unlock && !sim.has(d.unlock)) return fail(howToGet(d.unlock));
   if (d.stars && sim.st.reputation < d.stars && !sim.st.sandbox?.allUnlocked) return fail(`Requires ${d.stars}★`);
   return { ok: true };
 }
@@ -146,7 +147,7 @@ export function resizeWall(sim: Sim, id: number, width: number): Result {
 
 export function paintZone(sim: Sim, zone: ZoneType, x0: number, z0: number, x1: number, z1: number): Result {
   const st = sim.st;
-  if (zone !== 'none' && ZONE_BY_ID[zone]?.research && !sim.has(ZONE_BY_ID[zone].research!)) return fail('Requires research');
+  if (zone !== 'none' && ZONE_BY_ID[zone]?.unlock && !sim.has(ZONE_BY_ID[zone].unlock!)) return fail(howToGet(ZONE_BY_ID[zone].unlock!));
   const was = [...st.zones];
   let n = 0;
   for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) {
@@ -219,7 +220,7 @@ export function buyPlot(sim: Sim, px: number, pz: number): Result {
 // ------------------------------------------------------------------ staff
 export function hire(sim: Sim, s: Staff): Result {
   const role = ROLE_BY_ID[s.role];
-  if (role.research && !sim.has(role.research)) return fail('Requires research');
+  if (role.unlock && !sim.has(role.unlock)) return fail(howToGet(role.unlock));
   const fee = Math.round(s.salary * 3);
   if (!sim.canAfford(fee)) return fail('Not enough money for the hiring fee');
   sim.expense('Recruitment', fee);
@@ -276,7 +277,7 @@ export function queueReset(sim: Sim, wallId: number): Result {
 export function cancelReset(sim: Sim, wallId: number) { sim.st.setterQueue = sim.st.setterQueue.filter((x) => x !== wallId); }
 export function setHoldSet(sim: Sim, id: string): Result {
   const h = HOLD_SETS.find((x) => x.id === id); if (!h) return fail('Unknown');
-  if (h.research && !sim.has(h.research)) return fail('Requires research');
+  if (h.unlock && !sim.has(h.unlock)) return fail(howToGet(h.unlock));
   sim.st.holdSet = id; return { ok: true };
 }
 export function setWallColor(sim: Sim, wallId: number, color: string) { const w = sim.wall(wallId); if (w) { w.color = color; sim.routeVersion++; sim.layoutVersion++; } }
@@ -285,7 +286,7 @@ export function setWallColor(sim: Sim, wallId: number, color: string) { const w 
 export function setPrice(sim: Sim, key: keyof Prices, v: number) { (sim.st.prices as any)[key] = Math.max(0, v); }
 export function setMarketing(sim: Sim, budget: number) { sim.st.marketing.budget = clamp(Math.round(budget), 0, 1500); }
 export function runCampaign(sim: Sim): Result {
-  if (!sim.has('r_marketing')) return fail('Requires Digital Marketing research');
+  if (!sim.has('r_marketing')) return fail(howToGet('r_marketing'));
   const st = sim.st;
   if (st.marketing.campaign && st.marketing.campaign.until > st.day) return fail('A campaign is already running');
   const cost = 3000;
@@ -311,7 +312,7 @@ export function repayLoan(sim: Sim, amount: number): Result {
 // ------------------------------------------------------------------ classes & events
 export function addClass(sim: Sim, type: string, day: number, hour: number): Result {
   const def = CLASS_BY_ID[type];
-  if (def.research && !sim.has(def.research)) return fail('Requires research');
+  if (def.unlock && !sim.has(def.unlock)) return fail(howToGet(def.unlock));
   const st = sim.st;
   if (st.classes.some((c) => c.day === day && c.hour === hour)) return fail('That slot is taken');
   const slot: ClassSlot = { id: st.nextId++, type, day, hour, instructorId: null, capacity: def.capacity, enabled: true };
@@ -324,7 +325,7 @@ export function eventRequirements(sim: Sim, type: string): { ok: boolean; missin
   const def = EVENT_BY_ID[type];
   const st = sim.st;
   const missing: string[] = [];
-  if (def.research && !sim.has(def.research)) missing.push('Research: ' + def.research);
+  if (def.unlock && !sim.has(def.unlock)) missing.push(howToGet(def.unlock));
   if (def.stars && st.reputation < def.stars) missing.push(`${def.stars}★ reputation`);
   for (const n of def.needs) {
     const [k, v] = n.split(':');

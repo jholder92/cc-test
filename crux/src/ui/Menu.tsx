@@ -13,7 +13,8 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
   const [name, setName] = useState('');
   const [sb, setSb] = useState({ infiniteMoney: false, allUnlocked: true, difficulty: 1 });
   const [showSettings, setShowSettings] = useState(false);
-  const unlocked = (s: ScenarioDef) => !s.unlockAfter || (prog[s.unlockAfter] ?? 0) >= 1 || (window as any).__unlockAll || new URLSearchParams(location.search).has('unlock');
+  // anything you've already played stays open, even if the path to it has changed since
+  const unlocked = (s: ScenarioDef) => !s.unlockAfter || (prog[s.unlockAfter] ?? 0) >= 1 || (prog[s.id] ?? 0) >= 1 || saves.some((v) => v.scenarioId === s.id) || (window as any).__unlockAll || new URLSearchParams(location.search).has('unlock');
   const auto = saves.find((s) => s.slot === 'auto');
   const begin = () => {
     if (!pick) return;
@@ -36,7 +37,7 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
         </div>
 
         <div className="col" style={{ gap: 10 }}>
-          <h4>Scenarios</h4>
+          <h4>Your gyms</h4>
           <div className="scen">
             {SCENARIOS.map((s) => {
               const ok = unlocked(s);
@@ -46,9 +47,10 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
                   <h3>{s.name}</h3>
                   <p>{s.desc}</p>
                   <div className="meta">
-                    {s.sandbox ? <span className="tag accent">Free build</span> : <>
+                    {s.sandbox ? <><span className="tag accent">Free build</span><span className="tag">{s.members ? 'Ready to go' : 'Nothing built'}</span></> : <>
                       <span className="tag">{money(s.money)}</span>
                       <span className="tag">{s.lot.startPlots.length * s.lot.plot * s.lot.plot} m²</span>
+                      <span className="tag">{s.height} m high</span>
                       <span className="tag">{s.members} members</span>
                       <span className={`tag ${s.difficulty > 1.1 ? 'bad' : s.difficulty < 1 ? 'good' : ''}`}>{s.difficulty > 1.15 ? 'Hard' : s.difficulty >= 1 ? 'Normal' : 'Easy'}</span>
                     </>}
@@ -92,7 +94,7 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
             <h2>{pick.name}</h2>
             <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>{pick.desc}</p>
             {!pick.sandbox && <div className="col">
-              <h4>Objectives</h4>
+              <h4>Goals</h4>
               {pick.objectives.map((o, i) => <div key={i} className="row"><span className="stars">{'★'.repeat(o.star)}</span><span>{o.label}</span></div>)}
             </div>}
             <label className="col"><span className="muted">Gym name</span><input type="text" placeholder="Leave blank for a suggested name" value={name} onChange={(e) => setName(e.target.value)} /></label>

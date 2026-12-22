@@ -7,7 +7,7 @@ import { bookEvent } from '../src/sim/actions';
 import { WALL_BY_ID } from '../src/content/walls';
 const [scen = 'hackney', days = '3', ...evs] = process.argv.slice(2);
 const { st } = newGame(scen, { seed: 11 });
-if (evs.length) { st.reputation = Math.max(st.reputation, 3); st.money += 60000; st.research.done.push('r_events', 'r_lead'); }
+if (evs.length) { st.reputation = Math.max(st.reputation, 3); st.money += 60000; st.unlocks.push('r_events', 'r_lead'); }
 let errors = 0;
 const ce = console.error; console.error = (...a) => { errors++; if (errors < 6) ce(...a); };
 const sim = new Sim(st);

@@ -64,7 +64,7 @@ export interface Visit {
 export interface DeskRT { staff: number; queue: number[]; serving: number; serveT: number }
 
 export interface ClassRT {
-  slotId: number; type: string; instructor: number; wallId: number; students: number[];
+  slotId: number; type: string; instructor: number; wallId: number; /** yoga studio, for classes on the mats */ matsId?: number; students: number[];
   phase: 'gather' | 'brief' | 'climb' | 'done'; startMin: number; endMin: number; revenue: number;
 }
 export type { EventRT } from './events';
@@ -169,7 +169,7 @@ export class Sim {
   }
   canAfford(v: number) { return !!(this.st.sandbox?.infiniteMoney || this.st.cheatMoney) || this.st.money >= v; }
   count(key: string, n = 1) { this.st.counters[key] = (this.st.counters[key] ?? 0) + n; }
-  has(feature: string) { return !!this.st.sandbox?.allUnlocked || this.st.research.done.includes(feature); }
+  has(feature: string) { return !!this.st.sandbox?.allUnlocked || this.st.unlocks.includes(feature); }
 
   // ---------------------------------------------------------------- agents
   spawnAgent(kind: Agent['kind'], x: number, z: number, ai: Partial<AgentAI>): Agent {

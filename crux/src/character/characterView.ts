@@ -246,6 +246,7 @@ export class CharacterView {
         case 'phone': case 'wait': P.posePhone(rig, ctx); break;
         case 'drink': P.poseDrink(rig, ctx); break;
         case 'stretch': P.poseStretch(rig, ctx); break;
+        case 'yoga': P.poseYoga(rig, ctx); break;
         case 'harness': P.poseHarness(rig, ctx); break;
         case 'desk': P.poseDesk(rig, ctx, false); break;
         case 'deskStaff': P.poseDesk(rig, ctx, true); break;

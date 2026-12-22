@@ -16,7 +16,7 @@ export function wallLanes(w: ClimbWall): [number, number][] {
 }
 
 export function maxSettableGrade(st: GameState) {
-  return st.research.done.includes('r_grades') || st.sandbox?.allUnlocked ? 17 : 11;
+  return st.unlocks.includes('r_grades') || st.sandbox?.allUnlocked ? 17 : 11;
 }
 
 /** Choose a grade for a lane following the gym's grade-mix policy. */

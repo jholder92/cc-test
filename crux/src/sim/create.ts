@@ -6,9 +6,9 @@ import { WALL_BY_ID, WALL_PALETTES } from '../content/walls';
 import { generateAppearance } from '../character/appearance';
 import { RNG, clamp } from '../util/math';
 import { canPlaceObject, canPlaceWall, isOwned } from './layout';
-import { furnish } from './furnish';
 import { expandBlueprint } from '../content/blueprints';
 import { setWall } from './setting';
+import { gradeGives } from '../content/growth';
 
 export const SAVE_VERSION = 1;
 
@@ -149,6 +149,31 @@ const PRESETS: Record<string, Preset> = {
     ],
     staff: [['reception', 0.6], ['setter', 0.6], ['cleaner', 0.55], ['cafe', 0.55], ['chef', 0.6], ['retail', 0.55], ['instructor', 0.5]],
     holdSet: 'macro', wear: 0.1,
+  },
+  // 16 x 20 under the railway: two walls at the back, a desk by the door
+  arch: {
+    entrance: { x: 7, z: 19, side: 2 },
+    zones: [
+      { z: 'reception', x0: 3, z0: 15, x1: 12, z1: 20 },
+      { z: 'toilets', x0: 0, z0: 16, x1: 3, z1: 20 },
+    ],
+    parts: [
+      { x0: 0, z0: 16, x1: 3, z1: 16 },
+      { x0: 3, z0: 16, x1: 3, z1: 20, doors: [[3, 17]] },
+    ],
+    walls: [
+      { t: 'b_vertical', x: 1, z: 0, r: 0, w: 6, c: '#c8a57a', age: 12 },
+      { t: 'b_overhang', x: 8, z: 0, r: 0, w: 6, c: '#2f6f73', age: 9 },
+    ],
+    objs: [
+      { t: 'desk', x: 9, z: 16, r: 1 },
+      { t: 'shoe_rack', x: 4, z: 15, r: 0 },
+      { t: 'toilet', x: 0, z: 18, r: 2 },
+      { t: 'bench', x: 3, z: 8, r: 2 },
+      { t: 'fingerboard', x: 14, z: 9, r: 1 },
+    ],
+    staff: [['reception', 0.5], ['setter', 0.45]],
+    holdSet: 'basic', wear: 0.25,
   },
   // 24 x 16 building
   local: {
@@ -309,6 +334,8 @@ const PRESETS: Record<string, Preset> = {
     staff: [['reception', 0.6], ['setter', 0.6], ['cleaner', 0.6], ['cleaner', 0.5], ['chef', 0.6], ['retail', 0.55], ['instructor', 0.55]],
     holdSet: 'macro', wear: 0,
   },
+  /** nothing at all: the empty sandbox */
+  bare: { entrance: { x: 24, z: 23, side: 2 }, zones: [], parts: [], walls: [], objs: [], staff: [], holdSet: 'macro', wear: 0 },
   empty: {
     entrance: { x: 10, z: 23, side: 2 },
     zones: [{ z: 'reception', x0: 6, z0: 19, x1: 16, z1: 24 }],
@@ -324,7 +351,7 @@ export function zonesRect(st: GameState, z: ZoneType, x0: number, z0: number, x1
   for (let zz = z0; zz < z1; zz++) for (let xx = x0; xx < x1; xx++) if (xx >= 0 && zz >= 0 && xx < st.lot.w && zz < st.lot.h) st.zones[zz * st.lot.w + xx] = z;
 }
 
-export function newGame(scenarioId: string, opts: { seed?: number; gymName?: string; sandbox?: { infiniteMoney: boolean; allUnlocked: boolean; difficulty: number } } = {}): { st: GameState; warnings: string[] } {
+export function newGame(scenarioId: string, opts: { seed?: number; gymName?: string; deposit?: number; sandbox?: { infiniteMoney: boolean; allUnlocked: boolean; difficulty: number } } = {}): { st: GameState; warnings: string[] } {
   const sc = SCENARIO_BY_ID[scenarioId];
   const seed = opts.seed ?? Math.floor(Math.random() * 1e9);
   const rng = new RNG(seed);
@@ -349,12 +376,12 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
   const sandbox = sc.sandbox ? (opts.sandbox ?? { infiniteMoney: false, allUnlocked: false, difficulty: 1 }) : undefined;
   const st: GameState = {
     version: SAVE_VERSION, scenarioId, gymName: opts.gymName ?? defaultGymName(sc.id), seed, rngState: 0,
-    day: 0, minute: 6 * 60 + 50, money: sc.money, loan: 0,
-    lot: { w: sc.lot.w, h: sc.lot.h, plotSize: sc.lot.plot, plotCost, owned, locked, rentPerM2: sc.lot.rent, buildingStyle: sc.style, entrance: { x: preset.entrance.x + ox, z: preset.entrance.z + oz + extraZ, side: preset.entrance.side } },
+    day: 0, minute: 6 * 60 + 50, money: sc.money + (opts.deposit ?? 0), loan: 0,
+    lot: { w: sc.lot.w, h: sc.lot.h, plotSize: sc.lot.plot, plotCost, owned, locked, rentPerM2: sc.lot.rent, buildingStyle: sc.style, height: sc.height, entrance: { x: preset.entrance.x + ox, z: preset.entrance.z + oz + extraZ, side: preset.entrance.side } },
     zones: new Array(sc.lot.w * sc.lot.h).fill('none'), floors: [],
     objects: [], walls: [], partitions: [], staff: [], people: [], ledger: [],
     today: emptyDay(0), prices: defaultPrices(sc),
-    research: { done: [...sc.research], active: null, queue: [] },
+    unlocks: [...new Set([...gradeGives(sc.grade), ...sc.unlocks])], grade: sc.grade,
     contracts: [], milestones: [], reputation: sc.rep, repFactors: {}, satFactors: {},
     marketing: { budget: 0 }, classes: [], events: [], messages: [], dilemmas: [], modifiers: [], objectives: sc.objectives.map((o, i) => ({ id: 'o' + i, ...o })),
     scenarioDone: false,
@@ -362,10 +389,9 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
     nextId: 1, setterQueue: [], energyPrice: 1, competitorPressure: scenarioId === 'urban' ? 0.25 : 0.1,
     sandbox, difficulty: sandbox ? sandbox.difficulty : sc.difficulty, holdSet: preset.holdSet ?? 'basic',
     settingPolicy: { cadenceDays: 28, gradeMix: scenarioId === 'comp' ? [0.6, 1, 1.2, 1.3, 1.1] : scenarioId === 'community' ? [2, 1.5, 0.8, 0.3, 0.1] : [1.2, 1.4, 1.1, 0.6, 0.2], auto: true },
-    floorDirt: (preset.wear ?? 0) * 0.4, counters: {}, history: { members: [], rep: [], money: [] }, flags: {},
+    floorDirt: (preset.wear ?? 0) * 0.4, counters: {}, history: { members: [], rep: [], money: [] }, flags: { walls3: 1, leadOdds2: 1 },
   };
   st.rngState = rng.state;
-  if (sandbox?.allUnlocked) st.research.done = [];
   const warnings: string[] = [];
   // the reception area moves forward with the entrance so the desk greets people at the door
   const recep = preset.zones.find((zr) => zr.z === 'reception');
@@ -400,7 +426,6 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
     if (!chk.ok) { warnings.push(`obj ${o.t}@${o.x},${o.z}: ${chk.reason}`); continue; }
     st.objects.push(newObject(st, o.t, o.x + ox, o.z + oz, o.r, preset.wear ?? 0));
   }
-  if (preset !== PRESETS.empty && sc.preset !== 'hackney' && !base.rooms) furnish(st, preset.wear ?? 0);
   for (const [role, q] of preset.staff) { const s = makeStaff(st, rng, role, q); s.hiredDay = -rng.int(20, 400); s.experience = rng.int(50, 400); st.staff.push(s); }
   // routes: older layouts have stale routes
   for (const w of st.walls) {
@@ -436,6 +461,6 @@ export function emptyDay(day: number) {
 }
 
 function defaultGymName(id: string) {
-  return ({ hackney: 'Hackney Climbing Works', local: 'The Boulder Shed', urban: 'Gravity Works', mega: 'Summit Central', comp: 'Apex Performance Centre', community: 'Hilltown Climbing Hub', sandbox: 'Dream Crag' } as Record<string, string>)[id] ?? 'My Climbing Gym';
+  return ({ arch: 'Archway Boulders', hackney: 'Hackney Climbing Works', local: 'The Boulder Shed', urban: 'The Old Church', mega: 'Summit Central', comp: 'Apex Performance Centre', community: 'Hilltown Climbing Hub', sandbox: 'Dream Crag', sandbox_empty: 'Blank Slate' } as Record<string, string>)[id] ?? 'My Climbing Gym';
 }
 export type { Partition };

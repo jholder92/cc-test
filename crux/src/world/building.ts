@@ -151,7 +151,7 @@ export class BuildingRenderer {
     // building height from tallest wall
     let tallest = 0;
     for (const w of st.walls) tallest = Math.max(tallest, wallFrame(w).height);
-    this.height = Math.max(6.4, Math.ceil((tallest + 0.55) * 2) / 2);
+    this.height = st.lot.height ?? Math.max(6.4, Math.ceil((tallest + 0.55) * 2) / 2);
     const BH = this.height;
     const edges = exteriorEdges(st);
     const xs = edges.map(e => e.x), zs = edges.map(e => e.z);

@@ -3,7 +3,7 @@
 import type { GameState, PlacedObject, ClimbWall, ZoneType } from './types';
 import { OBJ_BY_ID, type ObjDef, type UseSpot } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
-import { localToWorldXZ, rotYaw, worldSize } from '../climbing/wallGeometry';
+import { localToWorldXZ, profileExtents, rotYaw, worldSize } from '../climbing/wallGeometry';
 import { wallFootprint, wallFrame, wallBase } from '../climbing/wallFrame';
 import { headroom } from '../climbing/clearance';
 import { PROP_SIZE, standing } from './dressing';
@@ -61,6 +61,8 @@ export function buildOccupancy(st: GameState, ignoreId = -1) {
   return occ;
 }
 
+const wallTop = (type: string) => profileExtents(WALL_BY_ID[type].profile).height;
+
 export interface PlaceCheck { ok: boolean; reason?: string }
 
 function rectFree(st: GameState, occ: Int32Array, r: { x0: number; z0: number; x1: number; z1: number }): PlaceCheck {
@@ -100,9 +102,19 @@ export function canPlaceObject(st: GameState, type: string, x: number, z: number
   return { ok: true };
 }
 
+/** Space a wall needs under the roof, for its anchors and the beam above. */
+export const wallNeeds = (type: string) => Math.ceil((wallTop(type) + 0.5) * 10) / 10;
+/** Why a wall won't fit under this roof, or null if it does. */
+export function tooTall(st: GameState, type: string): string | null {
+  const h = st.lot.height; if (h === undefined) return null;
+  const need = wallNeeds(type);
+  return need > h + 1e-6 ? `Needs ${need} m under the roof; this building has ${h} m` : null;
+}
+
 export function canPlaceWall(st: GameState, type: string, x: number, z: number, rot: number, width: number, ignoreId = -1): PlaceCheck {
   const def = WALL_BY_ID[type];
   if (!def) return { ok: false, reason: 'Unknown wall' };
+  const tall = tooTall(st, type); if (tall) return { ok: false, reason: tall };
   if (width < def.minW || width > def.maxW) return { ok: false, reason: `Width must be ${def.minW}–${def.maxW} m` };
   const r = wallWorldRect({ x, z, rot, type, width });
   const occ = buildOccupancy(st, ignoreId);

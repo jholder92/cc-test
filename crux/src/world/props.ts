@@ -2,6 +2,7 @@
 // coloured primitives merged into a single vertex-coloured mesh, then drawn
 // with instances, so even large gyms stay cheap to render.
 import { DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Color3, Scene, VertexBuffer, VertexData, Vector3, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
+import { fitting } from './clutter';
 import type { MatLib } from '../engine/materials';
 import { OBJ_BY_ID, onShelf } from '../content/objects';
 import { easeOutBack, smooth } from '../util/math';
@@ -50,7 +51,7 @@ export function softBox(scene: Scene, x0: number, y0: number, z0: number, x1: nu
 
 export class PB {
   parts: Mesh[] = [];
-  constructor(private scene: Scene) {}
+  constructor(readonly scene: Scene) {}
   private col(m: Mesh, c: C, a = 1) {
     const n = m.getTotalVertices();
     const cols = new Float32Array(n * 4);
@@ -553,6 +554,46 @@ function model(pb: PB, id: string) {
       pb.box(0.1, 0, 0.2, 0.9, 0.03, 1.8, [0.25, 0.45, 0.7]); pb.box(1.1, 0, 0.2, 1.9, 0.03, 1.8, [0.7, 0.3, 0.35]);
       pb.cyl(1.0, 0.1, 0, 0.15, 0.075, [0.2, 0.2, 0.2], 10);
       break;
+    case 'yoga': {
+      // cork floor edged in timber, five mats and the teacher's, blocks, bolsters and a barre
+      pb.box(0.04, 0, 0.04, W - 0.04, 0.018, D - 0.04, [0.79, 0.64, 0.46]);
+      for (const z of [0.04, D - 0.1]) pb.box(0.04, 0, z, W - 0.04, 0.026, z + 0.06, [0.55, 0.4, 0.28]);
+      for (const x of [0.04, W - 0.1]) pb.box(x, 0, 0.04, x + 0.06, 0.026, D - 0.04, [0.55, 0.4, 0.28]);
+      const tone: C[] = [[0.3, 0.46, 0.48], [0.62, 0.42, 0.44], [0.4, 0.42, 0.58], [0.44, 0.52, 0.38], [0.72, 0.56, 0.36], [0.36, 0.34, 0.42]];
+      [[2.5, 0.75], [0.8, 2.1], [2.5, 2.1], [4.2, 2.1], [1.65, 3.3], [3.35, 3.3]].forEach(([x, z], i) => { pb.box(x - 0.78, 0.018, z - 0.3, x + 0.78, 0.026, z + 0.3, tone[i]); if (i) { pb.box(x + 0.58, 0.026, z + 0.36, x + 0.8, 0.1, z + 0.47, [0.8, 0.62, 0.42]); } });
+      for (let i = 0; i < 3; i++) pb.bar(0.25, 0.85, 0.12 + (i === 2 ? 0.17 : 0), 0.24 + (i % 2) * 0.22 + (i === 2 ? 0.11 : 0), 0.1, tone[(i * 2) % 6], 14);
+      pb.box(W - 0.85, 0, 0.12, W - 0.2, 0.42, 0.46, WOOD); for (let i = 0; i < 4; i++) pb.bar(W - 0.8, W - 0.25, 0.49 + (i > 2 ? 0.1 : 0), 0.18 + (i % 3) * 0.11, 0.05, tone[i], 12);
+      break;
+    }
+    case 'sauna': {
+      // cedar cabin with an open doorway, slatted benches, a stove full of stones and a glowing lamp
+      const CEDAR: C = [0.72, 0.5, 0.33], CEDAR_D: C = [0.6, 0.41, 0.27], H = 2.2, x0 = 0.06, x1 = W - 0.06, z0 = 0.06, z1 = D - 0.12, d0 = 0.92, d1 = 2.08;
+      const boards = (n: number, f: (k: number, c: C) => void) => { for (let k = 0; k < n; k++) f(k, k % 3 === 1 ? CEDAR_D : CEDAR); };
+      boards(16, (k, c) => { const y = (k * H) / 16, h = H / 16 - 0.008; pb.box(x0, y, z0, x1, y + h, z0 + 0.07, c); for (const x of [x0, x1 - 0.07]) pb.box(x, y, z0 + 0.07, x + 0.07, y + h, z1, c); for (const [a, b] of [[x0, d0], [d1, x1]]) pb.box(a, y, z1 - 0.07, b, y + h, z1, c); });
+      pb.box(d0, 2.02, z1 - 0.08, d1, H, z1 + 0.01, CEDAR_D); for (const x of [d0 - 0.05, d1 - 0.02]) pb.box(x, 0, z1 - 0.09, x + 0.07, 2.05, z1 + 0.03, [0.5, 0.34, 0.22]);
+      pb.box(x0 - 0.05, H, z0 - 0.05, x1 + 0.05, H + 0.09, z1 + 0.16, [0.24, 0.25, 0.27]);
+      for (let i = 0; i < 4; i++) pb.box(x0 + 0.07, 0.42, z0 + 0.1 + i * 0.13, x1 - 0.07, 0.46, z0 + 0.21 + i * 0.13, CEDAR); pb.box(x0 + 0.1, 0.1, z0 + 0.52, x1 - 0.1, 0.4, z0 + 0.55, CEDAR_D);
+      pb.box(0.2, 0, z1 - 0.56, 0.6, 0.6, z1 - 0.16, BLACK); for (let i = 0; i < 9; i++) pb.sphere(0.27 + (i % 3) * 0.13, 0.63, z1 - 0.49 + Math.floor(i / 3) * 0.13, 0.075, [0.36 + (i % 4) * 0.04, 0.35, 0.34]);
+      pb.cyl(2.5, z1 - 0.34, 0, 0.3, 0.15, CEDAR, 14, 0.17); pb.box(x1 - 0.4, 1.5, z1 + 0.005, x1 - 0.15, 1.75, z1 + 0.03, WHITE);
+      break;
+    }
+    case 'cowork': {
+      pb.box(0.12, 0.72, 0.5, W - 0.12, 0.765, 1.5, WOOD);
+      for (const x of [0.32, W - 0.38]) { pb.box(x, 0, 0.58, x + 0.06, 0.72, 0.64, STEEL); pb.box(x, 0, 1.36, x + 0.06, 0.72, 1.42, STEEL); pb.box(x, 0.02, 0.6, x + 0.06, 0.08, 1.4, STEEL); }
+      for (const [x, z, f] of [[0.8, 0.72, 1], [2.2, 0.72, 1], [0.8, 1.28, -1], [2.2, 1.28, -1]] as [number, number, number][]) {
+        pb.box(x - 0.16, 0.765, z - 0.11, x + 0.16, 0.78, z + 0.11, STEEL_L); pb.box(x - 0.135, 0.78, z - 0.03 - f * 0.05, x + 0.135, 0.783, z + 0.03 - f * 0.01, [0.16, 0.17, 0.19]);
+        pb.strut(x, 0.775, z + f * 0.115, x, 0.975, z + f * 0.185, 0.012, STEEL_L); const l = pb.box(-0.16, 0, -0.006, 0.16, 0.21, 0.006, STEEL_L); l.rotation.x = f * 0.32; l.position.set(x, 0.78, z + f * 0.115); l.bakeCurrentTransformIntoVertices();
+        pb.chair(x, z - f * 0.57, f > 0 ? 0 : Math.PI);
+      }
+      pb.box(1.36, 0.765, 0.9, 1.64, 0.8, 1.1, BLACK); pb.cyl(1.42, 1.28, 0.765, 0.86, 0.04, BRAND, 12); pb.cyl(1.6, 0.72, 0.765, 0.86, 0.04, WHITE, 12);
+      pb.cyl(1.5, 1.0, 0.8, 0.93, 0.07, WHITE, 14, 0.085); for (let i = 0; i < 8; i++) pb.leaf(1.5, 0.92, 1.0, i * 0.8, 0.9, 0.2, 0.035, [0.34, 0.55, 0.27]);
+      break;
+    }
+    case 'crash_pads': case 'hold_crates': case 'set_trolley': case 'bike_rack': case 'stools': case 'pots': {
+      const q = new PB(pb.scene); fitting(q, ({ crash_pads: 'pads', hold_crates: 'crates', set_trolley: 'trolley', bike_rack: 'bikes', stools: 'stools', pots: 'pots' } as const)[id], 0.37);
+      for (const m of q.parts) { m.position.set(W / 2, 0, (D - 0.55) * 0.3 + 0.03); m.bakeCurrentTransformIntoVertices(); pb.parts.push(m); }
+      break;
+    }
     case 'recovery':
       pb.box(0.4, 0, 0.3, 1.6, 0.42, 1.4, BLACK); pb.box(0.45, 0.42, 0.2, 1.55, 1.2, 0.45, BLACK);
       pb.box(0.35, 0.42, 0.4, 0.5, 0.75, 1.3, [0.3, 0.3, 0.32]); pb.box(1.5, 0.42, 0.4, 1.65, 0.75, 1.3, [0.3, 0.3, 0.32]);

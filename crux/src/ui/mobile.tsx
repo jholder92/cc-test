@@ -1,5 +1,6 @@
 // The phone interface: one status strip, one tab bar, and everything else in a sheet
 // that slides up from the bottom and gets out of the way while you build.
+import { growReady } from '../sim/growth';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Ctx, Tool } from './GameScreen';
 import type { PanelId } from './hud';
@@ -59,7 +60,7 @@ export function StatusStrip({ ctx }: { ctx: Ctx }) {
 export type MobileSheet = 'more' | null;
 export function TabBar({ ctx, active, go }: { ctx: Ctx; active: string | null; go: (id: 'build' | 'walls' | 'routes' | 'staff' | 'more') => void }) {
   const st = ctx.sim.st;
-  const dot = st.messages.some((m) => !m.read) || st.contracts.some((c) => c.status === 'offer') || !st.research.active;
+  const dot = st.messages.some((m) => !m.read) || st.contracts.some((c) => c.status === 'offer') || growReady(st);
   const tabs: ['build' | 'walls' | 'routes' | 'staff' | 'more', string, ReactNode][] = [
     ['build', 'Build', <Solid name="hammer" />], ['walls', 'Walls', <Solid name="draft" />], ['routes', 'Routes', <Solid name="hold" />], ['staff', 'Staff', <Solid name="person" />],
     ['more', 'Manage', <svg viewBox="0 0 24 24"><g fill="currentColor"><rect x="3.500" y="3.500" width="7.200" height="7.200" rx="2" /><rect x="13.300" y="3.500" width="7.200" height="7.200" rx="2" /><rect x="3.500" y="13.300" width="7.200" height="7.200" rx="2" /><rect x="13.300" y="13.300" width="7.200" height="7.200" rx="2" /></g></svg>],
@@ -71,7 +72,7 @@ export function TabBar({ ctx, active, go }: { ctx: Ctx; active: string | null; g
 export function MoreSheet({ ctx, open, tool, layout }: { ctx: Ctx; open: (p: PanelId) => void; tool: (t: Tool) => void; layout: () => void }) {
   const st = ctx.sim.st, undoable = canUndo(ctx.sim);
   const P: [PanelId, string, string, boolean?][] = [
-    ['finance', 'finance', 'Finance'], ['programme', 'programme', 'Events'], ['people', 'people', 'Climbers'], ['research', 'research', 'Research', !st.research.active],
+    ['finance', 'finance', 'Finance'], ['programme', 'programme', 'Events'], ['people', 'people', 'Climbers'], ['grow', 'grow', 'Grow', growReady(st)],
     ['contracts', 'contracts', 'Contracts', st.contracts.some((c) => c.status === 'offer')], ['rep', 'rep', 'Reputation'], ['goals', 'goals', 'Goals'], ['messages', 'messages', 'Messages', st.messages.some((m) => !m.read)],
   ];
   const tile = (key: string, icon: string, label: string, fn: () => void, dot = false, off = false) => <button key={key} className="mtile" disabled={off} onClick={tap(fn)}><Icon name={icon} /><span>{label}</span>{dot && <i className="dot" />}</button>;

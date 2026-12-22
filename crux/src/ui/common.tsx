@@ -36,7 +36,7 @@ export const ICONS: Record<string, ReactNode> = {
   finance: <>{P('M4 20V10M10 20V4M16 20v-7M22 20H2')}</>,
   staff: <>{P('M16 20v-1a4 4 0 00-8 0v1')}<circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.8" />{P('M20 20v-1a3 3 0 00-2-2.8M17 4.5a3 3 0 010 6')}</>,
   people: <>{P('M17 20v-1a5 5 0 00-10 0v1')}<circle cx="12" cy="7" r="4" fill="none" stroke="currentColor" strokeWidth="1.8" /></>,
-  research: <>{P('M9 3h6M10 3v6L4 19a1.5 1.5 0 001.3 2h13.4a1.5 1.5 0 001.3-2l-6-10V3')}</>,
+  grow: <>{P('M3 20h18M5 20v-5h4v5M10 20V10h4v10M15 20V5h4v15')}</>,
   contracts: <>{P('M7 3h8l4 4v14H7z')}{P('M15 3v4h4M10 12h6M10 16h6')}</>,
   routes: <>{P('M6 21c0-6 12-6 12-12V3')}<circle cx="6" cy="21" r="0.5" />{P('M15 6l3-3 3 3')}</>,
   rep: P('M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z'),

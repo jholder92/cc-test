@@ -4,11 +4,11 @@ import type { Sim } from './sim';
 import type { GameState, Partition } from './types';
 import { OBJ_BY_ID, ZONE_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
-import { RESEARCH_BY_ID } from '../content/research';
+import { howToGet } from '../content/growth';
 import type { Blueprint } from '../content/blueprints';
 import { localToWorldXZ, worldSize } from '../climbing/wallGeometry';
 import { wallFootprint } from '../climbing/wallFrame';
-import { canPlaceObject, canPlaceWall, isOwned, objWorldRect, wallWorldRect } from './layout';
+import { tooTall, canPlaceObject, canPlaceWall, isOwned, objWorldRect, wallWorldRect } from './layout';
 import { unlockedObject, unlockedWall, wallCost, type Result } from './actions';
 import { newObject, newWall } from './create';
 import { setWall, settingCost } from './setting';
@@ -21,7 +21,7 @@ export interface Plan {
   zones: { zone: string; x: number; z: number }[];
   parts: Partition[];
   rect: { x0: number; z0: number; x1: number; z1: number };
-  cost: number; ok: boolean; reason?: string;
+  cost: number; ok: boolean; reason?: string; /** nothing will fit until something is unlocked */ locked?: boolean;
 }
 const ZONE_PRICE = 12;
 const partCost = (p: Partition) => (p.window ? 160 : p.door ? 220 : 90);
@@ -39,10 +39,10 @@ function check(sim: Sim, items: PlanItem[], zones: Plan['zones'], parts: Partiti
     tmp.zones[c.z * st.lot.w + c.x] = c.zone as any;
   }
   const locks = new Set<string>();
-  for (const c of zones) { const r = ZONE_BY_ID[c.zone as keyof typeof ZONE_BY_ID]?.research; if (r && !sim.has(r)) locks.add(r); }
+  for (const c of zones) { const r = ZONE_BY_ID[c.zone as keyof typeof ZONE_BY_ID]?.unlock; if (r && !sim.has(r)) locks.add(r); }
   for (const i of items) {
     const u = i.kind === 'object' ? unlockedObject(sim, i.type) : unlockedWall(sim, i.type);
-    if (!u.ok) { const r = i.kind === 'object' ? OBJ_BY_ID[i.type].research : WALL_BY_ID[i.type].research; if (r && !sim.has(r)) locks.add(r); else bad(i, u.reason ?? 'Locked'); }
+    if (!u.ok) { const r = i.kind === 'object' ? OBJ_BY_ID[i.type].unlock : WALL_BY_ID[i.type].unlock; if (r && !sim.has(r)) locks.add(r); else bad(i, u.reason ?? 'Locked'); }
     const c = i.kind === 'object' ? canPlaceObject(tmp, i.type, i.x, i.z, i.rot) : canPlaceWall(tmp, i.type, i.x, i.z, i.rot, i.width!);
     cost += buildPrice(st, i);
     if (!c.ok) { bad(i, c.reason ?? 'Blocked'); continue; }
@@ -50,8 +50,8 @@ function check(sim: Sim, items: PlanItem[], zones: Plan['zones'], parts: Partiti
     else tmp.walls.push({ id: 1e9 + 5e6 + tmp.walls.length, type: i.type, x: i.x, z: i.z, rot: i.rot, width: i.width!, routes: [] } as any);
   }
   for (const p of parts) if (!st.partitions.some((q) => q.x === p.x && q.z === p.z && q.dir === p.dir)) cost += partCost(p);
-  if (locks.size) bad(null, `Needs research: ${[...locks].map((r) => RESEARCH_BY_ID[r]?.name ?? r).join(', ')}`);
-  return { items, zones, parts, rect, cost, ok, reason };
+  if (locks.size) bad(null, [...new Set([...locks].map(howToGet))].join('. '));
+  return { items, zones, parts, rect, cost, ok, reason, locked: locks.size > 0 || items.some((i) => i.kind === 'wall' && !!tooTall(st, i.type)) };
 }
 
 /** Which way a piece should face at a point: back to the nearest outer wall, or null in open floor. */
@@ -86,7 +86,7 @@ function nearestFit(make: (dx: number, dz: number) => Plan, reach: number): Plan
     const p = make(dx, dz);
     if (p.ok) return p;
     first ??= p;
-    if (p.reason?.startsWith('Needs research')) break;
+    if (p.locked) break;
   }
   return first!;
 }

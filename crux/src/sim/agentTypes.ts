@@ -4,7 +4,7 @@
 export type AnimKind =
   | 'idle' | 'walk' | 'sit' | 'talk' | 'phone' | 'stretch' | 'shoes' | 'harness' | 'drink' | 'desk' | 'deskStaff'
   | 'climb' | 'belay' | 'matsit' | 'hang' | 'clean' | 'instruct' | 'cheer' | 'spectate' | 'barista' | 'strength' | 'pullup'
-  | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover'
+  | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover' | 'yoga'
   | 'mime' | 'mirror' | 'pizza' | 'selfie' | 'present' | 'wave' | 'podium' | 'highfive' | 'restock' | 'sign' | 'take' | 'wait_order';
 
 export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land'

@@ -4,7 +4,7 @@ import type { StaffRole, Staff } from '../../sim/types';
 import { DAYS } from '../../sim/types';
 import { ROLES, ROLE_BY_ID, STAFF_TRAITS, CLASS_TYPES, CLASS_BY_ID, EVENT_TYPES, EVENT_BY_ID, GUESTS, type EventDef } from '../../content/progression';
 import { WALL_BY_ID, HOLD_SETS } from '../../content/walls';
-import { RESEARCH_BY_ID } from '../../content/research';
+import { howToGet } from '../../content/growth';
 import { BANDS, bandOf } from '../../climbing/grades';
 import { routeFreshness } from '../../climbing/routes';
 import { applicants } from '../../sim/create';
@@ -41,7 +41,7 @@ export function StaffPanel({ ctx }: { ctx: Ctx }) {
       {!st.staff.length && <span className="muted">Nobody works here yet. Hire a receptionist first.</span>}
     </>}
     {tab === 'hire' && <>
-      <div className="catrow">{ROLES.map((r) => { const locked = r.research && !sim.has(r.research); return <button key={r.id} className={role === r.id ? 'on' : ''} disabled={!!locked} style={locked ? { opacity: 0.4 } : undefined} onClick={() => setRole(r.id)} title={locked ? `Requires ${RESEARCH_BY_ID[r.research!]?.name}` : r.desc}>{r.name}</button>; })}</div>
+      <div className="catrow">{ROLES.map((r) => { const locked = r.unlock && !sim.has(r.unlock); return <button key={r.id} className={role === r.id ? 'on' : ''} disabled={!!locked} style={locked ? { opacity: 0.4 } : undefined} onClick={() => setRole(r.id)} title={locked ? howToGet(r.unlock!) : r.desc}>{r.name}</button>; })}</div>
       <span className="muted">{ROLE_BY_ID[role].desc} New applicants arrive each day.</span>
       <div className="grid2">
         {pool.map((s) => {
@@ -160,9 +160,9 @@ export function RoutesPanel({ ctx }: { ctx: Ctx }) {
     </div>
     <div className="card col">
       <h4>Hold collection</h4>
-      <div className="grid2">{HOLD_SETS.map((h) => { const locked = h.research && !sim.has(h.research); return (
+      <div className="grid2">{HOLD_SETS.map((h) => { const locked = h.unlock && !sim.has(h.unlock); return (
         <button key={h.id} className={`item ${st.holdSet === h.id ? 'on' : ''} ${locked ? 'locked' : ''}`} onClick={() => !locked && res(ctx, A.setHoldSet(sim, h.id))}>
-          <div style={{ flex: 1 }}><div className="row"><span className="name">{h.name}</span><span className="spacer" /><span className="price">{money(h.costPerRoute)}/route</span></div><div className="desc">{h.desc}</div>{locked && <span className="tag bad">Research: {RESEARCH_BY_ID[h.research!]?.name}</span>}</div>
+          <div style={{ flex: 1 }}><div className="row"><span className="name">{h.name}</span><span className="spacer" /><span className="price">{money(h.costPerRoute)}/route</span></div><div className="desc">{h.desc}</div>{locked && <span className="tag bad">{howToGet(h.unlock!)}</span>}</div>
         </button>); })}</div>
     </div>
     <table className="stack walls">
@@ -217,7 +217,7 @@ export function ProgrammePanel({ ctx }: { ctx: Ctx }) {
       <div className="card col">
         <h4>Add a class</h4>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <select value={type} onChange={(e) => setType(e.target.value)}>{CLASS_TYPES.map((c) => <option key={c.id} value={c.id} disabled={!!c.research && !sim.has(c.research)}>{c.name}{c.research && !sim.has(c.research) ? ' (research)' : ''}</option>)}</select>
+          <select value={type} onChange={(e) => setType(e.target.value)}>{CLASS_TYPES.map((c) => <option key={c.id} value={c.id} disabled={!!c.unlock && !sim.has(c.unlock)}>{c.name}{c.unlock && !sim.has(c.unlock) ? ' (locked)' : ''}</option>)}</select>
           <select value={day} onChange={(e) => setDay(+e.target.value)}>{DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
           <select value={hour} onChange={(e) => setHour(+e.target.value)}>{hours.map((h) => <option key={h} value={h}>{h}:00</option>)}</select>
           <button className="btn primary small" onClick={() => res(ctx, A.addClass(sim, type, day, hour))}>Add</button>
@@ -246,7 +246,7 @@ export function ProgrammePanel({ ctx }: { ctx: Ctx }) {
               <div className="row"><span className="name">{e.name}</span><span className="spacer" /><span className="price">{money(e.cost)}</span></div>
               {g && <div className="dim" style={{ fontSize: 11.5 }}>{g.title}</div>}
               <div className="desc">{e.desc}</div>
-              <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}><span className="tag">~{e.attendance} people</span>{e.ticket > 0 && <span className="tag">£{e.ticket} tickets</span>}<span className="tag">+{e.rep}★</span>{ran.length > 0 && <span className="tag good">best {Math.round(Math.max(...ran.map((x) => x.result!.rating)) * 100)}%</span>}{req.missing.map((m) => <span key={m} className="tag bad">{m.startsWith('Research: ') ? 'Research: ' + (RESEARCH_BY_ID[m.slice(10)]?.name ?? m) : m}</span>)}</div>
+              <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}><span className="tag">~{e.attendance} people</span>{e.ticket > 0 && <span className="tag">£{e.ticket} tickets</span>}<span className="tag">+{e.rep}★</span>{ran.length > 0 && <span className="tag good">best {Math.round(Math.max(...ran.map((x) => x.result!.rating)) * 100)}%</span>}{req.missing.map((m) => <span key={m} className="tag bad">{m}</span>)}</div>
             </div>
           </button>;
         })}

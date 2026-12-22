@@ -10,11 +10,12 @@ import { activeMembers, metric } from '../../sim/progress';
 import { MILESTONES, SCENARIO_BY_ID } from '../../content/progression';
 import { saveGame, listSaves, loadGame, deleteSave } from '../../sim/save';
 import { StaffPanel, PeoplePanel, RoutesPanel, ProgrammePanel } from './Manage';
-import { ResearchPanel, ContractsPanel } from './Progress';
+import { ContractsPanel } from './Progress';
+import { GrowPanel } from './Grow';
 import { SettingsBody } from './SettingsPanel';
 
-const TITLES: Record<PanelId, string> = { finance: 'Finances', staff: 'Staff', people: 'Climbers & members', research: 'Research', contracts: 'Contracts', routes: 'Route setting', rep: 'Reputation & satisfaction', programme: 'Classes & events', goals: 'Goals & milestones', messages: 'Messages', settings: 'Settings', save: 'Save & load' };
-const WIDE = new Set<PanelId>(['research', 'finance', 'staff', 'people', 'routes']);
+const TITLES: Record<PanelId, string> = { finance: 'Finances', staff: 'Staff', people: 'Climbers & members', grow: 'Grow your gym', contracts: 'Contracts', routes: 'Route setting', rep: 'Reputation & satisfaction', programme: 'Classes & events', goals: 'Goals & milestones', messages: 'Messages', settings: 'Settings', save: 'Save & load' };
+const WIDE = new Set<PanelId>(['finance', 'staff', 'people', 'routes']);
 
 export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: string; close: () => void }) {
   let body;
@@ -22,7 +23,7 @@ export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: st
     case 'finance': body = <FinancePanel ctx={ctx} />; break;
     case 'staff': body = <StaffPanel ctx={ctx} />; break;
     case 'people': body = <PeoplePanel ctx={ctx} />; break;
-    case 'research': body = <ResearchPanel ctx={ctx} />; break;
+    case 'grow': body = <GrowPanel ctx={ctx} />; break;
     case 'contracts': body = <ContractsPanel ctx={ctx} />; break;
     case 'routes': body = <RoutesPanel ctx={ctx} />; break;
     case 'programme': body = <ProgrammePanel ctx={ctx} />; break;

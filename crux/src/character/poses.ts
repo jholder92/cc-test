@@ -246,6 +246,21 @@ export function poseDrink(rig: Rig, c: PoseCtx) {
   rig.look(new V3(0, sip * 0.4 - 0.1, 1), 1);
 }
 
+/** Yoga flow in time with everyone else on the mats: reach up, fold, then warrior on each side. */
+export function poseYoga(rig: Rig, c: PoseCtx) {
+  const s = rig.layout.scaleY, HOLD = 7, k = c.time / HOLD, i = Math.floor(k) % 4, u = smooth((k % 1) / 0.32);
+  // [stance, crouch, lean, hand out, hand up, hand forward, turn of the head]
+  const P = [[1, 0, 0, 0.1, 1.08, 0.04, 0], [1, 0.05, 1.05, 0.13, -0.42, 0.42, 0], [2.9, 0.17, 0, 0.74, 0.4, 0.02, 1], [2.9, 0.17, 0, 0.74, 0.4, 0.02, -1]];
+  const a = P[(i + 3) % 4], b = P[i], g = a.map((x, j) => lerp(x, b[j], u)), br = Math.sin(c.time * 1.3) * 0.008;
+  stand(rig, c, { stance: g[0], crouch: g[1] * s, lean: g[2], sway: 0.08 });
+  for (const side of [-1, 1]) {
+    tv.set(side * g[3] * s, rig.restPelvis.y + (g[4] + br) * s - g[1] * s * 0.7, g[5] * s);
+    const dir = new V3(side * g[3], g[4] - 0.4, g[5] * 0.4).normalize();
+    rig.armIK(side, tv, new V3(side * 0.4, -0.6, -0.6), dir, g[4] > 0.7 ? new V3(-side, 0, 0) : new V3(0, -1, 0), g[4] > 0.7 ? 0.5 : 0);
+  }
+  rig.look(new V3(g[6] * 1.1, g[2] > 0.5 ? -1 : 0.05, g[2] > 0.5 ? 0.5 : 0.5), 0.9);
+}
+
 export function poseStretch(rig: Rig, c: PoseCtx) {
   const s = rig.layout.scaleY;
   const v = c.variant % 5;
@@ -328,6 +343,18 @@ export function sitBase(rig: Rig, c: PoseCtx, lean = 0) {
 
 export function poseSit(rig: Rig, c: PoseCtx) {
   const s = rig.layout.scaleY;
+  if (c.variant === 10) {
+    // typing at a laptop on a table, with the odd pause to watch someone climb
+    sitBase(rig, c, 0.1);
+    const up = Math.sin(c.time * 0.23 + c.seed * 9) > 0.8 ? 1 : 0;
+    for (const side of [-1, 1]) {
+      const k = up ? 0 : Math.max(0, Math.sin(c.time * 9 + side * 1.7 + c.seed * 5)) * 0.012;
+      tv.set(side * 0.09 * s, c.seatH + (0.36 + k) * s, 0.37 * s);
+      rig.armIK(side, tv, new V3(side, -1, -0.3), new V3(-side * 0.25, -0.12, 1).normalize(), new V3(0, -1, 0));
+    }
+    rig.look(new V3(0, up ? 0.15 : -0.5, 1), 1);
+    return;
+  }
   const v = c.variant % 5;
   if (v === 4) { poseShoes(rig, c); return; }
   sitBase(rig, c, v === 1 ? 0.12 : 0);

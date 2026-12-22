@@ -1,15 +1,15 @@
-// The things a gym collects along its walls: stacked crash pads, crates of holds, bikes,
-// radiators, plants. Worked out from the layout alone, so the renderer draws them and
-// the people walk round them. They give way as soon as something is built there.
+// What the building itself comes with along its walls: radiators and fire extinguishers.
+// Worked out from the layout alone, so the renderer draws them and people walk round them.
+// They give way as soon as something is built there.
 import type { GameState } from './types';
 import { OBJ_BY_ID } from '../content/objects';
 import { localToWorldXZ } from '../climbing/wallGeometry';
 import { buildOccupancy, entranceCells, exteriorEdges, isOwned, objPlacement } from './layout';
 import { hash2 } from '../util/math';
 
-export type Prop = 'pads' | 'crates' | 'bikes' | 'fig' | 'shelf' | 'radiator' | 'trolley' | 'stools' | 'extinguisher' | 'pots';
+export type Prop = 'radiator' | 'extinguisher';
 /** along the wall, out from the wall, height */
-export const PROP_SIZE: Record<Prop, [number, number, number]> = { pads: [1.5, 0.5, 1.15], crates: [1.3, 0.5, 0.75], bikes: [1.9, 0.62, 1.05], fig: [0.8, 0.7, 2.2], shelf: [1.5, 0.36, 1.2], radiator: [1.5, 0.18, 0.75], trolley: [1.1, 0.55, 0.95], stools: [1.2, 0.45, 0.65], extinguisher: [0.5, 0.25, 0.7], pots: [1.2, 0.45, 0.9] };
+export const PROP_SIZE: Record<Prop, [number, number, number]> = { radiator: [1.5, 0.18, 0.75], extinguisher: [0.5, 0.26, 0.62] };
 export interface Standing { kind: Prop; /** middle of the back edge */ x: number; z: number; /** way it faces */ nx: number; nz: number; seed: number }
 /** A clear length of outer wall, `t` running along it. */
 export interface Stretch { dir: 0 | 1; line: number; side: number; t0: number; t1: number }
@@ -35,7 +35,7 @@ export function clearStretches(st: GameState): Stretch[] {
 }
 
 export function standing(st: GameState): Standing[] {
-  const out: Standing[] = [], order: Prop[] = ['pads', 'fig', 'crates', 'radiator', 'shelf', 'pots', 'bikes', 'trolley', 'fig', 'stools', 'radiator', 'extinguisher'];
+  const out: Standing[] = [], order: Prop[] = ['radiator', 'extinguisher', 'radiator'];
   for (const s of clearStretches(st)) {
     let t = s.t0 + 0.35, i = Math.floor(hash2(s.line * 7 + s.side, s.t0 + s.dir * 50) * order.length);
     while (t < s.t1 - 0.4) {
@@ -46,7 +46,7 @@ export function standing(st: GameState): Standing[] {
       const m = t + w / 2, off = 0.05;
       const nx = s.dir === 1 ? -s.side : 0, nz = s.dir === 0 ? -s.side : 0;
       out.push({ kind, x: s.dir === 0 ? m : s.line + nx * off, z: s.dir === 0 ? s.line + nz * off : m, nx, nz, seed });
-      t += w + 0.45 + seed * 1.5;
+      t += w + 2.6 + seed * 2.5;
       if (i > 400) return out;
     }
   }

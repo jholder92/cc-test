@@ -2,6 +2,9 @@
 // routes) with an autosave slot and manual slots.
 import type { GameState } from './types';
 import { SAVE_VERSION, leadChance } from './create';
+import { GYM_GRADES, gradeGives } from '../content/growth';
+import { setWall } from './setting';
+import { RNG } from '../util/math';
 
 const PREFIX = 'crux.save.';
 export interface SaveMeta { slot: string; gymName: string; scenarioId: string; day: number; money: number; reputation: number; savedAt: number; members: number }
@@ -23,6 +26,17 @@ function migrate(st: any): GameState {
       if (!p.canLead && h < leadChance(p.kind, p.ability)) { p.canLead = true; p.belayCert = true; }
     }
     st.flags.leadOdds2 = 1;
+  }
+  // research became grades, courses and improvements: keep everything already earned
+  if (st.research) {
+    st.unlocks = [...st.research.done]; if (st.research.active) st.unlocks.push(st.research.active.id);
+    st.grade = Math.max(1, ...GYM_GRADES.filter((g) => g.n <= Math.round(st.reputation + 0.6)).map((g) => g.n));
+    st.unlocks = [...new Set([...st.unlocks, ...gradeGives(st.grade)])]; delete st.research;
+  }
+  // some walls changed height or became proper training boards: put fresh routes on them
+  if (!st.flags.walls3) {
+    for (const w of st.walls ?? []) if (['l_feature', 'r_vertical', 'r_slab', 't_campus', 't_board', 't_kilter', 't_spray'].includes(w.type)) setWall(st, w, null, new RNG(w.id * 77 + 5));
+    st.flags.walls3 = 1;
   }
   st.version = SAVE_VERSION;
   return st as GameState;

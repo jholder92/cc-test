@@ -1,0 +1,130 @@
+// The gym growing up: grade inspections, staff courses, improvements and the roof.
+import type { Sim } from './sim';
+import type { GameState, Staff } from './types';
+import { COURSE_BY_ID, GYM_GRADES, IMP_BY_ID, gradeGives, type Course } from '../content/growth';
+import { SCENARIOS, SCENARIO_BY_ID } from '../content/progression';
+import { OBJ_BY_ID } from '../content/objects';
+import { metric } from './progress';
+import type { Result } from './actions';
+
+const no = (reason: string): Result => ({ ok: false, reason });
+const gain = (st: GameState, ids: string[]) => { for (const id of ids) if (!st.unlocks.includes(id)) st.unlocks.push(id); };
+
+// ------------------------------------------------------------------ grade
+export const gymGrade = (st: GameState) => GYM_GRADES[Math.max(1, st.grade) - 1];
+export const nextGrade = (st: GameState) => GYM_GRADES[st.grade] ?? null;
+export function gradeChecks(st: GameState) {
+  return (nextGrade(st)?.checks ?? []).map((c) => { const v = metric(st, c.kind, c.param); return { ...c, v, ok: v >= c.target - 1e-6 }; });
+}
+export function bookInspection(sim: Sim): Result {
+  const st = sim.st, g = nextGrade(st);
+  if (!g) return no('You hold the top grade');
+  if (st.inspection) return no('An inspection is already booked');
+  if (gradeChecks(st).some((c) => !c.ok)) return no('Not everything on the list is ready');
+  if (!sim.canAfford(g.fee)) return no('Not enough money');
+  sim.expense('Inspections', g.fee);
+  st.inspection = { day: st.day + 1, grade: g.n };
+  sim.notify('info', 'Inspection booked', `The assessor visits tomorrow for ${g.name}. Keep the place clean.`);
+  return { ok: true };
+}
+function inspectionDaily(sim: Sim) {
+  const st = sim.st, i = st.inspection;
+  if (!i || st.day < i.day) return;
+  st.inspection = undefined;
+  const g = GYM_GRADES[i.grade - 1], failed = gradeChecks(st).filter((c) => !c.ok);
+  if (failed.length) {
+    const back = Math.round(g.fee / 2);
+    sim.income('Refunds', back);
+    sim.notify('warn', 'Inspection: not quite', `Still to sort out: ${failed.map((c) => c.label.toLowerCase()).join(', ')}. Half the fee came back; book again when you’re ready.`);
+    return;
+  }
+  award(sim, i.grade);
+}
+export function award(sim: Sim, n: number) {
+  const st = sim.st, g = GYM_GRADES[n - 1];
+  st.grade = n; gain(st, gradeGives(n));
+  st.reputation = Math.min(5, st.reputation + 0.1);
+  sim.notify('milestone', `You’re a ${g.name}!`, `Now open to you: ${g.list.map((l) => l[0].toLowerCase() + l.slice(1)).join('; ')}.`);
+}
+
+// ------------------------------------------------------------------ courses
+export const courseCost = (sim: Sim, c: Course) => Math.round(c.cost * (sim.has('r_hr') ? 0.75 : 1) / 50) * 50;
+/** An office desk each means theory at home: a day less away. */
+export const courseDays = (st: GameState, c: Course) => Math.max(1, c.days - (st.objects.some((o) => OBJ_BY_ID[o.type].provides.includes('admin')) ? 1 : 0));
+export const courseDone = (st: GameState, c: Course) => c.gives.every((g) => st.unlocks.includes(g));
+export const onCourse = (st: GameState, id: string) => st.staff.find((s) => s.course === id);
+export const candidates = (st: GameState, c: Course) => st.staff.filter((s) => c.role.includes(s.role) && !(s.trainingUntil && s.trainingUntil > st.day));
+export function courseBlock(sim: Sim, c: Course): string | null {
+  const st = sim.st;
+  if (courseDone(st, c)) return 'Done';
+  if (onCourse(st, c.id)) return 'Somebody is on it now';
+  if (st.grade < c.grade) return `Needs grade ${c.grade}: ${GYM_GRADES[c.grade - 1].name}`;
+  if (c.after && !courseDone(st, COURSE_BY_ID[c.after])) return `After ${COURSE_BY_ID[c.after].name}`;
+  return null;
+}
+export function sendOnCourse(sim: Sim, id: string, staffId: number): Result {
+  const st = sim.st, c = COURSE_BY_ID[id], s = st.staff.find((x) => x.id === staffId);
+  if (!c || !s) return no('Not found');
+  const b = courseBlock(sim, c); if (b) return no(b);
+  if (!candidates(st, c).includes(s)) return no(`${s.name} can’t take this course`);
+  const cost = courseCost(sim, c), credit = Math.min(cost, st.courseCredit ?? 0);
+  if (!sim.canAfford(cost - credit)) return no('Not enough money');
+  if (credit) st.courseCredit = (st.courseCredit ?? 0) - credit;
+  sim.expense('Training', cost - credit);
+  s.trainingUntil = st.day + courseDays(st, c); s.course = id;
+  const a = sim.staffAgent(s.id); if (a) (a.ai as { leaving?: boolean }).leaving = true;
+  return { ok: true };
+}
+/** Called when someone comes back; returns false if it was only general training. */
+export function finishCourse(sim: Sim, s: Staff) {
+  const c = s.course ? COURSE_BY_ID[s.course] : null; s.course = undefined;
+  if (!c) return false;
+  (s.certs ??= []).push(c.id); gain(sim.st, c.gives);
+  sim.notify('good', `${s.name} passed ${c.name}`, `Now open to you: ${c.list.map((l) => l[0].toLowerCase() + l.slice(1)).join(', ')}.`);
+  return true;
+}
+
+// ------------------------------------------------------------------ improvements
+export function improvementBlock(sim: Sim, id: string): string | null {
+  const st = sim.st, d = IMP_BY_ID[id];
+  if (st.unlocks.includes(id)) return 'Done';
+  if (st.grade < d.grade) return `Needs grade ${d.grade}: ${GYM_GRADES[d.grade - 1].name}`;
+  if (d.after && !st.unlocks.includes(d.after)) return `After ${IMP_BY_ID[d.after].name}`;
+  return null;
+}
+export function buyImprovement(sim: Sim, id: string): Result {
+  const d = IMP_BY_ID[id]; if (!d) return no('Not found');
+  const b = improvementBlock(sim, id); if (b) return no(b);
+  if (!sim.canAfford(d.cost)) return no('Not enough money');
+  sim.expense('Improvements', d.cost);
+  gain(sim.st, [id]);
+  return { ok: true };
+}
+
+// ------------------------------------------------------------------ the building
+export function nextRoof(st: GameState) {
+  const h = st.lot.height; if (h === undefined) return null;
+  return SCENARIO_BY_ID[st.scenarioId]?.roof?.find((r) => r.to > h + 0.01) ?? null;
+}
+export function raiseRoof(sim: Sim): Result {
+  const r = nextRoof(sim.st); if (!r) return no('This building can’t go any higher');
+  if (!sim.canAfford(r.cost)) return no('Not enough money');
+  sim.expense('Construction', r.cost);
+  sim.st.lot.height = r.to;
+  sim.rebuildLayout();
+  sim.notify('good', 'The roof is up', `You now have ${r.to} m of headroom.`);
+  return { ok: true };
+}
+
+/** Where to go after this gym, and the deposit you'd bring: £5,000 for each star earned here. */
+export function nextPremises(st: GameState) {
+  const at = SCENARIOS.findIndex((s) => s.id === st.scenarioId), sc = SCENARIOS[at];
+  const next = sc && !sc.sandbox ? SCENARIOS.find((s) => s.unlockAfter === sc.id && !s.side) : undefined;
+  if (!next) return null;
+  const stars = st.cheated ? 0 : st.objectives.filter((o) => o.done).length;
+  return { next, stars, deposit: stars * 5000 };
+}
+
+export function growthDaily(sim: Sim) { inspectionDaily(sim); }
+/** Something in the Grow panel is waiting to be pressed. */
+export const growReady = (st: GameState) => !st.inspection && !!nextGrade(st) && gradeChecks(st).every((c) => c.ok);
