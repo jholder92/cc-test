@@ -1,7 +1,9 @@
 // Behaviour coroutines for customers, staff, classes and events. Each agent
 // runs a generator; `yield` hands control back for one simulation step.
+import { extra, extrasFor, pint, ringBell } from './extras';
 import { CLIP_IN, CLIP_OUT, GATE_NEAR } from '../climbing/belayGate';
 import { standBase, standOff } from '../climbing/clearance';
+import { dropSeconds, exitPoint } from '../climbing/landing';
 import { GROUND_PHASES, type Agent, type AnimKind, type ClimbSession } from './agentTypes';
 import type { Sim, AgentAI, Visit, Gen, DeskRT, ClassRT } from './sim';
 import type { ClimbWall, Person, PlacedObject } from './types';
@@ -243,7 +245,8 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
         case 'climb': {
           const pick = chooseRoute(sim, a, p, v);
           if (!pick) { yield* rest(sim, a, v, 8); break; }
-          yield* climbRoute(sim, a, p, v, pick.w, pick.r);
+          const hard = pick.r.grade - p.ability > -0.4 && !(pick.r as any)._sentBy?.includes(p.id);
+          if ((yield* climbRoute(sim, a, p, v, pick.w, pick.r)) && hard && p.age > 8 && sim.hasService('bell') && sim.rng.chance(0.55)) { v.ring = pick.r.name; yield* ringBell(sim, a, v); }
           break;
         }
         case 'rest': yield* rest(sim, a, v, sim.rng.range(8, 18)); break;
@@ -256,11 +259,13 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
         case 'pizza': yield* pizza(sim, a, p, v); break;
         case 'play': yield* play(sim, a, v); break;
         case 'work': yield* work(sim, a, v); break;
+        case 'extra': yield* extra(sim, a, p, v); break;
         case 'watch': yield* watchClimbing(sim, a, v); break;
       }
     }
   }
   // ---------- wind down
+  if (!ai.leaving && v.classId === undefined && p.age > 17 && sim.st.minute > 12 * 60 && sim.hasService('taps') && sim.rng.chance(0.2 + p.social * 0.4) && (yield* pint(sim, a, p, v))) { yield* mingle(sim, a, v); if (a.carry === 'cup') a.carry = 'none'; }
   if (!ai.leaving && v.classId === undefined && sim.hasService('pizza') && sim.rng.chance(0.2 + p.social * 0.25)) yield* pizza(sim, a, p, v);
   else if (!ai.leaving && sim.rng.chance(0.22 + p.spend * 0.3) && sim.hasService('coffee')) yield* cafe(sim, a, p, v);
   if (!ai.leaving && sim.st.minute < LAST_ORDERS && sim.rng.chance(0.25 + p.social * 0.3)) yield* mingle(sim, a, v);
@@ -272,6 +277,9 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
     const r = sim.findSpot('recover', a, ['sit']);
     if (r) {
       const hot = r.o.type === 'sauna';
+      if (r.o.type === 'cold_plunge') {
+        if (yield* useSpot(sim, a, r.o, r.i, 'plunge', sim.rng.range(9, 14), { task: 'In the cold plunge' })) { v.wet = true; sat(v, 'facilities', 0.06); sat(v, 'fun', 0.02); thought(a, v, sim.rng.pick(['I can see through time.', 'Two minutes in the plunge. I have become a new, colder person.', 'Why do I pay to do this?']), 'happy'); }
+      } else
       if (yield* useSpot(sim, a, r.o, r.i, 'sit', sim.rng.range(12, 20), { variant: hot ? 0 : 1, task: hot ? 'In the sauna' : 'In the recovery pod', interruptible: true })) { sat(v, 'facilities', 0.05); thought(a, v, hot ? 'The sauna is the best bit' : 'My forearms feel human again', 'happy'); }
     }
   }
@@ -466,6 +474,7 @@ function chooseActivity(sim: Sim, a: Agent, p: Person, v: Visit) {
   if (sim.hasService('play')) add('play', 0.22 + p.social * 0.35);
   if (sim.hasService('work') && p.age > 19 && p.age < 60 && !(v as any).worked) add('work', sim.st.minute < 17 * 60 ? 0.5 : 0.12);
   add('watch', 0.25);
+  add('extra', Math.min(1.5, extrasFor(sim, p, v).reduce((s, x) => s + x.w, 0)));
   return sim.rng.weighted(opts, w);
 }
 
@@ -508,6 +517,7 @@ function hasBelayPartner(sim: Sim, a: Agent): boolean {
   return !!ai.person?.belayCert && sim.agents.some((b) => b !== a && b.kind === 'customer' && !(b.ai as AgentAI).leaving && !!(b.ai as AgentAI).person?.belayCert && (b.ai as AgentAI).person!.prefRope > 0.3 && (b.ai as AgentAI).visit?.classId === undefined);
 }
 
+const iced = (v: Visit, w: ClimbWall) => !!v.iced && w.routes.filter((r) => v.climbed.has(r.id)).length >= 2;
 export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: number, allow?: (w: ClimbWall) => boolean): Pick | null {
   const ai = a.ai as AgentAI;
   let best: Pick | null = null;
@@ -528,6 +538,10 @@ export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: 
     else if (disc === 'toprope') dw = hasBelayPartner(sim, a) || onlyWall !== undefined ? 0.4 + p.prefRope * 1.3 : 0;
     else if (disc === 'lead') dw = p.canLead && (hasBelayPartner(sim, a) || onlyWall !== undefined) ? 1.0 + p.prefRope * 2.6 : 0;
     if (kid && disc !== 'kids' && disc !== 'boulder' && disc !== 'autobelay') dw = 0;
+    if (def.game) dw *= kid ? 2 : A < 3 ? 1.7 : 0.8;
+    if (def.style === 'crack' && A < 1.5) dw *= 0.3;
+    if (def.style === 'ice') dw = p.age < 11 || iced(v, w) ? 0 : 0.75 + p.prefRope * 0.8 + p.spend * 0.4; // everybody is curious; once is usually plenty
+    if (def.landing) dw *= p.age < 11 ? 0 : v.climbed.size && [...v.climbed.keys()].some((id) => w.routes.some((q) => q.id === id)) ? 1 : 1.5; // everybody wants a go
     if (dw <= 0) continue;
     if ((disc === 'autobelay' || disc === 'toprope' || disc === 'lead') && !a.harness && !sim.hasService('harness') && p.membership === 'none') continue;
     for (const r of w.routes) {
@@ -660,7 +674,10 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
       yield* phase('check', 3.4);
     }
   }
-  if (a.chalk && !opts.noRitual) { ai.task = 'Chalking up'; yield* phase('chalkup', auto ? 4 : 2.6); }
+  if (def.style === 'ice') {
+    if (!v.iced) { v.iced = true; if (def.hire) { sim.income('Ice kit hire', def.hire.price, undefined); v.spent += def.hire.price; } }
+    if (!opts.noRitual) { ai.task = 'Picking up the axes'; yield* phase('approach', 2.4); }
+  } else if (a.chalk && !opts.noRitual) { ai.task = 'Chalking up'; yield* phase('chalkup', auto ? 4 : 2.6); }
   // no chalk: still walk in across the gate, now lying flat, to reach the first holds
   else if (auto && !opts.noRitual) yield* phase('approach', 2.4);
   ai.task = `Climbing ${r.name}`;
@@ -702,6 +719,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
         fell = true; break;
       }
       while (session.t < session.dur) yield;
+      if (def.style === 'ice') sim.sound('ice', a.x, a.z);
       session.step++;
       opts.onStep?.(session.step, r.beta.length);
       if (st.clip !== undefined) {
@@ -715,7 +733,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
       const next = r.beta[session.step];
       if (tempo > 0.6 && next && next.limb < 2) {
         if (def.style === 'rungs') continue;
-        if (a.chalk && sim.rng.chance(next.crux ? 0.65 : 0.1)) yield* phase('chalk', 2.5);
+        if (a.chalk && def.style !== 'ice' && sim.rng.chance(next.crux ? 0.65 : 0.1)) yield* phase('chalk', 2.5);
         else if (roped && session.step % 9 === 0 && sim.rng.chance(0.4)) yield* phase('rest', sim.rng.range(2.5, 4.5));
       }
     }
@@ -743,22 +761,37 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
       yield* lowerOff(sim, session, f.length, session.lowerS);
       sim.sound('rope', a.x, a.z);
     } else {
-      session.phase = 'fall'; session.t = 0; session.dur = 2.2;
-      sim.sound('thud', a.x, a.z);
-      while (session.t < session.dur) yield;
-      injuryCheck(sim, a, v, w, session.releaseY ?? 2);
+      const c = contactsAt(r, session.step, [0, 0, 0, 0]);
+      session.drop = !!def.landing && Math.max(r.holds[c[0]]?.s ?? 1, r.holds[c[1]]?.s ?? 1) > 2.7;
+      if (session.drop) yield* dropOff(sim, a, p, v, session, f, laneU, 'fall');
+      else {
+        session.phase = 'fall'; session.t = 0; session.dur = 2.2;
+        sim.sound('thud', a.x, a.z);
+        while (session.t < session.dur) yield;
+        injuryCheck(sim, a, v, w, session.releaseY ?? 2);
+      }
     }
     if (attempt + 1 < maxAtt) {
       if (margin < -2.5 || v.energy < 0.2 || ai.leaving) break;
       // shake out before trying again
       session.phase = 'approach'; session.t = 0; session.dur = sim.rng.range(3, 6);
       ai.task = `Resting before another go on ${r.name}`;
+      if (session.drop) {
+        // out at the front: get their breath back, then walk round to the deck again
+        const e = exitPoint(f, laneU); session.landX = undefined; session.drop = false;
+        a.climb = null; a.x = e.x; a.z = e.z; a.y = 0; faceTo(a, base.x, base.z);
+        yield* act(sim, a, 'idle', sim.rng.range(1.5, 3.5), { look: () => wallPoint(f, laneU, f.length * 0.8) });
+        const there = yield* walkTo(sim, a, base.x, base.z, 40);
+        if (!there || !w.routes.includes(r) || !sim.wallOpen(w)) { sim.routeUse.delete(r.id); return false; }
+        a.x = base.x; a.z = base.z; a.y = base.y; a.climb = session; session.phase = 'approach'; session.t = 0; session.dur = 1; setAnim(a, 'climb');
+      }
       while (session.t < session.dur) yield;
       r.stats.attempts++;
     }
   }
   if (sent) {
     if (roped) { yield* phase('take', auto ? 0.6 : 1.4); yield* lowerOff(sim, session, f.length, f.length - 0.35); }
+    else if (def.landing) { session.drop = true; yield* dropOff(sim, a, p, v, session, f, laneU, 'jump'); }
     else { session.phase = 'jump'; session.t = 0; session.dur = 2; while (session.t < session.dur) yield; }
     r.stats.sends++;
     v.sends++;
@@ -805,6 +838,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   if (session.landX !== undefined && !auto && sim.nav.walkableW(session.landX, session.landZ!)) { a.x = session.landX; a.z = session.landZ!; }
   setAnim(a, 'idle');
   if (five) { const b = belayer!; faceTo(a, b.x, b.z); yield* act(sim, a, 'highfive', 2, { look: () => ({ x: b.x, y: b.y + 1.55, z: b.z }) }); }
+  if (session.drop) { const e = exitPoint(f, laneU); a.x = e.x; a.z = e.z; a.y = 0; const n = wallNormal(f, laneU, 0.5); faceTo(a, a.x + n.x, a.z + n.z); return sent; }
   // step back off the base so the next climber can start
   const back = wallBase(f, laneU + sim.rng.range(-0.4, 0.4), new V3(), 1.3);
   yield* walkTo(sim, a, back.x, back.z, 10);
@@ -818,6 +852,23 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     (ai as any).interruptible = false;
   }
   return sent;
+}
+
+/** Let go up high: down into the foam, bag or water, and out over the side. */
+function* dropOff(sim: Sim, a: Agent, p: Person, v: Visit, session: ClimbSession, f: ReturnType<typeof wallFrame>, u: number, how: 'fall' | 'jump'): G {
+  const kind = f.def.landing!;
+  session.phase = how; session.t = 0; session.dur = dropSeconds(f);
+  const e = exitPoint(f, u); let hit = false;
+  while (session.t < session.dur) {
+    if (!hit && session.t > 0.85) { hit = true; sim.sound(kind === 'pool' ? 'splash' : 'flop', a.x, a.z); }
+    yield;
+  }
+  if (!hit) sim.sound('flop', e.x, e.z);
+  sim.count('drops');
+  sat(v, 'fun', how === 'jump' ? 0.035 : 0.022);
+  if (kind === 'pool') v.wet = true;
+  if (sim.rng.chance(0.14)) thought(a, v, sim.rng.pick(kind === 'pit' ? ['I live in the foam now.', 'I have lost a sock in there. I am at peace with it.', 'Falling off is the best bit!'] : kind === 'bag' ? ['Again! Again!', 'Best nap of the week.', 'I would like one of those at home.'] : ['It is warm! It is actually warm!', 'There is a duck.', 'Up my nose. Worth it.']), 'happy');
+  void p;
 }
 
 function* lowerOff(sim: Sim, session: ClimbSession, length: number, from: number): G {

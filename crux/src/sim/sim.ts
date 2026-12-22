@@ -65,6 +65,9 @@ export interface Visit {
   critic?: boolean;      // writing a review, and not saying so
   party?: number;        // challenge this visitor belongs to
   feast?: boolean;       // here for the food
+  /** one go each on the big extras, and a send to ring the bell for */
+  done?: string[]; ring?: string;
+  wet?: boolean; iced?: boolean;         // been in the pool
 }
 
 export interface DeskRT { staff: number; queue: number[]; serving: number; serveT: number }

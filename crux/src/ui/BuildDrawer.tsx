@@ -53,7 +53,7 @@ export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 
 
   let body;
   if (mode === 'walls') {
-    const groups = ['Bouldering', 'Roped', 'Training', 'Kids'];
+    const groups = ['Bouldering', 'The big drop', 'Show-stoppers', 'Roped', 'Training', 'Kids'];
     body = <>
       <div className="catrow">{groups.map((g) => <button key={g} className={cat === g ? 'on' : ''} onClick={() => setCat(g)}>{g}</button>)}</div>
       <div className="col" style={{ gap: 4 }}>

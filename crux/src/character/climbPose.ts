@@ -7,12 +7,14 @@ import { B } from './skeletonDef';
 import type { Rig } from './rig';
 import type { Route } from '../climbing/routes';
 import { Limb, contactsAt } from '../climbing/routes';
-import { wallBase, wallFacingYaw, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
+import { wallBase, wallDirToWorld, wallFacingYaw, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
+import { EDGE, RIM, STAGES, SURFACE, depthOf, dropTo } from '../climbing/landing';
 import { GROUND_PHASES, type ClimbSession } from '../sim/agentTypes';
 import { Follow } from './motion';
 import { autoAnchor, ropeAnchor } from '../climbing/anchors';
 import { gapTo, standBase } from '../climbing/clearance';
 import { holdReach } from '../climbing/moulds';
+import { AXE, iceBump } from '../climbing/special';
 
 export interface ClimbGeom {
   key: string;
@@ -34,6 +36,7 @@ export function buildClimbGeom(frame: WallFrame, route: Route): ClimbGeom {
     const n = wallNormal(frame, h.u, h.s);
     const p = wallPoint(frame, h.u, h.s);
     if (h.volume) p.addScaled(n, 0.05 * h.size);
+    if (frame.def.style === 'ice') p.addScaled(n, iceBump(h.u, h.s) - 0.03);
     hp.push(p); hn.push(n); hu.push(wallUp(frame, h.u, h.s));
   }
   const laneU = (route.lane[0] + route.lane[1]) / 2;
@@ -49,6 +52,8 @@ export class ClimbAnimator {
   handW = [new V3(), new V3()];
   /** hand that is holding the rope while clipping or chalking: -1 left, 1 right, 0 none */
   ropeHand = 0;
+  /** how far each axe is cocked back (radians) */
+  swing = [0, 0];
   /** 0..1 how far a hand is into the chalk bag */
   dip = 0;
   /** body trackers, so weight shifts are continuous from one hold to the next */
@@ -81,14 +86,17 @@ export class ClimbAnimator {
   handTarget(g: ClimbGeom, i: number, out: V3, s: number) {
     // wrist in front of the hold and just under its lip, so the fingers hook over the top edge
     const h = g.route.holds[i], r = holdReach(h);
-    const n = g.hn[i], up = g.hu[i];
+    const n = g.hn[i], up = g.hu[i], st = g.frame.def.style;
+    if (st === 'ice') return out.copy(g.hp[i]).addScaled(n, AXE.out).addScaled(up, -AXE.len - 0.06 * s);
+    if (st === 'crack') return out.copy(g.hp[i]).addScaled(n, 0.012 * s).addScaled(up, -0.02 * s);
     const over = h.shape === 'sloper' ? 0.3 : h.shape === 'pinch' ? 0.1 : 0.62;
     return out.copy(g.hp[i]).addScaled(n, r.out * (h.shape === 'pinch' ? 0.7 : 0.94) + 0.036 * s).addScaled(up, r.up * over - 0.074 * s);
   }
   footTarget(g: ClimbGeom, i: number, out: V3, s: number) {
     // toe on top of the hold, heel out in the air
     const h = g.route.holds[i], r = holdReach(h);
-    const n = g.hn[i], up = g.hu[i];
+    const n = g.hn[i], up = g.hu[i], st = g.frame.def.style;
+    if (st !== 'free' && (st === 'ice' || st === 'crack')) return out.copy(g.hp[i]).addScaled(n, (st === 'ice' ? 0.2 : 0.1) * s).addScaled(up, 0.02 * s);
     return out.copy(g.hp[i]).addScaled(n, Math.max(0.125 * s, r.out * 0.45 + 0.1 * s)).addScaled(up, r.up * 0.8 + 0.066 * s).addScaled(WUP, 0.008);
   }
 
@@ -98,7 +106,8 @@ export class ClimbAnimator {
     const r = g.route;
     const ph = sess.phase;
     const res = { root: g.root, yaw: g.yaw };
-    this.ropeHand = 0; this.dip = 0;
+    const ice = g.frame.def.style === 'ice', crack = g.frame.def.style === 'crack';
+    this.ropeHand = 0; this.dip = 0; this.swing[0] = this.swing[1] = 0;
     if (GROUND_PHASES.has(ph)) { this.hasPelvis = false; this.hangT = -1; this.lastPhase = ph; return res; }
     if (ph === 'fall' || ph === 'jump' || ph === 'land') { this.poseFall(rig, sess, g, time, seed); return res; }
     if (ph === 'lower' || ph === 'hang' || ph === 'take') { this.poseRope(rig, sess, g, time, seed, dt); return res; }
@@ -155,7 +164,12 @@ export class ClimbAnimator {
       else k = smoother(clamp((mt - 0.16) / 0.72, 0, 1)); // the hips go first, the limb follows
       if (failing) k = Math.min(k, 0.82 + Math.sin(time * 30) * 0.03);
       const lift = (moving < 2 ? 0.1 : 0.12) * s * Math.sin(Math.PI * k) * (dyn ? 0.4 : 1);
-      P[moving].copy(A).lerp(Bt, k).addScaled(n, lift);
+      if (ice) {
+        // pluck the axe out, reach past the mark, then swing it (or a boot) back in
+        const hand = moving < 2, back = smooth(mt / 0.24) * (1 - smooth((mt - 0.74) / 0.1)); k = failing ? Math.min(k, 0.8) : smoother(clamp((mt - 0.12) / 0.5, 0, 1));
+        P[moving].copy(A).lerp(Bt, k).addScaled(n, (hand ? 0.13 : 0.17) * back * s).addScaled(up, (hand ? 0.05 : -0.06) * back * s);
+        if (hand) this.swing[moving] = (0.24 * smooth(mt / 0.2) + 0.75 * smooth((mt - 0.35) / 0.3)) * (1 - smoother((mt - 0.72) / 0.12)) - 0.05 * Math.exp(-(((mt - 0.86) / 0.03) ** 2));
+      } else P[moving].copy(A).lerp(Bt, k).addScaled(n, lift);
       if (moving < 2 && !dyn) P[moving].addScaled(up, 0.035 * Math.sin(Math.PI * k) * s);
       free[moving] = false;
     }
@@ -218,7 +232,7 @@ export class ClimbAnimator {
     if (fc) feet.scale(1 / fc); else feet.copy(hands).addScaled(WUP, -1.45 * s);
     const kVert = overhang > 0.5 ? 0.52 : overhang > 0.15 ? 0.44 : overhang < -0.1 ? 0.34 : 0.4;
     const P0 = feet.clone().lerp(hands, kVert);
-    const off = (overhang < -0.1 ? 0.4 : overhang > 0.5 ? 0.3 : overhang > 0.15 ? 0.26 + (1 - ability) * 0.08 : 0.3) * s;
+    const off = (overhang < -0.1 ? 0.4 : overhang > 0.5 ? 0.3 : overhang > 0.15 ? 0.26 + (1 - ability) * 0.08 : ice ? 0.42 : crack ? 0.36 : 0.3) * s;
     const pel = P0.clone().addScaled(n, off);
     if (cutLoose) pel.copy(hands).addScaled(WUP, -(rig.armLen + rig.foreLen + 0.45) * s).addScaled(n, 0.05);
     // weight shift toward the target during reaches, and dynamic pump
@@ -289,8 +303,9 @@ export class ClimbAnimator {
     const up0 = hands.clone().sub(pel).normalize().lerp(up, 0.5).normalize();
     const clear = (at: V3, room: number, hint: { s: number }) => { const q = gapTo(g.frame, at, hint); if (q.d < room) pel.addScaled(q.n, (room - q.d) * 0.9); };
     if (!live) this.hipS.s = this.headS.s = Math.max(0.5, (r.holds[Math.max(0, this.c[0])]?.s ?? 1.5) - 0.3);
-    clear(pel, 0.175 * s, this.hipS);
-    clear(pel.clone().addScaled(up0, 0.68 * s), 0.235 * s, this.headS);
+    const thick = ice ? 0.13 : 0;
+    clear(pel, 0.175 * s + thick, this.hipS);
+    clear(pel.clone().addScaled(up0, 0.68 * s), 0.235 * s + thick, this.headS);
     this.pelvisW.copy(pel);
 
     // ---------- torso orientation ----------
@@ -321,8 +336,10 @@ export class ClimbAnimator {
       } else if (l === moving && dyn && mt > 0.4 && mt < 0.75) {
         fingers = up.clone(); palm = n.clone().scale(-1);
       }
+      if (ice && l !== off1) { fingers = n.clone().scale(-1).addScaled(up, 0.25).normalize(); palm = right.clone().scale(-side); }
+      else if (crack && !free[l] && l !== off1) { fingers = n.clone().scale(-1).addScaled(up, 0.2).normalize(); palm = right.clone().scale(-side); }
       const hold = this.c[l] >= 0 ? r.holds[this.c[l]] : null;
-      if (hold && !free[l] && l !== moving) {
+      if (hold && !free[l] && l !== moving && !ice && !crack) {
         if (hold.shape === 'pinch') fingers.addScaled(right, -side * 0.7).normalize();
         else if (hold.shape === 'sloper') fingers.addScaled(n, 0.3).normalize();
         fingers.addScaled(right, Math.sin(hold.rot) * 0.4).normalize();
@@ -334,7 +351,7 @@ export class ClimbAnimator {
     for (let l = 2; l < 4; l++) {
       const side = l === 2 ? -1 : 1;
       let tgt = P[l];
-      let toe = n.clone().scale(-0.85).addScaled(up, -0.35).normalize();
+      let toe = n.clone().scale(-0.85).addScaled(up, ice || crack ? 0.1 : -0.35).normalize();
       if (free[l]) {
         // dangling feet swing under the climber
         const sw = Math.sin(time * 2.1 + l + seed) * 0.12 * s * (cutLoose ? 1 : 0.4);
@@ -434,6 +451,7 @@ export class ClimbAnimator {
       else this.released.copy(this.pelvisW);
       this.lastPhase = ph;
     }
+    if (sess.drop && ph !== 'land') { this.poseDrop(rig, sess, g, seed); return; }
     const n = wallNormal(g.frame, g.laneU, 1);
     n.y = 0; n.normalize();
     const fwd = n.clone().scale(-1), right = V3.cross(WUP, fwd).normalize();
@@ -496,6 +514,95 @@ export class ClimbAnimator {
     }
     rig.look(this.dirLocal(g, fwd.clone().addScaled(WUP, air ? -0.7 : back * 0.5)), 1);
     void time; void seed;
+  }
+
+  /** Off the top: a proper drop into foam, on to the bag or under the water, then to the side and out over the edge. */
+  private poseDrop(rig: Rig, sess: ClimbSession, g: ClimbGeom, seed: number) {
+    const f = g.frame, kind = f.def.landing!, s = rig.layout.scaleY, S = SURFACE[kind], E = EDGE[kind], [tA, tB, tC] = STAGES[kind], D = depthOf(f);
+    const n = wallDirToWorld(f, new V3(0, 0, 1)), side = wallDirToWorld(f, new V3(1, 0, 0)), stand = rig.restPelvis.y;
+    const rel = this.released, zero = wallLocalToWorld(f, 0, 0, 0), ru = V3.sub(rel, zero, new V3()).dot(side), rz = V3.sub(rel, zero, new V3()).dot(n);
+    const to = dropTo(f, ru, rz), P = (u: number, y: number, z: number) => wallLocalToWorld(f, u, y, z);
+    // a little hop outwards, then gravity
+    const hitY = S + (kind === 'bag' ? 0.34 : 0.8) * s, h = Math.max(0.2, rel.y - hitY), away = Math.hypot(to.z - rz, to.u - ru), T = Math.max(Math.sqrt((2 * h) / 9.81), away / 2.7), v0 = 4.905 * T - h / T;
+    const vy = v0 - 9.81 * T, t = sess.t, lt = t - T;
+    const pel = new V3(), F = n.clone().scale(-1);     // which way the chest faces
+    let lean = 0, feet: V3[] = [], hands: V3[] = [], lookY = 0.1;
+    const turn = (k: number) => { const a = smooth(k) * Math.PI * (seed % 2 < 1 ? 1 : -1); F.copy(n).scale(-Math.cos(a)).addScaled(side, Math.sin(a)); };
+    const frame = () => ({ R: V3.cross(WUP, F).normalize() });
+    const limb = (list: V3[], sd: number, x: number, y: number, z: number) => { const { R } = frame(); list[sd < 0 ? 0 : 1] = pel.clone().addScaled(R, sd * x * s).addScaled(WUP, y * s).addScaled(F, z * s); };
+    if (lt < 0) {
+      const k = t / T; pel.copy(P(ru + (to.u - ru) * k, rel.y + v0 * t - 4.905 * t * t, rz + (to.z - rz) * k));
+      const w = sess.phase === 'fall' ? 1 : 0.55, a = t * 11 + seed;
+      lean = kind === 'bag' ? -1.25 * smooth(k * 1.15) : -0.12 * k;
+      for (const sd of [-1, 1]) {
+        const c = Math.sin(a + sd * 1.3) * w, open = smooth(k * 3);
+        if (kind === 'bag') { limb(feet, sd, 0.17, lerp(-0.8, 0.12, smooth(k * 1.2)), lerp(0.05, 0.72, smooth(k * 1.2))); limb(hands, sd, 0.3 + 0.45 * open, 0.5 + 0.12 * c, 0.1); }
+        else { limb(feet, sd, 0.13, lerp(-0.84, kind === 'pool' ? -0.88 : -0.74, k), 0.06 + 0.16 * c * (1 - k * 0.5)); limb(hands, sd, 0.28 + 0.36 * open, 0.55 + 0.4 * open + 0.2 * c * (1 - k), 0.12 * c); }
+      }
+      lookY = -0.8;
+    } else if (kind === 'bag') {
+      // sprung: down into it, up again, and a wobble
+      const rest = S + 0.12 * s, vv = Math.max(-6.5, vy), z = 0.3, w0 = 6.2, wd = w0 * Math.sqrt(1 - z * z), x0 = hitY - rest, e = Math.exp(-z * w0 * lt);
+      const spring = Math.max(-0.62, e * (x0 * Math.cos(wd * lt) + ((vv + z * w0 * x0) / wd) * Math.sin(wd * lt)));
+      const sit = smooth((lt - tA * 0.62) / (tA * 0.3)), k = clamp((lt - tA) / tB, 0, 1), o = clamp((lt - tA - tB) / tC, 0, 1);
+      turn((lt - tA * 0.55) / (tA * 0.42));
+      const shuffle = k * 5 - Math.floor(k * 5), zz = lerp(to.z, D - 0.34, (Math.floor(k * 5) + smooth(shuffle)) / 5);
+      pel.copy(P(to.u, rest + spring + Math.sin(shuffle * Math.PI) * 0.06 * (k > 0 && k < 1 ? 1 : 0), zz));
+      if (o > 0) { const q = smooth(o * 1.15); pel.copy(P(to.u, lerp(rest, stand, q) + Math.sin(q * Math.PI) * 0.12, lerp(D - 0.34, D + 0.45, smooth(o * 1.5)))); }
+      lean = lerp(-1.3, 0.1, sit) * (1 - o);
+      for (const sd of [-1, 1]) {
+        const flop = e * Math.sin(lt * 9 + sd) * 0.18;
+        limb(feet, sd, 0.18, lerp(0.05 + flop, lerp(-0.02, -0.88, o), sit), lerp(0.76, lerp(0.7 - 0.12 * Math.sin(shuffle * Math.PI), 0.04, smooth(o * 1.3)), sit));
+        limb(hands, sd, lerp(0.72, 0.3, sit), lerp(0.42 + flop, lerp(0.02, -0.05, o), sit), lerp(0.05, lerp(-0.1, 0.03, o), sit));
+        if (o > 0) feet[sd < 0 ? 0 : 1].y = Math.max(0.085 * s, feet[sd < 0 ? 0 : 1].y);
+      }
+    } else {
+      const pool = kind === 'pool', deep = pool ? S - 1.55 * s : S - 0.52 * s, level = pool ? S - 0.42 * s : S - 0.12 * s, kk = Math.max(3, -vy / (hitY - deep));
+      const sink = deep + (hitY - deep) * Math.exp(-kk * lt), up = smooth((lt - tA * 0.36) / (tA * 0.5)), k = clamp((lt - tA) / tB, 0, 1), o = clamp((lt - tA - tB) / tC, 0, 1);
+      const cyc = k * (pool ? 3 : 6), move = pool ? (Math.floor(cyc) + smooth((cyc % 1) * 1.3)) / 3 : k, stroke = cyc % 1;
+      turn((lt - tA * 0.6) / (tA * 0.4));
+      const bob = Math.sin(lt * 3.1) * 0.025 * up, inner = D - RIM - 0.34;
+      pel.copy(P(to.u, lerp(sink, level, up) + bob + (k > 0 && k < 1 && !pool ? Math.sin(cyc * Math.PI * 2) * 0.05 : 0), lerp(to.z, inner, Math.min(1, move))));
+      const go = smooth(k * 6) * (1 - smooth((k - 0.86) / 0.14));
+      lean = pool ? 0.15 + go * 0.85 : 0.1 + go * 0.36; lookY = pool ? 0.35 * go : 0;
+      for (const sd of [-1, 1]) {
+        if (pool) {
+          // breaststroke, or treading water
+          const r = smooth(stroke * 2.2), pull = smooth((stroke - 0.4) / 0.6);
+          limb(feet, sd, 0.2 + 0.1 * Math.sin(stroke * 6), lerp(-0.72, -0.35, go), lerp(0.05, -0.55, go));
+          limb(hands, sd, lerp(0.5, lerp(0.12, 0.5, pull), go), lerp(0.42 + 0.06 * Math.sin(lt * 5 + sd), 0.42, go), lerp(0.2, lerp(0.4 + 0.42 * r, 0.28, pull), go));
+          hands[sd < 0 ? 0 : 1].y = lerp(hands[sd < 0 ? 0 : 1].y, S - 0.02, go);
+        } else {
+          const a = Math.sin(cyc * Math.PI + (sd > 0 ? 0 : Math.PI)), up2 = Math.exp(-lt * 2.5);
+          limb(feet, sd, 0.14, -0.78, 0.22 * a * go); limb(hands, sd, 0.42 - 0.1 * go, 0.3 + 0.7 * up2 + 0.14 * Math.max(0, a) * go, 0.16 + 0.34 * a * go);
+          hands[sd < 0 ? 0 : 1].y = Math.max(S + 0.05, hands[sd < 0 ? 0 : 1].y);
+        }
+      }
+      if (o > 0) {
+        // hands on the edge, knee up, over and down the other side
+        const lift = smooth(o / 0.42), over = smooth((o - 0.5) / 0.42), rim = D - RIM * 0.5;
+        pel.copy(P(to.u, lerp(lerp(level, E + 0.42 * s, lift), stand, over) + Math.sin(over * Math.PI) * 0.05, lerp(lerp(inner, rim - 0.06, lift), D + 0.45, over)));
+        lean = 0.75 * Math.sin(Math.min(1, o * 1.25) * Math.PI) + 0.05; lookY = -0.35 * (1 - over);
+        for (const sd of [-1, 1]) {
+          const i = sd < 0 ? 0 : 1, { R } = frame(), on = smooth((o - (sd > 0 ? 0.12 : 0.34)) / 0.24), off = smooth((o - (sd > 0 ? 0.68 : 0.52)) / 0.26);
+          const under = pel.clone().addScaled(WUP, -0.72 * s).addScaled(R, sd * 0.13 * s), top = P(to.u, E + 0.085 * s, rim).addScaled(R, sd * 0.13 * s), out = P(to.u, 0.085 * s, D + 0.47).addScaled(R, sd * 0.11 * s);
+          feet[i] = under.lerp(top, on).lerp(out, off); feet[i].y += Math.sin(on * Math.PI) * 0.1 + Math.sin(off * Math.PI) * 0.12;
+          const grip = P(to.u, E + 0.03, rim).addScaled(R, sd * 0.3 * s), rel2 = pel.clone().addScaled(R, sd * 0.25 * s).addScaled(WUP, -0.04 * s).addScaled(F, 0.05);
+          hands[i] = hands[i].lerp(grip, smooth(o / 0.1)).lerp(rel2, smooth((o - 0.55) / 0.3));
+        }
+      }
+    }
+    sess.landX = pel.x; sess.landZ = pel.z;
+    this.pelvisW.copy(pel); this.fPel.snap(pel); this.vel.set(0, 0, 0);
+    const { R } = frame(), up = WUP.clone().scale(Math.cos(lean)).addScaled(F, Math.sin(lean)), front = F.clone().scale(Math.cos(lean)).addScaled(WUP, -Math.sin(lean));
+    const hipUp = WUP.clone().scale(Math.cos(lean * 0.8)).addScaled(F, Math.sin(lean * 0.8)), hipF = F.clone().scale(Math.cos(lean * 0.8)).addScaled(WUP, -Math.sin(lean * 0.8));
+    rig.torso(this.toLocalP(g, pel), this.dirLocal(g, hipUp), this.dirLocal(g, hipF), this.dirLocal(g, up), this.dirLocal(g, front));
+    for (const sd of [-1, 1]) {
+      const i = sd < 0 ? 0 : 1;
+      rig.legIK(sd, this.toLocalP(g, feet[i]), this.dirLocal(g, F.clone().addScaled(R, sd * 0.4).addScaled(WUP, 0.35).normalize()), this.dirLocal(g, F.clone().addScaled(WUP, -0.25).normalize()));
+      rig.armIK(sd, this.toLocalP(g, hands[i]), this.dirLocal(g, WUP.clone().scale(-1).addScaled(R, sd * 0.8).normalize()), this.dirLocal(g, F.clone().addScaled(R, sd * 0.4).addScaled(WUP, 0.2).normalize()), this.dirLocal(g, R.clone().scale(-sd).addScaled(WUP, -0.4).normalize()));
+    }
+    rig.look(this.dirLocal(g, F.clone().addScaled(WUP, lookY).normalize()), 1);
   }
 
   private toLocalP(g: ClimbGeom, p: V3) { return this.toLocal(g, p, new V3()); }

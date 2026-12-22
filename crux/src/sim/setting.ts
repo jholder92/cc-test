@@ -3,15 +3,17 @@ import type { ClimbWall, GameState, Staff } from './types';
 import { WALL_BY_ID, HOLD_SETS, HOLD_COLORS } from '../content/walls';
 import { setRoute, emptyStats, routeName, type Route } from '../climbing/routes';
 import { wallFrame } from '../climbing/wallFrame';
+import { WALK } from '../climbing/landing';
 import { BANDS } from '../climbing/grades';
 import { RNG, clamp } from '../util/math';
 
 export function wallLanes(w: ClimbWall): [number, number][] {
   const def = WALL_BY_ID[w.type];
-  const n = Math.max(1, Math.floor((w.width + 0.01) / def.laneWidth));
-  const lw = w.width / n;
+  const from = def.landing ? WALK : 0, room = w.width - from; // no routes over the walkway
+  const n = Math.max(1, Math.floor((room + 0.01) / def.laneWidth));
+  const lw = room / n;
   const out: [number, number][] = [];
-  for (let i = 0; i < n; i++) out.push([i * lw, (i + 1) * lw]);
+  for (let i = 0; i < n; i++) out.push([from + i * lw, from + (i + 1) * lw]);
   return out;
 }
 

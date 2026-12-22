@@ -1,3 +1,7 @@
+import { GameWall, IceRoom, SLAB, crackFace } from './featureWalls';
+import { isSpecial } from '../climbing/special';
+import { DropZone } from './dropZones';
+import type { Brand } from '../content/brands';
 import { ropeHeap } from './ropes';
 import { Contact } from '../engine/contact';
 // Renders climbing walls: sculpted panel surfaces with thickness, structural
@@ -91,6 +95,12 @@ export class WallRenderer {
     return (this.cards[k] = mesh);
   }
 
+  /** pits, bags and pools, by wall */
+  readonly drops = new Map<number, DropZone>();
+  readonly rooms = new Map<number, IceRoom>(); readonly games = new Map<number, GameWall>();
+  brandFor: ((wallId: number) => Brand | null) | null = null;
+  onHit: DropZone['onHit'] = null;
+
   markHoldsDirty() { this.holdsDirty = true; }
 
   sync(walls: ClimbWall[], ghostId = -1) {
@@ -100,7 +110,7 @@ export class WallRenderer {
     for (const w of walls) {
       seen.add(w.id);
       const f = wallFrame(w);
-      const key = layout + f.key + '|' + w.color + '|' + w.routes.map(r=>r.id).join(',');
+      const key = layout + f.key + '|' + w.color + '|' + w.routes.map(r=>r.id).join(',') + '|' + (f.def.landing ? this.brandFor?.(w.id)?.id : '');
       const v = this.vis.get(w.id);
       if (v && v.key === key) continue;
       if (v) v.root.dispose();
@@ -112,7 +122,7 @@ export class WallRenderer {
       if (v && up) { up.root = made.root; made.root.scaling.y = 0.02; }
       if (!v && !this.first) { this.rising.set(w.id, { root: made.root, t: -0.18 * this.rising.size }); made.root.scaling.y = 0.02; this.onBuilt?.(w); }
     }
-    for (const [id, v] of this.vis) if (!seen.has(id)) { v.root.dispose(); this.vis.delete(id); this.holdsDirty = true; }
+    for (const [id, v] of this.vis) if (!seen.has(id)) { v.root.dispose(); this.vis.delete(id); this.drops.delete(id); this.rooms.delete(id); this.games.delete(id); this.holdsDirty = true; }
     if (this.holdsDirty) { this.rebuildHolds(walls.filter((w) => !this.rising.has(w.id))); this.holdsDirty = false; }
     this.first = false;
     void ghostId;
@@ -162,7 +172,7 @@ export class WallRenderer {
     for (let j = 0; j < sBreaks.length; j++) for (let i = 0; i <= segU; i++) {
       const u = (i / segU) * W, s = sBreaks[j];
       surfaceLocal(f.shape, u, s, p);
-      wallLocalToWorld(f, p.x, p.y, p.z, p);
+      wallLocalToWorld(f, p.x, p.y, p.z - (f.def.style === 'crack' ? SLAB : 0), p);
       pos.push(p.x, p.y, p.z);
       uv.push(u / 2.4, s / 2.4);
     }
@@ -200,7 +210,10 @@ export class WallRenderer {
       }
       panel.setVerticesData('color', col);
     }
-    panel.material = f.def.style === 'rungs' ? this.mats.get('deckPly') : this.mats.wall(w.color);
+    panel.material = f.def.style === 'rungs' ? this.mats.get('deckPly') : f.def.style === 'crack' ? this.mats.get('webbing') : f.def.room ? this.mats.get('coldPanel') : this.mats.wall(w.color);
+    if (f.def.style === 'crack') crackFace(scene, this.mats, f, w, root, this.shadow);
+    if (f.def.room) this.rooms.set(w.id, new IceRoom(scene, this.mats, f, root, this.shadow));
+    if (f.def.game) this.games.set(w.id, new GameWall(scene, this.mats, f, w, root, this.shadow));
     panel.parent = root;
     panel.receiveShadows = true;
     if (this.shadow) this.shadow.addShadowCaster(panel);
@@ -251,7 +264,7 @@ export class WallRenderer {
       }
     }
     const sides = this.meshFrom('wallside' + w.id, sp, si, suv, f, false);
-    sides.material = this.mats.get('deckPly');
+    sides.material = this.mats.get(f.def.room ? 'coldPanel' : 'deckPly');
     this.shadow?.addShadowCaster(sides);
     sides.parent = root;
     sides.receiveShadows = true;
@@ -302,13 +315,15 @@ export class WallRenderer {
       const pts: Vector3[] = [];
       for (const s of sBreaks) { surfaceLocal(f.shape, u, s, p); const q = wallLocalToWorld(f, p.x, p.y, p.z, new V3()); pts.push(new Vector3(q.x, q.y, q.z)); }
       const t = MeshBuilder.CreateTube('trim', { path: pts, radius: 0.022, tessellation: 6 }, scene);
-      t.material = this.mats.get('laminate'); t.parent = root; t.isPickable = false;
+      t.material = this.mats.get(f.def.room ? 'coldPanel' : 'laminate'); t.parent = root; t.isPickable = false;
     }
 
     // ---------- floor padding ----------
     const matH = f.matH;
     const padFront = f.pl.d - f.baseZ;
-    if (matH > 0.1) {
+    if (f.def.landing) {
+      const z = new DropZone(scene, this.mats, f, root, this.shadow, this.brandFor?.(w.id) ?? null); z.onHit = (k, x, y, q, n) => this.onHit?.(k, x, y, q, n); this.drops.set(w.id, z);
+    } else if (matH > 0.1) {
       // chamfer only the corners that stand clear of a neighbouring mat
       const free = (u: number) => {
         const q = wallLocalToWorld(f, u, 0, padFront - 0.5, new V3());
@@ -393,7 +408,7 @@ export class WallRenderer {
     sides.metadata = { kind: 'wall', id: w.id };
     const dust=new Contact();
     let count=0;
-    for (const h of f.def.style === 'board' || f.def.style === 'spray' ? boardLayout(f.def, W, w.id) : w.routes.flatMap((r) => r.holds)) {
+    for (const h of f.def.style === 'board' || f.def.style === 'spray' ? boardLayout(f.def, W, w.id) : isSpecial(f.def) ? [] : w.routes.flatMap((r) => r.holds)) {
       if(h.volume || h.shape==='rung')continue;
       const n=wallNormal(f,h.u,h.s),up=wallUp(f,h.u,h.s), right=V3.cross(up,n).normalize();
       const p=wallPoint(f,h.u,h.s).addScaled(n,0.004);
@@ -503,6 +518,7 @@ export class WallRenderer {
       const folds=[0,f.length];
       let height=0;
       for (const seg of f.shape.profile)folds.push(height+=seg.len);
+      if (isSpecial(f.def)) continue;
       if (f.def.style !== 'free') {
         const put = (shape: HoldShape, u: number, t: number, a: number, x: number, y: number, z: number, col: Color3) => {
           wallPoint(f, u, t, p); wallNormal(f, u, t, n); wallUp(f, u, t, up);

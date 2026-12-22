@@ -1,7 +1,7 @@
 // Canvas materials for the gym, CC0 PBR sets for the surrounding site.
 import { surface } from './surfaces';
 import { finishOf } from './gi';
-import { Color3, PBRMaterial, Scene, Texture } from '@babylonjs/core';
+import { Color3, DynamicTexture, PBRMaterial, Scene, Texture } from '@babylonjs/core';
 
 export interface MatLib {
   wall(color: string): PBRMaterial;
@@ -139,6 +139,33 @@ export function createMaterials(scene: Scene): MatLib {
   photo('paving', 'paving', { scale: 1, rough: 1, env: 0.3, tint: new Color3(0.96, 1.0, 1.08) });
   photo('grass', 'grass', { scale: 100, rough: 1, env: 0.15, tint: new Color3(0.8, 1.25, 0.5) });
   mk('foliage', { color: new Color3(0.2, 0.32, 0.14), rough: 0.9, env: 0.15 });
+  // ---- landings: foam, the pit's padding, tiles and water
+  mk('foam', { rough: 0.97, env: 0.3 });
+  scan('gym_vinyl', 1.5, 0.8, { albedo: false, rough: false })(mk('dropPad', { color: Color3.FromHexString('#1f5b63').toLinearSpace(), rough: 0.6 }));
+  {
+    const S = 512, tl = new DynamicTexture('pool tiles', { width: S, height: S }, scene, true), k = tl.getContext() as unknown as CanvasRenderingContext2D;
+    k.fillStyle = '#d7e6e4'; k.fillRect(0, 0, S, S);
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { const q = Math.abs(Math.sin(i * 12.99 + j * 78.2) * 43758.5) % 1; k.fillStyle = ['#2d8fa3', '#3aa2b0', '#25788f', '#56b5bd'][Math.floor(q * 4)]; k.fillRect(i * 64 + 3, j * 64 + 3, 58, 58); k.fillStyle = 'rgba(255,255,255,.13)'; k.fillRect(i * 64 + 6, j * 64 + 6, 52, 9); }
+    tl.update(); tl.uScale = tl.vScale = 2; tl.wrapU = tl.wrapV = 1; tl.anisotropicFilteringLevel = 8; mk('poolTile', { albedo: tl as unknown as Texture, rough: 0.16, env: 0.9 });
+    // looking down through the water: tiled floor, bent and dimmed, with light dancing on it
+    const W = 1024, wt = new DynamicTexture('water', { width: W, height: W }, scene, true), c = wt.getContext() as unknown as CanvasRenderingContext2D;
+    c.fillStyle = '#118a9c'; c.fillRect(0, 0, W, W);
+    c.strokeStyle = 'rgba(190,240,238,.2)'; c.lineWidth = 4;
+    for (let i = 0; i < 8; i++) for (const v of [0, 1]) { c.beginPath(); for (let p = 0; p <= W; p += 16) { const o = i * 128 + 64 + Math.sin((p / W) * Math.PI * 8 + i * 1.7) * 7 + Math.sin((p / W) * Math.PI * 18 + i) * 3; v ? c.lineTo(o, p) : c.lineTo(p, o); } c.stroke(); }
+    const cell: number[][] = []; for (let i = 0; i < 90; i++) cell.push([(Math.sin(i * 127.1) * 43758.5 % 1 + 1) % 1 * W, (Math.sin(i * 311.7) * 43758.5 % 1 + 1) % 1 * W]);
+    const Q = 256, im = c.getImageData(0, 0, W, W), d = im.data, g = new Float32Array(Q * Q);
+    for (let y = 0; y < Q; y++) for (let x = 0; x < Q; x++) { let a = 1e9, b = 1e9; const px = x * 4 + Math.sin(y * 0.0982) * 14, py = y * 4 + Math.sin(x * 0.0982) * 14; for (const [u, v] of cell) { let dx = Math.abs(px - u), dy = Math.abs(py - v); dx = Math.min(dx, W - dx); dy = Math.min(dy, W - dy); const r = dx * dx + dy * dy; if (r < a) { b = a; a = r; } else if (r < b) b = r; } g[y * Q + x] = Math.exp(-(Math.sqrt(b) - Math.sqrt(a)) / 7); }
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const fx = x / 4, fy = y / 4, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, G = (i: number, j: number) => g[(j % Q) * Q + (i % Q)], v = (G(x0, y0) * (1 - tx) + G(x0 + 1, y0) * tx) * (1 - ty) + (G(x0, y0 + 1) * (1 - tx) + G(x0 + 1, y0 + 1) * tx) * ty, o = (y * W + x) * 4; d[o] += v * 78; d[o + 1] += v * 66; d[o + 2] += v * 52; }
+    c.putImageData(im, 0, 0); wt.update(); wt.wrapU = wt.wrapV = 1; wt.anisotropicFilteringLevel = 8;
+    mk('water', { albedo: wt as unknown as Texture, rough: 0.06, env: 1 });
+  }
+  // ---- the freezer room, and carved rock
+  mk('sandstone', { color: Color3.FromHexString('#b59c82').toLinearSpace(), rough: 0.92, env: 0.4 });
+  { const m = scan('gym_floor', 0.6, 0.5, { albedo: false, rough: false })(mk('ice', { rough: 0.13, env: 1 })); m.emissiveColor = new Color3(0.03, 0.085, 0.12); }
+  { const m = mk('snow', { color: new Color3(0.93, 0.96, 1), rough: 0.95, env: 0.6 }); m.emissiveColor = new Color3(0.05, 0.07, 0.09); }
+  mk('coldPanel', { color: new Color3(0.83, 0.88, 0.9), rough: 0.36, env: 0.7 });
+  { const m = mk('iceLight', { color: Color3.Black(), rough: 1 }); m.emissiveColor = new Color3(0.75, 0.95, 1.15); }
+  { const m = mk('stripCurtain', { color: new Color3(0.72, 0.88, 0.94), rough: 0.12, env: 1 }); m.alpha = 0.3; m.backFaceCulling = false; }
   mk('ceramic', { color: new Color3(0.95, 0.95, 0.95), rough: 0.15, env: 0.8 });
   mk('chrome', { color: new Color3(0.8, 0.8, 0.82), rough: 0.12, metal: 1, env: 1 });
 
@@ -155,7 +182,7 @@ export function createMaterials(scene: Scene): MatLib {
     ['floor_concrete', { macro: 0.24, polish: 1, coat: 0.55 }], ['floor_wood', { macro: 0.16, polish: 0.8, coat: 0.3 }], ['floor_tile', { polish: 0.9, coat: 0.3 }], ['floor_rubber', { macro: 0.2 }], ['floor_carpet', { macro: 0.16 }],
     ['stock', { macro: 0.26 }], ['brick', { macro: 0.25 }], ['mat', { macro: 0.16, polish: 0.8 }], ['plaster', { macro: 0.12 }], ['slate', { sky: 0.9, macro: 0.4, polish: 0.4 }],
     ['asphalt', { sky: 1, snow: 0.52, macro: 0.42, polish: 0.35 }], ['ground', { sky: 1, snow: 0.8, macro: 0.4, polish: 0.35 }], ['flags', { sky: 1, snow: 0.74, macro: 0.24, polish: 0.2 }], ['lawn', { sky: 1, macro: 0.5 }], ['townBrick', { macro: 0.3 }], ['kerb', { sky: 1, snow: 0.8, macro: 0.2 }],
-    ['hold', { coat: 0.25, grit: 0.36 }], ['volume', { macro: 0.06, grit: 0.22 }], ['ceramic', { coat: 0.9 }], ['joinery', { polish: 0.3 }], ['glassDark', { coat: 1 }], ['townGlass', { coat: 1 }], ['roadPaint', { sky: 0.8, snow: 0.42, macro: 0.5 }], ['stone', { snow: 0.95, macro: 0.14 }],
+    ['hold', { coat: 0.25, grit: 0.36 }], ['volume', { macro: 0.06, grit: 0.22 }], ['ceramic', { coat: 0.9 }], ['sandstone', { macro: 0.24, grit: 0.36 }], ['ice', { coat: 0.8 }], ['snow', { grit: 0.35 }], ['coldPanel', { coat: 0.3 }], ['joinery', { polish: 0.3 }], ['glassDark', { coat: 1 }], ['townGlass', { coat: 1 }], ['roadPaint', { sky: 0.8, snow: 0.42, macro: 0.5 }], ['stone', { snow: 0.95, macro: 0.14 }],
   ];
   for (const [n, f] of wear) if (cache.has(n)) finishOf(cache.get(n)!, f);
 

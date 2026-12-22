@@ -1,3 +1,4 @@
+import { DECK, WALK } from '../climbing/landing';
 // Spatial rules of the building: owned plots, occupancy, placement validation,
 // navigation grid construction and world positions of use-spots.
 import type { GameState, PlacedObject, ClimbWall, ZoneType } from './types';
@@ -128,6 +129,10 @@ export function canPlaceWall(st: GameState, type: string, x: number, z: number, 
     const p = localToWorldXZ({ x, z, rot, w: width, d: fp.d }, i + 0.5, fp.d + 0.5);
     if (isOwned(st, p.x, p.z) && !occ[Math.floor(p.z) * st.lot.w + Math.floor(p.x)]) reachable++;
   }
+  if (def.landing || def.room) {
+    const p = localToWorldXZ({ x, z, rot, w: width, d: fp.d }, width - 0.5, fp.d + 0.5);
+    if (!isOwned(st, p.x, p.z) || occ[Math.floor(p.z) * st.lot.w + Math.floor(p.x)]) return { ok: false, reason: def.room ? 'The freezer door needs open floor in front of it' : 'The walkway beside the landing needs open floor at the end of it' };
+  }
   if (reachable < Math.min(2, total)) return { ok: false, reason: 'The fall zone needs open floor in front of it' };
   return { ok: true };
 }
@@ -212,6 +217,18 @@ export function buildNav(st: GameState, nav: NavGrid) {
     const rx0 = Math.min(c.x, d.x), rx1 = Math.max(c.x, d.x), rz0 = Math.min(c.z, d.z), rz1 = Math.max(c.z, d.z);
     nav.setRectW(nav.cost, rx0, rz0, rx1, rz1, def.discipline === 'boulder' || def.discipline === 'training' || def.discipline === 'autobelay' ? 0.9 : 0.2);
     nav.setRectW(nav.floorY, rx0, rz0, rx1, rz1, f.matH);
+    if (def.landing) {
+      const p = localToWorldXZ(f.pl, 0, f.baseZ + DECK), q = localToWorldXZ(f.pl, f.pl.w - WALK, f.pl.d);
+      nav.blockRectW(Math.min(p.x, q.x), Math.min(p.z, q.z), Math.max(p.x, q.x), Math.max(p.z, q.z));
+    }
+    if (def.room) {
+      // solid all the way round but for the doorway
+      const side = (lx0: number, lz0: number, lx1: number, lz1: number) => {
+        const p = localToWorldXZ(f.pl, lx0, lz0), q = localToWorldXZ(f.pl, lx1, lz1), n = Math.round(Math.abs(p.x - q.x) + Math.abs(p.z - q.z));
+        for (let i = 0; i < n; i++) if (Math.abs(p.x - q.x) > 0.5) nav.blockEdge1m(Math.round(Math.min(p.x, q.x)) + i, Math.round(p.z), 0); else nav.blockEdge1m(Math.round(p.x), Math.round(Math.min(p.z, q.z)) + i, 1);
+      };
+      side(0, 0, 0, f.pl.d); side(f.pl.w, 0, f.pl.w, f.pl.d); side(0, f.pl.d, f.pl.w - 1, f.pl.d);
+    }
     void r;
   }
   return nav;

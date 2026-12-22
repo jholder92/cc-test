@@ -5,7 +5,7 @@ export interface WallTypeDef {
   id: string;
   name: string;
   discipline: Discipline;
-  group: 'Bouldering' | 'Roped' | 'Training' | 'Kids';
+  group: 'Bouldering' | 'The big drop' | 'Show-stoppers' | 'Roped' | 'Training' | 'Kids';
   profile: ProfileSeg[];
   fold?: number;
   /** faceted relief: heights (m) at profile stations `rows`, repeated every `tile` metres */
@@ -20,12 +20,22 @@ export interface WallTypeDef {
   unlock?: string;          // what has to be earned first (content/growth)
   stars?: number;             // reputation stars needed
   minAbility?: number;        // training boards: how strong you need to be to enjoy it
-  style: 'free' | 'board' | 'rungs' | 'spray';
+  style: 'free' | 'board' | 'rungs' | 'spray' | 'crack' | 'ice';
   desc: string;
   autoBelay?: boolean;
   comp?: boolean;
   /** standard speed route: the same red holds in both lanes */
   speed?: boolean;
+  /** tall and unroped: what you drop on to (see climbing/landing) */
+  landing?: 'pit' | 'bag' | 'pool';
+  /** a projector throws a game on to it */
+  game?: boolean;
+  /** built as a closed room with one door at the low end (see climbing/special) */
+  room?: boolean;
+  /** kit people hire to use it */
+  hire?: { price: number; what: string };
+  /** daily energy per metre, on top of lighting */
+  energyPerM?: number;
 }
 
 const v = (len: number, angle = 0): ProfileSeg => ({ len, angle });
@@ -87,6 +97,48 @@ export const WALL_TYPES: WallTypeDef[] = [
     profile: [v(1.9, 0), v(1.8, 34), v(2.6, 3)], minW: 6, maxW: 16, defW: 10, fallZone: 3.5, costPerM: 3100, upkeepPerM: 3, laneWidth: 1.6,
     appeal: 1.3, gradeRange: [0, 13], style: 'free',
     desc: 'Tall faceted plywood wall with an undercut belly, big macros and volumes. The centrepiece of a modern bouldering gym.',
+  },
+  {
+    id: 'b_wave', name: 'The Wave', discipline: 'boulder', group: 'Bouldering',
+    profile: [v(0.6, -6), v(0.5, 2), v(0.5, 12), v(0.5, 23), v(0.5, 33), v(0.5, 39), v(0.5, 35), v(0.5, 24), v(0.45, 11), v(0.45, -2), v(0.45, -13)], minW: 5, maxW: 16, defW: 8, fallZone: 3.5, costPerM: 3900, upkeepPerM: 3.2, laneWidth: 1.6,
+    appeal: 1.45, gradeRange: [1, 14], unlock: 'r_features', style: 'free',
+    desc: 'One long swooping curve, slab at the foot, belly in the middle, and a rounded lip to surf over at the top.',
+  },
+  {
+    id: 'b_pit', name: 'Foam Pit Highball', discipline: 'boulder', group: 'The big drop', landing: 'pit',
+    profile: [v(2.3, 0), v(3.9, 8)], minW: 5, maxW: 14, defW: 7, fallZone: 4.5, costPerM: 4300, upkeepPerM: 5, laneWidth: 1.9,
+    appeal: 1.6, gradeRange: [0, 12], unlock: 'r_pit', style: 'free',
+    desc: 'Six metres with no rope and a pit full of foam cubes at the bottom. Getting to the top is half of it. Getting out of the foam is the other half.',
+  },
+  {
+    id: 'b_bag', name: 'Airbag Highball', discipline: 'boulder', group: 'The big drop', landing: 'bag',
+    profile: [v(2.4, 0), v(6, 10)], minW: 6, maxW: 14, defW: 8, fallZone: 5, costPerM: 5900, upkeepPerM: 7, laneWidth: 2.1,
+    appeal: 1.85, gradeRange: [1, 14], unlock: 'r_bag', stars: 2, style: 'free',
+    desc: 'Eight metres up, then a very large cushion. Everybody lands on their back looking delighted. Sponsors like the size of it.',
+  },
+  {
+    id: 'b_pool', name: 'Deep-Water Wall', discipline: 'boulder', group: 'The big drop', landing: 'pool',
+    profile: [v(2.2, 0), v(3, 12), v(3.3, 22)], minW: 6, maxW: 14, defW: 8, fallZone: 5, costPerM: 8800, upkeepPerM: 12, laneWidth: 2.2,
+    appeal: 2, gradeRange: [2, 16], unlock: 'r_pool', stars: 3, style: 'free',
+    desc: 'An overhanging wall over a heated pool, like the sea cliffs without the jellyfish. Comes with a rubber duck.',
+  },
+  {
+    id: 'r_ice', name: 'Ice Wall & Freezer Room', discipline: 'autobelay', group: 'Show-stoppers', autoBelay: true, room: true, hire: { price: 9, what: 'Axes and crampons' }, energyPerM: 9,
+    profile: [v(3.2, -4), v(4.4, 0)], minW: 5, maxW: 10, defW: 6, fallZone: 3.5, costPerM: 13500, upkeepPerM: 11, laneWidth: 2.1,
+    appeal: 2.1, gradeRange: [1, 11], unlock: 'r_ice', stars: 2, style: 'ice',
+    desc: 'A frozen waterfall in its own glass-fronted cold room, held at −12°C. Climbers hire axes, a helmet and crampons and clip into an auto-belay. It melts back and re-freezes overnight, so it never needs a setter, but it is hungry for electricity.',
+  },
+  {
+    id: 'r_crack', name: 'Crack Wall', discipline: 'toprope', group: 'Show-stoppers',
+    profile: [v(8.4, 0)], minW: 4, maxW: 12, defW: 6, fallZone: 3, costPerM: 6400, upkeepPerM: 2.6, laneWidth: 2,
+    appeal: 1.5, gradeRange: [2, 14], unlock: 'r_crack', style: 'crack',
+    desc: 'Sculpted rock split by finger, hand and fist cracks. There are no holds at all: you wedge your hands in and trust them. Beloved by people who own tape gloves.',
+  },
+  {
+    id: 'b_game', name: 'Projector Game Wall', discipline: 'boulder', group: 'Show-stoppers', game: true, energyPerM: 0.8,
+    profile: [v(3.9, 0)], minW: 4, maxW: 8, defW: 5, fallZone: 2.5, costPerM: 4600, upkeepPerM: 4, laneWidth: 1.6,
+    appeal: 1.55, gradeRange: [0, 6], unlock: 'r_game', style: 'free',
+    desc: 'A projector turns the wall into an arcade game: slap the dots, catch the ghostlets, beat the high score. Families and first-timers queue for it.',
   },
   {
     id: 'k_kids', name: 'Kids Wall', discipline: 'kids', group: 'Kids',

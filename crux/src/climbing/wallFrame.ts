@@ -83,8 +83,11 @@ export function wallUp(f: WallFrame, u: number, s: number, out = new V3()) {
 
 /** Point on the floor in front of the wall where a climber stands to start (world). */
 export function wallBase(f: WallFrame, u: number, out = new V3(), outward = 0.45) {
+  // nobody stands about in the pool: past the deck means out in front of the landing
+  const front = f.pl.d - f.baseZ;
+  if (f.def.landing && outward > 1.45) outward = Math.max(outward, front + 0.55);
   localToWorldXZ(f.pl, f.pl.w - u, f.baseZ + outward, _xz);
-  return out.set(_xz.x, f.matH, _xz.z);
+  return out.set(_xz.x, f.def.landing && outward > front ? 0 : f.matH, _xz.z);
 }
 /** yaw of a character facing the wall */
 export function wallFacingYaw(f: WallFrame) {

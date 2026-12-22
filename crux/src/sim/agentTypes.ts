@@ -6,7 +6,8 @@ export type AnimKind =
   | 'climb' | 'belay' | 'matsit' | 'hang' | 'clean' | 'instruct' | 'cheer' | 'spectate' | 'barista' | 'strength' | 'pullup'
   | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover' | 'yoga'
   | 'mime' | 'mirror' | 'pizza' | 'selfie' | 'present' | 'wave' | 'podium' | 'highfive' | 'restock' | 'sign' | 'take' | 'wait_order'
-  | 'chant' | 'film' | 'boom';
+  | 'chant' | 'film' | 'boom'
+  | 'slack' | 'slide' | 'ladder' | 'tread' | 'dj' | 'ring' | 'plunge';
 
 export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land'
   // on the ground, still attached to the climb
@@ -33,6 +34,8 @@ export interface ClimbSession {
   roped: boolean;
   auto: boolean;
   lowerS: number;        // current s position while lowering/hanging
+  /** coming off high enough to need the pit, bag or pool rather than the deck */
+  drop?: boolean;
   reverse?: boolean;     // moving downward (down-climb)
   topped?: boolean;
   /** populated by the view on release so the sim and other views can use it */

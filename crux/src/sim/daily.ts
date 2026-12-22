@@ -16,7 +16,7 @@ import { gymCapacity } from './behaviours';
 import { launchEvent } from './events';
 import { dailyProgress } from './progress';
 import { bondMorale, town, townDaily, townDemand, townTick } from './town';
-import { wallLanes, settingCost } from './setting';
+import { wallLanes, settingCost, setWall } from './setting';
 import { RNG } from '../util/math';
 
 export interface Arrival { minute: number; people: { p: Person; visit: Visit }[] }
@@ -155,6 +155,8 @@ export function startDay(sim: Sim, resume: boolean) {
     sim.turnedAway = 0; sim.todayQueueWait = 0;
     // weekly reset
     if (weekday(st.day) === 0) for (const w of st.walls) for (const r of w.routes) r.stats.climbsWeek = 0;
+    // the freezer is thawed back and re-frozen at night: new ice, no setter, no bill for holds
+    for (const w of st.walls) if (WALL_BY_ID[w.type].style === 'ice' && w.routes.length && avgAge(st, w) >= 9) setWall(st, w, null, sim.rng, st.day);
     // automatic setting policy
     if (st.settingPolicy.auto && st.staff.some((s) => s.role === 'setter')) {
       const due = st.walls
@@ -225,7 +227,7 @@ function launchClass(sim: Sim, slotId: number) {
     return;
   }
   // wall
-  const walls = st.walls.filter((w) => def.wallPref.includes(WALL_BY_ID[w.type].discipline) && sim.wallOpen(w));
+  const walls = st.walls.filter((w) => { const d = WALL_BY_ID[w.type]; return def.wallPref.includes(d.discipline) && !d.landing && !d.room && !d.game && sim.wallOpen(w); });
   const wall = walls.sort((a, b) => b.routes.filter((r) => r.grade <= def.gradeMax).length - a.routes.filter((r) => r.grade <= def.gradeMax).length)[0];
   const mats = def.mats ? objectsProviding(st, 'yoga')[0] : undefined;
   if (def.mats && !mats) { sim.notify('warn', `${def.name} cancelled`, 'Build a yoga studio to run this class.'); return; }
@@ -263,7 +265,7 @@ export function dailyCosts(sim: Sim) {
   out['Salaries'] = st.staff.reduce((s, x) => s + x.salary, 0) * modValue(st, 'wage');
   let up = 0, energy = area * 0.055, water = 0;
   for (const o of st.objects) { const d = OBJ_BY_ID[o.type]; up += d.upkeep; energy += (d.energy ?? 0) * 0.9; water += (d.water ?? 0) * 0.45; }
-  for (const w of st.walls) { const d = WALL_BY_ID[w.type]; up += d.upkeepPerM * w.width; energy += w.width * 0.25; }
+  for (const w of st.walls) { const d = WALL_BY_ID[w.type]; up += d.upkeepPerM * w.width; energy += w.width * (0.25 + (d.energyPerM ?? 0)); }
   out['Upkeep'] = up;
   let ef = st.energyPrice * modValue(st, 'energy');
   if (sim.has('r_energy')) ef *= 0.7;

@@ -4,6 +4,7 @@
 import { Curve3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Color3, Scene, VertexBuffer, VertexData, Vector3, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
 import { finishOf } from '../engine/gi';
 import { fitting } from './clutter';
+import { extraModel, extraParts, type Moving } from './extraProps';
 import type { MatLib } from '../engine/materials';
 import { OBJ_BY_ID, onShelf } from '../content/objects';
 import { easeOutBack, smooth } from '../util/math';
@@ -293,6 +294,7 @@ export function figAt(pb: PB, x: number, z: number, k = 1) {
 function model(pb: PB, id: string) {
   const d = OBJ_BY_ID[id];
   const W = d.w, D = d.d;
+  if (extraModel(pb, id)) return;
   switch (id) {
     case 'desk': {
       // canted timber counter: slatted front, pale top, monitor and card reader
@@ -864,6 +866,9 @@ function slotsFor(type: string): [number, number, number, number][] {
 const SIGNS: Record<string, [string, number, number, number, number, number, string]> = {
   shop_shelf: ['CLIMBING SHOES', 1, 1.94, 0.136, 1.5, 0.12, '#f3e3c2'],
   shop_harness: ['HARNESSES', 1, 2.015, 0.356, 1.0, 0.15, '#fbefd6'],
+  taproom: ['POUR YOUR OWN', 2, 2.26, 0.184, 2.3, 0.26, '#f5c270'],
+  send_bell: ['SEND BELL', 0.3, 1.44, 0.503, 0.3, 0.09, '#fbefd6'],
+  resole: ['SHOE HOSPITAL', 1, 1.73, 0.134, 1.3, 0.17, '#fbefd6'],
   pizza_counter: ['WOOD-FIRED PIZZA', 2.83, 2.25, 0.419, 1.7, 0.16, '#f5c270'],
 };
 
@@ -899,6 +904,8 @@ const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: num
     for (let i = 0; i < 11; i++) { const x = W * (0.1 + ((i * 29) % 80) / 100), y = H * (0.16 + ((i * 17) % 50) / 100), s = H * (0.045 + (i % 3) * 0.014), d = i % 2 ? 1 : -1, k = ['#ffb03a', '#ffe36b', '#ff7a59', '#e9f6ff'][i % 4]; c.fillStyle = k; c.beginPath(); c.ellipse(x, y, s * 1.5, s * 0.8, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(x - d * s * 1.2, y); c.lineTo(x - d * s * 2.3, y - s * 0.8); c.lineTo(x - d * s * 2.3, y + s * 0.8); c.fill(); if (i % 2) { c.fillStyle = '#fff'; c.fillRect(x - s * 0.2, y - s * 0.75, s * 0.35, s * 1.5); } blob(x + d * s * 0.9, y - s * 0.15, s * 0.16, '#111'); }
   } },
 };
+GLOWS.podcast = { x: 1.5, y: 2.36, z: 1.966, w: 1.0, h: 0.2, draw(c, W, H) { c.fillStyle = '#2a0d10'; c.fillRect(0, 0, W, H); c.fillStyle = '#ff5b4d'; c.shadowColor = '#ff2a1a'; c.shadowBlur = 26; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `900 ${H * 0.62}px system-ui, sans-serif`; c.fillText('ON AIR', W * 0.54, H * 0.53); c.beginPath(); c.arc(W * 0.16, H * 0.5, H * 0.17, 0, 7); c.fill(); } };
+GLOWS.taproom = { x: 0.306, y: 1.175, z: 1.22, w: 0.2, h: 0.2, yaw: -Math.PI / 2, draw(c, W, H) { c.fillStyle = '#0f3a40'; c.fillRect(0, 0, W, H); c.fillStyle = '#f5c270'; for (let i = 0; i < 6; i++) c.fillRect(W * 0.1, H * (0.12 + i * 0.13), W * (0.5 + (i % 3) * 0.13), H * 0.06); } };
 GLOWS.shop_counter = { ...GLOWS.desk, x: 0.63, y: 1.32, z: 1.221, w: 0.41, h: 0.25 };
 /** Props that aren't painted timber or plastic. */
 const SPECIAL: Record<string, { rough: number; metal: number }> = { gold_biner: { rough: 0.22, metal: 0.85 }, mirrorball: { rough: 0.16, metal: 0.8 } };
@@ -938,7 +945,9 @@ export class PropRenderer {
   private time = 0;
   /** called where something has just been built */
   onBuilt: ((x: number, z: number, w: number, d: number) => void) | null = null;
-  constructor(private scene: Scene, private shadow: ShadowGenerator, mats:MatLib) {
+  /** is somebody on it right now? */
+  busy: (id: number) => boolean = () => false; private movers = new Map<number, Moving>();
+  constructor(private scene: Scene, private shadow: ShadowGenerator, private mats: MatLib) {
     this.mat = mats.get('joinery');
     const g = this.glowMat = new StandardMaterial('embers', scene);
     g.disableLighting = true; g.emissiveColor = new Color3(1, 0.48, 0.12); g.alpha = 0.9;
@@ -1018,6 +1027,7 @@ export class PropRenderer {
         const sg = SIGNS[o.type];
         if (sg && sg[0]) { const q = this.sign(o.type).createInstance('sign'); q.parent = m; q.position.set(sg[1], sg[2], sg[3]); q.rotation.y = Math.PI; q.isPickable = false; }
         const gl = GLOWS[o.type]; if (gl) { const q = this.lit(o.type).createInstance('glow'); q.parent = m; q.position.set(gl.x, gl.y, gl.z); q.rotation.y = gl.yaw ?? Math.PI; q.isPickable = false; }
+        const mv = extraParts(this.scene, this.mats, o.type, m, this.shadow); if (mv) this.movers.set(o.id, mv);
         if (o.type === 'pizza_counter') {
           const g = MeshBuilder.CreateDisc('fire', { radius: 0.2, tessellation: 20, arc: 0.5, sideOrientation: Mesh.DOUBLESIDE }, this.scene);
           g.material = this.glowMat; g.parent = m; g.position.set(1.273, 1.01, 0.66); g.rotation.y = -Math.PI / 2; g.isPickable = false; this.glow.set(o.id, g);
@@ -1030,7 +1040,7 @@ export class PropRenderer {
       m.setEnabled(true);
       this.sig.set(o.id, sig);
     }
-    for (const [id, m] of this.inst) if (!keep.has(id)) { m.dispose(false); this.inst.delete(id); this.sig.delete(id); this.stock.delete(id); this.glow.delete(id); }
+    for (const [id, m] of this.inst) if (!keep.has(id)) { m.dispose(false); this.inst.delete(id); this.sig.delete(id); this.stock.delete(id); this.glow.delete(id); this.movers.delete(id); }
     this.pops = this.pops.filter((q) => !q.m.isDisposed());
     this.first = false;
     this.restock(objs);
@@ -1050,6 +1060,7 @@ export class PropRenderer {
   /** Things drop into place with a small bounce; the oven flickers. */
   step(dt: number) {
     this.time += dt;
+    if (dt > 0) for (const [id, m] of this.movers) m.step(dt, this.busy(id));
     if (this.glow.size) { const f = 0.82 + 0.1 * Math.sin(this.time * 9) + 0.08 * Math.sin(this.time * 23.7); this.glowMat.emissiveColor.set(f, 0.46 * f, 0.1 * f); for (const g of this.glow.values()) g.scaling.y = 0.82 + 0.16 * Math.sin(this.time * 7.3); }
     for (const p of this.pops) {
       p.t += dt;

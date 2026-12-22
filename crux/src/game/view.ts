@@ -1,6 +1,7 @@
 // GameView: connects the simulation to the 3D scene. Owns the engine, camera,
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
+import type { Body } from '../world/dropZones';
 import { HeatMap } from '../world/heatmap';
 import { LeakView } from '../world/leak';
 import { Falling } from '../world/weather';
@@ -30,6 +31,7 @@ import { WALL_BY_ID } from '../content/walls';
 import { wallBase, wallFootprint, wallFrame } from '../climbing/wallFrame';
 import { localToWorldXZ, rotYaw } from '../climbing/wallGeometry';
 import type { Plan } from '../sim/planning';
+import { worldToLocalXZ } from '../climbing/wallGeometry';
 import { canPlaceObject, canPlaceWall, objWorldRect, wallWorldRect } from '../sim/layout';
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
@@ -110,6 +112,8 @@ export class GameView {
     this.fx = new Effects(scene);
     this.heat = new HeatMap(scene); this.falling = new Falling(scene); this.leak = new LeakView(scene, this.rig.shadow);
     this.dressing = new EventDressing(scene, this.mats, this.rig.shadow);
+    this.walls.onHit = (kind, x, y, z, k) => { if (kind === 'pool') this.fx.splash(x, y, z, k); else if (kind === 'pit') this.fx.puff(x, y + 0.2, z, 10, 0.8, 0.4); };
+    this.props.busy = (id) => { const o = this.sim.st.objects.find((q) => q.id === id), who = o && this.sim.reservations.get(this.sim.spotKey(o, 0)), a = who !== undefined ? this.sim.byId.get(who) : undefined; return !!a && (a.anim === 'tread' || a.anim === 'dj' || a.anim === 'ring'); };
     this.walls.onBuilt = (w) => { const r = wallWorldRect(w); for (let i = 0; i < 7; i++) this.fx.puff(r.x0 + ((i + 0.5) / 7) * (r.x1 - r.x0), 0.2, r.z0 + ((i * 3 % 7 + 0.5) / 7) * (r.z1 - r.z0), 12, 1, 0.5); };
     this.props.onBuilt = (x, z, w, d) => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.fx.puff(x + i * w * 0.45, 0.1, z + j * d * 0.45, 9, 0.5, 0.3); };
     this.setSim(sim);
@@ -347,7 +351,7 @@ export class GameView {
     this.mess?.dispose();
     const st = this.sim.st, spots: { x: number; y: number; z: number; yaw: number; k: number }[] = [];
     for (const w of st.walls) {
-      const f = wallFrame(w); if (f.matH < 0.1) continue;
+      const f = wallFrame(w); if (f.matH < 0.1 || f.def.landing) continue;
       for (const [i, u] of [0.7, w.width - 0.7].entries()) {
         const p = wallBase(f, u, new V3(), f.pl.d - f.baseZ - 0.55);
         // corners shared with another wall's mat stay clear
@@ -366,16 +370,43 @@ export class GameView {
     this.walls.poseGates(using, dt);
   }
 
+  private breathT = 0;
+  /** curtains and frosty breath in the freezer; whoever is playing on the game wall */
+  private stepFeatureWalls(dt: number) {
+    const sim = this.sim, d = Math.min(dt, 0.1), t0 = this.breathT; this.breathT += dt;
+    for (const w of sim.st.walls) {
+      const room = this.walls.rooms.get(w.id), game = this.walls.games.get(w.id); if (!room && !game) continue;
+      const f = wallFrame(w), loc = { x: 0, z: 0 };
+      if (room) {
+        const r = wallWorldRect(w), near = sim.agents.filter((a) => a.visible && a.x > r.x0 - 1 && a.x < r.x1 + 1 && a.z > r.z0 - 1 && a.z < r.z1 + 1); room.step(d, near);
+        for (const a of near) if (a.x > r.x0 && a.x < r.x1 && a.z > r.z0 && a.z < r.z1 && Math.floor(this.breathT * 0.42 + a.id * 0.37) !== Math.floor(t0 * 0.42 + a.id * 0.37)) { const v = this.views.get(a.id); if (!v) continue; const q = v.headWorld(new V3()); this.fx.puff(q.x, q.y, q.z, 5, 0.03, 0.12); }
+      }
+      if (game) {
+        if (!game.onPop) game.onPop = () => { const b = wallBase(f, w.width / 2); this.sim.sound('pop', b.x, b.z); };
+        game.step(d, sim.agents.filter((a) => a.climb?.wallId === w.id && a.visible).flatMap((a) => {
+          const v = this.views.get(a.id); if (!v) return []; const uv = (q: V3) => { worldToLocalXZ(f.pl, q.x, q.z, loc); return { u: f.pl.w - loc.x, s: q.y }; };
+          return [{ id: a.id, ...uv(v.pelvisWorld(new V3())), hands: [uv(v.palmWorld(-1)), uv(v.palmWorld(1))] }];
+        }));
+      }
+    }
+  }
+
   /** Chalk clouds, mat dust and confetti follow what people are doing. */
   private updateEffects(dt: number) {
     const sim = this.sim, p = this.footTmp;
     this.fx.step(dt);
+    if (this.walls.drops.size) {
+      const down = new Map<number, Body[]>();
+      for (const a of sim.agents) { const c = a.climb, v = c?.drop && (c.phase === 'fall' || c.phase === 'jump') ? this.views.get(a.id) : null; if (!v) continue; const q = v.pelvisWorld(new V3()), l = down.get(c!.wallId) ?? []; l.push({ id: a.id, x: q.x, y: q.y, z: q.z }); down.set(c!.wallId, l); }
+      for (const [id, z] of this.walls.drops) z.step(Math.min(dt, 0.1), down.get(id) ?? []);
+    }
+    this.stepFeatureWalls(dt);
     if (dt > 0) for (const a of sim.agents) {
       const c = a.climb;
       if (!c || !a.visible || a.anim !== 'climb') continue;
       const v = this.views.get(a.id);
       if (!v) continue;
-      const k = c.t / Math.max(0.05, c.dur), mark = c.phase === 'chalkup' ? (k > 0.82 ? 3 : k > 0.7 ? 2 : k > 0.63 ? 1 : 0) : c.phase === 'chalk' ? (k > 0.64 ? 1 : 0) : c.phase === 'fall' || c.phase === 'jump' ? (v.pelvisWorld(p).y < 0.95 && c.t > 0.2 ? 1 : 0) : 0;
+      const k = c.t / Math.max(0.05, c.dur), mark = c.phase === 'chalkup' ? (k > 0.82 ? 3 : k > 0.7 ? 2 : k > 0.63 ? 1 : 0) : c.phase === 'chalk' ? (k > 0.64 ? 1 : 0) : !c.drop && (c.phase === 'fall' || c.phase === 'jump') ? (v.pelvisWorld(p).y < 0.95 && c.t > 0.2 ? 1 : 0) : 0;
       const id = c.phase + mark;
       if (this.fxSeen.get(a.id) === id) continue;
       this.fxSeen.set(a.id, id);

@@ -66,6 +66,13 @@ export function gear(scene: Scene): Record<string, Mesh> {
   make('biner', [col(krab(), 0xc8ccd0, 0, 0.036, 0, 0, 0, Math.PI / 2)], metal);
   make('device', [col(krab(), 0xc8ccd0, 0, 0.034, 0, 0, 0, Math.PI / 2), col(box(0.034, 0.046, 0.026), 0x3d6f94, 0, 0.094, 0.004), col(box(0.022, 0.03, 0.03), 0x23272c, 0, 0.098, 0.004)]);
 
+  // ---------- ice: axe, helmet, crampons
+  make('axe', [col(tube([[0, -0.05, 0], [0, 0.1, 0.004], [0, 0.26, -0.022], [0, 0.37, -0.026], [0, 0.44, -0.004]], 0.0135), 0x2a3f57), col(cyl(0.17, 0.036, 0.034, 10), 0x1b1d20, 0, 0.015, 0), col(box(0.05, 0.016, 0.03), 0x1b1d20, 0, -0.068, 0.004), col(box(0.022, 0.05, 0.05), 0xd8622c, 0, 0.44, 0),
+    col(tube([[0, 0.452, 0.01], [0, 0.462, 0.07], [0, 0.45, 0.13], [0, 0.424, 0.185]], 0.0085), 0xb9c3cb), col(box(0.042, 0.008, 0.06), 0xb9c3cb, 0, 0.45, -0.045, 0.25)]);
+  const dome = MeshBuilder.CreateSphere('s', { diameterX: 0.336, diameterY: 0.33, diameterZ: 0.352, segments: 18, slice: 0.5 }, scene), brim = ring(0.332, 0.018, 30); brim.scaling.z = 1.035;
+  tinted('helmet', Mesh.MergeMeshes([dome, brim, ...[-0.06, 0, 0.06].map((x) => { const b = box(0.02, 0.02, 0.18); b.position.set(x, 0.157 - Math.abs(x) * 0.22, -0.01); return b; })], true)!, 0.32);
+  make('crampon', [col(box(0.086, 0.012, 0.25), 0x8d979f, 0, 0, 0.02), ...[-1, 1].flatMap((x) => [-0.08, 0, 0.09].map((z) => col(cyl(0.03, 0.012, 0.002, 6), 0x8d979f, x * 0.034, -0.018, z))), ...[-1, 1].map((x) => col(cyl(0.06, 0.014, 0.003, 6), 0xaeb8c0, x * 0.02, -0.004, 0.17, -Math.PI / 2 - 0.25)), col(box(0.1, 0.05, 0.02), 0xd8622c, 0, 0.03, -0.09)], paint);
+
   // ---------- everyday
   make('phone', [col(box(0.076, 0.152, 0.009), 0x15171b), col(box(0.069, 0.14, 0.002), 0x9fd3ee, 0, 0, 0.0055)]);
   make('cup', [col(cyl(0.112, 0.086, 0.066), 0xf2ede2), col(cyl(0.05, 0.081, 0.073), 0xa9683f, 0, 0.002, 0), col(cyl(0.012, 0.09), 0x5b4632, 0, 0.06, 0)]);

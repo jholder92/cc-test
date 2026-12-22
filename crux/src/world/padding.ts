@@ -9,7 +9,7 @@ import { hash2 } from '../util/math';
 type Point = [number, number];
 // Extrude a convex outline in local XY. Separate perimeter rings describe
 // the binding, recessed skirt and soft turnover onto the top fabric.
-class Cushion {
+export class Cushion {
   p: number[] = [];
   uv: number[] = [];
   c: number[] = [];

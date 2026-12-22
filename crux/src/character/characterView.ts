@@ -9,6 +9,7 @@ import { buildHuman, shoeColors, X, type HumanGeometry } from './humanMesh';
 import type { Appearance } from './appearance';
 import { Rig } from './rig';
 import * as P from './poses';
+import * as F from './funPoses';
 import * as R from './rituals';
 import { Follow, Inertia } from './motion';
 import { gear, disposeGear } from './gear';
@@ -152,6 +153,7 @@ export class CharacterView {
   /** a point fixed to a bone, in world space */
   boneWorld(b: number, x: number, y: number, z: number, out = new V3()) { const s = this.rig.layout.scaleY; return this.toWorld(_v.set(x * s, y * s, z * s).applyQ(this.rig.wr[b]).add(this.rig.wp[b]), out); }
   /** the belay loop at the front of the harness, where ropes are tied or clipped */
+  headWorld(out = new V3()) { return this.boneWorld(B.head, 0, 0.0, 0.2, out); }
   loopWorld(out = new V3()) { return this.boneWorld(B.pelvis, 0, -0.085, 0.188, out); }
   /** middle of a closed hand */
   palmWorld(side: number, out = new V3()) { return this.boneWorld(side < 0 ? B.handL : B.handR, -side * 0.02, -0.075, 0.004, out); }
@@ -277,6 +279,13 @@ export class CharacterView {
           else { P.poseBelay(rig, ctx); ry += ctx.jolt * 0.17; }
           break;
         }
+        case 'slack': F.poseSlack(rig, ctx); break;
+        case 'slide': F.poseSlide(rig, ctx); break;
+        case 'ladder': F.poseLadder(rig, ctx); break;
+        case 'tread': F.poseTread(rig, ctx, 0.5); break;
+        case 'dj': F.poseDJ(rig, ctx); break;
+        case 'ring': F.poseRing(rig, ctx); break;
+        case 'plunge': F.posePlunge(rig, ctx); break;
         case 'instruct': P.poseInstruct(rig, ctx); break;
         case 'chant': case 'film': case 'boom': P.poseKit(rig, ctx); break;
         case 'cheer': case 'spectate': P.poseCheer(rig, ctx); break;
@@ -392,6 +401,10 @@ export class CharacterView {
   private dress(a: Agent, key: string, c: P.PoseCtx, s: number, ground: boolean) {
     const Z = 0, sess = a.anim === 'climb' ? a.climb : null, hold = sess ? 'none' : a.carry;
     const R0 = new V3(-0.028 * s, -0.082 * s, 0.012 * s);
+    const icy = !!sess && this.geom?.frame.def.style === 'ice' && sess.phase !== 'clipin' && sess.phase !== 'clipout';
+    for (const [k, b] of [['crampL', B.footL], ['crampR', B.footR]] as const) this.wear(!!sess && this.geom?.frame.def.style === 'ice', k, 'crampon', b, new V3(0, -0.07 * s, 0.06 * s), new V3(0, 0, 0), s);
+    this.wear(icy, 'axeL', 'axe', B.handL); this.wear(icy, 'axeR', 'axe', B.handR);
+    this.wear(!!sess && this.geom?.frame.def.style === 'ice', 'helmet', 'helmet', B.head, V3.sub(this.rig.layout.headCenter, this.rig.layout.joints[B.head], new V3()).add(new V3(0, 0.022 * s, 0.004 * s)), new V3(-0.06, 0, 0), s, ([[0.72, 0.12, 0.06], [0.9, 0.62, 0.1], [0.08, 0.28, 0.5], [0.82, 0.84, 0.86]] as [number, number, number][])[this.id % 4]);
     this.wear(hold === 'phone' || a.anim === 'phone' || a.anim === 'wait' || (a.anim === 'selfie' && !a.animVar) || (a.anim === 'sit' && a.animVar % 5 === 1), 'phone', 'phone', B.handR, new V3(-0.03 * s, -0.1 * s, 0.012), new V3(Z, -Math.PI / 2, 0.15));
     this.wear((hold === 'cup' || a.anim === 'drink' || a.anim === 'eat') && hold !== 'pizza', 'cup', 'cup', B.handR, new V3(-0.046 * s, -0.085 * s, 0.02), new V3(0, 0, 0));
     this.wear(hold === 'mop' || (a.anim === 'clean' && !a.animVar), 'mop', 'mop');
@@ -536,6 +549,10 @@ export class CharacterView {
       _v.copy(p.pos).applyQ(q).add(r.wp[p.bone]);
       at.set(_v.x, _v.y, _v.z);
       _q.mulQ(q, p.rot);
+      if (p.key === 'axeL' || p.key === 'axeR') {
+        // the shaft follows the wall while it's in, and tips back for the next swing
+        const e = p.key === 'axeL' ? 0 : 1; _v.set(0, -0.08 * r.layout.scaleY, 0).applyQ(q).add(r.wp[p.bone]); at.set(_v.x, _v.y, _v.z); _q.setEuler(-this.climb.swing[e], 0, 0);
+      }
       // level things stay level
       if (p.key === 'clipboard' || p.key === 'camera' || p.key === 'boom' || p.key.startsWith('placard')) _q.copy(p.rot);
       if (p.key === 'cup' || p.key === 'plate') { const f = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); _q.setAxisAngle(0, 1, 0, f); }

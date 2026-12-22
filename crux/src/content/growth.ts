@@ -25,8 +25,8 @@ export const GYM_GRADES: GymGrade[] = [
       { label: '30 active members', kind: 'members', target: 30 },
       { label: 'Cleanliness 65%', kind: 'cleanliness', target: 0.65 },
     ],
-    gives: ['r_steep', 'r_features', 'r_volumes', 'r_campus', 'r_spray', 'r_strength', 'r_cafe', 'r_retail', 'r_showers', 'r_kids', 'r_events'],
-    list: ['Steep cave, arête and corner walls', 'Spray wall, campus board and weights', 'Café, pizza and gear shop', 'Showers and kids’ zone', 'Comps, socials and guest nights'],
+    gives: ['r_steep', 'r_pit', 'r_game', 'r_features', 'r_volumes', 'r_campus', 'r_spray', 'r_strength', 'r_cafe', 'r_retail', 'r_showers', 'r_kids', 'r_events'],
+    list: ['Steep cave, arête, corner and wave walls', 'Highball wall over a foam pit', 'Projector game wall', 'Spray wall, campus board and weights', 'Café, pizza and gear shop', 'Showers, kids’ zone and a slide', 'Treadwall, DJ booth and shoe hospital', 'Comps, socials and guest nights'],
   },
   {
     n: 3, name: 'Climbing Centre', short: 'Centre', fee: 4000, blurb: 'Ropes as well as boulders. This is where a building’s height starts to matter.',
@@ -37,8 +37,8 @@ export const GYM_GRADES: GymGrade[] = [
       { label: '2.4★ reputation', kind: 'stars', target: 2.4 },
       { label: 'Average satisfaction 60%', kind: 'satisfaction', target: 0.6 },
     ],
-    gives: ['r_roof', 'r_boards', 'r_wellness'],
-    list: ['Roof sections', '40° system board', 'Yoga studio, sauna and co-working tables', 'Your instructors can train to teach lead'],
+    gives: ['r_roof', 'r_bag', 'r_crack', 'r_ice', 'r_taps', 'r_boards', 'r_wellness'],
+    list: ['Roof sections', 'Highball wall over a giant airbag', 'Ice wall in its own freezer room', 'Crack wall', '40° system board', 'Yoga studio, sauna, cold plunge and co-working tables', 'Taproom and podcast booth', 'Your instructors can train to teach lead'],
   },
   {
     n: 4, name: 'Regional Centre', short: 'Regional', fee: 12000, blurb: 'People drive past other gyms to get to yours, and the federation knows your name.',
@@ -49,8 +49,8 @@ export const GYM_GRADES: GymGrade[] = [
       { label: 'Host 2 comps or guest nights', kind: 'bigEvents', target: 2 },
       { label: 'Showers', kind: 'objects', param: 'shower', target: 1 },
     ],
-    gives: ['r_compwall', 'r_ledboard', 'r_recovery', 'r_speed'],
-    list: ['Competition boulder wall', '15 m speed wall', 'LED training board', 'Recovery pod and physio room', 'Regional championships'],
+    gives: ['r_pool', 'r_compwall', 'r_ledboard', 'r_recovery', 'r_speed'],
+    list: ['Deep-water wall over a pool', 'Competition boulder wall', '15 m speed wall', 'LED training board', 'Recovery pod and physio room', 'Regional championships'],
   },
   {
     n: 5, name: 'Elite Centre', short: 'Elite', fee: 30000, blurb: 'A national training base with championship walls.',

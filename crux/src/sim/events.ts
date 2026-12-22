@@ -60,6 +60,7 @@ function pickVenue(sim: Sim, def: EventDef, guest?: GuestDef): Venue | null {
     else if (def.id.startsWith('bloc')) s += disc === 'boulder' ? 50 : 0;
     else if (guest?.style === 'power') s += disc === 'boulder' ? 50 : disc === 'training' ? 5 : 0;
     else if (guest) s += (disc === 'lead' ? 40 : disc === 'toprope' ? 25 : disc === 'autobelay' ? 18 : 0) + wallFrame(w).height * 0.6;
+    if (d.landing && !def.id.startsWith('drop')) s -= 40; // nobody can stand in front of a swimming pool
     if (d.comp) s += 8;
     return s;
   };
