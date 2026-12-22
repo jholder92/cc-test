@@ -38,8 +38,8 @@ export function armFK(rig: Rig, side: number, pitch: number, abd: number, elbow:
   rig.updateFrom(a);
 }
 
-function upTilt(x: number, z: number) { return new V3(x, 1, z).normalize(); }
-function fwdYaw(yaw: number) { return new V3(Math.sin(yaw), 0, Math.cos(yaw)); }
+export function upTilt(x: number, z: number) { return new V3(x, 1, z).normalize(); }
+export function fwdYaw(yaw: number) { return new V3(Math.sin(yaw), 0, Math.cos(yaw)); }
 
 /** Standing base. Weight rests on one hip and shifts to the other every few seconds. */
 export function stand(rig: Rig, c: PoseCtx, o: { lean?: number; crouch?: number; sway?: number; stance?: number; yaw?: number; chestYaw?: number; side?: number } = {}) {
@@ -193,11 +193,13 @@ export function posePhone(rig: Rig, c: PoseCtx) {
   stand(rig, c, { lean: 0.06, sway: 0.6 });
   const s = rig.layout.scaleY;
   const scroll = Math.sin(c.time * 3 + c.seed) * 0.005;
-  tv.set(0.03 * s, rig.restPelvis.y + 0.36 * s + scroll, 0.27 * s);
+  // held at chest height, clear of the face; some people use both thumbs, some just the one
+  const one = Math.floor(c.seed * 7) % 2 === 0, x = one ? 0.09 : 0.03;
+  tv.set(x * s, rig.restPelvis.y + 0.2 * s + scroll, 0.31 * s);
   rig.armIK(1, tv, new V3(1, -0.8, -0.2), new V3(-0.3, 0.6, 0.4).normalize(), new V3(-0.2, 0.6, -0.6).normalize());
-  tv.set(-0.06 * s, rig.restPelvis.y + 0.33 * s, 0.26 * s);
-  rig.armIK(-1, tv, new V3(-1, -0.8, -0.2), new V3(0.5, 0.4, 0.4).normalize(), new V3(0.4, 0.5, -0.4).normalize());
-  rig.look(new V3(0.02, -0.75, 0.6), 1);
+  if (one) armFK(rig, -1, -0.05 + noise1(c.time * 0.3, c.seed) * 0.04, 0.08, 0.2);
+  else { tv.set(-0.06 * s, rig.restPelvis.y + 0.17 * s, 0.3 * s); rig.armIK(-1, tv, new V3(-1, -0.8, -0.2), new V3(0.5, 0.4, 0.4).normalize(), new V3(0.4, 0.5, -0.4).normalize()); }
+  rig.look(new V3(x * 0.6, -0.62, 0.75), 1);
 }
 
 /** Conversation. variant 10 speaks, 11 listens, 12 laughs; anything else decides for itself. */

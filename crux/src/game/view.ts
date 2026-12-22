@@ -24,6 +24,7 @@ import { CharacterView } from '../character/characterView';
 import { generateAppearance, guestAppearance } from '../character/appearance';
 import type { Sim } from '../sim/sim';
 import { GROUND_PHASES, type Agent } from '../sim/agentTypes';
+import type { ClimbSession } from '../sim/agentTypes';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { wallBase, wallFootprint, wallFrame } from '../climbing/wallFrame';
@@ -358,7 +359,12 @@ export class GameView {
     if (this.mess) this.rig.shadow.addShadowCaster(this.mess);
   }
 
-  private updateRopes(dt: number) { this.walls.setClipped(this.ropes.update(this.sim, this.views, dt)); }
+  private updateRopes(dt: number) {
+    this.walls.setClipped(this.ropes.update(this.sim, this.views, dt));
+    const using = new Map<number, ClimbSession>();
+    for (const a of this.sim.agents) if (a.climb?.auto && a.anim === 'climb') using.set(a.climb.routeId, a.climb);
+    this.walls.poseGates(using, dt);
+  }
 
   /** Chalk clouds, mat dust and confetti follow what people are doing. */
   private updateEffects(dt: number) {

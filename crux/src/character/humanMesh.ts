@@ -10,6 +10,10 @@ export interface HumanGeometry {
   positions: Float32Array;
   normals: Float32Array;
   colors: Float32Array;
+  /** where each point sits on the undressed-of-pose body (head points measured from the middle of the face) */
+  rest: Float32Array;
+  /** what each point is made of: skin, hair, hard (rubber, plastic, eyes), and whether it is on the head. Anything else is cloth. */
+  kind: Float32Array;
   indices: Uint32Array;
   boneIdx: Float32Array;
   boneW: Float32Array;
@@ -441,7 +445,6 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     oval(X.eyes, head(d * 0.071, -0.018, 0.1765), 0.0175, 0.0285, 0.0105, ink, 12);
     oval(X.eyes, head(d * 0.071 + 0.006, -0.006, 0.187), 0.0052, 0.0062, 0.003, white, 8);
     oval(X.brows, head(d * 0.074, 0.036, 0.1755), 0.0095, 0.034, 0.009, mix(hair, ink, 0.35), 12, d * 1.68);
-    oval(B.head, head(d * 0.112, -0.074, 0.142), 0.031, 0.021, 0.015, mix(skin, [0.8, 0.2, 0.14], 0.17), 12);
   }
   oval(B.head, head(0, -0.057, 0.184), 0.0225, 0.023, 0.022, shade(skin, 0.96), 12);
   const mouth = mix(ink, lin(ap.lip), 0.3);
@@ -537,6 +540,19 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   const normals = new Float32Array(positions.length);
   computeNormals(positions, indices, normals);
   flipWinding(indices); // Babylon (left-handed) treats clockwise as front-facing
+  // sort every point into skin, hair, hard or cloth, so each can take the light its own way
+  const n = positions.length / 3, rest = new Float32Array(n * 3), kind = new Float32Array(n * 4), hard = new Uint8Array(n);
+  for (const i of bd.shoe) hard[i] = 1;
+  const like = (i: number, c: RGB, tol: number) => { const r = [0, 1, 2].map((k) => bd.col[i * 4 + k] / Math.max(1e-3, c[k])), m = (r[0] + r[1] + r[2]) / 3; return m > 0.35 && m < 1.6 && r.every((q) => Math.abs(q / m - 1) < tol); };
+  for (let i = 0; i < n; i++) {
+    const b = bd.bi[i * 4], onHead = b === B.head || b >= X.eyes, o = onHead ? face : null;
+    for (let k = 0; k < 3; k++) rest[i * 3 + k] = (positions[i * 3 + k] - (o ? (k === 0 ? o.x : k === 1 ? o.y : o.z) : 0)) / s;
+    const l = bd.col[i * 4] + bd.col[i * 4 + 1] + bd.col[i * 4 + 2], w = i * 4;
+    if (hard[i] || like(i, rubber, 0.08) || (onHead && (like(i, ink, 0.08) || l > 2.5))) kind[w + 2] = 1;
+    else if (like(i, skin, onHead ? 0.16 : 0.03)) kind[w] = 1;
+    else if (onHead && like(i, hair, 0.16)) kind[w + 1] = 1;
+    kind[w + 3] = onHead ? 1 : 0;
+  }
   // subtle ambient occlusion baked into vertex colours (darken creases / downward faces)
   const colors = new Float32Array(bd.col);
   for (let i = 0; i < positions.length / 3; i++) {
@@ -548,6 +564,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     positions,
     normals,
     colors,
+    rest,
+    kind,
     indices,
     boneIdx: new Float32Array(bd.bi),
     boneW: new Float32Array(bd.bw),

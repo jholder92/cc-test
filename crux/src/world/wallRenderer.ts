@@ -11,6 +11,8 @@ import type { ClimbWall } from '../sim/types';
 import { wallFrame, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
 import { rotYaw, surfaceLocal } from '../climbing/wallGeometry';
 import type { MatLib } from '../engine/materials';
+import { GATE, gatePose, onGate } from '../climbing/belayGate';
+import type { ClimbSession } from '../sim/agentTypes';
 import { matField, belayDevice, ropeAnchor } from './padding';
 import { buildBean, buildHoldMesh } from './holdMeshes';
 import { boardLayout, RUNGS, rungS } from '../climbing/boards';
@@ -30,6 +32,17 @@ const disciplineOf = (f: WallFrame) => f.def.discipline;
 
 export class WallRenderer {
   private gates = new Map<number,TransformNode>();
+  private belays = new Map<number, ReturnType<typeof belayDevice> & { low: number; high: number }>();
+  /** Stand each belay gate up, or lay it down, to match whoever is using that line. */
+  poseGates(using: Map<number, ClimbSession>, dt: number) {
+    for (const [id, g] of this.belays) {
+      const s = using.get(id), want = gatePose(s), step = Math.max(0.0001, dt * 7);
+      g.upright.setEnabled(onGate(s));
+      if (Math.abs(want.low - g.low) + Math.abs(want.high - g.high) < 1e-4) continue;
+      g.low += Math.max(-step, Math.min(step, want.low - g.low)); g.high += Math.max(-step, Math.min(step, want.high - g.high));
+      g.set(g);
+    }
+  }
   setClipped(active: Set<number>) {
     for(const [id,gate] of this.gates) gate.setEnabled(!active.has(id));
   }
@@ -337,8 +350,8 @@ export class WallRenderer {
         anchor.position.set(an.x, an.y, an.z); anchor.material = this.mats.get('steelLight'); anchor.parent = root; anchor.isPickable = false;
         if (disc === 'autobelay') {
           const gate=belayDevice(f,u,root,this.mats,w.routes.indexOf(r),this.shadow);
-          this.gates.set(r.id,gate);
-          gate.onDisposeObservable.add(()=>this.gates.delete(r.id));
+          this.belays.set(r.id, { ...gate, low: GATE.up, high: GATE.up });
+          gate.upright.onDisposeObservable.add(() => { if (this.belays.get(r.id)?.upright === gate.upright) this.belays.delete(r.id); });
         } else if (disc === 'toprope') {
           const hanging=new TransformNode('idle lines',scene);
           hanging.parent=root;

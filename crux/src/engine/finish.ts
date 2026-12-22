@@ -23,7 +23,7 @@ void main() {
   vec3 s = c * c * (3.0 - 2.0 * c);
   c = mix(c, s, 0.24);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l), c, 1.06);
+  c = mix(vec3(l), c, 1.12);
   c += mix(vec3(-0.002, 0.003, 0.012), vec3(0.012, 0.004, -0.01), smoothstep(0.08, 0.8, l));
   vec2 v = vUV - 0.5;
   c *= 1.0 - 0.2 * dot(v, v);
@@ -47,7 +47,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   var c = clamp((e + (b + h + d + f) * w) / (1.0 + 4.0 * w), vec3f(0.0), vec3f(1.0));
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.24);
   let l = dot(c, vec3f(0.2126, 0.7152, 0.0722));
-  c = mix(vec3f(l), c, 1.06) + mix(vec3f(-0.002, 0.003, 0.012), vec3f(0.012, 0.004, -0.01), smoothstep(0.08, 0.8, l));
+  c = mix(vec3f(l), c, 1.12) + mix(vec3f(-0.002, 0.003, 0.012), vec3f(0.012, 0.004, -0.01), smoothstep(0.08, 0.8, l));
   let v = uv - vec2f(0.5);
   c = c * (1.0 - 0.2 * dot(v, v));
   fragmentOutputs.color = vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);

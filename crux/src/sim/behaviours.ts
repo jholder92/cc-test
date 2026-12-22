@@ -1,5 +1,6 @@
 // Behaviour coroutines for customers, staff, classes and events. Each agent
 // runs a generator; `yield` hands control back for one simulation step.
+import { CLIP_IN, CLIP_OUT, GATE_NEAR } from '../climbing/belayGate';
 import { standBase, standOff } from '../climbing/clearance';
 import { GROUND_PHASES, type Agent, type AnimKind, type ClimbSession } from './agentTypes';
 import type { Sim, AgentAI, Visit, Gen, DeskRT, ClassRT } from './sim';
@@ -13,7 +14,7 @@ import { spotWorld, entrancePoints, zoneAt, type SpotW } from './layout';
 import { mingle, pizza } from './social';
 import { afterVisit, beforeScore, crave, dayPassFor, faceDid, greet, menuWorth, partyDid, rule, served, uncrave } from './town';
 import { restock, shop } from './shop';
-import { wallFrame, wallBase, wallPoint, wallNormal } from '../climbing/wallFrame';
+import { wallFrame, wallBase, wallLocalToWorld, wallPoint, wallNormal } from '../climbing/wallFrame';
 import { moveSuccessChance, routeFreshness, contactsAt, type Route } from '../climbing/routes';
 import { perceivedGrade, pickProblem, setWall, wallLanes } from './setting';
 import { clamp, angleDiff } from '../util/math';
@@ -288,12 +289,19 @@ const lineCache = new WeakMap<PlacedObject, { v: number; pts: { x: number; z: nu
 export function queueLine(sim: Sim, o: PlacedObject, spot = 0) {
   const c = lineCache.get(o);
   if (c && c.v === sim.layoutVersion) return c.pts;
+  // keep people out from under the climbers, unless the room leaves no other way to line up
+  const clear = layLine(sim, o, spot, true), pts = clear.length >= 12 ? clear : [clear, layLine(sim, o, spot, false)].sort((a, b) => b.length - a.length)[0];
+  lineCache.set(o, { v: sim.layoutVersion, pts });
+  return pts;
+}
+function layLine(sim: Sim, o: PlacedObject, spot: number, clear: boolean) {
+  const under = clear ? sim.st.walls.map((w) => { const f = wallFrame(w), a = wallLocalToWorld(f, -0.3, 0, 0, new V3()), b = wallLocalToWorld(f, w.width + 0.3, 0, Math.max(2.4, f.pl.d - f.baseZ + 0.2), new V3()); return [Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)]; }) : [];
   const w = spotWorld(o, spot);
   const pts = [{ x: w.x, z: w.z, yaw: w.yaw }];
   let dx = -Math.sin(w.yaw), dz = -Math.cos(w.yaw), x = w.x, z = w.z, side = 1;
   const e = entrancePoints(sim.st).inside;
   if ((e.x - x) * dz - (e.z - z) * dx < 0) side = -1; // turn toward the door first
-  const ok = (px: number, pz: number) => sim.nav.walkableW(px, pz) && pts.every((q) => Math.hypot(q.x - px, q.z - pz) > 0.6);
+  const ok = (px: number, pz: number) => sim.nav.walkableW(px, pz) && pts.every((q) => Math.hypot(q.x - px, q.z - pz) > 0.6) && !under.some((r) => px > r[0] && pz > r[1] && px < r[2] && pz < r[3]);
   for (let i = 0; i < 26; i++) {
     const L = 0.72;
     if (!ok(x + dx * L, z + dz * L)) {
@@ -306,7 +314,6 @@ export function queueLine(sim: Sim, o: PlacedObject, spot = 0) {
     pts.push({ x: nx, z: nz, yaw: Math.atan2(x - nx, z - nz) });
     x = nx; z = nz;
   }
-  lineCache.set(o, { v: sim.layoutVersion, pts });
   return pts;
 }
 
@@ -606,7 +613,10 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   }
   if (!sim.wallOpen(w) || !w.routes.includes(r)) { release(); return false; }
   sim.routeUse.set(r.id, a.id);
-  const ok = yield* walkTo(sim, a, base.x, base.z, 60);
+  // an auto belay starts at arm's length from its gate, not in among the footholds
+  const near = auto ? wallBase(f, laneU, new V3(), GATE_NEAR) : base;
+  const ok = yield* walkTo(sim, a, near.x, near.z, 60, auto ? 0.12 : undefined);
+  if (auto) faceTo(a, base.x, base.z);
   if (!ok || !w.routes.includes(r) || !sim.wallOpen(w)) { release(); sim.routeUse.delete(r.id); return false; }
   // harness for roped routes
   if (roped) {
@@ -631,12 +641,17 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     session.phase = ph; session.t = 0; session.dur = dur * tempo;
     while (session.t < session.dur) yield;
   };
+  /** a longer phase with sounds along the way */
+  const ritual = function* (ph: ClimbSession['phase'], dur: number, cues: [number, string][]): G {
+    session.phase = ph; session.t = 0; session.dur = dur * tempo; let i = 0;
+    while (session.t < session.dur) { if (i < cues.length && session.t >= cues[i][0] * session.dur) sim.sound(cues[i++][1], a.x, a.z); yield; }
+  };
   a.climb = session;
   a.x = base.x; a.z = base.z; a.y = base.y;
   setAnim(a, 'climb');
   // ---------- ritual at the base: tie in, partner check, chalk
   if (roped && !opts.noRitual) {
-    if (auto) { ai.task = 'Clipping into the auto-belay'; yield* phase('clipin', 4.2); session.tied = true; }
+    if (auto) { ai.task = 'Clipping into the auto-belay'; yield* ritual('clipin', 6.4, [[CLIP_IN.off, 'clip'], [CLIP_IN.down - 0.03, 'flop'], [CLIP_IN.on, 'clip']]); session.tied = true; }
     else {
       ai.task = 'Tying in with a figure-of-eight';
       yield* phase('tiein', sim.rng.range(8.5, 11));
@@ -645,7 +660,9 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
       yield* phase('check', 3.4);
     }
   }
-  if (a.chalk && !opts.noRitual) { ai.task = 'Chalking up'; yield* phase('chalkup', 2.6); }
+  if (a.chalk && !opts.noRitual) { ai.task = 'Chalking up'; yield* phase('chalkup', auto ? 4 : 2.6); }
+  // no chalk: still walk in across the gate, now lying flat, to reach the first holds
+  else if (auto && !opts.noRitual) yield* phase('approach', 2.4);
   ai.task = `Climbing ${r.name}`;
   const fatigue0 = 1 - v.energy;
   const maxAtt = opts.maxAttempts ?? (def.style === 'rungs' ? 3 : undefined) ?? (p.patience > 0.6 ? 3 : 2);
@@ -776,15 +793,16 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   // finish: untie or unclip before stepping away
   if (roped && !opts.noRitual) {
     ai.task = auto ? 'Unclipping' : 'Untying';
-    yield* phase(auto ? 'clipout' : 'untie', auto ? 3 : sim.rng.range(5, 6.5));
+    if (auto) yield* ritual('clipout', 6.6, [[CLIP_OUT.off, 'clip'], [CLIP_OUT.on, 'clip']]);
+    else yield* phase('untie', sim.rng.range(5, 6.5));
   }
   a.climb = null;
   const five = !!belayer && sent && !(ai as any).instructorBelay && tempo > 0.6;
   if (belayer) { (belayer.ai as any).five = five ? a.id : undefined; (belayer.ai as AgentAI).climbDone = true; }
   sim.routeUse.delete(r.id);
-  a.x = base.x; a.z = base.z;
+  a.x = auto && !opts.noRitual ? near.x : base.x; a.z = auto && !opts.noRitual ? near.z : base.z;
   // carry on from wherever they landed
-  if (session.landX !== undefined && sim.nav.walkableW(session.landX, session.landZ!)) { a.x = session.landX; a.z = session.landZ!; }
+  if (session.landX !== undefined && !auto && sim.nav.walkableW(session.landX, session.landZ!)) { a.x = session.landX; a.z = session.landZ!; }
   setAnim(a, 'idle');
   if (five) { const b = belayer!; faceTo(a, b.x, b.z); yield* act(sim, a, 'highfive', 2, { look: () => ({ x: b.x, y: b.y + 1.55, z: b.z }) }); }
   // step back off the base so the next climber can start

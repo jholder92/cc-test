@@ -51,7 +51,7 @@ export class Voxels {
 
 export interface Sunlight { dir: [number, number, number]; sun: RGB; sky: RGB; horizon: RGB }
 /** A downlight: position in metres and strength. */
-export interface Lamp { x: number; y: number; z: number; power: number }
+export interface Lamp { x: number; y: number; z: number; power: number; /** how narrow the beam is, 0..0.9 */ tight?: number }
 
 class Volume {
   enabled = false;
@@ -197,7 +197,7 @@ function* bake(v: Voxels, L: Sunlight, lamps: Lamp[]): Generator<void, { d: Floa
     }
     return true;
   };
-  const LV = lamps.map((l) => ({ x: (l.x - v.x0) / CELL, y: (l.y - v.y0) / CELL, z: (l.z - v.z0) / CELL, p: l.power }));
+  const LV = lamps.map((l) => ({ x: (l.x - v.x0) / CELL, y: (l.y - v.y0) / CELL, z: (l.z - v.z0) / CELL, p: l.power, tight: l.tight ?? 0.42 }));
   for (let c = 0; c < pz; c++) {
     for (let b = 0; b < py; b++) for (let a = 0; a < px; a++) {
       const o = ((c * py + b) * px + a) * 4;
@@ -206,7 +206,7 @@ function* bake(v: Voxels, L: Sunlight, lamps: Lamp[]): Generator<void, { d: Floa
         const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = (dx * dx + dy * dy + dz * dz) * CELL * CELL;
         if (d2 > 170 || dy < -1) continue;
         const d = Math.sqrt(d2) + 1e-4, cs = (dy * CELL) / d;
-        const cone = Math.max(0, Math.min(1, (cs - 0.3) / 0.55));
+        const cone = Math.max(0, Math.min(1, (cs - l.tight) / (0.94 - l.tight)));
         if (cone <= 0) continue;
         if (!clear(x, y, z, l.x, l.y, l.z)) continue;
         const e = (l.p * cone * cone * (3 - 2 * cone)) / (d2 + 2.5), k = (0.75 * e * CELL) / d;
@@ -299,7 +299,7 @@ float gymNoise(vec2 p) {
  *   coat: strength of a clear lacquer layer on top (car paint, resin holds, varnish)
  *   grit: depth of a fine cast texture, for polyurethane holds
  */
-export interface SurfaceFinish { macro?: number; polish?: number; coat?: number; grit?: number; scale?: number; /** out in the weather: gets wet, holds snow */ sky?: number; /** how well snow settles, when that differs from `sky` */ snow?: number }
+export interface SurfaceFinish { macro?: number; polish?: number; coat?: number; grit?: number; scale?: number; /** out in the weather: gets wet, holds snow */ sky?: number; /** how well snow settles, when that differs from `sky` */ snow?: number; /** a person: skin, hair and cloth each take the light differently (needs the gymRest and gymKind attributes) */ folk?: boolean }
 /** What has fallen on everything outdoors, 0..1. */
 export const ground = { wet: 0, snow: 0 };
 const finishes = new WeakMap<Material, SurfaceFinish>();
@@ -307,12 +307,13 @@ export function finishOf<T extends Material>(m: T, f: SurfaceFinish) { finishes.
 
 class GIPlugin extends MaterialPluginBase {
   constructor(material: Material) {
-    super(material, 'GymGI', 190, { GYMGI: false });
+    super(material, 'GymGI', 190, { GYMGI: false, GYMFOLK: false });
     this._enable(true);
   }
   override isCompatible(l: ShaderLanguage) { return l === ShaderLanguage.GLSL; }
   override getClassName() { return 'GIPlugin'; }
-  override prepareDefines(defines: any) { defines.GYMGI = true; }
+  override prepareDefines(defines: any) { defines.GYMGI = true; defines.GYMFOLK = !!finishes.get(this._material)?.folk; }
+  override getAttributes(a: string[]) { if (finishes.get(this._material)?.folk) a.push('gymRest', 'gymKind'); }
   override isReadyForSubMesh() { return volume.enabled; }
   override getSamplers(s: string[]) { s.push('giR', 'giG', 'giB', 'giL', 'giCube'); }
   override getUniforms() {
@@ -351,6 +352,20 @@ class GIPlugin extends MaterialPluginBase {
     ubo.setTexture('giCube', (mirror.on && mirror.tex) || mirror.blank);
   }
   override getCustomCode(type: string): Record<string, string> | null {
+    if (type === 'vertex') return {
+      CUSTOM_VERTEX_DEFINITIONS: `
+#ifdef GYMFOLK
+attribute vec3 gymRest;
+attribute vec4 gymKind;
+varying vec3 vRest;
+varying vec4 vKind;
+#endif`,
+      CUSTOM_VERTEX_MAIN_END: `
+#ifdef GYMFOLK
+vRest = gymRest;
+vKind = gymKind;
+#endif`,
+    };
     if (type !== 'fragment') return null;
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `
@@ -363,8 +378,41 @@ uniform highp samplerCube giCube;
 float gymTone = 0.0;
 float gymWet = 0.0;
 ${NOISE}
+#ifdef GYMFOLK
+varying vec3 vRest;
+varying vec4 vKind;
+float gymStrand = 0.5;
+#endif
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+#ifdef GYMFOLK
+{
+  float fSkin = vKind.x, fHair = vKind.y, fCloth = clamp(1.0 - vKind.x - vKind.y - vKind.z, 0.0, 1.0);
+  float fPix = length(fwidth(vRest));
+  // cloth hangs in soft folds, with a knit you only see up close
+  vec2 fQ = vec2(vRest.x * 8.0 + vRest.z * 5.0, vRest.y * 9.0 + vRest.x * 3.0);
+  float fold = gymNoise(fQ + 3.7) * 0.65 + gymNoise(fQ * 2.1 + 9.2) * 0.35;
+  float fKnit = 1.0 - smoothstep(0.0012, 0.003, fPix);
+  float knit = sin((vRest.x + vRest.z) * 1250.0) * sin(vRest.y * 1000.0);
+  float fH = fCloth * (fold * 0.011 + knit * 0.00022 * fKnit);
+  surfaceAlbedo *= 1.0 + fCloth * ((fold - 0.5) * 0.2 + knit * 0.05 * fKnit);
+  // hair falls in locks from the crown
+  vec2 fD = normalize(vRest.xz + vec2(1e-4, 0.012));
+  float lock = gymNoise(fD * 7.0 + vRest.y * 2.0 + 20.0), strand = gymNoise(fD * 26.0 + vRest.y * 5.0 + 40.0);
+  gymStrand = mix(lock, strand, 0.45 * (1.0 - smoothstep(0.004, 0.012, fPix)));
+  fH += fHair * vKind.w * gymStrand * 0.007;
+  surfaceAlbedo *= 1.0 + fHair * vKind.w * (gymStrand - 0.5) * 0.75;
+  // a little warmth in the cheeks and the tip of the nose
+  vec3 fC = vec3(abs(vRest.x), vRest.yz) - vec3(0.071, -0.044, 0.094), fN = vRest - vec3(0.0, -0.037, 0.13);
+  float blush = fSkin * vKind.w * max(exp(-dot(fC, fC) * 1500.0), 0.6 * exp(-dot(fN, fN) * 4200.0));
+  surfaceAlbedo *= mix(vec3(1.0), vec3(1.12, 0.79, 0.76), 0.62 * blush);
+  // tilt the surface to match
+  vec3 fX = dFdx(vPositionW), fY = dFdy(vPositionW), fA = cross(fY, normalW), fB = cross(normalW, fX);
+  float fDet = dot(fX, fA);
+  vec3 fG = sign(fDet) * (dFdx(fH) * fA + dFdy(fH) * fB);
+  normalW = normalize(abs(fDet) * normalW - fG);
+}
+#endif
 #ifdef GYMGI
 {
   vec3 gM = abs(vNormalW);
@@ -375,12 +423,14 @@ ${NOISE}
     gymTone = (n1 - 0.5) * 1.1 + (n2 - 0.5) * 0.7 + (n3 - 0.5) * 0.3;
     surfaceAlbedo *= 1.0 + giFinish.x * gymTone;
   }
-  if (giSky.x > 0.0) {
+  // weather stays outside
+  float gOut = giTint.w > 0.5 ? step(0.0, max(max(giBoxA.x - vPositionW.x, vPositionW.x - giBoxB.x), max(giBoxA.z - vPositionW.z, vPositionW.z - giBoxB.z)) - 0.45) : 1.0;
+  if (giSky.x * gOut > 0.0) {
     // damp all over, with standing water where the ground dips
     gymWet = giSky.x * (0.35 + 0.65 * smoothstep(0.52, 0.68, gymNoise(vPositionW.xz * 0.42 + 5.0)) * step(0.6, vNormalW.y));
     surfaceAlbedo *= 1.0 - 0.5 * giSky.x;
   }
-  if (giSky.y > 0.0) {
+  if (giSky.y * gOut > 0.0) {
     // drifts with a crisp, crumbly edge. Each layer is turned so no grid shows through
     vec2 gQ = vPositionW.xz, gR = mat2(0.8, 0.6, -0.6, 0.8) * gQ, gT = mat2(0.36, 0.93, -0.93, 0.36) * gQ;
     float gF = 1.0 - smoothstep(0.03, 0.12, length(fwidth(gQ)));
@@ -428,6 +478,12 @@ ${NOISE}
   giS = mix(giS, mix(giDown.rgb, giUp.rgb, smoothstep(-0.2, 0.6, giRf.y)), giFar);
   giS += max(0.0, l0.w + dot(l0.xyz, giRf)) * giLamp.rgb * (1.0 - giFar);
   float giRough = clamp(roughness - giFinish.y * (0.16 + 0.45 * gymTone) - gymWet * 0.95, 0.08, 1.0);
+#ifdef GYMFOLK
+  giRough = mix(mix(mix(0.92, 0.5, vKind.x), 0.55, vKind.y), 0.38, vKind.z);
+#endif
+  // fine bumps too small to resolve blur the highlight instead of sparkling
+  vec3 giDx = dFdx(giN), giDy = dFdy(giN);
+  giRough = sqrt(min(1.0, giRough * giRough + min(0.6, 1.5 * (dot(giDx, giDx) + dot(giDy, giDy)))));
   vec3 giCoat = giS;
   if (giTint.w > 0.5) {
     // indoors the picture is pinned to the walls of the room, so reflections line up with windows
@@ -441,7 +497,10 @@ ${NOISE}
     vec3 giK = clamp((giS + 0.02) / (giBase + 0.02), vec3(0.0), vec3(3.0));
     vec3 giPic = textureLod(giCube, giD, giRough * 5.5).rgb * giK;
     giCoat = textureLod(giCube, giD, 0.6).rgb * giK;
+#ifndef GYMFOLK
+    // people take the soft light field: a mirrored room reads as stripes on skin
     giS = mix(giPic, giS, smoothstep(0.75, 1.0, giRough));
+#endif
   }
   vec4 giQ = giRough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
   float giA = min(giQ.x * giQ.x, exp2(-9.28 * giNV)) * giQ.x + giQ.y;
@@ -452,6 +511,14 @@ ${NOISE}
     float giC = giFinish.z * (0.045 + 0.955 * pow(1.0 - giNV, 5.0));
     finalDiffuse = finalDiffuse * (1.0 - giC) + giCoat * giC;
   }
+#ifdef GYMFOLK
+  // light soaks into skin and glows at its edges, catches the nap of cloth, and runs in a band round hair
+  float fEdge = pow(1.0 - giNV, 3.0), fCl = clamp(1.0 - vKind.x - vKind.y - vKind.z, 0.0, 1.0);
+  finalDiffuse += giE * surfaceAlbedo * (vKind.x * (vec3(0.2, 0.07, 0.035) + fEdge * vec3(0.75, 0.42, 0.32)) + fCl * fEdge * 0.6);
+  vec3 fT = normalize(vec3(0.0, 1.0, 0.0) - giN * giN.y + giN * (gymStrand - 0.5) * 0.45 + 1e-4);
+  float fS = dot(fT, normalize(giV + normalize(vec3(0.3, 1.0, 0.2))));
+  finalDiffuse += giE * vKind.y * vKind.w * pow(max(0.0, 1.0 - fS * fS), 22.0) * (surfaceAlbedo * 1.1 + 0.05);
+#endif
 }
 #endif`,
     };

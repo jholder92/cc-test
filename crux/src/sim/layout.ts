@@ -210,7 +210,7 @@ export function buildNav(st: GameState, nav: NavGrid) {
     // padding: higher floor, people avoid crossing it casually
     const c = localToWorldXZ(f.pl, 0, solidDepth), d = localToWorldXZ(f.pl, f.pl.w, f.pl.d);
     const rx0 = Math.min(c.x, d.x), rx1 = Math.max(c.x, d.x), rz0 = Math.min(c.z, d.z), rz1 = Math.max(c.z, d.z);
-    nav.setRectW(nav.cost, rx0, rz0, rx1, rz1, def.discipline === 'boulder' || def.discipline === 'training' ? 0.9 : 0.2);
+    nav.setRectW(nav.cost, rx0, rz0, rx1, rz1, def.discipline === 'boulder' || def.discipline === 'training' || def.discipline === 'autobelay' ? 0.9 : 0.2);
     nav.setRectW(nav.floorY, rx0, rz0, rx1, rz1, f.matH);
     void r;
   }

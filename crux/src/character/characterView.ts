@@ -1,5 +1,6 @@
 // Babylon binding for a simulated person: skinned mesh, skeleton, gear, and
 // the per-frame animation driver that turns simulation state into movement.
+import { finishOf } from '../engine/gi';
 import { Bone, Matrix, Vector3, VertexData, Color3, Color4, Mesh, PBRMaterial, Quaternion, Scene, Skeleton, TransformNode, VertexBuffer, type ShadowGenerator, type InstancedMesh } from '@babylonjs/core';
 import { Contact } from '../engine/contact';
 import { V3, Q, clamp, smooth, damp, angleDiff, noise1 } from '../util/math';
@@ -15,7 +16,8 @@ import * as T from './training';
 import { ClimbAnimator, buildClimbGeom, type ClimbGeom } from './climbPose';
 import { GROUND_PHASES, UNTIED, type Agent } from '../sim/agentTypes';
 import type { ClimbWall } from '../sim/types';
-import { wallFrame } from '../climbing/wallFrame';
+import { wallFrame, wallLocalToWorld } from '../climbing/wallFrame';
+import { CLIP_IN, CLIP_OUT, GATE_NEAR, gateLoop, gatePose, gateStand } from '../climbing/belayGate';
 
 export interface CharacterWorld {
   wall(id: number): ClimbWall | undefined;
@@ -56,7 +58,7 @@ export class CharacterView {
   private geom: ClimbGeom | null = null;
   private gear = new Map<string, Prop>();
   private lastT = 0;
-  private skip = 0;
+  private skip = 0; private gateV = 0; private lastSess: object | null = null;
   /** People solved less than once a frame are eased from one solved pose to the next, so nobody ever ticks. */
   private mix = { from: new Float32Array(BONE_NAMES.length * 4 + 7), to: new Float32Array(BONE_NAMES.length * 4 + 7), now: new Float32Array(BONE_NAMES.length * 4 + 7), n: 0, i: 0, wall: false, snap: true };
   // where the body is and how it is moving, eased from the simulation's position
@@ -96,13 +98,14 @@ export class CharacterView {
     data.matricesIndices = geo.boneIdx; data.matricesWeights = geo.boneW;
     data.applyToMesh(mesh);
     mesh.setVerticesData(VertexBuffer.ColorKind, geo.colors, true);
+    mesh.setVerticesData('gymRest', geo.rest, false, 3); mesh.setVerticesData('gymKind', geo.kind, false, 4);
     mesh.skeleton = skeleton;
     mesh.parent = this.root;
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;
     mesh.receiveShadows = true;
     let fabric = scene.getMaterialByName('climberFabric') as PBRMaterial | null;
-    if (!fabric) { fabric = new PBRMaterial('climberFabric', scene); fabric.roughness = 0.85; fabric.metallic = 0; }
+    if (!fabric) { fabric = new PBRMaterial('climberFabric', scene); fabric.roughness = 0.85; fabric.metallic = 0; finishOf(fabric, { folk: true }); }
     mesh.material = fabric;
     shadow?.addShadowCaster(mesh, false);
   }
@@ -204,11 +207,22 @@ export class CharacterView {
         else if (!ground && sess.landX !== undefined) { this.stray.set(sess.landX - rx, 0, sess.landZ! - rz); this.strayYaw = 0; }
         let strolling = false;
         // read the problem from a step back, then walk in to start
-        const back = ph === 'approach' && sess.dur - sess.t > 1.3 ? 0.8 : 0;
-        if (ph === 'approach' && !sess.attempt && sess.t < 0.1 && this.stray.lenSq() < 1e-4) { this.stray.set(-Math.sin(yaw) * 0.8, 0, -Math.cos(yaw) * 0.8); }
-        if (ground && this.stray.len() > back + 0.01) {
+        const fresh = this.lastSess !== sess; this.lastSess = sess;
+        const back = sess.tied ? 0 : ph === 'approach' && sess.dur - sess.t > 1.3 ? 0.8 : ph === 'approach' && sess.auto && !sess.attempt ? GATE_NEAR - 0.5 : 0;
+        if (ph === 'approach' && fresh && this.stray.lenSq() < 1e-4) { this.stray.set(-Math.sin(yaw) * 0.8, 0, -Math.cos(yaw) * 0.8); }
+        const gate = sess.auto && (ph === 'clipin' || ph === 'clipout');
+        if (gate) {
+          // step back as the gate comes down, and in again as it goes up
+          const foot = wallLocalToWorld(fr, g.laneU, 0, 0, new V3()), bx = -Math.sin(yaw), bz = -Math.cos(yaw), at = (rx - foot.x) * bx + (rz - foot.z) * bz;
+          const want = gateStand(sess) - at, was = ph === 'clipin' && this.stray.lenSq() < 1e-4 ? want : this.stray.len(), d = was + Math.max(-1.7 * dt, Math.min(1.7 * dt, want - was)), v = dt > 0 ? (d - was) / dt : 0;
+          this.stray.set(bx * d, 0, bz * d); this.strayYaw = 0;
+          this.phase = (this.phase - (dt * Math.PI * v) / P.strideOf(Math.max(0.45, Math.abs(v)), s) + Math.PI * 4) % (Math.PI * 2);
+          this.gateV = damp(this.gateV, v, 12, dt); ctx.phase = this.phase; ctx.speed = Math.abs(this.gateV);
+        } else if (ground && this.stray.len() > back + 0.01) {
           // get up, then wander back to the start
-          const l = this.stray.len(), left = l - back, going = ph !== 'approach' || sess.t > 0.9 ? 1 : 0, v = going * Math.min(1.05, left * 2.6 + 0.12);
+          const l = this.stray.len(), left = l - back, going = ph !== 'approach' || sess.tied || sess.t > 0.9 ? 1 : 0;
+          // on an auto belay there's the length of the mat to cross before the first move
+          const v = Math.max(going * Math.min(1.05, left * 2.6 + 0.12), sess.auto && sess.tied ? Math.min(1.9, left / Math.max(0.12, sess.dur - sess.t - 0.15)) : 0);
           this.stray.scale(Math.max(back / l, 1 - (v * dt) / l));
           const want = left > 0.3 && l > 0.8 && going ? angleDiff(yaw, Math.atan2(-this.stray.x, -this.stray.z)) : 0;
           this.strayYaw = damp(this.strayYaw, want, 6, dt);
@@ -223,7 +237,7 @@ export class CharacterView {
           grip = [0.7, 0.7];
           if (ph === 'tiein') R.poseTieIn(rig, ctx);
           else if (ph === 'untie') R.poseUntie(rig, ctx);
-          else if (ph === 'clipin' || ph === 'clipout') R.poseClipIn(rig, ctx, ph === 'clipout');
+          else if (ph === 'clipin' || ph === 'clipout') { R.poseGate(rig, ctx, ph === 'clipout', this.toLocal(gateLoop(fr, g.laneU, gatePose(sess)), rx, ry, rz, yaw)); grip = [0.72, 0.8]; }
           else if (ph === 'chalkup') { R.poseChalkUp(rig, ctx); grip = ctx.k > 0.55 && ctx.k < 0.86 ? [0.05, 0.05] : [0.45, 0.45]; }
           else if (ph === 'check') {
             const b = world.agent(sess.belayerId);
@@ -433,7 +447,7 @@ export class CharacterView {
       knot.rot.setEuler(0.35, 0, 0);
       knot.inst.scaling.setAll(s * 1.12);
     }
-    this.wear(!!sess?.auto && (sess.phase !== 'clipout' && (sess.tied || !UNTIED.has(sess.phase)) || ((sess.phase === 'clipin' && c.k > 0.58) || (sess.phase === 'clipout' && c.k < 0.42))), 'biner', 'biner', B.pelvis, new V3(0, -0.075 * s, 0.192 * s), new V3(0.3, 0, 0), s * 1.15);
+    this.wear(!!sess?.auto && (sess.phase !== 'clipout' && (sess.tied || !UNTIED.has(sess.phase)) || ((sess.phase === 'clipin' && c.k > CLIP_IN.on) || (sess.phase === 'clipout' && c.k < CLIP_OUT.off))), 'biner', 'biner', B.pelvis, new V3(0, -0.075 * s, 0.192 * s), new V3(0.3, 0, 0), s * 1.15);
     this.wear(a.belaying !== undefined && a.anim === 'belay', 'device', 'device', B.pelvis, new V3(0, -0.07 * s, 0.192 * s), new V3(0.55, 0, 0), s * 1.15);
     void key; void ground;
   }

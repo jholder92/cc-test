@@ -166,6 +166,7 @@ export class AudioEngine {
       case 'horn': for (const n of [57, 61]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = this.hz(n + 12); const g = ctx.createGain(); this.env(g, t, 0.02, 0.05, 0.7); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + 0.8); } break;
       case 'crowd': for (let i = 0; i < 26; i++) this.noiseHit(t + Math.random() * 2.2, 900 + Math.random() * 1700, 'bandpass', 0.035 + Math.random() * 0.05, 0.05 + Math.random() * 0.05, this.sfx); this.noiseHit(t, 1000, 'bandpass', 0.16, 1.8, this.sfx); break;
       case 'chime': for (const [i, n] of [[0, 79], [1, 76], [2, 72]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = this.hz(n); const g = ctx.createGain(); this.env(g, t + i * 0.24, 0.015, 0.1, 0.9); o.connect(g).connect(this.sfx); o.start(t + i * 0.24); o.stop(t + i * 0.24 + 0.95); } break;
+      case 'flop': this.noiseHit(t, 380, 'lowpass', 0.16, 0.13, this.sfx); this.noiseHit(t + 0.05, 1500, 'bandpass', 0.04, 0.08, this.sfx); break;
       case 'thud': this.noiseHit(t, 160, 'lowpass', 0.4, 0.3, this.sfx); break;
       case 'cheer': this.noiseHit(t, 1200, 'bandpass', 0.12, 0.6, this.sfx); break;
       case 'drill': { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 180; const g = ctx.createGain(); this.env(g, t, 0.02, 0.05, 0.5); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + 0.55); break; }

@@ -4,7 +4,7 @@
 import { V3, clamp, lerp, noise1, smooth } from '../util/math';
 import { B } from './skeletonDef';
 import type { Rig } from './rig';
-import { armFK, lookAt, relaxedArms, stand, type PoseCtx } from './poses';
+import { armFK, fwdYaw, lookAt, relaxedArms, stand, strideOf, upTilt, type PoseCtx } from './poses';
 
 type Key = [t: number, x: number, y: number, z: number];
 const tv = new V3();
@@ -90,14 +90,40 @@ export function poseChalkUp(rig: Rig, c: PoseCtx) {
   if (k > 0.56 && k < 0.86) rig.look(new V3(0, -0.45, 1), 1); else lookAt(rig, c, 1, new V3(0, 0.5, 1));
 }
 
-/** Auto-belay: unhook the carabiner from the gate, clip the belay loop, tug twice. */
-export function poseClipIn(rig: Rig, c: PoseCtx, out: boolean) {
-  const k = out ? 1 - c.k : c.k;
-  stand(rig, c, { lean: 0.07 + 0.1 * Math.exp(-(((k - 0.2) / 0.14) ** 2)), sway: 0.4, chestYaw: k < 0.4 ? 0.12 : 0 });
-  const tug = k > 0.78 ? Math.max(0, Math.sin((k - 0.78) * 57)) * 0.07 : 0;
-  hand(rig, 1, track(k, [[0, 0.18, -0.02, 0.06], [0.14, 0.2, 0.36, 0.42], [0.28, 0.12, 0.42, 0.44], [0.46, 0.06, 0.18, 0.32], [0.6, 0.02, 0.0, 0.18], [0.74, 0.04, 0.02, 0.2], [0.8, 0.03, 0.28, 0.25], [0.95, 0.03, 0.28, 0.25], [1, 0.18, 0, 0.1]]).add(tv.set(0, -tug, 0)));
-  hand(rig, -1, track(k, [[0, -0.18, -0.02, 0.06], [0.2, -0.02, 0.34, 0.42], [0.42, -0.04, 0.1, 0.26], [0.6, -0.05, -0.02, 0.17], [0.76, -0.08, -0.02, 0.17], [1, -0.18, -0.02, 0.08]]));
-  rig.look(new V3(0.05, k < 0.36 ? 0.1 : k < 0.78 ? -0.95 : 0.7, 0.8), 1);
+/**
+ * Working a belay gate. In: unclip the carabiner from the top, walk the gate down as it folds,
+ * clip the carabiner to the belay loop and give it two good tugs. Out: pick the gate up by its
+ * loop, walk it back upright, then move the carabiner from harness to gate.
+ * `loop` is where the gate's loop is right now, in the person's own space.
+ */
+export function poseGate(rig: Rig, c: PoseCtx, out: boolean, loop: V3) {
+  const s = rig.layout.scaleY, k = c.k, ramp = (a: number, b: number) => smooth(clamp((k - a) / (b - a), 0, 1));
+  // how much each hand belongs to the gate
+  const left = out ? ramp(0.2, 0.3) * (1 - ramp(0.88, 0.97)) : ramp(0.02, 0.12) * (1 - ramp(0.33, 0.41)), right = out ? ramp(0.72, 0.8) * (1 - ramp(0.88, 0.96)) : ramp(0.03, 0.13) * (1 - ramp(0.2, 0.27));
+  const low = clamp((1.02 * s - loop.y) / (0.85 * s), 0, 1) * left, bend = smooth(low);
+  stand(rig, c, { sway: 0.3 * (1 - bend), lean: 0.05 });
+  const go = smooth(clamp(c.speed / 0.4, 0, 1)), legs = Math.max(go, smooth(clamp(bend / 0.15, 0, 1)));
+  if (legs > 0.001) {
+    // a squat with a straight-ish back, one foot ahead of the other, stepping as the gate comes and goes
+    const p = rig.pelvisPos, feet = [rig.wp[B.footL].clone(), rig.wp[B.footR].clone()], half = strideOf(Math.max(0.45, c.speed), s) * 0.5 * go;
+    if (bend > 0.001) rig.torso(new V3(p.x, p.y - 0.36 * bend * s, p.z - 0.17 * bend * s), upTilt(0, 0.5 * bend), fwdYaw(0), upTilt(0, 0.05 + 0.92 * bend), fwdYaw(0));
+    for (const side of [-1, 1]) {
+      const ph = c.phase + (side > 0 ? Math.PI : 0), was = feet[side < 0 ? 0 : 1];
+      tv.set(lerp(was.x, side * 0.12 * s, legs), lerp(was.y, (0.085 + Math.max(0, -Math.sin(ph)) * 0.07 * go) * s, legs), lerp(was.z, (side < 0 ? 0.11 : -0.1) * s * bend * (1 - go) + Math.cos(ph) * half, legs));
+      rig.legIK(side, tv, new V3(side * 0.35, 0, 1), new V3(side * 0.2, -0.12, 1).normalize());
+    }
+  }
+  const tug = out ? 0 : ramp(0.76, 0.8) * (1 - ramp(0.95, 1)) * Math.max(0, Math.sin((k - 0.76) * 58)) * 0.075, y0 = rig.pelvisPos.y;
+  const R1 = out ? track(k, [[0, 0.22, -0.02, 0.06], [0.2, 0.2, 0.02, 0.1], [0.54, 0.16, 0.02, 0.16], [0.61, 0.04, 0.0, 0.19], [0.7, 0.04, 0.02, 0.2], [0.76, 0.1, 0.2, 0.3], [0.95, 0.2, 0.02, 0.12], [1, 0.2, -0.02, 0.07]])
+    : track(k, [[0, 0.2, -0.02, 0.06], [0.26, 0.2, 0.34, 0.36], [0.44, 0.17, 0.26, 0.3], [0.58, 0.05, 0.06, 0.22], [0.66, 0.03, 0.0, 0.18], [0.73, 0.04, 0.02, 0.19], [0.79, 0.03, 0.3, 0.25], [0.95, 0.03, 0.3, 0.25], [1, 0.19, 0, 0.08]]);
+  const L1 = out ? track(k, [[0, -0.2, -0.02, 0.06], [0.95, -0.2, 0, 0.1], [1, -0.2, -0.02, 0.06]]) : track(k, [[0, -0.2, -0.02, 0.06], [0.42, -0.2, 0.02, 0.12], [0.56, -0.07, 0.02, 0.19], [0.7, -0.05, 0.0, 0.18], [0.78, -0.12, -0.02, 0.14], [1, -0.2, -0.02, 0.06]]);
+  const place = (side: number, q: V3, w: number) => {
+    tv.set(lerp(q.x * s, loop.x + side * 0.035, w), lerp(y0 + (q.y - (side > 0 ? tug : 0)) * s, Math.max(0.09, loop.y + 0.015), w), lerp(q.z * s, loop.z - 0.075, w));
+    rig.armIK(side, tv, new V3(side, lerp(-0.7, -0.35, bend), -0.45), w > 0.5 ? new V3(-side * 0.25, lerp(0.35, -0.85, bend), 0.9).normalize() : FWD, new V3(-side, 0.1, 0));
+  };
+  place(1, R1, right); place(-1, L1, left);
+  const eye = rig.layout.joints[B.head].y;
+  rig.look(left > 0.3 || right > 0.3 ? new V3(loop.x, loop.y - eye + 0.4 * bend * s, Math.max(0.25, loop.z)).normalize() : new V3(0.03, !out && k > 0.8 ? 0.75 : -0.85, 0.8), 1);
 }
 
 /** Rehearsing the moves from the ground, hands in the air. */

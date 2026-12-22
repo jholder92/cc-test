@@ -72,11 +72,18 @@ export function lampsOf(st: GameState, H: number): Lamp[] {
   const nx = step(x0, x1), nz = step(z0, z1);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + ((i + 0.5) * (x1 - x0)) / nx, z = z0 + ((j + 0.5) * (z1 - z0)) / nz;
-    if (isOwned(st, Math.floor(x), Math.floor(z))) out.push({ x, y, z, power: 15 });
+    if (isOwned(st, Math.floor(x), Math.floor(z))) out.push({ x, y, z, power: 15, tight: 0.56 });
   }
   for (const w of st.walls) {
     const f = wallFrame(w), n = Math.max(1, Math.round(w.width / 3)), out0 = Math.max(0.6, f.maxZ) + 1.7;
     for (let i = 0; i < n; i++) { const p = wallLocalToWorld(f, ((i + 0.5) * w.width) / n, f.height + 0.9, out0); out.push({ x: p.x, y: Math.min(H - 0.3, p.y), z: p.z, power: 9 + f.height * 0.9 }); }
+  }
+  // a low warm light over every counter and table, so after dark the eye goes to where people gather
+  const cosy: Record<string, number> = { desk: 3.4, kiosk: 2.6, cafe_counter: 4, pizza_counter: 4, shop_counter: 3.2, table: 2.6, sofa: 2.8, beanbags: 2.6, cowork: 2.6, bookshelf: 2.2, lamp: 4.5 };
+  for (const o of st.objects) {
+    const p = cosy[o.type]; if (!p) continue;
+    const def = OBJ_BY_ID[o.type]; if (!def) continue;
+    const r = objWorldRect(o, def); out.push({ x: (r.x0 + r.x1) / 2, y: 2.5, z: (r.z0 + r.z1) / 2, power: p, tight: 0.25 });
   }
   return out;
 }

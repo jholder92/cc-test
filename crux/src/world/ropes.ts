@@ -2,6 +2,7 @@
 // sags when there's slack, snaps straight when it's loaded, slides round the
 // climber's body instead of through it, and lies against the wall. All ropes on
 // screen are drawn as one mesh that is rebuilt each frame.
+import { CLIP_IN, CLIP_OUT, onGate } from '../climbing/belayGate';
 import { Mesh, MeshBuilder, PBRMaterial, Vector3, VertexBuffer, VertexData, type InstancedMesh, type Scene, type ShadowGenerator } from '@babylonjs/core';
 import { V3, clamp, lerp, smooth } from '../util/math';
 import { wallFrame, wallNormal, wallPoint, type WallFrame } from '../climbing/wallFrame';
@@ -164,8 +165,8 @@ export class Ropes {
         // webbing from the drum: on the gate, in the hand, or on the belay loop
         const up = g.top;
         if (ph === 'approach' && !c.tied) continue;
-        const inHand = (ph === 'clipin' && k > 0.24 && k <= 0.6) || (ph === 'clipout' && k >= 0.4 && k < 0.76);
-        if ((ph === 'clipin' && k <= 0.24) || (ph === 'clipout' && k >= 0.76)) continue;
+        if (onGate(c)) continue;
+        const inHand = (ph === 'clipin' && k <= CLIP_IN.on) || (ph === 'clipout' && k >= CLIP_OUT.off);
         busy.add(r.id);
         const end = inHand ? v.palmWorld(1) : loop;
         const d = up.distTo(end);
