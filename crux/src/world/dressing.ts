@@ -39,9 +39,10 @@ export class Dressing {
     const add = (pb: PB, name: string, cast = true) => { if (!pb.parts.length) return null; const m = pb.build(name); m.material = joinery; m.parent = root; m.isPickable = false; m.receiveShadows = true; if (cast) this.shadow?.addShadowCaster(m); return m; };
 
     // ---------- on the floor
-    const all: Mesh[] = [];
-    for (const s of standing(st)) { const pb = new PB(this.scene); fitting(pb, s.kind, s.seed); const m = pb.build(s.kind); m.rotation.y = Math.atan2(s.nx, s.nz); m.position.set(s.x, 0.01, s.z); m.bakeCurrentTransformIntoVertices(); all.push(m); }
-    if (all.length) { const m = Mesh.MergeMeshes(all, true, true)!; m.name = 'kit'; m.material = joinery; m.parent = root; m.isPickable = false; m.receiveShadows = true; this.shadow?.addShadowCaster(m); }
+    // each piece goes with the wall behind it, so nothing is left standing when that wall is cut away
+    const kit = new Map<string, Mesh[]>();
+    for (const s of standing(st)) { const pb = new PB(this.scene); fitting(pb, s.kind, s.seed); const m = pb.build(s.kind); m.rotation.y = Math.atan2(s.nx, s.nz); m.position.set(s.x, 0.01, s.z); m.bakeCurrentTransformIntoVertices(); const k = `${-s.nx},${-s.nz}`; kit.set(k, [...(kit.get(k) ?? []), m]); }
+    for (const [k, all] of kit) { const m = Mesh.MergeMeshes(all, true, true)!, [nx, nz] = k.split(',').map(Number); this.groups.push({ nx, nz, m: [m] }); m.name = 'kit'; m.material = joinery; m.parent = root; m.isPickable = false; m.receiveShadows = true; this.shadow?.addShadowCaster(m); }
 
     // ---------- brass strips where one floor meets another
     const strips = new PB(this.scene), W = st.lot.w, floor = (x: number, z: number) => (isOwned(st, x, z) ? (st.zones[z * W + x] === 'none' ? 'concrete' : ZONE_BY_ID[st.zones[z * W + x] as keyof typeof ZONE_BY_ID]?.floor ?? 'concrete') : null);

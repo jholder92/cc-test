@@ -496,7 +496,8 @@ float gymStrand = 0.5;
     // keep the picture's detail but the brightness the light field gives at this very spot
     vec3 giK = clamp((giS + 0.02) / (giBase + 0.02), vec3(0.0), vec3(3.0));
     vec3 giPic = textureLod(giCube, giD, giRough * 5.5).rgb * giK;
-    giCoat = textureLod(giCube, giD, 0.6).rgb * giK;
+    // broad worn floors hold a soft gleam; glass and glaze stay sharp
+    giCoat = textureLod(giCube, giD, giFinish.y > 0.7 ? 3.0 : 0.6).rgb * giK;
 #ifndef GYMFOLK
     // people take the soft light field: a mirrored room reads as stripes on skin
     giS = mix(giPic, giS, smoothstep(0.75, 1.0, giRough));

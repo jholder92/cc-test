@@ -65,12 +65,40 @@ export class PB {
     m.setVerticesData(VertexBuffer.ColorKind, cols);
     // only timber shows the grain; fabric, metal and ceramics sit on one plain texel
     const timber = c[0] > c[1] && c[1] > c[2] && c[0] - c[2] > 0.15 && c[0] - c[2] < 0.46 && c[1] / c[0] > 0.68 && c[1] / c[0] < 0.89;
-    if (!timber) m.setVerticesData(VertexBuffer.UVKind, new Float32Array(n * 2).fill(0.37));
+    // (spread a hair's breadth, because a surface with no texture direction at all lights as speckle)
+    if (!timber) {
+      const nm = m.getVerticesData('normal')!, uv = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2], ax = Math.abs(nm[3 * i]), ay = Math.abs(nm[3 * i + 1]), az = Math.abs(nm[3 * i + 2]);
+        uv[2 * i] = 0.37 + 0.0002 * (ax > ay && ax > az ? z : x); uv[2 * i + 1] = 0.37 + 0.0002 * (ay >= ax && ay >= az ? z : y);
+      }
+      m.setVerticesData(VertexBuffer.UVKind, uv);
+    }
     this.parts.push(m);
     return m;
   }
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: C) {
     return this.col(softBox(this.scene, x0, y0, z0, x1, y1, z1), c);
+  }
+  /** upholstery: a box gone soft. `sq` runs from 1 (a ball) towards 0 (a brick). */
+  pillow(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: C, sq = 0.32) {
+    const U = 28, V = 14, p: number[] = [], nn: number[] = [], ix: number[] = [], uv: number[] = [];
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, a = (x1 - x0) / 2, b = (y1 - y0) / 2, d = (z1 - z0) / 2, w = (t: number, e: number) => Math.sign(t) * Math.pow(Math.abs(t), e);
+    for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) {
+      const v = -Math.PI / 2 + (Math.PI * j) / V, u = (Math.PI * 2 * i) / U, cv = Math.cos(v), sv = Math.sin(v), cu = Math.cos(u), su = Math.sin(u);
+      p.push(cx + a * w(cv, sq) * w(cu, sq), cy + b * w(sv, sq), cz + d * w(cv, sq) * w(su, sq));
+      const n = [w(cv, 2 - sq) * w(cu, 2 - sq) / a, w(sv, 2 - sq) / b, w(cv, 2 - sq) * w(su, 2 - sq) / d], l = Math.hypot(n[0], n[1], n[2]) || 1;
+      nn.push(n[0] / l, n[1] / l, n[2] / l); uv.push(0, 0);
+    }
+    for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const k = j * (U + 1) + i, q = k + U + 1; ix.push(k, k + 1, q, k + 1, q + 1, q); }
+    const m = new Mesh('p', this.scene), vd = new VertexData();
+    vd.positions = p; vd.normals = nn; vd.indices = ix; vd.uvs = uv; vd.applyToMesh(m);
+    return this.col(m, c);
+  }
+  /** a floor mat with some body to it: bound edge, rounded corners, a line of stitching */
+  mat(x0: number, z0: number, x1: number, z1: number, h: number, c: C, edge: C = [c[0] * 0.72, c[1] * 0.72, c[2] * 0.72], y = 0) {
+    const r = 0.07, ring = (k: number): [number, number][] => { const o: [number, number][] = []; for (const [x, z, a] of [[x1 - r, z1 - r, 0], [x0 + r, z1 - r, 1], [x0 + r, z0 + r, 2], [x1 - r, z0 + r, 3]]) for (let i = 0; i <= 4; i++) { const t = (a + i / 4) * Math.PI / 2; o.push([x + Math.cos(t) * (r - k), z + Math.sin(t) * (r - k)]); } return o; };
+    this.prism(ring(0), y, y + h * 0.82, edge); this.prism(ring(0.012), y + h * 0.82, y + h * 0.95, edge); this.prism(ring(0.035), y + h * 0.95, y + h, c);
   }
   cyl(cx: number, cz: number, y0: number, y1: number, r: number, c: C, tess = 14, rTop?: number) {
     const m = MeshBuilder.CreateCylinder('p', { height: y1 - y0, diameterBottom: r * 2, diameterTop: (rTop ?? r) * 2, tessellation: tess }, this.scene);
@@ -120,7 +148,7 @@ export class PB {
     const quad = (q: number[][], nx: number, ny: number, nz: number) => { const k = p.length / 3; for (const v of q) { p.push(...v); n.push(nx, ny, nz); uv.push(v[0] / 3, (v[1] + v[2]) / 2); } for (let j = 1; j < q.length - 1; j++) ix.push(k, k + j, k + j + 1); };
     o.forEach((a, i) => { const b = o[(i + 1) % o.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); quad([[a[0], y0, a[1]], [a[0], y1, a[1]], [b[0], y1, b[1]], [b[0], y0, b[1]]], -(b[1] - a[1]) / l, 0, (b[0] - a[0]) / l); });
     // caps are fanned, so keep outlines close to convex
-    quad(o.map((a) => [a[0], y1, a[1]]), 0, 1, 0);
+    quad(o.map((a) => [a[0], y1, a[1]]).reverse(), 0, 1, 0);
     const m = new Mesh('p', this.scene), d = new VertexData();
     d.positions = p; d.normals = n; d.indices = ix; d.uvs = uv; d.applyToMesh(m);
     return this.col(m, c);
@@ -276,6 +304,7 @@ function model(pb: PB, id: string) {
       pb.box(0.5, 0, 1.9, W - 0.05, 0.09, 1.915, STEEL); pb.box(0.5, 0.955, 1.9, W - 0.05, 1.0, 1.94, OAK);
       pb.box(1.0, 1.24, 1.5, 1.62, 1.62, 1.54, [0.17, 0.19, 0.22]); { const f = new PB(pb.scene), W0: C = [0.93, 0.95, 0.96]; f.flatPanel(-0.29, 1.265, 0, 0.58, 0.33, [0.16, 0.3, 0.36]); f.flatPanel(-0.29, 1.265, 0.002, 0.12, 0.33, [0.11, 0.21, 0.26]); for (let i = 0; i < 6; i++) { f.flatPanel(-0.145, 1.29 + i * 0.045, 0.003, 0.41 - (i % 3) * 0.05, 0.028, i % 2 ? [0.24, 0.43, 0.49] : [0.29, 0.5, 0.55]); f.flatPanel(-0.27, 1.3 + i * 0.045, 0.004, 0.08, 0.012, W0); }
         for (const m of f.parts) { m.rotation.y = Math.PI; m.position.set(1.31, 0, 1.496); m.bakeCurrentTransformIntoVertices(); pb.parts.push(m); } }
+      pb.box(1.015, 1.255, 1.539, 1.605, 1.605, 1.546, [0.8, 0.81, 0.8]); pb.prism([[1.25, 1.5462], [1.25, 1.548], [1.37, 1.548], [1.37, 1.5462]], 1.4, 1.46, BRAND);
       pb.box(1.08, 1.07, 1.24, 1.5, 1.085, 1.37, BLACK); for (let r = 0; r < 3; r++) pb.box(1.1, 1.085, 1.255 + r * 0.037, 1.48, 1.09, 1.283 + r * 0.037, STEEL); pb.oval(1.6, 1.08, 1.31, 0.06, 0.03, 0.1, BLACK);
       pb.box(2.05, 1.07, 1.75, 2.11, 1.2, 1.77, WHITE); pb.cyl(2.45, 1.75, 1.07, 1.17, 0.045, [0.35, 0.5, 0.48], 14); for (let i = 0; i < 4; i++) pb.strut(2.45 + (i - 1.5) * 0.012, 1.1, 1.75, 2.45 + (i - 1.5) * 0.04, 1.26, 1.75 + (i % 2) * 0.03, 0.008, [BRAND, TEAL, WHITE, [0.85, 0.7, 0.2] as C][i]);
  pb.box(1.27, 1.07, 1.46, 1.35, 1.3, 1.5, STEEL); pb.box(1.16, 1.07, 1.38, 1.46, 1.09, 1.58, STEEL);
@@ -430,11 +459,16 @@ function model(pb: PB, id: string) {
       for (const x of [0.16, 1.84]) { pb.cyl(x, 1, 0.42, 0.46, 0.17, WOOD, 14); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pb.box(x + a * 0.11 - 0.015, 0, 1 + b * 0.11 - 0.015, x + a * 0.11 + 0.015, 0.42, 1 + b * 0.11 + 0.015, OAK); }
       break;
     case 'sofa':
-      pb.box(0.05, 0.12, 0.08, W - 0.05, 0.42, 0.85, FABRIC_W);
-      pb.box(0.05, 0.42, 0.05, W - 0.05, 0.85, 0.28, FABRIC_W);
-      pb.box(0.0, 0.12, 0.05, 0.18, 0.62, 0.88, FABRIC_W); pb.box(W - 0.18, 0.12, 0.05, W, 0.62, 0.88, FABRIC_W);
-      for (let i = 0; i < 3; i++) pb.box(0.22 + i * 0.86, 0.42, 0.3, 1.04 + i * 0.86, 0.5, 0.82, [0.68, 0.42, 0.29]);
-      for (const [x, z] of [[0.1, 0.12], [W - 0.1, 0.12], [0.1, 0.8], [W - 0.1, 0.8]]) pb.cyl(x, z, 0, 0.12, 0.03, BLACK, 6);
+{
+      // three deep seats, plump backs, rolled arms and a couple of cushions someone has moved
+      const S: C = [0.7, 0.43, 0.3], n = Math.max(2, Math.round((W - 0.4) / 0.85)), w = (W - 0.4) / n;
+      pb.pillow(0.04, 0.13, 0.06, W - 0.04, 0.4, 0.9, FABRIC_W, 0.12);
+      pb.pillow(0.06, 0.2, 0.02, W - 0.06, 0.84, 0.26, FABRIC_W, 0.16);
+      for (const x of [0, W - 0.22]) { pb.pillow(x, 0.12, 0.03, x + 0.22, 0.6, 0.92, FABRIC_W, 0.2); pb.pillow(x - 0.015, 0.5, 0.02, x + 0.235, 0.66, 0.93, S, 0.4); }
+      for (let i = 0; i < n; i++) { const x = 0.2 + i * w; pb.pillow(x + 0.008, 0.35, 0.22, x + w - 0.008, 0.52, 0.91, S, 0.26); pb.pillow(x + 0.02, 0.48, 0.17, x + w - 0.02, 0.9, 0.4, S, 0.36); }
+      pb.pillow(0.27, 0.5, 0.36, 0.63, 0.84, 0.52, TEAL, 0.5); pb.pillow(W - 0.66, 0.5, 0.38, W - 0.3, 0.82, 0.54, [0.88, 0.68, 0.32], 0.5);
+      for (const [x, z] of [[0.12, 0.14], [W - 0.12, 0.14], [0.12, 0.82], [W - 0.12, 0.82]]) pb.cyl(x, z, 0, 0.15, 0.022, WOOD_D, 10, 0.034);
+      }
       break;
     case 'bleacher':
       // lowest row at the front, everyone facing out
@@ -487,7 +521,7 @@ function model(pb: PB, id: string) {
     }
     case 'pizza_counter': {
       // stone plinth with a clay dome oven on the left, chef's bench behind a tiled counter
-      const CLAY: C = [0.82, 0.58, 0.42], STONE: C = [0.72, 0.67, 0.6];
+      const CLAY: C = [0.82, 0.54, 0.4], STONE: C = [0.72, 0.67, 0.6];
       pb.box(0.08, 0, 0.06, 1.34, 0.92, 1.26, STONE); pb.box(0.04, 0.92, 0.03, 1.42, 1.0, 1.3, [0.82, 0.78, 0.71]);
       for (let r = 0; r < 5; r++) for (let i = 0; i < 6; i++) pb.box(0.09 + i * 0.21 + (r % 2) * 0.06, 0.05 + r * 0.175, 1.255, 0.27 + i * 0.21 + (r % 2) * 0.04, 0.2 + r * 0.175, 1.268, [0.66 + ((i * 3 + r) % 4) * 0.03, 0.6, 0.53]);
       pb.sphere(0.7, 1.0, 0.66, 0.6, CLAY, 0.92, 18);
@@ -524,7 +558,7 @@ function model(pb: PB, id: string) {
       for (const x of [0.32, 1.68]) pb.strut(x, 2.4, 0.585, x + (x < 1 ? -0.17 : 0.17), 2.75, 0.585, 0.07, BEAM);
       pb.box(0.36, 2.06, 0.615, 1.64, 2.36, 0.735, [0.83, 0.65, 0.43]); pb.box(0.36, 2.36, 0.615, 1.64, 2.4, 0.7, [0.76, 0.58, 0.38]);
       for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) pb.oval(0.5 + 0.25 * i, 2.115 + r * 0.09, 0.737, 0.19, 0.046, 0.02, OAK);
-      pb.box(0.24, 0, 0.72, 1.76, 0.02, 1.95, [0.24, 0.42, 0.47]);
+      pb.mat(0.24, 0.72, 1.76, 1.95, 0.05, [0.24, 0.42, 0.47]);
       pb.cyl(1.78, 0.32, 0, 0.3, 0.13, STEEL_L, 14, 0.15); pb.cyl(1.78, 0.32, 0.29, 0.3, 0.13, WHITE, 14);
       break;
     }
@@ -592,13 +626,13 @@ function model(pb: PB, id: string) {
         pb.box(x - 0.014, 2.27, 0.946, x + 0.014, 2.372, 0.954, [0.75, 0.32, 0.12]); pb.box(x - 0.02, 2.262, 0.938, x + 0.02, 2.29, 0.962, STEEL_L);
         pb.torus(x, 2.17, 0.95, 0.2, 0.029, [0.8, 0.6, 0.36]);
       }
-      pb.box(0.3, 0, 0.55, W - 0.3, 0.018, 1.75, [0.13, 0.14, 0.15]);
+      pb.mat(0.3, 0.5, W - 0.3, 1.75, 0.04, [0.2, 0.215, 0.235], [0.88, 0.45, 0.24]);
       break;
     }
     case 'weights': {
       const PAD = [0.15, 0.16, 0.19] as C, FR = [0.13, 0.14, 0.16] as C;
       // flat bench to sit on
-      pb.box(0.5, 0.37, 0.3, 0.8, 0.455, 1.32, PAD); pb.box(0.52, 0.34, 0.33, 0.78, 0.37, 1.29, WOOD);
+      pb.pillow(0.49, 0.365, 0.28, 0.81, 0.465, 1.34, PAD, 0.18); pb.box(0.52, 0.34, 0.33, 0.78, 0.37, 1.29, WOOD);
       for (const z of [0.42, 1.18]) { pb.box(0.615, 0.05, z - 0.03, 0.685, 0.35, z + 0.03, FR); pb.box(0.42, 0, z - 0.035, 0.88, 0.05, z + 0.035, FR); }
       pb.box(0.63, 0.11, 0.42, 0.67, 0.16, 1.18, FR);
       // two-tier dumbbell rack with hex dumbbells sitting in it
@@ -610,12 +644,13 @@ function model(pb: PB, id: string) {
         pb.spin(x, y, z, 0.014, 0.12, STEEL_L, 8); pb.spin(x, y, z + 0.122, k * 0.55, 0.004, i % 2 ? [0.72, 0.28, 0.1] : STEEL_L, 12);
       }
       for (const [x, z, r] of [[1.18, 0.24, 0.12], [1.17, 0.52, 0.105]]) pb.kettlebell(x, z, r);
-      pb.box(1.45, 0, 0.82, 2.95, 0.016, 1.95, [0.12, 0.13, 0.14]);
+      pb.mat(1.45, 0.82, 2.95, 1.95, 0.03, [0.2, 0.215, 0.235], [0.12, 0.13, 0.14]);
       break;
     }
     case 'stretch_mat':
-      pb.box(0.1, 0, 0.2, 0.9, 0.03, 1.8, [0.25, 0.45, 0.7]); pb.box(1.1, 0, 0.2, 1.9, 0.03, 1.8, [0.7, 0.3, 0.35]);
-      pb.cyl(1.0, 0.1, 0, 0.15, 0.075, [0.2, 0.2, 0.2], 10);
+      pb.mat(0.1, 0.2, 0.9, 1.8, 0.05, [0.29, 0.5, 0.52]); pb.mat(1.1, 0.2, 1.9, 1.8, 0.05, [0.8, 0.47, 0.33]);
+      // a spare one rolled up, a foam roller and a block
+      pb.bar(0.3, 1.0, 0.075, 0.09, 0.075, [0.88, 0.68, 0.32], 18); pb.bar(0.296, 1.004, 0.075, 0.09, 0.04, [0.7, 0.52, 0.24], 14); pb.bar(1.25, 1.62, 0.07, 0.09, 0.07, [0.2, 0.22, 0.25], 18); pb.box(1.7, 0, 0.04, 1.92, 0.09, 0.15, [0.8, 0.62, 0.42]);
       break;
     case 'yoga': {
       // cork floor edged in timber, five mats and the teacher's, blocks, bolsters and a barre
@@ -623,7 +658,7 @@ function model(pb: PB, id: string) {
       for (const z of [0.04, D - 0.1]) pb.box(0.04, 0, z, W - 0.04, 0.026, z + 0.06, [0.55, 0.4, 0.28]);
       for (const x of [0.04, W - 0.1]) pb.box(x, 0, 0.04, x + 0.06, 0.026, D - 0.04, [0.55, 0.4, 0.28]);
       const tone: C[] = [[0.3, 0.46, 0.48], [0.62, 0.42, 0.44], [0.4, 0.42, 0.58], [0.44, 0.52, 0.38], [0.72, 0.56, 0.36], [0.36, 0.34, 0.42]];
-      [[2.5, 0.75], [0.8, 2.1], [2.5, 2.1], [4.2, 2.1], [1.65, 3.3], [3.35, 3.3]].forEach(([x, z], i) => { pb.box(x - 0.7, 0.018, z - 0.3, x + 0.7, 0.026, z + 0.3, tone[i]); if (i) { pb.box(x + 0.46, 0.026, z + 0.36, x + 0.68, 0.1, z + 0.47, [0.8, 0.62, 0.42]); } });
+      [[2.5, 0.75], [0.8, 2.1], [2.5, 2.1], [4.2, 2.1], [1.65, 3.3], [3.35, 3.3]].forEach(([x, z], i) => { pb.mat(x - 0.7, z - 0.3, x + 0.7, z + 0.3, 0.026, tone[i], undefined, 0.018); if (i) { pb.box(x + 0.46, 0.026, z + 0.36, x + 0.68, 0.1, z + 0.47, [0.8, 0.62, 0.42]); } });
       for (let i = 0; i < 3; i++) pb.bar(0.25, 0.85, 0.12 + (i === 2 ? 0.17 : 0), 0.24 + (i % 2) * 0.22 + (i === 2 ? 0.11 : 0), 0.1, tone[(i * 2) % 6], 14);
       pb.box(W - 0.85, 0, 0.12, W - 0.2, 0.42, 0.46, WOOD); for (let i = 0; i < 4; i++) pb.bar(W - 0.8, W - 0.25, 0.49 + (i > 2 ? 0.1 : 0), 0.18 + (i % 3) * 0.11, 0.05, tone[i], 12);
       break;
@@ -833,7 +868,20 @@ const SIGNS: Record<string, [string, number, number, number, number, number, str
 };
 
 /** Lit faces: neon tubes and the aquarium. Drawn once, glowing, facing the front. */
-const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: number; draw: (c: CanvasRenderingContext2D, W: number, H: number) => void }> = {
+const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: number; yaw?: number; draw: (c: CanvasRenderingContext2D, W: number, H: number) => void }> = {
+  // light behind the cans
+  vending: { x: 0.41, y: 1.175, z: 0.7715, w: 0.58, h: 1.15, draw(c, W, H) {
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#fff6df'); g.addColorStop(0.25, '#cfe3e6'); g.addColorStop(1, '#6f9099'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 4; i++) { const y = H * (0.02 + i * 0.235), q = c.createLinearGradient(0, y, 0, y + H * 0.1); q.addColorStop(0, '#ffffffcc'); q.addColorStop(1, '#ffffff00'); c.fillStyle = q; c.fillRect(0, y, W, H * 0.1); }
+  } },
+  // the check-in screen, facing whoever is behind the counter
+  desk: { x: 1.31, y: 1.43, z: 1.492, w: 0.58, h: 0.33, yaw: 0, draw(c, W, H) {
+    const r = (x: number, y: number, w: number, h: number, k: string, q = 6) => { c.fillStyle = k; c.beginPath(); c.roundRect(x * W, y * H, w * W, h * H, q); c.fill(); };
+    r(0, 0, 1, 1, '#f1eee6', 0); r(0, 0, 0.2, 1, '#1f4a52', 0); r(0.2, 0, 0.8, 0.15, '#ffffff', 0); r(0.24, 0.05, 0.3, 0.05, '#c9c3b6');
+    for (let i = 0; i < 5; i++) r(0.03, 0.2 + i * 0.13, 0.14, 0.05, i === 1 ? '#f2994a' : '#4d7f86');
+    for (let i = 0; i < 3; i++) { r(0.24 + i * 0.25, 0.2, 0.22, 0.2, ['#f2994a', '#4fae9f', '#e6bf5a'][i], 10); r(0.26 + i * 0.25, 0.25, 0.1, 0.05, '#ffffffcc'); }
+    for (let i = 0; i < 4; i++) { r(0.24, 0.47 + i * 0.125, 0.72, 0.095, '#ffffff', 8); c.fillStyle = ['#d9795d', '#5b8fb0', '#7aa368', '#a77bb0'][i]; c.beginPath(); c.arc(0.275 * W, (0.518 + i * 0.125) * H, 0.032 * H, 0, 7); c.fill(); r(0.31, 0.5 + i * 0.125, 0.18 + (i % 2) * 0.07, 0.035, '#8b8578'); r(0.86, 0.495 + i * 0.125, 0.07, 0.045, i === 2 ? '#f2c14e' : '#6fbf8b'); }
+  } },
   neon: { x: 1.5, y: 1.58, z: 0.392, w: 2.7, h: 1.1, draw(c, W, H) {
     c.fillStyle = '#15161c'; c.fillRect(0, 0, W, H); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = c.lineCap = 'round';
     const tube = (path: () => void, hue: string) => { for (const [w, a] of [[34, 0.1], [20, 0.18], [11, 0.55]]) { c.globalAlpha = a; c.strokeStyle = hue; c.lineWidth = w; path(); } c.globalAlpha = 1; c.strokeStyle = '#fff4e4'; c.lineWidth = 4; path(); };
@@ -851,6 +899,7 @@ const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: num
     for (let i = 0; i < 11; i++) { const x = W * (0.1 + ((i * 29) % 80) / 100), y = H * (0.16 + ((i * 17) % 50) / 100), s = H * (0.045 + (i % 3) * 0.014), d = i % 2 ? 1 : -1, k = ['#ffb03a', '#ffe36b', '#ff7a59', '#e9f6ff'][i % 4]; c.fillStyle = k; c.beginPath(); c.ellipse(x, y, s * 1.5, s * 0.8, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(x - d * s * 1.2, y); c.lineTo(x - d * s * 2.3, y - s * 0.8); c.lineTo(x - d * s * 2.3, y + s * 0.8); c.fill(); if (i % 2) { c.fillStyle = '#fff'; c.fillRect(x - s * 0.2, y - s * 0.75, s * 0.35, s * 1.5); } blob(x + d * s * 0.9, y - s * 0.15, s * 0.16, '#111'); }
   } },
 };
+GLOWS.shop_counter = { ...GLOWS.desk, x: 0.63, y: 1.32, z: 1.221, w: 0.41, h: 0.25 };
 /** Props that aren't painted timber or plastic. */
 const SPECIAL: Record<string, { rough: number; metal: number }> = { gold_biner: { rough: 0.22, metal: 0.85 }, mirrorball: { rough: 0.16, metal: 0.8 } };
 
@@ -968,7 +1017,7 @@ export class PropRenderer {
         }
         const sg = SIGNS[o.type];
         if (sg && sg[0]) { const q = this.sign(o.type).createInstance('sign'); q.parent = m; q.position.set(sg[1], sg[2], sg[3]); q.rotation.y = Math.PI; q.isPickable = false; }
-        const gl = GLOWS[o.type]; if (gl) { const q = this.lit(o.type).createInstance('glow'); q.parent = m; q.position.set(gl.x, gl.y, gl.z); q.rotation.y = Math.PI; q.isPickable = false; }
+        const gl = GLOWS[o.type]; if (gl) { const q = this.lit(o.type).createInstance('glow'); q.parent = m; q.position.set(gl.x, gl.y, gl.z); q.rotation.y = gl.yaw ?? Math.PI; q.isPickable = false; }
         if (o.type === 'pizza_counter') {
           const g = MeshBuilder.CreateDisc('fire', { radius: 0.2, tessellation: 20, arc: 0.5, sideOrientation: Mesh.DOUBLESIDE }, this.scene);
           g.material = this.glowMat; g.parent = m; g.position.set(1.273, 1.01, 0.66); g.rotation.y = -Math.PI / 2; g.isPickable = false; this.glow.set(o.id, g);

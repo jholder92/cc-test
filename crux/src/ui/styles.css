@@ -404,3 +404,17 @@ tr.sel td { background: rgba(74,148,189,.1); }
 @media (max-width: 1250px) { .wants .wl { display: none; } }
 .logo { font-size: clamp(30px, 6vw, 50px); }
 @media (prefers-reduced-motion: reduce) { .aw, .tannoy { animation: none; } }
+
+/* ---------- title screen: pictures of the gyms themselves ---------- */
+.menu .backdrop { position: absolute; inset: 0 0 auto 0; height: 620px; background-size: cover; background-position: 50% 40%; -webkit-mask-image: linear-gradient(#000 20%, transparent); mask-image: linear-gradient(#000 20%, transparent); }
+.menu .backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(16,18,21,.88), rgba(16,18,21,.3) 70%), linear-gradient(rgba(16,18,21,.25), rgba(16,18,21,.7)); }
+.menu .wrap { position: relative; padding-top: 110px; }
+.menu .logo { text-shadow: 0 2px 18px rgba(0,0,0,.5); } .menu .wrap > .row .muted { color: #e4e8ec; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+.scard { padding: 0 18px 18px; overflow: hidden; background: #1c232b; box-shadow: 0 10px 28px rgba(0,0,0,.3); }
+.scard .pic { position: relative; margin: 0 -18px 6px; aspect-ratio: 15 / 7; overflow: hidden; background: #2b3540; }
+.scard .pic img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s ease; }
+.scard:hover:not(.locked) .pic img { transform: scale(1.05); }
+.scard .won { position: absolute; top: 10px; right: 10px; padding: 3px 9px; border-radius: 99px; background: rgba(16,20,25,.72); display: inline-flex; }
+.scard.locked { opacity: 1; } .scard.locked .pic img { filter: grayscale(.45) brightness(.78); } .scard.locked h3, .scard.locked p, .scard.locked .sub { opacity: .75; }
+.modalpic { width: 100%; aspect-ratio: 15 / 6; object-fit: cover; border-radius: 10px; display: block; margin-bottom: 4px; flex: none; }
+@media (max-width: 760px) { .menu .wrap { padding-top: calc(56px + env(safe-area-inset-top, 0px)); } .menu .backdrop { height: 420px; } .scard { padding: 0 16px 16px !important; } .scard .pic { margin: 0 -16px 6px; } }
