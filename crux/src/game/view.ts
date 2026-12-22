@@ -21,11 +21,13 @@ import { Ropes } from '../world/ropes';
 import { Effects } from '../world/fx';
 import { EventDressing } from '../world/eventDressing';
 import { Occasions } from '../world/occasions';
+import { Toys } from '../world/toys';
+import { theme } from '../sim/play';
 import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
 import { PropRenderer, clutter } from '../world/props';
 import { CharacterView } from '../character/characterView';
-import { friendAppearance, generateAppearance, guestAppearance, swimwear } from '../character/appearance';
+import { dressUp, hiVis, friendAppearance, generateAppearance, guestAppearance, swimwear } from '../character/appearance';
 import type { Sim } from '../sim/sim';
 import { GROUND_PHASES, type Agent } from '../sim/agentTypes';
 import type { ClimbSession } from '../sim/agentTypes';
@@ -72,7 +74,7 @@ export class GameView {
   private stockSeen = -1;
   ropes!: Ropes;
   fx!: Effects;
-  private dressing!: EventDressing; occasions!: Occasions;
+  private dressing!: EventDressing; occasions!: Occasions; toys!: Toys;
   private fxSeen = new Map<number, string>();
   private partySeen = new WeakMap<object, number>();
   /** soft contact shadow under every grounded person (one thin-instanced draw) */
@@ -118,6 +120,7 @@ export class GameView {
     this.fx = new Effects(scene);
     this.heat = new HeatMap(scene); this.falling = new Falling(scene); this.leak = new LeakView(scene, this.rig.shadow);
     this.dressing = new EventDressing(scene, this.mats, this.rig.shadow);
+    this.toys = new Toys(scene, this.mats, this.rig.shadow, (x, y, z) => this.fx.puff(x, y, z, 4, 0.12, 0.5));
     this.occasions = new Occasions(scene, this.mats, this.rig.shadow, (x, y, z) => this.fx.puff(x, y, z, 3, 0.25, 0.7));
     this.walls.brandFor = (id) => wallBrands(this.sim.st).get(id) ?? null;
     this.walls.onHit = (kind, x, y, z, k) => { if (kind === 'pool') this.fx.splash(x, y, z, k); else if (kind === 'pit') this.fx.puff(x, y + 0.2, z, 10, 0.8, 0.4); };
@@ -143,7 +146,7 @@ export class GameView {
     this.sim = sim;
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
-    this.dressing?.dispose(); this.occasions?.reset();
+    this.dressing?.dispose(); this.occasions?.reset(); this.toys?.reset();
     this.layoutSeen = -1; this.routeSeen = -1; this.litSeen = ''; this.props.reset(); this.walls.reset(); this.building.dressing.reset();
     const st = sim.st;
     this.measure();
@@ -237,6 +240,7 @@ export class GameView {
     this.updateRopes(step);
     this.updateEffects(step);
     this.occasions.step(step, sim);
+    this.toys.step(step, sim, { ...this.home, h: this.building.height - 0.35 });
     this.dressing.update(sim, step, (id) => { const v = this.views.get(id); return v && v.root.isEnabled() ? v.pelvisWorld(new V3()) : null; });
     this.updateGhost();
     this.updateSelection();
@@ -350,6 +354,9 @@ export class GameView {
       const p = ai.person;
       ap = p.friend ? friendAppearance(p.friend, outdoors(a)) : generateAppearance(p.appearanceSeed, { female: p.female, age: p.age });
     }
+    const day = a.kind === 'customer' && !a.guest && !ai.person?.friend ? theme(sim.st) : undefined;
+    if (day) ap = dressUp(ap, day, ai.person?.age ?? 30);
+    if (ai.visit?.trip && (ai.person?.age ?? 99) < 13) ap = hiVis(ap);
     if (a.swim) ap = swimwear(ap);
     const v = new CharacterView(this.rig.scene, ap, a.id, this.rig.shadow);
     v.swim = !!a.swim; v.outdoors = outdoors(a);
@@ -365,8 +372,8 @@ export class GameView {
     const st = this.sim.st, spots: { x: number; y: number; z: number; yaw: number; k: number }[] = [];
     for (const w of st.walls) {
       const f = wallFrame(w); if (f.matH < 0.1 || f.def.landing) continue;
-      for (const [i, u] of [0.7, w.width - 0.7].entries()) {
-        const p = wallBase(f, u, new V3(), f.pl.d - f.baseZ - 0.55);
+      for (const [i, u] of [1, w.width - 1].entries()) {
+        const p = wallBase(f, u, new V3(), f.pl.d - f.baseZ - 0.78);
         // corners shared with another wall's mat stay clear
         if (st.walls.some((o) => { if (o === w) return false; const r = wallWorldRect(o); return p.x > r.x0 - 0.8 && p.x < r.x1 + 0.8 && p.z > r.z0 - 0.8 && p.z < r.z1 + 0.8; })) continue;
         spots.push({ x: p.x, y: f.matH, z: p.z, yaw: w.id * 1.7 + i * 2.1, k: (w.id * 7 + i * 3) % 60 });
@@ -546,6 +553,20 @@ export class GameView {
     const sp = Vector3.Project(new Vector3(x, y, z), Matrix.Identity(), scene.getTransformMatrix(), vp);
     const scale = eng.getRenderWidth() / (eng.getRenderingCanvas()!.clientWidth || 1);
     return { x: sp.x / scale, y: sp.y / scale, visible: sp.z > 0 && sp.z < 1 };
+  }
+
+  /** Take a picture of something without disturbing the player's own view. */
+  photo(s: { x: number; y: number; z: number; d: number }, w = 480, h = 300): string {
+    const c = this.cam.cam, was = { t: c.target.clone(), r: c.radius, a: c.alpha, b: c.beta }, sel = this.selection, hover = this.hover; this.selection = null; this.hover = null;
+    c.target.set(s.x, s.y, s.z); c.radius = s.d; c.beta = 1.12;
+    // stand on the inside of the room, looking at them
+    const H = this.home; c.alpha = Math.atan2((H.z0 + H.z1) / 2 - s.z, (H.x0 + H.x1) / 2 - s.x) + 0.35; const out = this.shoot(w, h);
+    c.target.copyFrom(was.t); c.radius = was.r; c.alpha = was.a; c.beta = was.b; this.selection = sel; this.hover = hover; this.rig.scene.render(); return out;
+  }
+  /** The view as it is now, as a small picture. */
+  shoot(w = 480, h = 300): string {
+    this.rig.scene.render(); const src = this.engine.getRenderingCanvas()!, k = document.createElement('canvas'); k.width = w; k.height = h;
+    const r = Math.max(w / src.width, h / src.height), dw = src.width * r, dh = src.height * r; k.getContext('2d')!.drawImage(src, (w - dw) / 2, (h - dh) / 2, dw, dh); return k.toDataURL('image/jpeg', 0.82);
   }
 
   followAgent(id: number) {

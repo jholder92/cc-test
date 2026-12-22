@@ -38,6 +38,8 @@ export interface Appearance {
   frames?: 'wire' | 'bold';
   smile?: 'open' | 'wide';
   wristband?: RGB; watch?: boolean;
+  /** a pom-pom on the beanie */
+  bobble?: RGB;
 }
 
 const SWIM = [0x1f6f78, 0xc8553d, 0x2b3a67, 0x3f7d58, 0x8a3b5c, 0xe0a030];
@@ -147,6 +149,18 @@ export function guestAppearance(look: 'honnold' | 'midtbo' | 'caldwell'): Appear
   if (look === 'midtbo') return { ...common, seed: 9, body: body(1.76, 1, 0.3, 1.02, 1.1), skin: hex(0xe6b894), hair: hex(0xc79a5a), hairStyle: 'short', facialHair: 'stubble', top: 'tank', topColor: hex(0x2c3138), bottom: 'shorts', bottomColor: hex(0x3f6f78), climbShoe: hex(0x2f80ed), chalkBag: hex(0xc7653b) };
   return { ...common, seed: 25, body: body(1.78, 0.62, 0.22, 1.01, 1.03), skin: hex(0xdfae8a), hair: hex(0x8c6640), hairStyle: 'crop', facialHair: 'stubble', top: 'longsleeve', topColor: hex(0x3f6d8f), bottom: 'climbpants', bottomColor: hex(0x7d6a4c), climbShoe: hex(0xd0563a), chalkBag: hex(0x46523a) };
 }
+
+const NEON = [0xe8f03c, 0xff5fa8, 0x35e0c8, 0xff8a2a, 0x7cf04a, 0xb06bff].map(hex);
+const WOOL = [0xd8453a, 0x2f8f96, 0xf0b13a, 0x3f6fb5, 0x6a9a48, 0xe9e2d2].map(hex);
+/** Neon day, moustache day, bobble hat day. */
+export function dressUp(ap: Appearance, day: 'neon' | 'tash' | 'hats', age: number): Appearance {
+  const n = Math.abs(ap.seed), pick = <T,>(l: T[], k: number) => l[(n + k * 7) % l.length];
+  if (day === 'neon') return { ...ap, exact: true, topColor: pick(NEON, 0), topAccent: pick(NEON, 2), bottomColor: n % 3 ? pick(NEON, 3) : hex(0x23262d), headwear: ap.hairStyle === 'bald' || n % 4 ? 'headband' : ap.headwear, headwearColor: pick(NEON, 1), wristband: pick(NEON, 4) };
+  if (day === 'tash') return age < 16 ? ap : { ...ap, facialHair: 'moustache' };
+  return { ...ap, headwear: 'beanie', headwearColor: pick(WOOL, 1), bobble: pick(WOOL, 2) };
+}
+/** A school group in bright tabards, so nobody gets left behind. */
+export const hiVis = (ap: Appearance): Appearance => ({ ...ap, exact: true, top: 'tee', topColor: hex(0xd9ef2e), topAccent: hex(0xf2f2ee) });
 
 export type FriendLook = 'puffer' | 'flight';
 /** Two good friends of the gym. They keep their jackets on until it is time to climb. */

@@ -1,5 +1,6 @@
 // Behaviour coroutines for customers, staff, classes and events. Each agent
 // runs a generator; `yield` hands control back for one simulation step.
+import { PUT_DOWN, buzzing, shoutPaid, stoke } from './play';
 import { panAt } from './friends';
 import { onJoin, onTop } from './pace';
 import { dressAgain, spa } from './spa';
@@ -232,7 +233,8 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
     yield* warmUp(sim, a, v);
     // ---------- main session loop
     let guard = 0;
-    while (guard++ < 60) {
+    (ai as any).free = true;
+    while (guard++ < 60) try {
       if (ai.leaving || sim.st.minute > v.arriveMin + v.budget || sim.st.minute > DAY_CLOSE - 12) break;
       if (v.energy < 0.12) { thought(a, v, 'That was a solid session.'); break; }
       v.thirst += 0.06; v.bladder += 0.05; v.hunger += sponsoredBy(sim.st, 'cliffedge') ? 0.028 : 0.04;
@@ -250,7 +252,8 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
       const choice = chooseActivity(sim, a, p, v);
       switch (choice) {
         case 'climb': {
-          const pick = chooseRoute(sim, a, p, v);
+          const to = v.nudge; v.nudge = undefined;
+          const pick = (to !== undefined ? chooseRoute(sim, a, p, v, to) : null) ?? chooseRoute(sim, a, p, v);
           if (!pick) { yield* rest(sim, a, v, 8); break; }
           const hard = pick.r.grade - p.ability > -0.4 && !(pick.r as any)._sentBy?.includes(p.id);
           if ((yield* climbRoute(sim, a, p, v, pick.w, pick.r)) && hard && p.age > 8 && sim.hasService('bell') && sim.rng.chance(0.55)) { v.ring = pick.r.name; yield* ringBell(sim, a, v); }
@@ -269,7 +272,8 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
         case 'extra': yield* extra(sim, a, p, v); break;
         case 'watch': yield* watchClimbing(sim, a, v); break;
       }
-    }
+    } catch (e) { if (e !== PUT_DOWN) throw e; yield* act(sim, a, 'idle', 1.6, { task: 'Wondering how they got here' }); }
+    (ai as any).free = false;
   }
   // ---------- wind down
   if (!ai.leaving && v.classId === undefined && p.age > 17 && sim.st.minute > 12 * 60 && sim.hasService('taps') && sim.rng.chance(0.2 + p.social * 0.4) && (yield* pint(sim, a, p, v))) { yield* mingle(sim, a, v); if (a.carry === 'cup') a.carry = 'none'; }
@@ -457,6 +461,7 @@ function* play(sim: Sim, a: Agent, v: Visit): G {
 }
 
 function chooseActivity(sim: Sim, a: Agent, p: Person, v: Visit) {
+  if (v.nudge !== undefined) return 'climb';
   const opts: string[] = [], w: number[] = [];
   const add = (k: string, x: number) => { if (x > 0) { opts.push(k); w.push(x); } };
   const ai = a.ai as AgentAI;
@@ -684,6 +689,8 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   else if (auto && !opts.noRitual) yield* phase('approach', 2.4);
   ai.task = `Climbing ${r.name}`;
   const fatigue0 = 1 - v.energy;
+  // a shout from the floor can save them: not in competitions, and not on a training board
+  const cheerable = !opts.comp && !opts.sure && !v.event && tempo > 0.6 && def.discipline !== 'training';
   const maxAtt = opts.maxAttempts ?? (def.style === 'rungs' ? 3 : undefined) ?? (p.patience > 0.6 ? 3 : 2);
   let sent = false;
   let falls = 0;
@@ -697,7 +704,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     session.attempt = attempt;
     ai.task = def.style === 'rungs' ? 'Campusing' : def.style === 'spray' ? 'On the spray wall' : def.style === 'board' ? `Board problem: ${r.name}` : `Climbing ${r.name}`;
     session.step = 0; session.failAt = -1; session.reverse = false; session.topped = false;
-    session.clips = 0;
+    session.clips = 0; session.shaky = false; session.shouted = false;
     if (!roped) yield* phase('approach', attempt === 0 ? sim.rng.range(1.8, 3.4) : 1);
     yield* phase('mount', 0.9);
     let fell = false;
@@ -705,7 +712,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     // decide failure point
     for (let i = 0; i < r.beta.length; i++) {
       const st = r.beta[i];
-      const pS = moveSuccessChance(p.ability + (attempt * 0.25), r, !!st.crux, fatigue0 + i / Math.max(8, r.beta.length) * 0.25, w.condition);
+      const pS = moveSuccessChance(p.ability + attempt * 0.25 + (buzzing(sim) ? 0.7 : 0), r, !!st.crux, fatigue0 + i / Math.max(8, r.beta.length) * 0.25, w.condition);
       if (!opts.sure && sim.rng.next() > pS) { session.failAt = i; break; }
     }
     // leaders are careful until the rope is through a couple of draws
@@ -713,12 +720,16 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     while (session.step < r.beta.length) {
       const st = r.beta[session.step];
       const thinking = def.style === 'rungs' ? 0.12 : st.crux ? sim.rng.range(0.6, 1.8) : sim.rng.range(0.15, 0.7) * (margin < 1 ? 1.6 : 1);
-      session.phase = 'pause'; session.t = 0; session.dur = thinking * (tempo < 0.6 ? 0.1 : 1);
-      while (session.t < session.dur) yield;
+      // about to come off: they hang on for a moment first, legs going like a sewing machine
+      const wobbly = cheerable && session.failAt === session.step && session.step > 1 && !session.shouted;
+      if (wobbly) session.shaky = true;
+      session.phase = 'pause'; session.t = 0; session.dur = thinking * (tempo < 0.6 ? 0.1 : 1) + (wobbly ? 3.6 : 0);
+      while (session.t < session.dur && !(wobbly && session.shouted)) yield;
+      session.shaky = false;
       session.phase = 'move'; session.t = 0; session.dur = def.style === 'rungs' ? sim.rng.range(0.66, 0.8) : (st.dyn ? 0.85 : clamp(1.3 - margin * 0.045, 0.85, 1.65)) * sim.rng.range(0.9, 1.15) * tempo;
       if (session.failAt === session.step) {
         while (session.t < session.dur * 0.85) yield;
-        fell = true; break;
+        fell = true; session.shaky = false; break;
       }
       while (session.t < session.dur) yield;
       if (def.style === 'ice') sim.sound('ice', a.x, a.z);
@@ -806,6 +817,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     if ((r as any)._sentBy.length > 400) (r as any)._sentBy.splice(0, 200);
     const hard = r.grade - p.ability;
     onTop(sim, a, p, r, firstSend ? hard : 0);
+    stoke(sim, firstSend && hard > 0.5 ? 0.09 : 0.028); if (session.shouted) shoutPaid(sim, a, p);
     sat(v, 'fun', hard > 0.5 ? 0.05 : 0.025);
     if (hard > 0.5) { thought(a, v, `Finally sent ${r.name}!`, 'happy'); p.ability = clamp(p.ability + 0.04 * (p.potential > p.ability ? 1 : 0.2), 0, 17); }
     a.bubble = 'happy'; a.bubbleT = 2.5;
@@ -1386,8 +1398,8 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
     if (s.shift === 'early' && hour > 15) break;
     if (s.shift === 'late' && hour < 14.5) { yield* act(sim, a, 'idle', 5); continue; }
     if (s.fatigue > 0.85 || (s.fatigue > 0.6 && sim.rng.chance(0.02))) { yield* staffBreak(sim, a); continue; }
-    const before = sim.time;
-    switch (s.role) {
+    const before = sim.time; (ai as any).free = true;
+    try { switch (s.role) {
       case 'reception': yield* counterShift(sim, a, 'checkin', 'deskStaff'); break;
       case 'cafe': yield* counterShift(sim, a, 'coffee', 'barista'); break;
       case 'chef': yield* counterShift(sim, a, 'pizza', 'pizza'); break;
@@ -1401,7 +1413,8 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
       case 'maintenance': yield* maintenanceWork(sim, a); break;
       case 'instructor': case 'coach': yield* instructorWork(sim, a); break;
       case 'manager': yield* managerWork(sim, a); break;
-    }
+    } } catch (e) { if (e !== PUT_DOWN) throw e; yield* act(sim, a, 'idle', 1.2, { task: 'Getting their bearings' }); }
+    (ai as any).free = false;
     const worked = sim.time - before;
     s.fatigue = clamp(s.fatigue + worked * 0.0009 * (1.3 - s.speed * 0.5) * (s.traits.includes('laidback') ? 0.8 : 1), 0, 1);
     if (worked < 0.5) yield* act(sim, a, 'idle', 2);

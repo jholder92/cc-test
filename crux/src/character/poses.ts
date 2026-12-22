@@ -72,6 +72,19 @@ export function relaxedArms(rig: Rig, c: PoseCtx, amt = 1) {
   armFK(rig, 1, -0.05 + noise1(c.time * 0.3, n + 5) * 0.04 * amt, 0.08, 0.18 + noise1(c.time * 0.2, n + 6) * 0.06);
 }
 
+/** Picked up by the back of the shirt: arms out, feet treading air. */
+export function poseDangle(rig: Rig, c: PoseCtx, side: number, fwd: number) {
+  const s = rig.layout.scaleY, k = c.time * 5.2 + c.seed;
+  stand(rig, c, { sway: 0, lean: 0.1 - clamp(fwd, -0.35, 0.35) * 0.5 });
+  for (const d of [-1, 1]) {
+    const w = Math.sin(k + (d > 0 ? Math.PI : 0));
+    tv.set(d * 0.1 * s - side * 0.5 * s, (0.17 + w * 0.05) * s, (0.02 + w * 0.17) * s - fwd * 0.55 * s);
+    rig.legIK(d, tv, new V3(d * 0.2, 0, 1), new V3(d * 0.2, -0.55, 0.8).normalize());
+    armFK(rig, d, -0.25 + Math.sin(k * 0.7 + d) * 0.22, 1.15 + Math.sin(k * 0.9 + d * 2) * 0.16 + side * d * 0.4, 0.4 + w * 0.18);
+  }
+  lookAt(rig, { ...c, look: null }, 0.9, new V3(Math.sin(c.time * 1.1) * 0.6, -0.55, 1));
+}
+
 export function lookAt(rig: Rig, c: PoseCtx, weight = 1, fallback?: V3) {
   const head = rig.joint(B.head);
   let dir: V3;

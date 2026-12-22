@@ -1,5 +1,7 @@
 // Day cycle: demand & arrivals, staff shifts, classes and events, and the
 // end-of-day close (economy, memberships, reputation, progression).
+import { planSurprise } from './play';
+import { VISIT_CHANCE, friendVisits } from './friends';
 import type { Sim, Visit, ClassRT } from './sim';
 import type { Person, GameState } from './types';
 import { DAY_OPEN, DAY_CLOSE } from './types';
@@ -92,13 +94,9 @@ export function scheduleArrivals(sim: Sim, from: number) {
     if (m < 0) continue;
     out.push({ minute: m, people: [{ p, visit: newVisit(sim, p, m) }] });
   }
-  // your two friends: first through the door on day one, and most days after that
-  const pals = st.people.filter((p) => p.friend);
-  if (pals.length && (st.day < 2 || (town(st).lamb ?? -1) >= st.day || st.flags.friends1 === 1 || rng.chance(0.85))) {
-    const m = st.day === 0 ? from + 3 : st.day === 1 ? Math.max(from, 15.6 * 60) : Math.max(from + 5, Math.min(DAY_CLOSE - 210, sampleMinute(rng, st.day, from)));
-    if (m < DAY_CLOSE - 60) st.flags.friends1 = 2;
-    if (m < DAY_CLOSE - 60) out.push({ minute: m, people: pals.map((p) => ({ p, visit: newVisit(sim, p, m, { budget: 230 }) })) });
-  }
+  // your two friends drop in when they feel like it: sometimes together, sometimes not, often not at all
+  const lamb = (town(st).lamb ?? -1) >= st.day, k = VISIT_CHANCE[friendVisits()], first = rng.chance(k), pals = st.people.filter((p) => p.friend && ((lamb && p.friend === 'puffer') || (first ? rng.chance(0.65) : false)));
+  if (pals.length) { const m = lamb ? from + 5 : Math.max(from + 5, Math.min(DAY_CLOSE - 210, sampleMinute(rng, st.day, from))); if (m < DAY_CLOSE - 60) out.push({ minute: m, people: pals.map((p) => ({ p, visit: newVisit(sim, p, m, { budget: 230 }) })) }); }
   // casual visitors (returning or new), in groups
   const opening = st.day === 0 && from < 9 * 60; // the first morning draws a small crowd
   let n = Math.round(dm.casual * frac * rng.range(0.85, 1.15) * (opening ? 1.25 : 1));
@@ -188,7 +186,7 @@ export function startDay(sim: Sim, resume: boolean) {
     if (sim.agents.some((a) => a.staffId === s.id)) continue;
     sim.spawnStaff(s);
   }
-  if (!resume || st.flags.planned !== st.day) { st.flags.planned = st.day; planDay(sim); }
+  if (!resume || st.flags.planned !== st.day) { st.flags.planned = st.day; planDay(sim); planSurprise(sim); }
   sim.arrivals = scheduleArrivals(sim, Math.max(DAY_OPEN, st.minute));
   // a party that was here when the game was saved comes back through the door
   const ch = town(st).challenge; if (resume && ch?.status === 'running') { ch.status = 'booked'; ch.done = 0; ch.minute = st.minute + 2; }

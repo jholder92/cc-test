@@ -1,13 +1,15 @@
 // Small, silly things that happen to people who run climbing gyms. Each one is a decision with
 // a price or a pay-off; none of them can sink you.
-import { friend, friendName } from './friends';
+import { buzz, snap } from './play';
+import { friend, friendAgent, friendName } from './friends';
 import { entrancePoints } from './layout';
 import type { Sim } from './sim';
 import type { Dilemma } from './types';
 import { BRAND_BY_ID, NEWS } from '../content/brands';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
-import { giveClips, post, town } from './town';
+import { wallBase, wallFrame } from '../climbing/wallFrame';
+import { announce, giveClips, post, town } from './town';
 import { dropSponsor, sponsoredBy, sponsors } from './sponsors';
 import { clamp } from '../util/math';
 
@@ -25,7 +27,81 @@ const gbp = (n: number) => `£${n.toLocaleString()}`;
 
 export const HAPPENINGS: Happening[] = [
   {
-    id: 'lamb', weight: (s) => (friend(s.st, 'puffer') && !((town(s.st).lamb ?? -1) >= s.st.day) ? 1 : 0),
+    id: 'cat', weight: (s) => (!town(s.st).cat && s.st.walls.length ? 1.1 : 0),
+    make: () => ({ title: 'A cat has moved in', body: 'It walked past reception, chose the warmest mat in the building and went to sleep. It has a chalky nose and no collar, and nobody has the heart to move it.', options: [
+      { label: 'Keep it, and call it Smear', effect: 'Smear', detail: '£40 for a bed it won’t use. Click it for a purr.' },
+      { label: 'Keep it, and call it Jug', effect: 'Jug', detail: '£40 for a bed it won’t use. Click it for a purr.' },
+      { label: 'Find out where it lives', effect: 'home', detail: '+£60 from a very relieved neighbour' },
+    ] }),
+    answer: (s, how) => {
+      if (how === 'home') { s.income('Events', 60); rep(s, 0.02); s.notify('good', 'The cat is home', 'It lives four doors down and is called Kevin.'); return; }
+      s.expense('Stock', 40); town(s.st).cat = { name: how, since: s.st.day }; mod(s, 'cat', 'The gym cat', 6, 1.08);
+      s.notify('good', `${how} works here now`, 'Mostly asleep on the mats. Click for a purr whenever you see it.');
+      post(s, { who: 'Front desk', text: `Please stop asking ${how} about membership. ${how} is a cat.`, tone: 1, likes: 340 });
+    },
+  },
+  {
+    id: 'mystery', weight: (s) => (s.st.walls.length ? 1 : 0),
+    make: () => ({ title: 'A crate nobody ordered', body: 'It’s heavy, it rattles, and the label just says “CLIMBING, PROBABLY”. The driver has already gone.', options: [
+      { label: 'Open it', effect: 'open', detail: 'Could be anything' },
+      { label: 'Raffle it unopened', effect: 'raffle', detail: '+£180, and everybody buys a ticket' },
+      { label: 'Send it back', effect: 'back', detail: 'Free, and a bit sensible' },
+    ] }),
+    answer: (s, how) => {
+      if (how === 'back') { s.notify('info', 'The crate went back', 'You’ll always wonder.'); return; }
+      if (how === 'raffle') { s.income('Events', 180); buzz(s.st).v = Math.min(0.95, buzz(s.st).v + 0.2); s.notify('good', 'Raffle winner: a crate', 'They opened it in the car park. It was full of smaller crates.'); return; }
+      const got = s.rng.weighted(['gold', 'holds', 'ducks', 'socks'], [1, 1.4, 1, 1]);
+      if (got === 'gold') { giveClips(s, 2); s.notify('milestone', 'Two gold carabiners!', 'And a note that says “sorry for the wait”. No idea.'); }
+      else if (got === 'holds') { s.income('Holds & setting', 420); s.notify('good', 'A crate of brand new holds', 'Worth about £420 off your next few sets. Your setter has gone quiet with joy.'); }
+      else if (got === 'ducks') { for (const p of s.agents) if (!p.climb) { p.bubble = 'happy'; p.bubbleT = 6; } buzz(s.st).v = Math.min(0.95, buzz(s.st).v + 0.35); mod(s, 'ducks', 'The rubber ducks', 3, 1.06); s.notify('good', 'Four hundred rubber ducks', 'They’re everywhere now. It has done wonders for the mood.'); }
+      else { s.income('Shop', 140); s.notify('good', 'Ninety odd socks', 'Not one pair. You sold them as “approach socks” and made £140.'); }
+    },
+  },
+  {
+    id: 'dare', weight: (s) => (s.agents.some((a) => a.kind === 'customer') ? 1 : 0),
+    make: (s) => { const a = s.rng.pick(s.agents.filter((q) => q.kind === 'customer')), p = s.persons.get(a.personId), kid = !p || p.age < 18, n = kid ? 'One of your regulars' : p.name; return { title: `${n} has made a bet`, body: `${n} has told everybody they can climb your hardest route in socks. There’s a crowd, a hat full of coins, and somebody doing commentary.`, data: { n }, options: [
+      { label: 'Put £50 on them', effect: 'bet', detail: 'Win £200, or lose £50' },
+      { label: 'Hold the hat', effect: 'hat', detail: '+£30, and no hard feelings' },
+      { label: 'Shoes on, please', effect: 'no', detail: 'Free. Your insurer would be proud.' },
+    ] }; },
+    answer: (s, how, d) => {
+      if (how === 'no') { s.notify('info', 'Shoes stayed on', `${d.n} says they’d definitely have done it.`); return; }
+      const won = s.rng.chance(0.42); buzz(s.st).v = Math.min(0.95, buzz(s.st).v + (won ? 0.45 : 0.25)); s.sound('crowd', 0, 0);
+      if (how === 'hat') s.income('Events', 30); else if (won) s.income('Events', 200); else s.expense('Events', 50);
+      s.notify(won ? 'milestone' : 'good', won ? 'They did it. In socks.' : 'One sock is still on the wall', won ? `${d.n} is being carried around the mats.` : `${d.n} fell off at the third move and bowed.`);
+    },
+  },
+  {
+    id: 'proposal', weight: (s) => (s.st.walls.length && s.agents.filter((a) => a.kind === 'customer').length > 3 ? 0.8 : 0),
+    make: () => ({ title: 'Somebody has a ring in their chalk bag', body: 'They met here, on the easy slab, and they’d like to propose at the top of it. They’re so nervous they’ve chalked their elbows.', options: [
+      { label: 'Do it properly', effect: 'big', detail: '£90 for a banner, flowers and confetti' },
+      { label: 'Clear the wall and keep quiet', effect: 'small', detail: 'Free, and very sweet' },
+    ] }),
+    answer: (s, how) => {
+      const w = s.rng.pick(s.st.walls), f = wallFrame(w), b = wallBase(f, w.width / 2, undefined, 1);
+      if (how === 'big') s.expense('Events', 90); rep(s, how === 'big' ? 0.07 : 0.04); buzz(s.st).v = Math.min(0.95, buzz(s.st).v + (how === 'big' ? 0.4 : 0.25));
+      for (const p of s.agents) if (!p.climb) { p.bubble = 'love'; p.bubbleT = 7; }
+      s.party = { x: b.x, z: b.z, n: (s.party?.n ?? 0) + 1 }; s.sound('crowd', b.x, b.z); snap(s, 'They said yes', b.x, 1.4, b.z, 8);
+      s.notify('milestone', 'They said yes!', how === 'big' ? 'Then they both cried, then the setter cried, and now there’s confetti in the holds.' : 'You heard it from reception. So did next door.', { x: b.x, z: b.z });
+      post(s, { who: 'Newly engaged', text: 'Met on a slab. Got engaged on the same slab. Still can’t do the last move.', tone: 1, likes: 611 });
+    },
+  },
+  {
+    id: 'tannoy', weight: (s) => (s.agents.some((a) => (s.persons.get(a.personId)?.age ?? 99) < 13) ? 1 : 0.25),
+    make: () => ({ title: 'A child has found the microphone', body: 'They’re seven, they’re behind the front desk, and they’ve been reading out the names of dinosaurs for four minutes. It’s quite good.', options: [
+      { label: 'Let them finish', effect: 'on', detail: 'Free. They’ve only got to the letter D.' },
+      { label: 'Hire them for the afternoon', effect: 'job', detail: '£20 in ice lollies' },
+      { label: 'Gently take it back', effect: 'off', detail: 'Free' },
+    ] }),
+    answer: (s, how) => {
+      if (how === 'off') { s.notify('info', 'Normal service has resumed', 'There were some boos, mostly from adults.'); return; }
+      if (how === 'job') s.expense('Stock', 20); const d = s.rng.pick(['diplodocus', 'triceratops', 'ankylosaurus', 'parasaurolophus', 'iguanodon']);
+      announce(s, `Would the ${d} please come to reception. That is all.`); buzz(s.st).v = Math.min(0.95, buzz(s.st).v + (how === 'job' ? 0.35 : 0.2)); mod(s, 'dino', 'The dinosaur announcements', 2, 1.05);
+      s.notify('good', how === 'job' ? 'Your new announcer starts now' : 'They got to the letter Z', 'Three people have asked if it’s on every week.');
+    },
+  },
+  {
+    id: 'lamb', weight: (s) => (friendAgent(s, 'puffer') && !((town(s.st).lamb ?? -1) >= s.st.day) ? 0.7 : 0),
     make: (s) => { const n = friendName(s.st, 'puffer'); return { title: `${n} has been followed in by a lamb`, body: `It’s very small and completely in love. ${n} says it was just standing there. It’s wearing no shoes at all, which technically breaks your rules.`, options: [
       { label: 'It can stay until tomorrow', effect: 'stay', detail: 'Free. There will be photos, and possibly hay.' },
       { label: 'Give it a job', effect: 'job', detail: '£60 for the smallest lanyard you can buy. It stays four days.' },
@@ -41,7 +117,7 @@ export const HAPPENINGS: Happening[] = [
     },
   },
   {
-    id: 'paella', weight: (s) => (friend(s.st, 'flight') ? 0.9 : 0),
+    id: 'paella', weight: (s) => (friendAgent(s, 'flight') ? 0.7 : 0),
     make: (s) => { const n = friendName(s.st, 'flight'); return { title: `${n} has brought a very large pan`, body: `It’s a metre across and there are prawns. ${n} would like to set it up outside the door and cook paella for the whole gym, and is already holding the spoon.`, options: [
       { label: 'Light the burner, it’s on us', effect: 'free', detail: '£140. Everybody eats, and everybody tells somebody.' },
       { label: 'Sell it by the plate', effect: 'sell', detail: '+£240 or so, depending on who’s in' },

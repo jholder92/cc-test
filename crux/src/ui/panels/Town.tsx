@@ -13,10 +13,11 @@ import { gradeLabel } from '../../climbing/grades';
 import { activeMembers } from '../../sim/progress';
 import { Bar, Stars, clock, money } from '../common';
 import { ClipIcon, WantIcon, answerLabel, answerWant, showWho, temp } from '../wants';
+import { Scrapbook } from '../fun';
 import { audio } from '../../audio/audio';
 
-type Tab = 'wants' | 'today' | 'sponsors' | 'feed' | 'faces' | 'rules' | 'rivals' | 'prizes';
-const TABS: [Tab, string][] = [['wants', 'Wants'], ['today', 'Today'], ['sponsors', 'Sponsors'], ['feed', NEWS.feed], ['faces', 'Regulars'], ['rules', 'House rules'], ['rivals', 'Other gyms'], ['prizes', 'Rewards']];
+type Tab = 'wants' | 'today' | 'sponsors' | 'feed' | 'faces' | 'rules' | 'rivals' | 'prizes' | 'album';
+const TABS: [Tab, string][] = [['wants', 'Wants'], ['today', 'Today'], ['album', 'Scrapbook'], ['sponsors', 'Sponsors'], ['feed', NEWS.feed], ['faces', 'Regulars'], ['rules', 'House rules'], ['rivals', 'Other gyms'], ['prizes', 'Rewards']];
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ago = (st: { day: number; minute: number }, d: number, m: number) => (d === st.day ? clock(m) : d === st.day - 1 ? 'yesterday' : `${st.day - d} days ago`);
 
@@ -102,6 +103,8 @@ export function TownPanel({ ctx, tab: first }: { ctx: Ctx; tab?: string }) {
       <p className="muted lead">Room for {slots} at your grade, {t.rules.length} in use. Every rule pleases somebody and annoys somebody else. A new one stays up for at least three days.</p>
       {RULES.map((r) => { const on = t.rules.some((x) => x.id === r.id); return <button key={r.id} className={`opt rule ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => act(toggleRule(sim, r.id))}><span className="sw" /><span><b>{r.name}</b><span className="d g">{r.good}</span><span className="d b">{r.bad}</span></span></button>; })}
     </>;
+  } else if (tab === 'album') {
+    body = <Scrapbook ctx={ctx} />;
   } else if (tab === 'rivals') {
     const next = AWARD_EVERY - (st.day % AWARD_EVERY), a = t.awards.at(-1);
     const table = [{ id: 0, name: st.gymName, rep: st.reputation, price: st.prices.dayPass, members: activeMembers(st), news: 'That’s you', friend: 0, met: 0, style: '' }, ...t.rivals].sort((x, y) => y.rep - x.rep);

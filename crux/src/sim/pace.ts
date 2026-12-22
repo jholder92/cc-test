@@ -8,6 +8,7 @@ import { CRAVING_BY_ID } from '../content/town';
 import { gradeLabel } from '../climbing/grades';
 import type { Route } from '../climbing/routes';
 import { activeMembers, checkGoals, raiseDilemma } from './progress';
+import { playTick, snap, stoke } from './play';
 import { friendAgent, friendName } from './friends';
 import { giveClips, needScore, town } from './town';
 import { objectsProviding } from './layout';
@@ -67,10 +68,12 @@ export function moment(sim: Sim, key: string, title: string, body: string, at?: 
 export function onTop(sim: Sim, a: Agent, p: Person, r: Route, hard: number) {
   const at = { x: a.x, z: a.z }, name = gradeLabel(r.grade, r.discipline);
   if (sim.dayTop !== sim.st.day) { sim.dayTop = sim.st.day; if (moment(sim, 'first', `First to the top today: ${p.name}`, `${r.name}, ${name}. The day has properly started.`, at, 600)) return; }
+  if (hard > 1 && p.ability > 3) snap(sim, `${p.name}, ${name}`, a.x, 2, a.z, 6);
   if (hard > 0.5) moment(sim, 'best', `${p.name} just did their hardest climb`, `${r.name}, ${name}. They’re going to be talking about it all week.`, at, 200);
   else if (p.friend) moment(sim, 'friend' + p.friend, `${p.name} finished ${r.name}`, p.friend === 'puffer' ? 'And is grinning about it, obviously.' : 'And is now asking about lunch.', at, 420);
 }
 export function onJoin(sim: Sim, p: Person, at?: { x: number; z: number }) {
+  stoke(sim, 0.05);
   const n = activeMembers(sim.st); moment(sim, 'join', `${p.name} has joined`, `That’s ${n} members. ${sim.rng.pick(['They’ve already asked for a locker.', 'They took a photo of the membership card.', 'They want to know what time you open tomorrow.', 'They’re bringing a friend next week.'])}`, at, 100);
 }
 /** If nothing has happened for a while, look around the room and mention something useful. */
@@ -112,22 +115,24 @@ function record(sim: Sim) {
 export function planDay(sim: Sim) {
   const st = sim.st; st.flags.dlMin = 0; st.flags.dlId = 0; sim.nextNews = 0;
   const from = Math.max(st.minute, DAY_OPEN);
-  if (st.scenarioId === 'arch' && st.day === 0) st.flags.dlMin = DAY_OPEN + 170;
-  else if (st.day === 1) st.flags.dlMin = 16 * 60 + 40;
+  if (st.scenarioId === 'arch' && st.day === 0) st.flags.dlMin = Math.round(DAY_OPEN + sim.rng.range(120, 250));
+  else if (st.day === 1) st.flags.dlMin = Math.round(sim.rng.range(11 * 60, 18 * 60));
   else if (sim.rng.chance(st.day < 4 ? 0.8 : st.day < 14 ? 0.42 : 0.26)) st.flags.dlMin = Math.round(sim.rng.range(Math.max(from + 60, 10 * 60), 19 * 60));
 }
 function decisionTick(sim: Sim) {
   const st = sim.st; if (!st.flags.dlMin || st.minute < st.flags.dlMin || st.minute > DAY_CLOSE - 60) return;
-  const seen = (id: string) => st.flags['dl_' + id] !== undefined;
-  st.flags.dlMin = st.day === 0 && !seen('lamb') ? 15 * 60 + 10 : 0; raiseDilemma(sim, !seen('lamb') ? 'lamb' : !seen('paella') && st.day > 0 ? 'paella' : undefined);
+  // the first day has two: whatever turns up, turns up
+  const again = st.day === 0 && !st.flags.dl2; if (st.day === 0) st.flags.dl2 = 1;
+  st.flags.dlMin = again ? Math.round(sim.rng.range(14.5 * 60, 17 * 60)) : 0; raiseDilemma(sim);
 }
 
 /** The lamb is petted by whoever is near it; lunch is eaten by everybody. */
 function visitors(sim: Sim) {
   const st = sim.st, t = town(st);
-  if (st.day === 0 && !st.flags.metFriends && st.minute > DAY_OPEN + 4) {
-    const a = friendAgent(sim, 'puffer'); st.flags.metFriends = 1;
-    if (a) sim.notify('good', `${friendName(st, 'puffer')} and ${friendName(st, 'flight')} are first through the door`, 'Your two oldest friends, here for opening day. Click on either of them to say hello, or to change their names.', { x: a.x, z: a.z });
+  for (const id of ['puffer', 'flight'] as const) {
+    const key = 'met_' + id, a = !st.flags[key] ? friendAgent(sim, id) : undefined; if (!a) continue; st.flags[key] = 1;
+    const other = id === 'puffer' && !st.flags.met_flight ? friendAgent(sim, 'flight') : undefined; if (other) st.flags.met_flight = 1;
+    sim.notify('good', `${friendName(st, id)}${other ? ` and ${friendName(st, 'flight')} have` : ' has'} dropped in`, `${other ? 'Two old friends' : 'An old friend'}, just passing. Click on them to say hello, or to change their name${other ? 's' : ''}.`, { x: a.x, z: a.z });
   }
   if (t.lamb === undefined || t.lamb < st.day) return;
   const a = friendAgent(sim, 'puffer'); if (!a || !sim.rng.chance(0.3)) return;
@@ -137,7 +142,7 @@ function visitors(sim: Sim) {
 
 export function paceTick(sim: Sim) {
   const m = Math.floor(sim.st.minute);
-  stepTick(sim); decisionTick(sim); newsTick(sim); visitors(sim); record(sim);
+  stepTick(sim); playTick(sim); decisionTick(sim); newsTick(sim); visitors(sim); record(sim);
   if (m % 10 === 0) checkGoals(sim);
   if (m % 5 === 0) lookAround(sim);
 }

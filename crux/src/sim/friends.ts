@@ -1,4 +1,4 @@
-// Two friends who come to every gym you run. They climb together, they always turn up,
+// Two friends who drop into your gyms now and then. How often is up to you,
 // and you can call them whatever you like: the names are remembered between games.
 import { entrancePoints } from './layout';
 import type { RNG } from '../util/math';
@@ -26,6 +26,10 @@ export function renameFriend(id: FriendId, name: string, st?: GameState) {
   const p = st && friend(st, id); if (p) p.name = names[id];
   return names[id];
 }
+export type Visits = 'never' | 'rarely' | 'often';
+export const VISIT_CHANCE: Record<Visits, number> = { never: 0, rarely: 0.16, often: 0.6 };
+export function friendVisits(): Visits { try { const v = localStorage.getItem('crux.friendVisits'); if (v && v in VISIT_CHANCE) return v as Visits; } catch { /* storage unavailable */ } return 'rarely'; }
+export function setFriendVisits(v: Visits) { try { localStorage.setItem('crux.friendVisits', v); } catch { /* storage unavailable */ } }
 export const friend = (st: GameState, id: FriendId): Person | undefined => st.people.find((p) => p.friend === id);
 export const friendName = (st: GameState, id: FriendId) => friend(st, id)?.name ?? friendNames()[id];
 

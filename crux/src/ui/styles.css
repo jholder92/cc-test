@@ -433,3 +433,32 @@ tr.sel td { background: rgba(74,148,189,.1); }
 .opt.brand.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .opt.brand .plain { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 5px; border: 1px dashed currentColor; opacity: .6; font-size: 11px; }
 .sponsor img { box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+
+/* ---- cheering, floating words, buzz and the scrapbook */
+.cheerbtn { position: absolute; transform: translate(-50%, -100%); background: #ffcf4a; color: #33220a; font-weight: 750; font-size: 14px; line-height: 1; padding: 9px 13px; border-radius: 99px; border: 2px solid #fff; box-shadow: 0 3px 10px rgba(10,18,28,.4); cursor: pointer; user-select: none; touch-action: manipulation; animation: cheerup .55s ease-in-out infinite alternate; }
+.cheerbtn:hover { background: #ffdf82; }
+.touch .cheerbtn { font-size: 16px; padding: 13px 18px; }
+@keyframes cheerup { from { scale: 1; } to { scale: 1.09; } }
+.pop3d { position: absolute; pointer-events: none; transform: translate(-50%, -100%); background: #fff; color: #22303f; font-weight: 700; font-size: 13px; line-height: 1; padding: 6px 10px; border-radius: 12px 12px 12px 3px; box-shadow: 0 2px 6px rgba(10,18,28,.32); white-space: nowrap; }
+.pop3d.big { background: #ffcf4a; color: #33220a; font-size: 16px; padding: 8px 14px; border-radius: 99px; }
+button.buzz { background: none; border: 0; color: #dfe7ee; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.ballicon { width: 18px; height: 18px; flex: none; }
+.buzzbar { display: inline-block; width: 62px; height: 7px; border-radius: 9px; background: rgba(255,255,255,.2); overflow: hidden; }
+.buzzbar i { display: block; height: 100%; border-radius: 9px; background: #f2a93b; transition: width .4s; }
+.buzz.on { color: #ffd97a; }
+.buzz.on .buzzbar i { background: linear-gradient(90deg, #ff9fc4, #ffd27a, #8fe3ff); }
+.mchip.buzz { background: rgba(30,43,57,.86); padding: 0 9px; }
+.vseg { display: inline-flex; gap: 4px; }
+.vseg button { border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 13px; padding: 7px 11px; border-radius: 8px; cursor: pointer; }
+.vseg button.on { background: var(--accent); color: #fff; border-color: transparent; font-weight: 650; }
+.mchip.buzz .buzzbar { width: 34px; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 16px; padding: 6px 4px; }
+.polaroid { background: #fbfaf6; color: #2b333c; border: 0; border-radius: 3px; padding: 8px 8px 11px; box-shadow: 0 3px 10px rgba(10,18,28,.28); display: flex; flex-direction: column; gap: 3px; text-align: left; }
+button.polaroid { cursor: pointer; transition: translate .15s; }
+button.polaroid:hover { translate: 0 -3px; }
+.polaroid img { width: 100%; aspect-ratio: 480 / 300; object-fit: cover; border-radius: 2px; margin-bottom: 5px; display: block; }
+.polaroid b { font-size: 13px; line-height: 1.25; }
+.polaroid span { font-size: 12px; color: #6b747d; }
+.polaroid.big { padding: 12px 12px 16px; }
+.polaroid.big b { font-size: 17px; }
+@media (prefers-reduced-motion: reduce) { .cheerbtn { animation: none; } }

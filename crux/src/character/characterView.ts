@@ -282,6 +282,7 @@ export class CharacterView {
           else { P.poseBelay(rig, ctx); ry += ctx.jolt * 0.17; }
           break;
         }
+        case 'dangle': { const c = Math.cos(yaw), q = Math.sin(yaw); P.poseDangle(rig, ctx, this.swing.x * c - this.swing.z * q, this.swing.x * q + this.swing.z * c); break; }
         case 'slack': F.poseSlack(rig, ctx); break;
         case 'slide': F.poseSlide(rig, ctx); break;
         case 'ladder': F.poseLadder(rig, ctx); break;
@@ -375,8 +376,15 @@ export class CharacterView {
   private place(x: number, y: number, z: number, yaw: number) { this.root.position.set(x, y, z); this.root.rotation.y = yaw; }
 
   /** Ease the body toward where the simulation has put it; turn on the spot with small steps. */
+  private swing = { x: 0, z: 0 };
   private follow(dt: number, a: Agent, onWall: boolean) {
     const p = this.pos.p;
+    if (a.held && this.placed) {
+      // lifted off the floor, trailing a little behind the pointer
+      const ox = p.x, oz = p.z; this.pos.to(_v.set(a.held.x, a.y + 0.95 + Math.sin(performance.now() * 0.004) * 0.03, a.held.z), 9, dt); this.moving = false; this.v = 0;
+      if (dt > 0) { const m = 0.09, vx = clamp((p.x - ox) / dt, -4, 4) * m, vz = clamp((p.z - oz) / dt, -4, 4) * m; this.swing.x = damp(this.swing.x, vx, 5, dt); this.swing.z = damp(this.swing.z, vz, 5, dt); }
+      return;
+    }
     if (!this.placed || Math.hypot(a.x - p.x, a.z - p.z) > 1.6) { this.pos.snap(_v.set(a.x, a.y, a.z)); this.yaw = a.yaw; this.yawV = 0; this.placed = true; return; }
     if (onWall || dt <= 0) return;
     const ox = p.x, oz = p.z;

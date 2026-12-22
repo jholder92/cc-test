@@ -11,7 +11,9 @@ import { RNG, clamp, dampAngle } from '../util/math';
 import { customerLife, staffLife } from './behaviours';
 import { Footfall } from './footfall';
 import { keepBack } from './pace';
-import { startDay, endDay, minuteTick, type Arrival } from './daily';
+import { makePerson } from './create';
+import type { Gold, Pigeon, Pop } from './play';
+import { newVisit, startDay, endDay, minuteTick, type Arrival } from './daily';
 import { stepEvent } from './events';
 import type { Route } from '../climbing/routes';
 import type { Huddle } from './social';
@@ -68,6 +70,8 @@ export interface Visit {
   feast?: boolean;       // here for the food
   /** one go each on the big extras, and a send to ring the bell for */
   done?: string[]; ring?: string;
+  /** a wall they were put down next to, and whether they came with the school */
+  nudge?: number; trip?: boolean;
   wet?: boolean; iced?: boolean;         // been in the pool
 }
 
@@ -109,6 +113,8 @@ export class Sim {
   huddles: Huddle[] = [];
   /** bumped whenever something leaves or returns to a shop shelf */
   stockVersion = 0;
+  /** play.ts: words floating in the room, the next photograph, and things to click */
+  pops: Pop[] = []; shot: { title: string; x: number; y: number; z: number; d: number; at: number; n: number } | null = null; pigeon: Pigeon | null = null; gold: Gold | null = null;
   arrivals: Arrival[] = [];
   listeners: SimListener[] = [];
   occupancyNow = 0;
@@ -210,6 +216,10 @@ export class Sim {
     const i = this.agents.indexOf(a);
     if (i >= 0) this.agents.splice(i, 1);
     this.byId.delete(a.id);
+    this.letGo(a);
+  }
+  /** Give up every place, route and queue somebody was holding. */
+  letGo(a: Agent) {
     for (const h of this.huddles) { const j = h.members.indexOf(a.id); if (j >= 0) h.members.splice(j, 1); }
     for (const [k, v] of this.reservations) if (v === a.id) this.reservations.delete(k);
     for (const [k, v] of this.routeUse) if (v === a.id) this.routeUse.delete(k);
@@ -302,6 +312,7 @@ export class Sim {
       const a = this.agents[i];
       const ai = a.ai as AgentAI;
       a.animT += dt;
+      if (a.held) continue;
       if (a.climb) a.climb.t += dt;
       if (a.bubble) { a.bubbleT -= dt; if (a.bubbleT <= 0) a.bubble = null; }
       if (a.want) { a.wantT = (a.wantT ?? 0) - dt; if (a.wantT <= 0 || a.climb) a.want = undefined; }
@@ -365,6 +376,13 @@ export class Sim {
     for (const a of ags) this.ai(a).group = ids.filter((i) => i !== a.id);
   }
 
+  /** A class of children in hi-vis, and one teacher. */
+  admitTrip() {
+    const st = this.st, n = Math.min(9, MAX_AGENTS - this.agents.length - 2); if (n < 4 || !st.walls.length) return 0;
+    const gid = st.nextId++, people = Array.from({ length: n + 1 }, (_, i) => { const p = makePerson(st, this.rng, i ? 'family' : 'casual', { age: i ? this.rng.int(8, 11) : 38, groupId: gid }); if (i) p.ability = this.rng.range(0.2, 1.8); st.people.push(p); this.persons.set(p.id, p); return { p, visit: newVisit(this, p, st.minute, { budget: 130, trip: true }) }; });
+    this.admit({ minute: st.minute, people }); return n;
+  }
+
   private serveDesks(dt: number) {
     for (const [oid, d] of this.desks) {
       if (d.serving >= 0 && !this.byId.has(d.serving)) d.serving = -1;
@@ -405,6 +423,7 @@ export class Sim {
     }
     for (const a of this.agents) {
       const ai = a.ai as AgentAI;
+      if (a.held) continue;
       if (ai.stepping) {
         const s = ai.stepping;
         s.t += dt;

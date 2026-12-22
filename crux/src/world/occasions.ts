@@ -11,12 +11,12 @@ import { town } from '../sim/town';
 import { clamp } from '../util/math';
 
 const WOOL: C = [0.95, 0.92, 0.85], WOOL2: C = [0.89, 0.85, 0.77], FACE: C = [0.97, 0.94, 0.9], EAR: C = [0.93, 0.66, 0.62], INK: C = [0.07, 0.06, 0.07], HOOF: C = [0.2, 0.17, 0.16], MARK: C = [0.86, 0.22, 0.36];
-const maker = (scene: Scene, mats: MatLib, shadow?: ShadowGenerator) => (f: (pb: PB) => void, at: TransformNode, x = 0, y = 0, z = 0) => {
+export const maker = (scene: Scene, mats: MatLib, shadow?: ShadowGenerator) => (f: (pb: PB) => void, at: TransformNode, x = 0, y = 0, z = 0) => {
   const pb = new PB(scene); f(pb); const m = pb.build('occasion'); m.material = mats.get('joinery'); m.parent = at; m.position.set(x, y, z); m.isPickable = false; m.receiveShadows = true; shadow?.addShadowCaster(m); return m;
 };
 
 /** a flat hoop, made of short rods */
-const hoop = (pb: PB, x: number, y: number, z: number, r: number, w: number, c: C, n = 36) => { for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1.08) / n) * 6.2832; pb.strut(x + Math.cos(a) * r, y, z + Math.sin(a) * r, x + Math.cos(b) * r, y, z + Math.sin(b) * r, w, c); } };
+export const hoop = (pb: PB, x: number, y: number, z: number, r: number, w: number, c: C, n = 36) => { for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1.08) / n) * 6.2832; pb.strut(x + Math.cos(a) * r, y, z + Math.sin(a) * r, x + Math.cos(b) * r, y, z + Math.sin(b) * r, w, c); } };
 
 class Lamb {
   readonly root: TransformNode; private body: TransformNode; private head: TransformNode; private legs: Mesh[] = []; private ears: Mesh[] = []; private tail: Mesh;
@@ -24,21 +24,10 @@ class Lamb {
   constructor(scene: Scene, mats: MatLib, start: { x: number; z: number }, shadow?: ShadowGenerator) {
     this.root = new TransformNode('lamb', scene); this.body = new TransformNode('lamb body', scene); this.body.parent = this.root; this.head = new TransformNode('lamb head', scene); this.head.parent = this.body; this.head.position.set(0, 0.55, 0.2);
     const make = maker(scene, mats, shadow), h = (n: number) => { const q = Math.sin(n * 91.7) * 4375.5; return q - Math.floor(q); };
-    make((pb) => {
-      pb.oval(0, 0.4, 0, 0.27, 0.27, 0.46, WOOL2);
-      // curls of wool, tightest along the back
-      for (let i = 0; i < 130; i++) { const v = 1 - (i / 129) * 1.72, a = i * 2.39996, q = Math.sqrt(Math.max(0, 1 - v * v)), r = 0.044 + h(i) * 0.02; pb.oval(Math.cos(a) * q * 0.125, 0.4 + v * 0.125, Math.sin(a) * q * 0.215, r, r * 0.9, r, i % 3 ? WOOL : WOOL2); }
-      // the farmer's paint, so everybody knows whose it is
-      for (const s of [-1, 1]) for (let i = 0; i < 6; i++) pb.oval(0.02 + i * 0.022, 0.548 - i * i * 0.0042, s * 0.028 - 0.03 + i * 0.004, 0.036, 0.022, 0.026, MARK);
-      pb.oval(0, 0.5, 0.18, 0.15, 0.18, 0.14, WOOL);
-    }, this.body);
-    make((pb) => {
-      pb.oval(0, 0.035, 0.035, 0.135, 0.145, 0.15, FACE); pb.oval(0, 0.0, 0.105, 0.092, 0.092, 0.115, FACE); pb.oval(0, 0.012, 0.162, 0.04, 0.026, 0.018, INK);
-      for (const s of [-1, 1]) { pb.oval(s * 0.056, 0.045, 0.082, 0.021, 0.03, 0.024, INK); pb.sphere(s * 0.06, 0.053, 0.093, 0.0045, WOOL); pb.strut(0, -0.002, 0.163, s * 0.014, -0.014, 0.158, 0.004, INK); }
-      for (let i = 0; i < 9; i++) pb.oval((h(i) - 0.5) * 0.1, 0.096 + h(i + 9) * 0.026, -0.005 + h(i + 20) * 0.05, 0.05, 0.045, 0.05, i % 2 ? WOOL : WOOL2);
-    }, this.head);
-    for (const s of [-1, 1]) this.ears.push(make((pb) => { pb.oval(s * 0.062, 0, 0, 0.13, 0.03, 0.062, FACE); pb.oval(s * 0.064, -0.005, 0.009, 0.1, 0.026, 0.044, EAR); }, this.head, s * 0.058, 0.062, 0.01));
-    for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) this.legs.push(make((pb) => { pb.oval(0, -0.05, 0, 0.082, 0.13, 0.09, WOOL2); pb.cyl(0, 0, -0.27, -0.06, 0.021, FACE, 10, 0.027); pb.cyl(0, 0.004, -0.31, -0.262, 0.027, HOOF, 10, 0.023); }, this.body, sx * 0.076, 0.31, sz * 0.14));
+    make((pb) => { pb.model('lamb_body', 0, 0, 0); }, this.body);
+    make((pb) => { pb.model('lamb_head', 0, 0, 0); for (const s of [-1, 1]) { pb.oval(s * 0.057, 0.046, 0.083, 0.02, 0.029, 0.023, INK); pb.sphere(s * 0.06, 0.053, 0.093, 0.0045, WOOL); } }, this.head);
+    for (const s of [-1, 1]) this.ears.push(make((pb) => { pb.model('lamb_ear', 0, 0, 0, { k: [s, 1, 1] }); }, this.head, s * 0.058, 0.062, 0.01));
+    for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) this.legs.push(make((pb) => { pb.model('lamb_leg', 0, 0, 0); }, this.body, sx * 0.076, 0.31, sz * 0.14));
     this.tail = make((pb) => { pb.oval(0, -0.05, -0.012, 0.05, 0.12, 0.05, WOOL); }, this.body, 0, 0.45, -0.225);
     this.x = start.x; this.z = start.z;
   }
@@ -61,7 +50,7 @@ class Lamb {
     const k = this.t * (this.sp > 1.3 ? 15 : 11), boing = Math.sin(Math.max(0, this.hop) * Math.PI) * 0.16;
     this.root.position.set(this.x, this.y + boing, this.z); this.root.rotation.y = this.yaw;
     this.body.position.y = -S * 0.19 + moving * Math.abs(Math.sin(k)) * 0.018; this.body.rotation.x = boing * 0.8 - moving * 0.03 * Math.sin(k * 2);
-    this.legs.forEach((l, i) => { l.rotation.x = moving * Math.sin(k + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.62 + S * (i < 2 ? -1.35 : 1.35) - boing * (i < 2 ? 3 : -3); l.scaling.y = 1 - 0.42 * S; });
+    this.legs.forEach((l, i) => { l.rotation.x = moving * Math.sin(k + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.62 + S * (i < 2 ? -1.5 : 1.5) - boing * (i < 2 ? 3 : -3); l.scaling.y = 1 - 0.62 * S; });
     // looking up at them, then around the room
     const look = lead && !moving ? clamp((lead.y + 1.3 - 0.5) / Math.max(0.9, Math.hypot(lead.x - this.x, lead.z - this.z)), -0.2, 1) : 0.1;
     this.head.rotation.x += (-look * 0.48 + Math.sin(this.t * 0.7) * 0.06 - this.head.rotation.x) * Math.min(1, dt * 3); this.head.rotation.y = moving ? 0 : Math.sin(this.t * 0.45) * 0.32; this.head.rotation.z = moving ? 0 : Math.sin(this.t * 0.31) * 0.16;

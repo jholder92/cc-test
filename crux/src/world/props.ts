@@ -4,6 +4,7 @@
 import { Curve3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, Color3, Scene, VertexBuffer, VertexData, Vector3, type InstancedMesh, type ShadowGenerator } from '@babylonjs/core';
 import { finishOf } from '../engine/gi';
 import { fitting } from './clutter';
+import { sculpted, type ModelName } from './models';
 import { extraModel, extraParts, type Moving } from './extraProps';
 import type { MatLib } from '../engine/materials';
 import { OBJ_BY_ID, onShelf } from '../content/objects';
@@ -79,6 +80,10 @@ export class PB {
     }
     this.parts.push(m);
     return m;
+  }
+  /** something sculpted in Blender, turned and placed */
+  model(name: ModelName, x: number, y: number, z: number, o: { yaw?: number; pitch?: number; roll?: number; k?: number | [number, number, number]; tint?: C } = {}) {
+    const m = sculpted(this.scene, name, o.tint); m.rotation.set(o.pitch ?? 0, o.yaw ?? 0, o.roll ?? 0); if (o.k) typeof o.k === 'number' ? m.scaling.setAll(o.k) : m.scaling.set(...o.k); m.position.set(x, y, z); m.bakeCurrentTransformIntoVertices(); this.parts.push(m); return m;
   }
   box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, c: C) {
     return this.col(softBox(this.scene, x0, y0, z0, x1, y1, z1), c);
@@ -241,14 +246,7 @@ export class PB {
 
 const dim = (c: C, k: number): C => [c[0] * k, c[1] * k, c[2] * k];
 /** Rucksack standing upright: body, lid, front pocket, straps, buckles and a grab loop. */
-function rucksack(pb: PB, x: number, y: number, z: number, k: number, c: C) {
-  const d = dim(c, 0.72), l = dim(c, 1.12);
-  pb.oval(x, y + 0.19 * k, z, 0.3 * k, 0.42 * k, 0.24 * k, c); pb.box(x - 0.125 * k, y, z - 0.09 * k, x + 0.125 * k, y + 0.33 * k, z + 0.09 * k, c);
-  pb.oval(x, y + 0.35 * k, z + 0.01 * k, 0.27 * k, 0.12 * k, 0.24 * k, l, 0.12); pb.box(x - 0.095 * k, y + 0.03 * k, z + 0.08 * k, x + 0.095 * k, y + 0.19 * k, z + 0.145 * k, d);
-  pb.box(x - 0.08 * k, y + 0.165 * k, z + 0.14 * k, x + 0.08 * k, y + 0.175 * k, z + 0.15 * k, [0.85, 0.85, 0.82]);
-  for (const s of [-1, 1]) { pb.box(x + s * 0.07 * k - 0.009, y + 0.2 * k, z + 0.105 * k, x + s * 0.07 * k + 0.009, y + 0.36 * k, z + 0.125 * k, BLACK); pb.box(x + s * 0.07 * k - 0.016, y + 0.235 * k, z + 0.12 * k, x + s * 0.07 * k + 0.016, y + 0.262 * k, z + 0.136 * k, STEEL); pb.oval(x + s * 0.145 * k, y + 0.12 * k, z, 0.05 * k, 0.17 * k, 0.12 * k, d); }
-  pb.ring(x, y + 0.41 * k, z - 0.05 * k, 0.03 * k, 0.035 * k, 0.01 * k, BLACK);
-}
+function rucksack(pb: PB, x: number, y: number, z: number, k: number, c: C) { pb.model('backpack', x, y, z, { k, tint: c }); }
 /** Climbing helmet: shell, vents, brim and chin strap. */
 function helmetAt(pb: PB, x: number, y: number, z: number, c: C) {
   const m = MeshBuilder.CreateSphere('p', { diameterX: 0.27, diameterY: 0.3, diameterZ: 0.32, segments: 12, slice: 0.52 }, pb.scene); m.position.set(x, y + 0.02, z); m.bakeCurrentTransformIntoVertices(); pb.col(m, c);
@@ -286,11 +284,7 @@ export function rugAt(pb: PB, x0: number, z0: number, x1: number, z1: number, se
 }
 /** Fiddle-leaf fig in a basket. */
 export function figAt(pb: PB, x: number, z: number, k = 1) {
-  pb.cyl(x, z, 0, 0.36 * k, 0.2 * k, [0.72, 0.56, 0.38], 18, 0.25 * k); for (let i = 0; i < 5; i++) pb.flat(x, (0.05 + i * 0.075) * k, z, (0.405 + i * 0.022) * k, 0.024 * k, i % 2 ? [0.62, 0.46, 0.3] : [0.8, 0.65, 0.46]);
-  pb.cyl(x, z, 0.33 * k, 0.345 * k, 0.225 * k, [0.22, 0.16, 0.11], 16);
-  const tip = (a: number, r: number, y: number): [number, number, number] => [x + Math.cos(a) * r * k, y * k, z + Math.sin(a) * r * k];
-  for (const [a, r, y] of [[0.4, 0.1, 1.55], [2.6, 0.2, 1.3], [4.6, 0.17, 1.42]]) { const t = tip(a, r, y); pb.strut(x, 0.3 * k, z, x + (t[0] - x) * 0.35, y * 0.55 * k, z + (t[2] - z) * 0.35, 0.034 * k, [0.42, 0.32, 0.23]); pb.strut(x + (t[0] - x) * 0.35, y * 0.55 * k, z + (t[2] - z) * 0.35, ...t, 0.026 * k, [0.42, 0.32, 0.23]);
-    for (let i = 0; i < 9; i++) { const u = 0.5 + (i / 9) * 0.55; pb.leaf(x + (t[0] - x) * u, t[1] * (0.62 + u * 0.4), z + (t[2] - z) * u, a + i * 2.4, 0.95 - i * 0.06, (0.36 - i * 0.008) * k, 0.1 * k, i % 3 ? [0.24, 0.45, 0.2] : [0.35, 0.56, 0.27]); } }
+  pb.model('fig', x, 0, z, { k, yaw: x * 5 + z * 3 });
 }
 
 function model(pb: PB, id: string) {
@@ -342,13 +336,7 @@ function model(pb: PB, id: string) {
       break;
     }
     case 'plant':
-      pb.cyl(0.5, 0.5, 0, 0.4, 0.17, [0.71, 0.42, 0.3], 16, 0.23);
-      pb.cyl(0.5, 0.5, 0.36, 0.43, 0.245, [0.74, 0.45, 0.33], 16);
-      pb.cyl(0.5, 0.5, 0.43, 0.435, 0.21, [0.25, 0.18, 0.12]);
-      for (let i = 0; i < 15; i++) {
-        const t = i / 15, a = i * 2.4, lean = 0.95 - 0.72 * t, len = 0.62 + 0.42 * t;
-        pb.leaf(0.5, 0.42, 0.5, a, lean, len, 0.13 + 0.05 * Math.sin(i * 3), i % 3 ? [0.36, 0.6, 0.27] : [0.48, 0.7, 0.33]);
-      }
+      pb.model('plant', 0.5, 0, 0.5);
       break;
     case 'mural': {
       pb.box(0.05, 0.3, 0.05, W - 0.05, 2.9, 0.12, [0.95, 0.9, 0.8]);
@@ -426,22 +414,8 @@ function model(pb: PB, id: string) {
         pb.box(x,0.08,1.9,x+0.018,1.05,1.921,[0.42,0.5,0.42]);
       }
       pb.box(0.08,0.07,1.916,W-0.08,0.12,1.944,WOOD_D);
-      pb.box(1.47,1.1,1.2,2.59,1.19,1.85,STEEL);
-      pb.box(1.5,1.16,1.29,2.56,1.52,1.45,STEEL_L);
-      pb.box(1.46,1.43,1.26,2.6,1.64,1.82,CHROME);
-      pb.box(1.5,1.46,1.815,2.56,1.59,1.84,STEEL);
-      for(const x of [1.74,2.33]){
-        pb.cyl(x,1.68,1.38,1.43,0.087,STEEL);
-        pb.bar(x-0.04,x+0.17,1.4,1.716,0.02,BLACK);
-        pb.cyl(x,1.68,1.19,1.31,0.048,WHITE,16,0.07);
-        pb.cyl(x,1.68,1.31,1.312,0.056,WOOD_D);
-        pb.sphere(x,1.52,1.836,0.038,CHROME);
-      }
-      for(let i=0;i<6;i++)pb.cyl(1.59+i*0.168,1.43,1.643,1.72,0.059,WHITE,12,0.039);
-      pb.cyl(1.08,1.53,1.1,1.42,0.105,STEEL);
-      pb.cyl(1.08,1.53,1.42,1.62,0.074,WOOD_D,16,0.143);
-      pb.cyl(1.08,1.53,1.62,1.65,0.15,BLACK);
-      for(const x of [0.4,0.63,3.18])pb.cyl(x,1.56,1.1,1.26,0.057,WHITE,12,0.08);
+      pb.model('espresso', 2.03, 1.12, 1.5); pb.model('grinder', 1.08, 1.12, 1.5);
+      for (const [x, z, a] of [[0.4, 1.56, 0.6], [0.63, 1.46, 2.4], [3.18, 1.6, 4]]) pb.model('mug', x, 1.12, z, { yaw: a, k: 1.15 });
       pb.box(0.05,0,0.05,W-0.05,0.87,0.41,[0.5,0.59,0.5]);
       pb.box(0.025,0.87,0.01,W-0.025,0.93,0.45,WOOD);
       break;
@@ -466,12 +440,9 @@ function model(pb: PB, id: string) {
 {
       // three deep seats, plump backs, rolled arms and a couple of cushions someone has moved
       const S: C = [0.7, 0.43, 0.3], n = Math.max(2, Math.round((W - 0.4) / 0.85)), w = (W - 0.4) / n;
-      pb.pillow(0.04, 0.13, 0.06, W - 0.04, 0.4, 0.9, FABRIC_W, 0.12);
-      pb.pillow(0.06, 0.2, 0.02, W - 0.06, 0.84, 0.26, FABRIC_W, 0.16);
-      for (const x of [0, W - 0.22]) { pb.pillow(x, 0.12, 0.03, x + 0.22, 0.6, 0.92, FABRIC_W, 0.2); pb.pillow(x - 0.015, 0.5, 0.02, x + 0.235, 0.66, 0.93, S, 0.4); }
-      for (let i = 0; i < n; i++) { const x = 0.2 + i * w; pb.pillow(x + 0.008, 0.35, 0.22, x + w - 0.008, 0.52, 0.91, S, 0.26); pb.pillow(x + 0.02, 0.48, 0.17, x + w - 0.02, 0.9, 0.4, S, 0.36); }
-      pb.pillow(0.27, 0.5, 0.36, 0.63, 0.84, 0.52, TEAL, 0.5); pb.pillow(W - 0.66, 0.5, 0.38, W - 0.3, 0.82, 0.54, [0.88, 0.68, 0.32], 0.5);
-      for (const [x, z] of [[0.12, 0.14], [W - 0.12, 0.14], [0.12, 0.82], [W - 0.12, 0.82]]) pb.cyl(x, z, 0, 0.15, 0.022, WOOD_D, 10, 0.034);
+      pb.model('sofa_frame', 0, 0, 0, { tint: FABRIC_W });
+      for (let i = 0; i < n; i++) { const x = 0.2 + (i + 0.5) * w, f = i % 2 ? Math.PI : 0; pb.model('seat', x, 0.44, 0.565, { yaw: f, tint: S }); pb.model('back', x, 0.72, 0.3, { pitch: -0.13, yaw: f, tint: S }); }
+      pb.model('throw', 0.45, 0.71, 0.5, { pitch: Math.PI / 2 - 0.42, roll: 0.0, yaw: 0.35, tint: TEAL }); pb.model('throw', W - 0.5, 0.7, 0.5, { pitch: Math.PI / 2 - 0.42, yaw: -0.3, tint: [0.88, 0.68, 0.32] });
       }
       break;
     case 'bleacher':
@@ -576,7 +547,7 @@ function model(pb: PB, id: string) {
     case 'beanbags': {
       rugAt(pb, 0.08, 0.12, W - 0.08, D - 0.1);
       const cs: C[] = [[0.82, 0.42, 0.26], [0.26, 0.46, 0.5], [0.86, 0.68, 0.36]];
-      [[0.65, 0.62], [1.6, 0.47], [2.45, 0.67]].forEach(([x, z], i) => { const c = cs[i]; pb.beanbag(x, z, c); });
+      [[0.65, 0.62], [1.6, 0.47], [2.45, 0.67]].forEach(([x, z], i) => { const c = cs[i]; pb.model('beanbag', x, 0.012, z, { yaw: i * 2.1 + 0.4, tint: c }); });
       pb.cyl(2.05, 1.55, 0.02, 0.32, 0.03, OAK, 8); pb.cyl(2.05, 1.55, 0.3, 0.34, 0.27, WOOD, 22); pb.box(1.95, 0.34, 1.47, 2.17, 0.36, 1.63, TEAL); pb.cyl(1.93, 1.6, 0.34, 0.42, 0.035, WHITE, 12);
       break;
     }
@@ -651,10 +622,9 @@ function model(pb: PB, id: string) {
       for (const [y, z] of [[0.36, 0.42], [0.74, 0.25]]) for (const d of [-0.09, 0.09]) pb.box(1.42, y, z + d - 0.02, 2.86, y + 0.035, z + d + 0.02, STEEL);
       for (let r = 0; r < 2; r++) for (let i = 0; i < 5; i++) {
         const x = 1.6 + i * 0.27, y = r ? 0.845 : 0.465, z = r ? 0.25 : 0.42, k = 0.055 + (r ? 0 : 0.014) + i * 0.003;
-        for (const d of [-0.085, 0.085]) pb.spin(x, y, z + d, k, 0.07, [0.17, 0.18, 0.2], 6);
-        pb.spin(x, y, z, 0.014, 0.12, STEEL_L, 8); pb.spin(x, y, z + 0.122, k * 0.55, 0.004, i % 2 ? [0.72, 0.28, 0.1] : STEEL_L, 12);
+        pb.model('dumbbell', x, y, z, { k: [k / 0.058, k / 0.058, 1] });
       }
-      for (const [x, z, r] of [[1.18, 0.24, 0.12], [1.17, 0.52, 0.105]]) pb.kettlebell(x, z, r);
+      for (const [x, z, r] of [[1.18, 0.24, 0.12], [1.17, 0.52, 0.105]]) pb.model('kettlebell', x, 0, z, { k: r / 0.1, yaw: x + z * 3 });
       pb.mat(1.45, 0.82, 2.95, 1.95, 0.03, [0.2, 0.215, 0.235], [0.12, 0.13, 0.14]);
       break;
     }
@@ -767,12 +737,8 @@ function model(pb: PB, id: string) {
     case 'gym_cat': {
       pb.cyl(0.5, 0.52, 0, 0.17, 0.33, [0.72, 0.56, 0.38], 28, 0.4); for (let i = 0; i < 4; i++) pb.flat(0.5, 0.03 + i * 0.042, 0.52, 0.68 + i * 0.035, 0.036, i % 2 ? [0.62, 0.46, 0.3] : [0.8, 0.65, 0.46]); pb.flat(0.5, 0.185, 0.52, 0.8, 0.055, [0.8, 0.65, 0.46]);
       pb.oval(0.5, 0.17, 0.52, 0.72, 0.14, 0.72, [0.62, 0.3, 0.26]);
-      // curled up asleep: a comma of overlapping rounds, head tucked against the tail
-      const fur: C = [0.88, 0.5, 0.22], pale: C = [0.97, 0.88, 0.76], dark: C = [0.7, 0.34, 0.13];
-      for (let i = 0; i < 9; i++) { const a = 0.5 + i * 0.42, r = 0.17, k = Math.sin(((i + 1.6) / 10.5) * Math.PI); pb.oval(0.5 + Math.cos(a) * r, 0.27, 0.52 + Math.sin(a) * r, 0.17 + 0.11 * k, 0.16 + 0.08 * k, 0.17 + 0.11 * k, i % 3 === 2 ? dark : fur); }
-      pb.oval(0.65, 0.3, 0.66, 0.17, 0.15, 0.165, fur); pb.oval(0.66, 0.275, 0.735, 0.085, 0.06, 0.06, pale); pb.sphere(0.662, 0.295, 0.763, 0.011, [0.85, 0.45, 0.42]);
-      for (const s of [-1, 1]) { pb.cyl(0.65 + s * 0.05, 0.655, 0.355, 0.42, 0.034, dark, 8, 0.002); pb.box(0.655 + s * 0.036 - 0.015, 0.309, 0.736, 0.655 + s * 0.036 + 0.015, 0.314, 0.742, BLACK); }
-      for (let i = 0; i < 7; i++) { const a = 5.1 + i * 0.24; pb.oval(0.5 + Math.cos(a) * 0.29, 0.225 + i * 0.004, 0.52 + Math.sin(a) * 0.29, 0.075, 0.07, 0.075, i % 2 ? dark : fur); }
+      // curled up asleep, head tucked against the tail
+      pb.model('cat_asleep', 0.5, 0.2, 0.52, { k: 1.12 });
       pb.cyl(0.14, 0.86, 0, 0.045, 0.085, TEAL, 18, 0.1); pb.cyl(0.14, 0.86, 0.035, 0.048, 0.08, [0.45, 0.3, 0.2], 18);
       break;
     }
@@ -943,12 +909,12 @@ export function clutter(scene: Scene, mats: MatLib, spots: { x: number; y: numbe
   const BAGS: C[] = [[0.3, 0.44, 0.38], [0.72, 0.32, 0.22], [0.23, 0.34, 0.46], [0.86, 0.62, 0.26], [0.35, 0.36, 0.39]];
   const CUPS: C[] = [[0.86, 0.44, 0.24], [0.3, 0.58, 0.6], [0.92, 0.9, 0.84], [0.2, 0.22, 0.25]];
   for (const s of spots) {
-    const pb = new PB(scene), k = s.k, c = BAGS[k % 5], d: C = [c[0] * 0.78, c[1] * 0.78, c[2] * 0.78];
-    pb.oval(0, 0.19, 0, 0.32, 0.4, 0.24, c, -0.12); pb.oval(0, 0.13, 0.11, 0.24, 0.2, 0.1, d, -0.1); pb.oval(0, 0.33, 0.02, 0.27, 0.15, 0.2, d, -0.1);
+    const pb = new PB(scene), k = s.k, c = BAGS[k % 5];
+    pb.model('backpack', 0, 0, 0, { tint: c, pitch: -0.1, yaw: (k % 3) * 0.3 - 0.3 });
     const b = CUPS[k % 4]; pb.cyl(0.31, 0.05, 0, 0.2, 0.036, b, 12); pb.cyl(0.31, 0.05, 0.2, 0.235, 0.024, STEEL, 10);
-    if (k % 2) for (const o of [0, 0.115]) { const w = CUPS[(k + 2) % 4]; pb.oval(-0.36 + o, 0.045, 0.1, 0.095, 0.08, 0.27, w, 0, 0.25); pb.oval(-0.36 + o, 0.02, 0.1, 0.1, 0.035, 0.285, WHITE, 0, 0.25); }
+    if (k % 2) for (const o of [0, 0.115]) { const w = CUPS[(k + 2) % 4]; pb.model('rock_shoe', -0.36 + o, 0, 0.1 + o * 0.4, { tint: w, yaw: 0.25 + o * 2, k: [o ? 1 : -1, 1, 1] }); }
     if (k % 3 === 0) { pb.cyl(-0.06, 0.34, 0, 0.12, 0.055, BRAND, 14, 0.062); pb.flat(-0.06, 0.12, 0.34, 0.12, 0.018, WHITE); }
-    if (k % 3 === 1) { pb.box(0.12, 0, 0.27, 0.5, 0.035, 0.47, [0.93, 0.9, 0.83]); pb.box(0.15, 0.035, 0.29, 0.47, 0.055, 0.45, CUPS[(k + 1) % 4]); }
+    if (k % 3 === 1) { pb.box(-0.13, 0, 0.24, 0.13, 0.02, 0.42, [0.93, 0.9, 0.83]); pb.box(-0.135, 0.02, 0.235, 0.135, 0.028, 0.425, CUPS[(k + 1) % 4]); }
     const m = pb.build('clutter'); m.rotation.y = s.yaw; m.position.set(s.x, s.y, s.z); m.bakeCurrentTransformIntoVertices(); all.push(m);
   }
   const m = Mesh.MergeMeshes(all, true, true)!; m.name = 'clutter'; m.material = mats.get('joinery'); m.isPickable = false; m.receiveShadows = true;

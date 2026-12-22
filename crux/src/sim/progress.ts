@@ -256,7 +256,8 @@ export function raiseDilemma(sim: Sim, want?: string) {
   st.dilemmas = st.dilemmas.filter((d) => d.expires > st.day);
   if (st.dilemmas.length) return;
   const heavy = st.day < 8 ? ['energy', 'competitor', 'poach'] : []; // nothing unkind in the first week
-  const pool = [...DILEMMAS, ...HAPPENINGS].filter((d) => (want ? d.id === want : !heavy.includes(d.id)) && d.weight(sim) > 0 && (st.flags['dl_' + d.id] ?? -99) < st.day - 20);
+  // the first two days are for the light-hearted ones
+  const pool = [...(st.day < 2 ? [] : DILEMMAS), ...HAPPENINGS].filter((d) => (want ? d.id === want : !heavy.includes(d.id)) && d.weight(sim) > 0 && (st.flags['dl_' + d.id] ?? -99) < st.day - 20);
   if (!pool.length) return;
   const d = sim.rng.weighted(pool, pool.map((p) => p.weight(sim)));
   const made = d.make(sim);

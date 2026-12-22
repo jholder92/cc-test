@@ -24,6 +24,8 @@ import { MapPicker, Tannoy, WantsStrip, wantSvg } from './wants';
 import { AwardsModal, ChallengeHud } from './panels/Town';
 import { WEATHER } from '../content/town';
 import { town } from '../sim/town';
+import { canLift, lift, putDown, shaky, shout } from '../sim/play';
+import { addPhoto } from './album';
 import { MoreSheet, PlaceBar, Sheet, StatusStrip, TabBar, ViewButtons, useCoarse, useCompact } from './mobile';
 
 export type Tool =
@@ -36,6 +38,7 @@ export type Tool =
   | { kind: 'partition'; mode: 'wall' | 'door' | 'window' | 'remove' }
   | { kind: 'expand' }
   | { kind: 'remove' }
+  | { kind: 'carry'; id: number }
   | { kind: 'move'; id: number; rot: number; isWall: boolean; type: string; width?: number };
 
 export interface Ctx {
@@ -50,6 +53,8 @@ export interface Ctx {
   /** jump straight to placing something, or to the wall list */
   build: (what: { object?: string; walls?: string }) => void;
   undo: () => void;
+  /** pick a person up */
+  carry: (id: number) => void;
   duplicate: () => void;
   settings: Settings;
   setSettings: (s: Settings) => void;
@@ -123,19 +128,21 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       if (disposed) { view.dispose(); return; }
       view.cam.edgeScroll = settings.edgeScroll;
       // with a finger, tools that work by tapping leave dragging free to move the view
-      view.cam.leftDragPans = () => toolRef.current.kind === 'select' || (view.cam.touch && ['partition', 'expand', 'remove'].includes(toolRef.current.kind));
+      view.cam.leftDragPans = () => toolRef.current.kind === 'select' || (view.cam.touch && ['partition', 'expand', 'remove', 'carry'].includes(toolRef.current.kind));
       view.cam.scroll = settings.scroll ?? 'auto';
       view.cam.blockInput = () => document.activeElement instanceof HTMLInputElement;
       await view.warm();
       if (disposed) { view.dispose(); return; }
       let last = performance.now();
-      let audioT = 0;
+      let audioT = 0, shotN = 0, shotT = 0;
       view.onFrame = () => updateLabels(view, sim);
       view.engine.runRenderLoop(() => {
         const now = performance.now();
         const dt = Math.min(0.1, (now - last) / 1000); last = now;
         try { sim.update(dt); } catch (e) { console.error(e); }
         view.frame(dt); view.adapt(dt);
+        for (const q of sim.pops) q.t += dt; if (sim.pops.length && sim.pops[0].t > 1.9) sim.pops = sim.pops.filter((q) => q.t <= 1.9);
+        const s = sim.shot; if (s && s.n !== shotN) { if (shotN < 0) shotN = s.n; else if ((shotT += dt) > 1.1) { shotN = s.n; shotT = 0; try { addPhoto({ src: view.photo(s), title: s.title, gym: sim.st.gymName, day: sim.st.day }); audio.play('shutter'); } catch (e) { console.warn('photo', e); } } }
         audioT += dt;
         if (audioT > 0.5) { audioT = 0; audio.paused = sim.paused; audio.setOccupancy(sim.occupancyNow); const w = WEATHER[town(sim.st).weather[0]]; audio.setRain(w.id === 'snow' ? 0 : w.wet); }
       });
@@ -153,11 +160,11 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
   const born = useRef(new Map<number, number>());
   function updateLabels(view: GameView, sim: Sim) {
     const root = labelsRef.current; if (!root) return;
-    let n = 0;
+    let n = 0, cheers = 0;
     const get = () => {
       let el = labelPool.current[n];
       if (!el) { el = document.createElement('div'); root.appendChild(el); labelPool.current.push(el); }
-      n++; el.style.display = ''; return el;
+      n++; el.style.display = ''; el.style.opacity = ''; if (el.onclick) { el.onclick = null; el.style.pointerEvents = 'none'; el.removeAttribute('role'); } return el;
     };
     const close = view.cam.radius < 45, mid = view.cam.radius < 95;
     const sel = view.selection;
@@ -168,6 +175,10 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       const isSel = sel?.kind === 'agent' && sel.id === id;
       const pal = !!(a.ai as { person?: { friend?: string } }).person?.friend, named = pal || !!a.guest || !!a.star || sim.events.some((e) => e.star === id && ['final', 'race', 'podium'].includes(e.phase));
       const want = !isSel && !named && a.want && mid ? a.want : null;
+      if (sim.speed <= 3 && cheers < 4 && shaky(a)) {
+        v.headWorld(p); const q = view.screenPos(p.x, p.y + 0.35, p.z); if (!q.visible) continue; cheers++;
+        const b = get(); delete b.dataset.want; b.className = 'cheerbtn'; b.textContent = 'Cheer!'; b.setAttribute('role', 'button'); b.style.pointerEvents = 'auto'; b.onclick = () => shout(sim, a); b.style.left = `${q.x}px`; b.style.top = `${q.y}px`; continue;
+      }
       if (!isSel && !named && !want && !(a.bubble && close)) continue;
       v.pelvisWorld(p);
       const sp = view.screenPos(p.x, p.y + (a.star ? 1.35 : 1.05), p.z);
@@ -186,11 +197,18 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       el.style.left = `${sp.x}px`; el.style.top = `${sp.y}px`;
       if (n > 40) break;
     }
+    for (const q of sim.pops) {
+      const sp = view.screenPos(q.x, q.y + q.t * 0.35, q.z); if (!sp.visible) continue; const el = get(); delete el.dataset.want;
+      el.className = q.big ? 'pop3d big' : 'pop3d'; el.textContent = q.text; el.style.left = `${sp.x}px`; el.style.top = `${sp.y}px`; el.style.opacity = String(Math.min(1, q.t * 9, (1.9 - q.t) * 2.5));
+    }
     for (let i = n; i < labelPool.current.length; i++) labelPool.current[i].style.display = 'none';
   }
 
   // ------------------------------------------------------------ tools
   const setTool = useCallback((t: Tool) => {
+    // whatever happens next, nobody gets left in mid air
+    const was = toolRef.current, s = simRef.current; if (was.kind === 'carry' && s && !(t.kind === 'carry' && t.id === was.id)) { const a = s.byId.get(was.id); if (a?.held) putDown(s, a, a.held.ox, a.held.oz); }
+    toolRef.current = t;
     setToolS(t);
     const view = viewRef.current; if (!view) return;
     view.ghost = null; view.plan = null; view.rectPreview = null; planRef.current = null; dragRef.current = null;
@@ -287,6 +305,9 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       const owned = st.lot.owned[i];
       view.rectPreview = { x0: px * ps, z0: pz * ps, x1: (px + 1) * ps, z1: (pz + 1) * ps, ok: !owned && !st.lot.locked[i] };
       showTip(sx, sy, owned ? 'Already yours' : st.lot.locked[i] ? 'Not for sale' : `Buy plot · ${money(st.lot.plotCost[i])} · ${ps * ps} m²`, !!st.lot.locked[i]);
+    } else if (t.kind === 'carry') {
+      const a = sim.byId.get(t.id); if (!a?.held) { setTool({ kind: 'select' }); return; }
+      a.held.x = g.x; a.held.z = g.z; showTip(sx, sy, null);
     } else if (t.kind === 'remove') {
       const p = view.pick(sx, sy);
       if (p && p.kind !== 'agent') {
@@ -335,6 +356,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     const g = view.groundAt(sx, sy);
     if (t.kind === 'select') return; // selection happens on pointer-up, so left-drag can pan
     if (!g) return;
+    if (t.kind === 'carry') { const a = sim.byId.get(t.id); if (a?.held) { putDown(sim, a, g.x, g.z); audio.play('flop'); } setTool({ kind: 'select' }); return; }
     if (t.kind === 'object' || t.kind === 'wall') {
       dragRef.current = { x: g.x, z: g.z };
       (e?.target as HTMLElement | undefined)?.setPointerCapture(e!.pointerId);
@@ -388,11 +410,12 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
         dragRef.current = null; // stays where it is until Build is pressed
         return;
       }
-      if (tapped && ['partition', 'expand'].includes(t.kind)) { act(sx, sy); preview(sx, sy); return; }
+      if (tapped && ['partition', 'expand', 'carry'].includes(t.kind)) { act(sx, sy); if (t.kind !== 'carry') preview(sx, sy); return; }
       if (tapped && t.kind === 'remove') { preview(sx, sy); setArmed(!!view.selection && view.selection.kind !== 'agent'); return; }
     }
     if (t.kind === 'select' && e.button === 0 && view.cam.lastDragDist < 6) {
       const rect = canvasRef.current!.getBoundingClientRect();
+      if (view.toys.poke(sim, e.clientX - rect.left, e.clientY - rect.top, (x, y, z) => view.screenPos(x, y, z), e.pointerType === 'touch')) return;
       const p = view.pick(e.clientX - rect.left, e.clientY - rect.top);
       select(p);
       if (p) audio.play('click');
@@ -416,6 +439,16 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
     }
   };
 
+  const carry = useCallback((id: number) => {
+    const sim = simRef.current, view = viewRef.current, a = sim?.byId.get(id); if (!sim || !view || !a) return;
+    const no = canLift(sim, a); if (no) { toast('info', no); audio.play('bad'); return; }
+    select(null); setPanel(null); setDrawer(null); view.cam.follow = null; lift(sim, a); setTool({ kind: 'carry', id });
+  }, []);
+  /** shout for whoever is closest to the middle of the view */
+  const cheerNearest = () => {
+    const sim = simRef.current, view = viewRef.current; if (!sim || !view) return; const c = view.cam.target;
+    const a = sim.agents.filter(shaky).sort((p, q) => Math.hypot(p.x - c.x, p.z - c.z) - Math.hypot(q.x - c.x, q.z - c.z))[0]; if (a) shout(sim, a);
+  };
   const undoLast = useCallback(() => {
     const sim = simRef.current; if (!sim) return;
     const r = undo(sim);
@@ -472,6 +505,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
       else if (e.key.toLowerCase() === 'r' && (t.kind === 'object' || t.kind === 'wall' || t.kind === 'move' || t.kind === 'blueprint')) {
         rotateTool(e.shiftKey);
       } else if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey && selection && selection.kind !== 'agent') duplicate();
+      else if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey) cheerNearest();
       else if (t.kind === 'wall' && (e.key === '[' || e.key === ']')) {
         const def = WALL_BY_ID[t.type];
         setTool({ ...t, width: Math.max(def.minW, Math.min(def.maxW, t.width + (e.key === ']' ? 1 : -1))) });
@@ -487,7 +521,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
   const sim = simRef.current, view = viewRef.current;
   const ctx: Ctx | null = sim && view && ready ? {
     sim, view, tool, setTool, selection,
-    select: (s) => { if (compact && s) { setPanel(null); setDrawer(null); setMore(false); } select(s); }, tick, settings, setSettings, toast, undo: undoLast, duplicate,
+    select: (s) => { if (compact && s) { setPanel(null); setDrawer(null); setMore(false); } select(s); }, tick, settings, setSettings, toast, undo: undoLast, carry, duplicate,
     openPanel: (p, tab) => { setMore(false); if (compact) setDrawer(null); setPanel(p ? { id: p, tab } : null); },
     build: ({ object, walls }) => { setMore(false); setPanel(null); select(null); if (object) { if (compact) setDrawer(null); else { setDrawerCat(OBJ_BY_ID[object].cat); setDrawer('build'); } setTool({ kind: 'object', type: object, rot: 0, auto: true }); } else { setDrawerCat(walls); setDrawer('walls'); } },
     exit: () => { if (settings.autosave) saveGame(sim.st, 'auto'); onExit(); },

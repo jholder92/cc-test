@@ -1,3 +1,4 @@
+import { PB } from './props';
 import { Contact } from '../engine/contact';
 import { DynamicTexture, Mesh, MeshBuilder, PBRMaterial, type Scene, TransformNode, Vector3, VertexData, type ShadowGenerator } from '@babylonjs/core';
 import type { MatLib } from '../engine/materials';
@@ -166,23 +167,8 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
   const pot = new TransformNode('chalk pot', scene);
   pot.parent = frame;
   pot.position.set(w - 0.35, h, 0.5);
-  for (const [y, r, height, material] of [
-    [0.15, 0.15, 0.3, 'bucket'],
-    [0.3, 0.165, 0.025, 'bucket'],
-    [0.302, 0.14, 0.03, 'white'],
-  ] as const) {
-    const m = MeshBuilder.CreateCylinder(
-      'chalk',
-      { height, diameterTop: r * 2, diameterBottom: r * 1.6, tessellation: 16 },
-      scene,
-    );
-    m.position.y = y;
-    m.material = mats.get(material);
-    m.parent = pot;
-    m.isPickable = false;
-    m.receiveShadows = true;
-    shadow?.addShadowCaster(m);
-  }
+  const pb = new PB(scene); pb.model('chalkpot', 0, 0, 0, { k: 1.35, tint: [0.34, 0.42, 0.5], yaw: w }); pb.oval(0, 0.235, 0, 0.215, 0.07, 0.215, [0.97, 0.97, 0.96]); pb.oval(0.03, 0.255, 0.02, 0.12, 0.06, 0.1, [0.97, 0.97, 0.96]);
+  const soft = pb.build('chalk'); soft.material = mats.get('joinery'); soft.parent = pot; soft.isPickable = false; soft.receiveShadows = true; shadow?.addShadowCaster(soft);
   const loop = MeshBuilder.CreateTorus('pot loop', { diameter: 0.31, thickness: 0.012, tessellation: 18 }, scene);
   loop.parent = pot;
   loop.position.y = 0.26;

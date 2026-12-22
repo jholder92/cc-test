@@ -1,5 +1,6 @@
 // The things that make people travel to a gym: a slackline, a slide, a treadwall, a taproom.
 // Each is one go per person per visit, or it would be all anybody did.
+import { stoke } from './play';
 import type { Sim, Visit } from './sim';
 import type { Agent, AnimKind } from './agentTypes';
 import type { Person, PlacedObject } from './types';
@@ -95,7 +96,7 @@ export function* pint(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
 export function* ringBell(sim: Sim, a: Agent, v: Visit): G {
   const name = v.ring; v.ring = undefined; const sp = name && sim.findSpot('bell', a); if (!sp) return;
   if (yield* useSpot(sim, a, sp.o, sp.i, 'ring', 2.6, { task: `Ringing the bell for ${name}`, onStart: () => sim.sound('bell', a.x, a.z) })) {
-    sat(v, 'fun', 0.06); a.bubble = 'happy'; a.bubbleT = 3; sim.count('bells');
+    sat(v, 'fun', 0.06); a.bubble = 'happy'; a.bubbleT = 3; sim.count('bells'); stoke(sim, 0.06);
     for (const b of sim.agents) { const bi = b.ai as AgentAI; if (b !== a && b.kind === 'customer' && Math.hypot(b.x - a.x, b.z - a.z) < 10 && bi.visit) { sat(bi.visit, 'social', 0.008); if (!b.climb && sim.rng.chance(0.4)) { b.bubble = 'happy'; b.bubbleT = 2; } } }
     if (sim.rng.chance(0.5)) sim.sound('cheer', a.x, a.z);
   }

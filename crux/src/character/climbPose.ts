@@ -247,7 +247,7 @@ export class ClimbAnimator {
     }
     if (moving >= 2) pel.addScaled(n, 0.06 * Math.sin(Math.PI * mt)); // sag out to look at feet
     // effort tremble
-    const eff = sess.effort;
+    const eff = sess.shaky ? 2.1 : sess.effort;
     if (eff > 0.4) {
       const a = (eff - 0.4) * 0.025 * s;
       pel.x += noise1(time * 9, seed) * a; pel.y += noise1(time * 11, seed + 3) * a; pel.z += noise1(time * 10, seed + 6) * a;

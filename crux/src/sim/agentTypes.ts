@@ -7,7 +7,7 @@ export type AnimKind =
   | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover' | 'yoga'
   | 'mime' | 'mirror' | 'pizza' | 'selfie' | 'present' | 'wave' | 'podium' | 'highfive' | 'restock' | 'sign' | 'take' | 'wait_order'
   | 'chant' | 'film' | 'boom'
-  | 'slack' | 'slide' | 'ladder' | 'tread' | 'ring' | 'plunge';
+  | 'dangle' | 'slack' | 'slide' | 'ladder' | 'tread' | 'ring' | 'plunge';
 
 export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land'
   // on the ground, still attached to the climb
@@ -50,6 +50,8 @@ export interface ClimbSession {
   tempo?: number;
   tied?: boolean;            // knot finished
   flash?: boolean;
+  /** about to fall unless somebody shouts */
+  shaky?: boolean; shouted?: boolean;
   setter?: boolean;      // route setter working on the wall
 }
 
@@ -89,6 +91,8 @@ export interface Agent {
   star?: number;         // podium place 1..3
   ladder?: number;       // height of the step the agent is standing on
   selected?: boolean;
+  /** picked up by the player: where they are being held, and where they came from */
+  held?: { x: number; z: number; ox: number; oz: number };
   /** simulation-private behaviour state */
   ai: any;
 }

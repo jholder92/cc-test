@@ -249,6 +249,7 @@ export interface GameState {
   steps?: string[]; news?: Pick<GameMessage, 'kind' | 'title' | 'body' | 'focus'>[];
   /** weather, rivals, challenges, regulars and the rest (see sim/town.ts) */
   town?: TownState;
+  buzz?: import('./play').Buzz;
 }
 
 export const DAY_OPEN = 7 * 60;

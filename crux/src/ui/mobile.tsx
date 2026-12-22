@@ -12,6 +12,7 @@ import { metric } from '../sim/progress';
 import { canUndo } from '../sim/undo';
 import { EVENT_BY_ID } from '../content/progression';
 import { WALL_BY_ID } from '../content/walls';
+import { BuzzMeter } from './fun';
 import { audio } from '../audio/audio';
 import { town } from '../sim/town';
 import { CHALLENGES } from '../content/town';
@@ -49,7 +50,7 @@ export function StatusStrip({ ctx }: { ctx: Ctx }) {
         </span>
       </div>
       <div className="mrow chips">
-        <WeatherChip ctx={ctx} cls="mchip" />
+        <WeatherChip ctx={ctx} cls="mchip" /><BuzzMeter ctx={ctx} cls="mchip" />
         {chip('Climbers', <><Icon name="people" /><span className={guests > cap ? 'warn' : ''}>{guests}<em>/{cap}</em></span></>, 'people')}
         {chip('Satisfaction', <><span className={`mood ${sat >= 0.7 ? 'g' : sat >= 0.5 ? 'm' : 'b'}`} />{sat > 0 ? `${Math.round(sat * 100)}%` : '–'}</>, 'rep')}
         {chip('Reputation', <><span className="star">★</span>{st.reputation.toFixed(1)}</>, 'rep')}
@@ -124,15 +125,15 @@ export function PlaceBar({ ctx, hintRef, ready, rotate, confirm, cancel }: { ctx
   const t = ctx.tool;
   if (t.kind === 'select') return null;
   const place = t.kind === 'object' || t.kind === 'wall' || t.kind === 'blueprint' || t.kind === 'move';
-  const how = t.kind === 'wall' ? 'Tap to place, or drag to draw a longer wall' : place ? 'Drag to move it' : t.kind === 'zone' ? 'Drag over the floor to paint' : t.kind === 'partition' ? 'Tap the edge of a square' : t.kind === 'expand' ? 'Tap a plot next to your building' : t.kind === 'remove' ? 'Tap something to pick it' : 'Drag a box round what you want to copy';
+  const how = t.kind === 'carry' ? 'Tap where you want them' : t.kind === 'wall' ? 'Tap to place, or drag to draw a longer wall' : place ? 'Drag to move it' : t.kind === 'zone' ? 'Drag over the floor to paint' : t.kind === 'partition' ? 'Tap the edge of a square' : t.kind === 'expand' ? 'Tap a plot next to your building' : t.kind === 'remove' ? 'Tap something to pick it' : 'Drag a box round what you want to copy';
   const def = t.kind === 'wall' ? WALL_BY_ID[t.type] : null;
   return (
     <div className="mplace">
       <div className="mplacetext"><div ref={hintRef} className="mhint">{' '}</div><span>{how}</span></div>
       {def && t.kind === 'wall' && <div className="mstep"><button aria-label="Narrower" onClick={tap(() => ctx.setTool({ ...t, width: Math.max(Math.ceil(def.minW), t.width - 1) }))}>−</button><b>{t.width} m</b><button aria-label="Wider" onClick={tap(() => ctx.setTool({ ...t, width: Math.min(def.maxW, t.width + 1) }))}>+</button></div>}
       <div className="mbtns">
-        <button className="mbtn" onClick={tap(cancel)}>{place ? 'Cancel' : 'Done'}</button>
-        <button className="mbtn icon" aria-label="Undo" disabled={!canUndo(ctx.sim)} onClick={ctx.undo}><Icon name="undo" /></button>
+        <button className="mbtn" onClick={tap(cancel)}>{place || t.kind === 'carry' ? 'Cancel' : 'Done'}</button>
+        {t.kind !== 'carry' && <button className="mbtn icon" aria-label="Undo" disabled={!canUndo(ctx.sim)} onClick={ctx.undo}><Icon name="undo" /></button>}
         {place && <button className="mbtn icon" aria-label="Rotate" onClick={tap(rotate)}><svg viewBox="0 0 24 24" width="22" height="22"><path d="M19 8a8 8 0 10.900 6M19.500 3.500V8.500h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
         {(place || t.kind === 'remove') && <button className={`mbtn go ${t.kind === 'remove' ? 'danger' : ''}`} disabled={!ready} onClick={confirm}>{t.kind === 'remove' ? 'Remove' : t.kind === 'move' ? 'Move here' : 'Build'}</button>}
       </div>

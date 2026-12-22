@@ -1,3 +1,4 @@
+import { BuzzMeter } from './fun';
 import { stepsNow } from '../sim/pace';
 import { useState, type ReactNode } from 'react';
 import { growReady } from '../sim/growth';
@@ -71,6 +72,8 @@ export function CashBar({ ctx }: { ctx: Ctx }) {
       <span className="chip dim" onClick={() => ctx.openPanel('people')} title="Active members">{activeMembers(st)} members</span>
       <span className="div" />
       <WeatherChip ctx={ctx} />
+      <span className="div" />
+      <BuzzMeter ctx={ctx} />
       <span className="div" />
       <span className="chip" onClick={() => ctx.openPanel('town', 'prizes')} title="Gold carabiners to spend"><ClipIcon />{town(st).clips}</span>
       <span className="div" />
@@ -272,6 +275,7 @@ export function ToolHint({ ctx }: { ctx: Ctx }) {
     case 'zone': body = <>Drag to paint <b>{t.zone === 'none' ? 'eraser' : t.zone}</b> · {k('Esc')} done</>; break;
     case 'partition': body = <>Click a grid edge to place a <b>{t.mode}</b> · {k('Esc')} done</>; break;
     case 'expand': body = <>Click a highlighted plot next to your building · {k('Esc')} done</>; break;
+    case 'carry': body = <><b>Click where you want them.</b> Next to a boulder wall and they’ll climb it · {k('Esc')} put them back</>; break;
     case 'remove': body = <>Click to demolish · refunds 40% · {k('Esc')} done</>; break;
   }
   return <div className="toolhint"><span>{body}</span></div>;

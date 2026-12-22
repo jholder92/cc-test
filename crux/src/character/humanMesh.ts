@@ -549,6 +549,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     // clear skin around the mouth
     if (full) { oval(B.head, head(0, -0.106, 0.146), 0.052, 0.024, 0.027, skin, 14); for (const d of [-1, 1]) oval(B.head, head(d * 0.029, -0.086, 0.174), 0.009, 0.031, 0.009, bc, 10, d * 1.25); }
   } else if (ap.facialHair === 'moustache') for (const d of [-1, 1]) oval(B.head, head(d * 0.029, -0.086, 0.178), 0.011, 0.034, 0.011, hair, 10, d * 1.3);
+  if (ap.facialHair === 'moustache') for (const d of [-1, 1]) { const m = shade(hair, 0.8); oval(B.head, head(d * 0.026, -0.083, 0.182), 0.016, 0.037, 0.015, m, 12, d * 1.25); oval(B.head, head(d * 0.066, -0.079, 0.17), 0.0095, 0.022, 0.01, m, 10, d * 2.15); }
   if (ap.glasses) {
     const wire = ap.frames === 'wire', bold = ap.frames === 'bold', rx = wire ? 0.05 : bold ? 0.053 : 0.046, ry = wire ? 0.047 : bold ? 0.043 : 0.041, th = wire ? 0.0032 : bold ? 0.0088 : 0.0052;
     const rim: RGB = wire ? [0.06, 0.055, 0.055] : bold ? [0.022, 0.018, 0.016] : ap.seed % 3 ? [0.03, 0.028, 0.03] : [0.3, 0.17, 0.07];
@@ -631,6 +632,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     const wool = lin(ap.exact ? ap.headwearColor : ap.seed % 2 ? [0.23, 0.28, 0.35] : [0.7, 0.42, 0.2]);
     lathe(B.head, head(0, 0.042, -0.014), head(0, 0.275, -0.03), wool, [[0, 0.217], [0.35, 0.222], [0.62, 0.198], [0.86, 0.135], [0.98, 0.054]], 30, 0.0018);
     band(B.head, head(0, 0.046, -0.012), head(0, 0.112, -0.012), 0.232, 0.234, shade(wool, 0.84), 30, 0.0022);
+    if (ap.bobble) { const c = lin(ap.bobble); oval(B.head, head(0, 0.3, -0.03), 0.062, 0.058, 0.062, c, 16); for (let i = 0; i < 14; i++) { const a = i * 2.4, y = 1 - (i / 13) * 1.7, q = Math.sqrt(Math.max(0, 1 - y * y)); oval(B.head, head(Math.cos(a) * q * 0.05, 0.3 + y * 0.047, -0.03 + Math.sin(a) * q * 0.05), 0.019, 0.019, 0.019, shade(c, 0.9 + (i % 3) * 0.09), 8); } }
   } else if (hw === 'headband') band(B.head, head(0, 0.062, -0.006), head(0, 0.112, -0.012), style === 'bald' || style === 'buzz' ? 0.206 : 0.216, 0.214, accent, 24);
   // ---------------- finalize ----------------
   const positions = new Float32Array(bd.pos);
