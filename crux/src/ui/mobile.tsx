@@ -1,6 +1,6 @@
 // The phone interface: one status strip, one tab bar, and everything else in a sheet
 // that slides up from the bottom and gets out of the way while you build.
-import { growReady } from '../sim/growth';
+import { growReady, moveOn } from '../sim/growth';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Ctx, Tool } from './GameScreen';
 import type { PanelId } from './hud';
@@ -35,7 +35,7 @@ export function StatusStrip({ ctx }: { ctx: Ctx }) {
   const guests = sim.agents.filter((a) => a.kind === 'customer').length, cap = Math.round(gymCapacity(sim)), sat = metric(st, 'satisfaction');
   const speeds = [1, 3, 8, 20], e = sim.events[0];
   const next = e ? undefined : st.events.find((q) => q.status === 'booked' && q.day === st.day && q.hour * 60 > st.minute);
-  const done = st.objectives.filter((o) => o.done).length, ch = town(st).challenge;
+  const done = st.objectives.filter((o) => o.done).length, ch = town(st).challenge, move = moveOn(st);
   const chip = (label: string, body: ReactNode, p: PanelId, cls = '') => <button key={label} aria-label={label} className={`mchip ${cls}`} onClick={tap(() => ctx.openPanel(p))}>{body}</button>;
   return (
     <div className="mstrip">
@@ -59,6 +59,7 @@ export function StatusStrip({ ctx }: { ctx: Ctx }) {
       {e && <button className="mlive" onClick={tap(() => { if (sim.byId.has(e.star)) ctx.view.followAgent(e.star); else if (e.venue) { ctx.view.cam.follow = null; ctx.view.cam.focus(e.venue.x - e.venue.nx, e.venue.z - e.venue.nz); } })}><span className="dotlive" /><b>{e.name}</b><span>{e.now || e.label}</span><u>Watch</u></button>}
       <WantsStrip ctx={ctx} />
       {!e && ch && (ch.status !== 'booked' || ch.day === st.day) && <button className="mlive" onClick={tap(() => ctx.openPanel('town', 'today'))}><span className="dotlive" /><b>{ch.status === 'offer' ? 'Challenge' : CHALLENGES[ch.kind].title}</b><span>{ch.status === 'offer' ? `${CHALLENGES[ch.kind].title}: take it on?` : ch.status === 'running' && ch.need > 1 ? `${ch.done} of ${ch.need}` : `today at ${clock(ch.minute)}`}</span></button>}
+      {!e && !ch && move && st.day >= (st.flags.moveHush ?? 0) && <button className="mlive" onClick={tap(() => { st.flags.moveHush = st.day + 2; ctx.openPanel('grow', 'building'); })}><b>Ready for a bigger gym</b><span>{move.next.name}</span><u>See it</u></button>}
       {next && <button className="mlive soft" onClick={tap(() => ctx.openPanel('programme'))}><span className="dotlive off" /><b>{next.hour}:00</b><span>{EVENT_BY_ID[next.type].name}</span></button>}
     </div>
   );

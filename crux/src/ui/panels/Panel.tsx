@@ -12,7 +12,8 @@ import { MILESTONES, SCENARIO_BY_ID } from '../../content/progression';
 import { saveGame, listSaves, loadGame, deleteSave } from '../../sim/save';
 import { StaffPanel, PeoplePanel, RoutesPanel, ProgrammePanel } from './Manage';
 import { ContractsPanel } from './Progress';
-import { GrowPanel } from './Grow';
+import { GrowPanel, MoveOnCard } from './Grow';
+import { tooLow } from '../../sim/growth';
 import { TownPanel } from './Town';
 import { SettingsBody } from './SettingsPanel';
 
@@ -26,7 +27,7 @@ export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: st
     case 'finance': body = <FinancePanel ctx={ctx} />; break;
     case 'staff': body = <StaffPanel ctx={ctx} />; break;
     case 'people': body = <PeoplePanel ctx={ctx} />; break;
-    case 'grow': body = <GrowPanel ctx={ctx} />; break;
+    case 'grow': body = <GrowPanel key={tab} ctx={ctx} tab={tab} />; break;
     case 'contracts': body = <ContractsPanel ctx={ctx} />; break;
     case 'routes': body = <RoutesPanel ctx={ctx} />; break;
     case 'programme': body = <ProgrammePanel ctx={ctx} />; break;
@@ -167,6 +168,7 @@ function GoalsPanel({ ctx }: { ctx: Ctx }) {
   const prog = (kind: string, target: number, param?: string) => Math.min(1, metric(st, kind, param) / target);
   const steps = stepsNow(st);
   return <>
+    <MoveOnCard ctx={ctx} />
     {steps.length > 0 && <div className="card col"><h3>First steps</h3>{steps.map((s) => <div key={s.id} className="col" style={{ gap: 2 }}><div className="row"><b>{s.label}</b><span className="spacer" /><b className="good">£{s.pay}</b></div><span className="muted">{s.tip}</span></div>)}</div>}
     {st.objectives.length > 0 && <div className="card col">
       <div className="row"><h3>{sc?.name}</h3><span className="spacer" /><Stars v={st.objectives.filter((o) => o.done).reduce((m, o) => Math.max(m, o.star), 0)} /></div>
@@ -182,7 +184,7 @@ function GoalsPanel({ ctx }: { ctx: Ctx }) {
         const done = st.milestones.includes(m.id);
         return <div key={m.id} className="row" style={{ opacity: done ? 1 : 0.8 }}>
           <span style={{ width: 18 }} className={done ? 'good' : 'dim'}>{done ? '✓' : '○'}</span>
-          <div className="col" style={{ gap: 0, flex: 1 }}><b>{m.name}</b><span className="dim" style={{ fontSize: 11.5 }}>{m.desc}</span></div>
+          <div className="col" style={{ gap: 0, flex: 1 }}><b>{m.name}</b><span className="dim" style={{ fontSize: 11.5 }}>{m.desc}{!done && tooLow(st, m.kind, m.param) ? ' For a later gym: the roof here is too low.' : ''}</span></div>
           {!done && <div style={{ width: 80 }}><div className="bar"><i style={{ width: `${prog(m.kind, m.target, m.param) * 100}%` }} /></div></div>}
           <span className="dim" style={{ width: 70, textAlign: 'right' }}>{money(m.reward)}</span>
         </div>;

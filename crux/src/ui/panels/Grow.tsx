@@ -4,7 +4,7 @@ import { COURSES, GYM_GRADES, IMPROVEMENTS, IMP_GROUPS } from '../../content/gro
 import { ROLE_BY_ID } from '../../content/progression';
 import { WALL_TYPES } from '../../content/walls';
 import { wallNeeds } from '../../sim/layout';
-import { bookInspection, buyImprovement, candidates, courseBlock, courseCost, courseDays, courseDone, gradeChecks, gymGrade, improvementBlock, nextGrade, nextPremises, nextRoof, onCourse, raiseRoof, sendOnCourse } from '../../sim/growth';
+import { bookInspection, buyImprovement, candidates, courseBlock, courseCost, courseDays, courseDone, gradeChecks, gymGrade, improvementBlock, moveOn, nextGrade, nextPremises, nextRoof, onCourse, raiseRoof, tooLow, sendOnCourse } from '../../sim/growth';
 import { newGame } from '../../sim/create';
 import { saveGame } from '../../sim/save';
 import type { Result } from '../../sim/actions';
@@ -12,8 +12,18 @@ import { money } from '../common';
 import { audio } from '../../audio/audio';
 
 type Tab = 'grade' | 'courses' | 'improve' | 'building';
-export function GrowPanel({ ctx }: { ctx: Ctx }) {
-  const [tab, setTab] = useState<Tab>('grade');
+/** Shown once this gym has no more grades or goals to give. */
+export function MoveOnCard({ ctx }: { ctx: Ctx }) {
+  const st = ctx.sim.st, m = moveOn(st); if (!m) return null;
+  return <div className="card col moveon">
+    <div className="col" style={{ gap: 2 }}><span className="dim">You’re ready for a bigger gym</span><h3>{m.next.name}</h3></div>
+    <span>{m.low ? 'The roof here is too low for ropes, so your next grade has to come from a taller building.' : 'You’ve finished every goal here.'} You’d bring {money(m.deposit)} with you.</span>
+    {m.left > 0 && <span className="muted">No rush: each of the {m.left} goal{m.left > 1 ? 's' : ''} left here adds another £5,000.</span>}
+    <div className="row"><span className="muted">This gym stays saved.</span><span className="spacer" /><button className="btn primary" onClick={() => ctx.openPanel('grow', 'building')}>See the new place</button></div>
+  </div>;
+}
+export function GrowPanel({ ctx, tab: first }: { ctx: Ctx; tab?: string }) {
+  const [tab, setTab] = useState<Tab>((first as Tab) ?? 'grade');
   const done = (r: Result, title: string, body?: string) => { if (r.ok) { audio.play('cash'); ctx.toast('good', title, body); } else ctx.toast('bad', r.reason ?? 'Not possible'); };
   const tabs: [Tab, string][] = [['grade', 'Grade'], ['courses', 'Courses'], ['improve', 'Improvements'], ['building', 'Building']];
   return <>
@@ -30,7 +40,9 @@ const showVal = (kind: string, v: number, t: number) => kind === 'satisfaction' 
 
 function GradeTab({ ctx, done }: P) {
   const { sim } = ctx, st = sim.st, now = gymGrade(st), next = nextGrade(st), checks = gradeChecks(st), ready = checks.every((c) => c.ok);
+  const low = checks.some((c) => !c.ok && tooLow(st, c.kind, c.param));
   return <>
+    <MoveOnCard ctx={ctx} />
     <div className="ladder">{GYM_GRADES.map((g) => <div key={g.n} className={g.n < st.grade ? 'past' : g.n === st.grade ? 'now' : ''}><i>{g.n < st.grade ? '✓' : g.n}</i><span>{g.short}</span></div>)}</div>
     <div className="card col">
       <span className="dim">You are a</span>
@@ -41,10 +53,10 @@ function GradeTab({ ctx, done }: P) {
       <div className="row"><div className="col" style={{ gap: 2 }}><span className="dim">Next grade</span><h3>{next.name}</h3></div><span className="spacer" /><span className="tag">Inspection {money(next.fee)}</span></div>
       <span className="muted">{next.blurb}</span>
       <h4>What the assessor looks for</h4>
-      {checks.map((c) => <div key={c.label} className="check"><span className={c.ok ? 'good' : 'dim'}>{c.ok ? '✓' : '○'}</span><span>{c.label}</span><span className="spacer" /><span className="dim">{showVal(c.kind, c.v, c.target)}</span></div>)}
+      {checks.map((c) => <div key={c.label} className="check"><span className={c.ok ? 'good' : 'dim'}>{c.ok ? '✓' : '○'}</span><span>{c.label}</span><span className="spacer" /><span className="dim">{!c.ok && tooLow(st, c.kind, c.param) ? 'needs a taller building' : showVal(c.kind, c.v, c.target)}</span></div>)}
       <h4>What it opens up</h4>
       <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{next.list.map((l) => <span key={l} className="tag accent">{l}</span>)}</div>
-      <div className="row"><span className="muted">{st.inspection ? 'The assessor visits tomorrow. Keep the place clean.' : ready ? 'Everything is ready.' : `${checks.filter((c) => !c.ok).length} still to do.`}</span><span className="spacer" />
+      <div className="row"><span className="muted">{st.inspection ? 'The assessor visits tomorrow. Keep the place clean.' : low ? 'You can’t reach this grade here. It’s one for your next gym.' : ready ? 'Everything is ready.' : `${checks.filter((c) => !c.ok).length} still to do.`}</span><span className="spacer" />
         <button className="btn primary" disabled={!ready || !!st.inspection} onClick={() => done(bookInspection(sim), 'Inspection booked')}>{st.inspection ? 'Booked' : 'Book the inspection'}</button></div>
     </div> : <div className="card">You hold the top grade there is.</div>}
   </>;

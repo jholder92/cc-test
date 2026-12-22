@@ -66,9 +66,9 @@ export const MENU = {
 export type ChallengeKind = 'coach' | 'school' | 'club' | 'crew' | 'feast';
 export interface ChallengeDef { id: ChallengeKind; title: string; who: string; body: (n: number, t: string) => string; goal: (n: number) => string; minutes: number }
 export const CHALLENGES: Record<ChallengeKind, ChallengeDef> = {
-  coach: { id: 'coach', title: 'Coach party', who: 'A walking group', body: (n, t) => `A walking group’s hill day is off and their coach needs somewhere to stop. ${n} people, all at once, at ${t}.`, goal: (n) => `Get ${n} of them checked in`, minutes: 45 },
-  school: { id: 'school', title: 'School trip', who: 'A local primary school', body: (n, t) => `A class of children is coming at ${t}. Their teacher would like everybody to get to the top of something.`, goal: (n) => `${n} finished climbs between them`, minutes: 150 },
-  club: { id: 'club', title: 'University club', who: 'The university climbing club', body: (n, t) => `The club is choosing its training gym for the year and is sending a crew at ${t}. They want plenty to go at.`, goal: (n) => `${n} finished climbs between them`, minutes: 150 },
+  coach: { id: 'coach', title: 'Coach party', who: 'A walking group', body: (n, t) => `A walking group’s hill day is off and their coach needs somewhere to stop. ${n} people, all at once, at ${t}.`, goal: (n) => `Get ${n} of them checked in`, minutes: 75 },
+  school: { id: 'school', title: 'School trip', who: 'A local primary school', body: (n, t) => `A class of children is coming at ${t}. Their teacher would like everybody to have a go.`, goal: (n) => `Get ${n} of them climbing`, minutes: 180 },
+  club: { id: 'club', title: 'University club', who: 'The university climbing club', body: (n, t) => `The club is choosing its training gym for the year and is sending a crew at ${t}. They’ll like it if nobody is left standing around.`, goal: (n) => `Get ${n} of them climbing`, minutes: 180 },
   crew: { id: 'crew', title: 'Film crew', who: 'A regional TV programme', body: (_n, t) => `A small crew wants to film here at ${t}. It has to look its best on camera.`, goal: () => 'Be at least 80% clean when they arrive', minutes: 1 },
   feast: { id: 'feast', title: 'Birthday tables', who: 'A birthday party', body: (n, t) => `Somebody is turning thirty and has invited everyone they know for food at ${t}.`, goal: (n) => `Serve ${n} orders in time`, minutes: 120 },
 };

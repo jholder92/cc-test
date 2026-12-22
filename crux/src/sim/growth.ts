@@ -6,6 +6,8 @@ import { SCENARIOS, SCENARIO_BY_ID } from '../content/progression';
 import { OBJ_BY_ID } from '../content/objects';
 import { metric } from './progress';
 import type { Result } from './actions';
+import { wallNeeds } from './layout';
+import { WALL_TYPES } from '../content/walls';
 
 const no = (reason: string): Result => ({ ok: false, reason });
 const gain = (st: GameState, ids: string[]) => { for (const id of ids) if (!st.unlocks.includes(id)) st.unlocks.push(id); };
@@ -123,6 +125,21 @@ export function nextPremises(st: GameState) {
   if (!next) return null;
   const stars = st.cheated ? 0 : st.objectives.filter((o) => o.done).length;
   return { next, stars, deposit: stars * 5000 };
+}
+
+/** Ropes are on the list, but this roof will never be high enough for them. */
+export function tooLow(st: GameState, kind: string, param?: string) {
+  const h = st.lot.height; if (h === undefined) return false;
+  const kinds = kind === 'walls_roped' ? ['toprope', 'autobelay', 'lead'] : kind === 'walls_disc' && param && ['toprope', 'autobelay', 'lead'].includes(param) ? [param] : null;
+  if (!kinds) return false;
+  const top = Math.max(h, ...(SCENARIO_BY_ID[st.scenarioId]?.roof ?? []).map((r) => r.to));
+  return Math.min(...WALL_TYPES.filter((w) => kinds.includes(w.discipline)).map((w) => wallNeeds(w.id))) > top;
+}
+/** This gym has given you what it can: time to think about a bigger one. */
+export function moveOn(st: GameState) {
+  const p = nextPremises(st); if (!p || !p.stars) return null;
+  const low = gradeChecks(st).some((c) => !c.ok && tooLow(st, c.kind, c.param)), left = st.objectives.filter((o) => !o.done).length;
+  return low || !left ? { ...p, low, left } : null;
 }
 
 export function growthDaily(sim: Sim) { inspectionDaily(sim); }

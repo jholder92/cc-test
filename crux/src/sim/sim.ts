@@ -44,6 +44,7 @@ export interface AgentAI {
   busyWith?: number;
   leaving?: boolean;
   noProgress?: number;     // seconds spent walking without getting anywhere
+  graze?: number;          // seconds spent sliding along a wall
   vip?: boolean;           // event performer: the crowd makes way
   arriveR?: number;        // how close counts as arrived
   walkFails?: number;      // consecutive failed walks
@@ -402,9 +403,10 @@ export class Sim {
       if (d.staff >= 0 && !this.byId.has(d.staff)) d.staff = -1;
       const w = spotWorld(o, d.at), who = d.staff >= 0 ? this.byId.get(d.staff)! : null;
       if (d.serving < 0 && desk.queue.length && (self || (who && this.ai(who).arrived))) {
-        const head = this.byId.get(desk.queue[0]);
-        if (!head) desk.queue.shift();
-        else if (Math.hypot(head.x - w.x, head.z - w.z) < 3.2) { desk.queue.shift(); d.serving = head.id; d.serveT = 0; }
+        const near = (id: number) => { const a = this.byId.get(id); return !!a && Math.hypot(a.x - w.x, a.z - w.z) < 3.2; };
+        // if the first in line is still walking up, whoever is already standing there goes ahead
+        if (!this.byId.has(desk.queue[0])) desk.queue.shift();
+        else { const i = near(desk.queue[0]) ? 0 : desk.queue.slice(0, 5).findIndex(near); if (i >= 0) { d.serving = desk.queue.splice(i, 1)[0]; d.serveT = 0; } }
       }
       const c = d.serving >= 0 ? this.byId.get(d.serving)! : null;
       if (c && Math.hypot(c.x - w.x, c.z - w.z) < 0.6) d.serveT += dt * this.pace(d);
@@ -465,7 +467,8 @@ export class Sim {
         let dx = tx - a.x, dz = tz - a.z;
         const d = Math.hypot(dx, dz);
         const last = (a.pathIdx + 1) * 2 >= a.path.length;
-        if (d < (last ? ai.arriveR ?? 0.12 : 0.45)) {
+        // turn a little before each corner, but not while there's still a wall in the way
+        if (d < (last ? ai.arriveR ?? 0.12 : 0.45) && (last || d < 0.12 || !this.nav.cuts(a.x, a.z, a.path[a.pathIdx * 2 + 2], a.path[a.pathIdx * 2 + 3]))) {
           a.pathIdx++;
           if (a.pathIdx * 2 >= a.path.length) { a.path = []; a.pathIdx = 0; ai.arrived = true; }
           continue;
@@ -516,6 +519,8 @@ export class Sim {
           if (blocked) ai.stuck += dt;
         }
         a.yaw = dampAngle(a.yaw, Math.atan2(vx, vz), 9, dt);
+        // pushed off course and sliding along a wall: plan again from here
+        if (this.nav.cuts(px, pz, nx, nz)) { ai.graze = (ai.graze ?? 0) + dt; if (ai.graze > 0.5) { ai.graze = 0; const n = a.path.length, p = this.nav.findPath(a.x, a.z, a.path[n - 2], a.path[n - 1]); if (p) { a.path = p; a.pathIdx = 0; } } }
         if (blocked || a.speed < 0.15) ai.stuck += dt; else ai.stuck = Math.max(0, ai.stuck - dt);
         if (a.anim !== 'walk') { a.anim = 'walk'; }
         // watchdog: walking but not getting anywhere (wedged on a corner or in a crowd)

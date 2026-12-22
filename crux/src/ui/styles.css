@@ -462,3 +462,6 @@ button.polaroid:hover { translate: 0 -3px; }
 .polaroid.big { padding: 12px 12px 16px; }
 .polaroid.big b { font-size: 17px; }
 @media (prefers-reduced-motion: reduce) { .cheerbtn { animation: none; } }
+
+.card.moveon { border-color: var(--accent); }
+.moveon-go { width: 100%; margin: 4px 0 6px; }

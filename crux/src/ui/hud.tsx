@@ -1,7 +1,7 @@
 import { BuzzMeter } from './fun';
 import { stepsNow } from '../sim/pace';
 import { useState, type ReactNode } from 'react';
-import { growReady } from '../sim/growth';
+import { growReady, moveOn } from '../sim/growth';
 import type { GameMessage } from '../sim/types';
 import { DAYS } from '../sim/types';
 import type { Ctx } from './GameScreen';
@@ -120,7 +120,7 @@ export function EventHud({ ctx }: { ctx: Ctx }) {
 export function Objectives({ ctx }: { ctx: Ctx }) {
   const st = ctx.sim.st;
   const [open, setOpen] = useState(() => localStorage.getItem('crux.objectives') !== 'closed');
-  const list = [...st.objectives].sort((a, b) => a.star - b.star), steps = stepsNow(st);
+  const list = [...st.objectives].sort((a, b) => a.star - b.star), steps = stepsNow(st), move = moveOn(st);
   if (!list.length && !steps.length) return null;
   const done = list.filter((o) => o.done).length;
   const toggle = (e: { stopPropagation(): void }) => { e.stopPropagation(); setOpen(!open); localStorage.setItem('crux.objectives', open ? 'closed' : 'open'); };
@@ -128,6 +128,7 @@ export function Objectives({ ctx }: { ctx: Ctx }) {
     <div className={`objectives ${open ? '' : 'closed'}`} onClick={() => ctx.openPanel('goals')} title="Open goals">
       <div className="oh"><span>Goals:</span><span className="dim">{done}/{list.length}</span>
         <button className="collapse" onClick={toggle} title={open ? 'Collapse' : 'Expand'}>{open ? '−' : '+'}</button></div>
+      {open && move && <button className="btn small primary moveon-go" onClick={(e) => { e.stopPropagation(); ctx.openPanel('grow', 'building'); }}>Ready for a bigger gym</button>}
       {open && steps.length > 0 && <div className="steps">
         <div className="sh">First steps</div>
         {steps.map((s) => <div key={s.id} className="step" title={s.tip}><span>{s.label}</span><b>£{s.pay}</b></div>)}

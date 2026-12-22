@@ -19,7 +19,7 @@ import { CLASS_BY_ID, SCENARIO_BY_ID } from '../content/progression';
 import { activeMembers } from './progress';
 import { isOwned, spotWorld, entrancePoints, zoneAt, type SpotW } from './layout';
 import { mingle, pizza } from './social';
-import { afterVisit, beforeScore, crave, dayPassFor, faceDid, greet, menuWorth, partyDid, rule, served, uncrave } from './town';
+import { afterVisit, beforeScore, crave, dayPassFor, faceDid, greet, menuWorth, partyDid, rule, served, uncrave, town } from './town';
 import { restock, shop } from './shop';
 import { wallFrame, wallBase, wallLocalToWorld, wallPoint, wallNormal } from '../climbing/wallFrame';
 import { moveSuccessChance, routeFreshness, contactsAt, type Route } from '../climbing/routes';
@@ -47,7 +47,7 @@ export function setAnim(a: Agent, anim: AnimKind, v?: number) {
 export function faceTo(a: Agent, x: number, z: number) { a.yaw = Math.atan2(x - a.x, z - a.z); }
 
 /** tol: how close counts as there. Doorways use a wide one so crowds flow through. */
-export function* walkTo(sim: Sim, a: Agent, x: number, z: number, timeout = 90, tol = 0.12): G<boolean> {
+export function* walkTo(sim: Sim, a: Agent, x: number, z: number, timeout = 90, tol = 0.12, until?: () => boolean): G<boolean> {
   const ai = a.ai as AgentAI;
   ai.arriveR = tol;
   ai.lockY = null; ai.stepping = null; a.climb = null;
@@ -63,6 +63,7 @@ export function* walkTo(sim: Sim, a: Agent, x: number, z: number, timeout = 90, 
   while (!ai.arrived) {
     yield;
     t += sim.dt;
+    if (until?.()) { a.path = []; ai.goal = null; setAnim(a, 'idle'); return true; }
     if (ai.stuck > 2.2 || (!a.path.length && !ai.arrived)) {
       ai.stuck = 0;
       repaths++;
@@ -350,6 +351,11 @@ function layLine(sim: Sim, o: PlacedObject, clear: boolean) {
     const room = zoneAt(sim.st, x, z);
     return (room === own || LINE_ROOMS.includes(room)) && !under.some((r) => x > r[0] && z > r[1] && x < r[2] && z < r[3]);
   };
+  /** Shoulder room: nobody stands with an arm through the wall. */
+  const off = (x: number, z: number) => {
+    const push = (dx: number, dz: number) => { for (let r = 0.1; r <= 0.5; r += 0.1) if (nav.cuts(x, z, x + dx * r, z + dz * r)) return 0.55 - r; return 0; };
+    return { x: x + push(-1, 0) - push(1, 0), z: z + push(0, -1) - push(0, 1) };
+  };
   // the front of the line stands a step back from the counter, between the places where people are served
   const fronts = OBJ_BY_ID[o.type].spots.map((s, i) => (s.kind === 'staff' ? null : spotWorld(o, i))).filter((s) => !!s), f0 = fronts[0]!;
   const bx = -Math.sin(f0.yaw), bz = -Math.cos(f0.yaw), mx = fronts.reduce((s, q) => s + q.x, 0) / fronts.length, mz = fronts.reduce((s, q) => s + q.z, 0) / fronts.length;
@@ -361,7 +367,7 @@ function layLine(sim: Sim, o: PlacedObject, clear: boolean) {
   let best: { x: number; z: number }[] = [head];
   for (let back = 7; back >= 0; back--) {
     const pts = [head]; let good = true;
-    for (let i = 0; i < back && good; i++) { const l = pts[pts.length - 1], x = l.x + bx * LINE_STEP, z = l.z + bz * LINE_STEP; if (ok(x, z, pts, l)) pts.push({ x, z }); else good = false; }
+    for (let i = 0; i < back && good; i++) { const l = pts[pts.length - 1], { x, z } = off(l.x + bx * LINE_STEP, l.z + bz * LINE_STEP); if (ok(x, z, pts, l)) pts.push({ x, z }); else good = false; }
     if (!good) continue;
     const from = pts[pts.length - 1], door = at(-0.5, side * 0.5), path = nav.findPath(from.x, from.z, door.x, door.z);
     if (!path) { if (pts.length > best.length) best = pts; continue; }
@@ -372,8 +378,8 @@ function layLine(sim: Sim, o: PlacedObject, clear: boolean) {
       let d = Math.hypot(path[i] - px, path[i + 1] - pz);
       while (d >= need) {
         const k = need / d; px += (path[i] - px) * k; pz += (path[i + 1] - pz) * k; d -= need; need = LINE_STEP;
-        const l = pts[pts.length - 1];
-        if (ok(px, pz, pts, l)) pts.push({ x: px, z: pz }); else if (Math.hypot(px - l.x, pz - l.z) < 0.7) need = 0.12; else break walk;
+        const l = pts[pts.length - 1], q = off(px, pz);
+        if (ok(q.x, q.z, pts, l)) pts.push(q); else if (Math.hypot(px - l.x, pz - l.z) < 0.7) need = 0.12; else break walk;
         if (pts.length >= LINE_MAX) break walk;
       }
       need -= d; px = path[i]; pz = path[i + 1];
@@ -411,18 +417,23 @@ function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
   let waited = 0;
   let lastPos = -1;
   let post: DeskRT | null = null; // the place we've been called to
-  const svc = (1.8 + (v.firstVisit ? 2.2 : 0) + (v.classId !== undefined ? 0.8 : 0)) * (online ? 0.67 : 1);
+  // a school or a club sends its forms ahead, and the group waits for each other
+  const booked = v.party !== undefined && town(sim.st).challenge?.kind !== 'coach';
+  const svc = (1.8 + (v.firstVisit ? 2.2 : 0) + (v.classId !== undefined ? 0.8 : 0)) * (online ? 0.67 : 1) * (booked ? 0.5 : 1);
   while (true) {
     const pos = d.queue.indexOf(a.id), mine: DeskRT | null = d.serving === a.id ? d : d.b?.serving === a.id ? d.b : null, t0 = sim.time;
     if (mine && !post) {
       post = mine; ai.task = 'Checking in';
+      // the line lets whoever has been called go past
+      const vip = ai.vip; ai.vip = true;
       if (!(yield* goSpot(sim, a, spotWorld(best, mine.at)))) yield* goSpot(sim, a, spotWorld(best, mine.at));
+      ai.vip = vip;
       if (post.serving !== a.id) return false;
     } else if (!mine && pos < 0) return false;
     else if (!mine && pos !== lastPos) {
       lastPos = pos;
       const line = queueLine(sim, best), q = line[Math.min(pos, line.length - 1)];
-      yield* walkTo(sim, a, q.x, q.z, 60, pos >= line.length ? 1.6 : 0.25); a.yaw = q.yaw;
+      yield* walkTo(sim, a, q.x, q.z, 60, pos >= line.length ? 1.6 : 0.25, () => d.serving === a.id || d.b?.serving === a.id || d.queue.indexOf(a.id) !== pos); a.yaw = q.yaw;
       (a.ai as AgentAI).arrived = true;
       waited += Math.max(0, sim.time - t0) * 0.4; // shuffling forward still counts, a bit
       continue;
@@ -431,7 +442,7 @@ function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
     if (post && post.serveT >= svc) break;
     yield;
     waited += sim.dt;
-    const limit = 40 + p.patience * 80;
+    const limit = (40 + p.patience * 80) * (booked ? 1.5 : 1);
     if (sim.st.minute > LAST_ORDERS && !post) {
       // too late to start: they put their phone away and head home
       const i = d.queue.indexOf(a.id); if (i >= 0) d.queue.splice(i, 1);
@@ -758,6 +769,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   r.stats.attempts++;
   r.stats.climbsToday++; r.stats.climbsWeek++; r.stats.lastClimbedDay = sim.st.day;
   w.usesToday++;
+  if (!v.climbed.size) partyDid(sim, v, 'climb'); // everybody counts once, whether or not they get to the top
   v.climbed.set(r.id, (v.climbed.get(r.id) ?? 0) + 1);
   const effortBase = clamp((r.grade - p.ability + 3) / 5, 0.05, 1);
   session.effort = effortBase;
@@ -872,7 +884,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     p.sends++;
     sim.st.stats.totalSends++;
     sim.count('sends');
-    partyDid(sim, v, 'send'); faceDid(sim, p, 'grade', r.grade);
+    faceDid(sim, p, 'grade', r.grade);
     const firstSend = !((r as any)._sentBy ??= []).includes(p.id);
     if (firstSend) (r as any)._sentBy.push(p.id);
     if ((r as any)._sentBy.length > 400) (r as any)._sentBy.splice(0, 200);
@@ -1458,7 +1470,7 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
     const hour = sim.st.minute / 60;
     if (s.shift === 'early' && hour > 15) break;
     if (s.shift === 'late' && hour < 14.5) { yield* act(sim, a, 'idle', 5); continue; }
-    if (s.fatigue > 0.85 || (s.fatigue > 0.6 && sim.rng.chance(0.02))) { yield* staffBreak(sim, a); continue; }
+    if ((s.fatigue > 0.85 || (s.fatigue > 0.6 && sim.rng.chance(0.02))) && !deskNeeds(sim, a, s.fatigue)) { yield* staffBreak(sim, a); continue; }
     const before = sim.time; (ai as any).free = true;
     try { switch (s.role) {
       case 'reception': yield* counterShift(sim, a, 'checkin', 'deskStaff'); break;
@@ -1487,6 +1499,18 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
   yield* walkTo(sim, a, ep.outside.x, ep.outside.z, 30);
 }
 
+/** Nobody puts the kettle on while a line is building at their desk, or with a group due through the door. */
+function deskNeeds(sim: Sim, a: Agent, fatigue: number) {
+  if ((a.ai as AgentAI).staff!.role !== 'reception') return false;
+  for (const [id, d] of sim.desks) {
+    if (d.staff !== a.id && d.b?.staff !== a.id) continue;
+    const o = sim.st.objects.find((x) => x.id === id); if (!o || !OBJ_BY_ID[o.type].provides.includes('checkin')) return false;
+    const c = town(sim.st).challenge, now = sim.st.minute;
+    if (c && c.kind !== 'crew' && c.day === sim.st.day && (c.status === 'booked' || c.status === 'running') && now > c.minute - 40 && now < c.minute + 40) return true;
+    return d.queue.length > 1 && fatigue < 0.99 && !(d.staff >= 0 && (d.b?.staff ?? -1) >= 0);
+  }
+  return false;
+}
 function* staffBreak(sim: Sim, a: Agent): G {
   const ai = a.ai as AgentAI;
   const s = ai.staff!;

@@ -21,6 +21,8 @@ export const room = {
   wet: 0,
   gloss: null as RawTexture | null, lot: [1, 1],
 };
+/** The floor's shine map belongs to the gym that made it. */
+export function forgetGloss() { room.gloss?.dispose(); room.gloss = null; room.lot = [1, 1]; }
 export function setGloss(scene: Scene, w: number, h: number, f: (x: number, z: number) => number) {
   const d = new Uint8Array(w * h * 4); for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) d[(z * w + x) * 4] = Math.round(255 * f(x, z));
   room.gloss?.dispose(); room.gloss = RawTexture.CreateRGBATexture(d, w, h, scene, false, false, Constants.TEXTURE_NEAREST_SAMPLINGMODE); room.lot = [w, h];

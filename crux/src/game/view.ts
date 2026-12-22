@@ -2,13 +2,13 @@
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
 import { forgetModels } from '../world/models';
-import { setGloss } from '../engine/bounce';
+import { forgetGloss, setGloss } from '../engine/bounce';
 import { wallBrands } from '../sim/sponsors';
 import type { Body } from '../world/dropZones';
 import { HeatMap } from '../world/heatmap';
 import { LeakView } from '../world/leak';
 import { Falling } from '../world/weather';
-import { ground } from '../engine/gi';
+import { forgetLight, ground } from '../engine/gi';
 import { WEATHER } from '../content/town';
 import { town } from '../sim/town';
 import type { MapKind } from '../sim/footfall';
@@ -585,7 +585,7 @@ export class GameView {
     this.cam.radius = Math.min(this.cam.radius, 9);
   }
 
-  dispose() { this.engine.stopRenderLoop(); this.rig.scene.dispose(); this.engine.dispose(); }
+  dispose() { this.engine.stopRenderLoop(); forgetLight(); forgetGloss(); this.rig.scene.dispose(); this.engine.dispose(); }
 }
 
 export { PBRMaterial };

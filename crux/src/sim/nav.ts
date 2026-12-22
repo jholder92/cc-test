@@ -168,14 +168,18 @@ export class NavGrid {
     // string pulling
     const out: number[] = [];
     let anchor = 0;
+    const mid = (c: number) => [((c % W) + 0.5) * NAV_RES, (((c / W) | 0) + 0.5) * NAV_RES] as const;
     for (let i = 2; i < cells.length; i++) {
-      if (!this.lineClear(cells[anchor], cells[i])) {
+      const p = mid(cells[anchor]), q = mid(cells[i]);
+      if (!this.lineClear(cells[anchor], cells[i]) || this.cuts(p[0], p[1], q[0], q[1])) {
         anchor = i - 1;
         const c = cells[anchor];
         out.push(((c % W) + 0.5) * NAV_RES, (((c / W) | 0) + 0.5) * NAV_RES);
       }
     }
     out.push(fx, fz);
+    // starting close to a wall, step clear of it before setting off round the corner
+    if (this.cuts(sx, sz, out[0], out[1])) out.unshift(...mid(start));
     return out;
   }
 

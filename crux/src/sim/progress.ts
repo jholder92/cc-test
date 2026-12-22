@@ -5,7 +5,7 @@ import { CAMPAIGN, answerProtest, answerTv, tvOffer } from './visitors';
 import { easeBond, fixRoof, giveClips, worstPair } from './town';
 import type { Sim } from './sim';
 import type { GameState, Contract, Dilemma } from './types';
-import { growthDaily } from './growth';
+import { growthDaily, moveOn } from './growth';
 import { CONTRACTS, CONTRACT_BY_ID, MILESTONES } from '../content/progression';
 import { WALL_BY_ID } from '../content/walls';
 import { OBJ_BY_ID } from '../content/objects';
@@ -149,6 +149,8 @@ export function checkGoals(sim: Sim) {
     st.scenarioDone = true;
     sim.notify('milestone', 'Scenario complete — 5 stars!', `${st.gymName} has achieved every objective. You can keep playing.`);
   }
+  const m = st.flags.moveOn ? null : moveOn(st);
+  if (m) { st.flags.moveOn = 1; sim.notify('milestone', 'You’re ready for a bigger gym', `${m.next.name} is available. Open Grow, then Building, to take the keys. You’d bring £${m.deposit.toLocaleString()} with you, and this gym stays saved.`); }
 }
 
 // ------------------------------------------------------------------ dilemmas

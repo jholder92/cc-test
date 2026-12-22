@@ -22,7 +22,7 @@ import { routeFreshness } from '../climbing/routes';
 import { RNG, clamp } from '../util/math';
 
 export interface Post { id: number; day: number; minute: number; who: string; pid?: number; text: string; tone: -1 | 0 | 1; likes: number; at?: { x: number; z: number }; replied?: boolean }
-export interface Challenge { id: number; kind: ChallengeKind; day: number; minute: number; n: number; need: number; done: number; base: number; money: number; status: 'offer' | 'booked' | 'running' | 'won' | 'lost' }
+export interface Challenge { id: number; kind: ChallengeKind; day: number; minute: number; n: number; need: number; done: number; base: number; money: number; /** target counted in people who climb */ fair?: number; status: 'offer' | 'booked' | 'running' | 'won' | 'lost' }
 export interface Review { day: number; mag: string; scores: [string, number][]; overall: number; text: string }
 export interface Rival { id: number; name: string; style: string; rep: number; aim: number; price: number; members: number; friend: number; met: number; news: string }
 export interface AwardNight { day: number; season: string; results: { id: string; list: { name: string; score: number; you?: boolean }[] }[]; clips: number; money: number }
@@ -228,6 +228,8 @@ export function buyPerk(sim: Sim, id: string): Result {
 const hhmm = (m: number) => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, '0')}`;
 export const challengeText = (c: Challenge) => ({ body: CHALLENGES[c.kind].body(c.n, hhmm(c.minute)), goal: CHALLENGES[c.kind].goal(c.need) });
 const sales = (st: GameState) => (st.counters.cafeSales ?? 0) + (st.counters.pizzas ?? 0);
+/** How many it takes. Set from what a well-run gym really manages: most of the group, never every last one. */
+const needFor = (kind: ChallengeKind, n: number) => kind === 'crew' ? 1 : Math.max(4, Math.round(n * (kind === 'coach' ? 0.85 : kind === 'school' ? 0.7 : kind === 'club' ? 0.75 : 0.8)));
 function offerChallenge(sim: Sim) {
   const st = sim.st, t = town(st), today = st.day + 1;
   if (t.challenge?.status === 'offer' && t.challenge.day <= today) t.challenge = undefined;
@@ -242,7 +244,7 @@ function offerChallenge(sim: Sim) {
   const minute = kind === 'club' ? 17.5 * 60 : kind === 'feast' ? 13 * 60 : kind === 'school' ? 10 * 60 : rng.pick([11, 13, 14.5]) * 60;
   t.challenge = {
     id: st.nextId++, kind, day, minute, n, done: 0, base: 0, status: 'offer',
-    need: kind === 'coach' ? Math.max(4, n - 1) : kind === 'school' ? Math.round(n * 1.5) : kind === 'club' ? Math.round(n * 2.2) : kind === 'feast' ? Math.max(4, Math.round(n * 0.8)) : 1,
+    need: needFor(kind, n), fair: 1,
     money: Math.round((350 + n * 45 + st.grade * 150) / 50) * 50,
   };
   t.nextChallenge = day + rng.int(3, 5);
@@ -254,6 +256,7 @@ export function answerChallenge(sim: Sim, yes: boolean) {
 }
 function challengeTick(sim: Sim) {
   const st = sim.st, t = town(st), c = t.challenge;
+  if (c && !c.fair) { c.need = needFor(c.kind, c.n); c.fair = 1; } // agreed under the old, much harder targets
   if (!c || c.day !== st.day || (c.status !== 'booked' && c.status !== 'running')) return;
   if (c.status === 'booked' && st.minute >= c.minute) {
     c.status = 'running'; c.base = sales(st);
@@ -294,10 +297,10 @@ function finishChallenge(sim: Sim, c: Challenge, won: boolean) {
   }
 }
 /** Progress from things the party's own members do. */
-export function partyDid(sim: Sim, v: Visit | undefined, what: 'in' | 'send') {
+export function partyDid(sim: Sim, v: Visit | undefined, what: 'in' | 'climb') {
   const c = town(sim.st).challenge;
   if (!v || c?.status !== 'running' || v.party !== c.id) return;
-  if ((what === 'in' && c.kind === 'coach') || (what === 'send' && (c.kind === 'school' || c.kind === 'club'))) c.done++;
+  if ((what === 'in' && c.kind === 'coach') || (what === 'climb' && (c.kind === 'school' || c.kind === 'club'))) c.done++;
 }
 
 // ---------------------------------------------------------------- mystery reviewers

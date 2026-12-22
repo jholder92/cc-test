@@ -77,6 +77,12 @@ export const mirror = {
   pos: [0, 2, 0], min: [0, 0, 0], max: [1, 1, 1],
 };
 const volume = new Volume();
+/** Baked light and reflections belong to one gym's graphics context. Forget them all when it closes, or the next gym opens in the dark. */
+export function forgetLight() {
+  for (const t of volume.tex) t.dispose();
+  Object.assign(volume, new Volume());
+  Object.assign(mirror, { tex: null, blank: null, on: false, pos: [0, 2, 0], min: [0, 0, 0], max: [1, 1, 1] });
+}
 
 const RAYS = 96;
 const dirs: number[] = [];
@@ -535,9 +541,7 @@ float gymStrand = 0.5;
   }
 }
 
-let registered = false;
+/** Call for every new gym: the engine forgets its plugins when the last one closes. Registering again under the same name replaces it. */
 export function installGI() {
-  if (registered) return;
-  registered = true;
   RegisterMaterialPlugin('GymGI', (m) => (m instanceof PBRMaterial ? new GIPlugin(m) : null));
 }
