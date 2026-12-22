@@ -15,7 +15,7 @@ function handTo(rig: Rig, side: number, grip: V3, k: number, fingers: V3, palm: 
   const from = rig.wp[side < 0 ? B.handL : B.handR];
   tv.copy(from).lerp(grip, k);
   // swing the arm out in front rather than straight up through the body
-  tv.z += Math.sin(Math.PI * k) * 0.16; tv.x += side * Math.sin(Math.PI * k) * 0.05;
+  tv.z += Math.sin(Math.PI * k) * 0.3; tv.x += side * Math.sin(Math.PI * k) * 0.07;
   const f = new V3(0, -1, 0.15).lerp(fingers, smooth(k * 1.3)).normalize();
   rig.armIK(side, tv, pole, f, palm, lift * k);
 }
@@ -77,9 +77,9 @@ export function poseHangboard(rig: Rig, c: PoseCtx) {
   const v = c.variant % 4, on = v === 2 ? 2.6 : v === 3 ? 7.4 : 6.6, rest = v === 2 ? 5 : 3.6, T = 1.7 + on + 0.7 + rest;
   const t = (c.t + 0.01) % T, up = 1.0, loadT = 0.7;
   const s = rig.layout.scaleY;
-  const reach = t < up ? t / up : t < up + loadT + on + 0.35 ? 1 : 1 - clamp((t - up - loadT - on - 0.35) / 0.6, 0, 1);
+  const reach = t < up ? t / up : t < up + loadT + on + 0.35 ? 1 : 1 - clamp((t - up - loadT - on - 0.35) / 0.95, 0, 1);
   const load = smoother((t - up) / loadT) * (1 - smoother((t - up - loadT - on) / 0.5));
-  if (reach <= 0) { shakeOut(rig, c, t - (up + loadT + on + 0.95)); return; }
+  if (reach <= 0) { shakeOut(rig, c, t - (up + loadT + on + 1.3)); return; }
   const ht = clamp(t - up - loadT, 0, on);
   const pull = v === 3 ? repCurve(ht, on, 3) : v === 2 ? 0.1 * Math.max(0, Math.sin(ht * 4)) : 0.035 * smooth(ht / 1.2);
   const tired = smooth((ht - on * 0.6) / (on * 0.4));
@@ -103,9 +103,9 @@ function shiver(rig: Rig, k: number, time: number) {
 /** Pull-up rig. variant 0: the bar · 1: gymnastic rings */
 export function posePullUp(rig: Rig, c: PoseCtx) {
   const rings = c.variant % 2 === 1, on = 11.5, T = 1.7 + on + 0.7 + 5.5, t = (c.t + 0.01) % T, up = 1, loadT = 0.6;
-  const reach = t < up ? t / up : t < up + loadT + on + 0.3 ? 1 : 1 - clamp((t - up - loadT - on - 0.3) / 0.6, 0, 1);
+  const reach = t < up ? t / up : t < up + loadT + on + 0.3 ? 1 : 1 - clamp((t - up - loadT - on - 0.3) / 0.95, 0, 1);
   const load = smoother((t - up) / loadT) * (1 - smoother((t - up - loadT - on) / 0.45));
-  if (reach <= 0) { shakeOut(rig, c, t - (up + loadT + on + 0.9)); return; }
+  if (reach <= 0) { shakeOut(rig, c, t - (up + loadT + on + 1.25)); return; }
   const ht = clamp(t - up - loadT, 0, on), pull = repCurve(ht, on, 5);
   hangBody(rig, c, { load, reach, pull, legs: rings ? 0.55 * smooth(ht / 0.9) : 0, gripY: rings ? 2.075 : 2.282, gripZ: 0.045, half: rings ? 0.235 : 0.27, rings });
   rig.look(new V3(0, lerp(0.8, 0.35 - pull * 0.25, load), 1), 1);

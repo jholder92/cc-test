@@ -60,7 +60,7 @@ export function poseTieIn(rig: Rig, c: PoseCtx) {
 export function poseUntie(rig: Rig, c: PoseCtx) {
   const k = c.k;
   stand(rig, c, { lean: 0.09, sway: 0.4, stance: 1.1 });
-  const w = Math.sin(c.t * 7) * 0.016 * (k < 0.6 ? 1 : 0);
+  const w = Math.sin(c.t * 7) * 0.016 * during(k, -1, 0.6);
   const R = track(k, [[0, 0.16, 0, 0.14], [0.12, 0.05, 0.06, 0.22], [0.25, 0.08, 0.1, 0.27], [0.38, 0.02, 0.05, 0.24], [0.5, 0.13, 0.14, 0.31], [0.62, 0.04, 0.02, 0.2], [0.74, 0.2, 0.12, 0.42], [0.84, 0.34, -0.02, 0.4], [1, 0.2, -0.04, 0.06]]);
   const L = track(k, [[0, -0.16, 0, 0.12], [0.12, -0.05, 0.05, 0.21], [0.55, -0.06, 0.06, 0.22], [0.7, -0.05, 0.0, 0.18], [1, -0.18, -0.03, 0.06]]);
   hand(rig, 1, R.add(tv.set(w, w, 0)), { fingers: new V3(-0.5, -0.1, 0.85).normalize() });
@@ -72,21 +72,24 @@ export function poseUntie(rig: Rig, c: PoseCtx) {
 export function poseCheck(rig: Rig, c: PoseCtx) {
   const k = c.k;
   stand(rig, c, { sway: 0.6, lean: 0.04 });
-  const tug = k > 0.12 && k < 0.45 ? Math.max(0, Math.sin((k - 0.12) * 38)) * 0.05 : 0;
+  const tug = during(k, 0.12, 0.45) * (0.5 - 0.5 * Math.cos((k - 0.12) * 38)) * 0.05;
   hand(rig, 1, track(k, [[0, 0.15, 0, 0.12], [0.12, 0.04, 0.06, 0.24], [0.45, 0.04, 0.07, 0.25], [0.58, 0.24, 0.24, 0.3], [0.78, 0.23, 0.22, 0.3], [0.9, 0.1, 0.34, 0.3], [1, 0.2, -0.02, 0.08]]).add(tv.set(0, tug, tug)));
   hand(rig, -1, track(k, [[0, -0.16, 0, 0.1], [0.2, -0.13, -0.02, 0.15], [0.7, -0.13, -0.02, 0.15], [1, -0.18, -0.04, 0.05]]));
   if (k < 0.42) rig.look(new V3(0, -0.9, 0.8), 1); else lookAt(rig, c, 1, new V3(c.partnerSide * 0.8, -0.15, 1));
 }
 
+/** 1 between a and b, easing in and out over a short while either side */
+const during = (k: number, a: number, b: number, e = 0.05) => smooth(clamp((k - a + e) / (2 * e), 0, 1)) * (1 - smooth(clamp((k - b + e) / (2 * e), 0, 1)));
+
 /** Both hands into the bag in turn, a clap and a rub, then a shake. */
 export function poseChalkUp(rig: Rig, c: PoseCtx) {
   const k = c.k;
   const dip = Math.sin(c.t * 11) * 0.014;
-  stand(rig, c, { lean: k < 0.55 ? 0.05 : 0.02, chestYaw: k < 0.3 ? -0.18 : k < 0.55 ? 0.18 : 0, sway: 0.4 });
+  stand(rig, c, { lean: 0.02 + 0.03 * during(k, -1, 0.55), chestYaw: -0.18 * during(k, -1, 0.3) + 0.18 * during(k, 0.3, 0.55), sway: 0.4 });
   const back: V3 = new V3(0, -1, -0.15).normalize();
-  const rub = k > 0.6 && k < 0.84 ? Math.sin(c.t * 13) * 0.045 : 0;
-  hand(rig, 1, track(k, [[0, 0.2, -0.03, 0.05], [0.1, 0.17, 0.02, -0.12], [0.16, 0.045, -0.02, -0.2], [0.29, 0.045, -0.02, -0.2], [0.38, 0.24, 0.08, 0.05], [0.58, 0.03, 0.3, 0.29], [0.84, 0.03, 0.3, 0.29], [0.93, 0.26, 0.05, 0.18], [1, 0.2, -0.03, 0.07]]).add(tv.set(0, (k < 0.3 ? dip : 0) + rub, 0)), k < 0.33 ? { fingers: back, palm: new V3(-0.4, 0, 1).normalize(), pole: new V3(1, 0.1, -0.5) } : { fingers: new V3(-0.2, 0.8, 0.5).normalize() });
-  hand(rig, -1, track(k, [[0, -0.2, -0.03, 0.05], [0.26, -0.18, 0.02, -0.1], [0.34, -0.045, -0.02, -0.2], [0.47, -0.045, -0.02, -0.2], [0.55, -0.2, 0.12, 0.06], [0.62, -0.03, 0.3, 0.29], [0.84, -0.03, 0.3, 0.29], [0.93, -0.26, 0.05, 0.18], [1, -0.2, -0.03, 0.07]]).add(tv.set(0, (k > 0.33 && k < 0.48 ? dip : 0) - rub, 0)), k > 0.24 && k < 0.5 ? { fingers: back, palm: new V3(0.4, 0, 1).normalize(), pole: new V3(-1, 0.1, -0.5) } : { fingers: new V3(0.2, 0.8, 0.5).normalize() });
+  const rub = during(k, 0.6, 0.84) * Math.sin(c.t * 13) * 0.045;
+  hand(rig, 1, track(k, [[0, 0.2, -0.03, 0.05], [0.1, 0.17, 0.02, -0.12], [0.16, 0.045, -0.02, -0.2], [0.29, 0.045, -0.02, -0.2], [0.38, 0.24, 0.08, 0.05], [0.58, 0.03, 0.3, 0.29], [0.84, 0.03, 0.3, 0.29], [0.93, 0.26, 0.05, 0.18], [1, 0.2, -0.03, 0.07]]).add(tv.set(0, dip * during(k, -1, 0.29) + rub, 0)), k < 0.33 ? { fingers: back, palm: new V3(-0.4, 0, 1).normalize(), pole: new V3(1, 0.1, -0.5) } : { fingers: new V3(-0.2, 0.8, 0.5).normalize() });
+  hand(rig, -1, track(k, [[0, -0.2, -0.03, 0.05], [0.12, -0.23, 0, -0.02], [0.24, -0.2, 0.01, -0.13], [0.37, -0.045, -0.02, -0.2], [0.48, -0.045, -0.02, -0.2], [0.55, -0.2, 0.12, 0.06], [0.62, -0.03, 0.3, 0.29], [0.84, -0.03, 0.3, 0.29], [0.93, -0.26, 0.05, 0.18], [1, -0.2, -0.03, 0.07]]).add(tv.set(0, dip * during(k, 0.36, 0.48) - rub, 0)), k > 0.24 && k < 0.5 ? { fingers: back, palm: new V3(0.4, 0, 1).normalize(), pole: new V3(-1, 0.1, -0.5) } : { fingers: new V3(0.2, 0.8, 0.5).normalize() });
   if (k > 0.56 && k < 0.86) rig.look(new V3(0, -0.45, 1), 1); else lookAt(rig, c, 1, new V3(0, 0.5, 1));
 }
 
@@ -281,7 +284,7 @@ export function poseBelayTask(rig: Rig, c: PoseCtx) {
     hand(rig, -1, new V3(-0.06 + Math.cos(f * 0.8) * 0.02, 0.04, 0.22));
     rig.look(new V3(0, Math.sin(c.t * 0.5) > 0.85 ? -0.1 : -0.95, 0.8), 1);
   } else if (v === 2) {
-    const k = clamp(c.t / 3.2, 0, 1), tug = Math.max(0, Math.sin(k * 26)) * 0.03 * (k > 0.25 && k < 0.6 ? 1 : 0);
+    const k = clamp(c.t / 3.2, 0, 1), tug = (0.5 - 0.5 * Math.cos(k * 26)) * 0.03 * during(k, 0.25, 0.6);
     stand(rig, c, { lean: 0.12, sway: 0.4 });
     hand(rig, 1, track(k, [[0, 0.1, 0, 0.18], [0.25, 0.06, 0.03, 0.5], [0.6, 0.06, 0.03, 0.5], [0.8, 0.12, 0.42, 0.32], [1, 0.14, 0, 0.16]]).add(tv.set(0, tug, 0)));
     hand(rig, -1, new V3(-0.1, 0, 0.18));

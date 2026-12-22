@@ -17,6 +17,7 @@ import { rotYaw, surfaceLocal } from '../climbing/wallGeometry';
 import type { MatLib } from '../engine/materials';
 import { dyed, gearMetal, mould, sculpted } from './models';
 import { beam } from './timber';
+import { CELLS, farFor, lighterCopies, withFar } from './thin';
 import { GATE, gatePose, onGate } from '../climbing/belayGate';
 import type { ClimbSession } from '../sim/agentTypes';
 import { matField, belayDevice, ropeAnchor } from './padding';
@@ -74,7 +75,15 @@ export class WallRenderer {
     for(const [id,gate] of this.gates) gate.setEnabled(!active.has(id));
   }
   private vis = new Map<number, WallVis>();
-  private holdSrc = new Map<HoldShape | Extra, Mesh>();
+  /** each hold's mesh, with its lighter stand-ins for far away */
+  private holdSrc = new Map<HoldShape | Extra, Mesh[]>(); private holdStep = 0;
+  /** Swap every hold for a lighter one when the whole wall is far off. */
+  lookFrom(x: number, y: number, z: number, full = false) {
+    let d = 1e9; for (const w of this.all) { const r = wallWorldRect(w); d = Math.min(d, Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(0, y - wallFrame(w).height), Math.max(r.z0 - z, 0, z - r.z1))); }
+    const step = full ? 0 : CELLS.filter((c) => d > farFor(c) * (this.holdStep ? 0.97 : 1)).length; if (step === this.holdStep) return;
+    this.holdStep = step; for (const all of this.holdSrc.values()) this.showHold(all);
+  }
+  private showHold(all: Mesh[]) { const k = Math.min(this.holdStep, all.length - 1); all.forEach((m, i) => m.setEnabled(i === k && m.thinInstanceCount > 0)); }
   private bolt: Mesh; private hooks: Mesh; private draws: Mesh[];
   private holdsDirty = true;
   private all: ClimbWall[] = [];
@@ -85,12 +94,13 @@ export class WallRenderer {
       m.isPickable = false;
       m.thinInstanceEnablePicking = false;
       m.receiveShadows = true;
-      this.holdSrc.set(s, m);
-      if (shadow) shadow.addShadowCaster(m);
+      const all = [m, ...(m.getTotalIndices() > 1500 ? lighterCopies(m) : [])];
+      this.holdSrc.set(s, all);
+      for (const h of all) { h.thinInstanceEnablePicking = false; shadow?.addShadowCaster(h); }
     }
     // bolts, quickdraws and lowering hooks, sculpted in Blender
-    const metal = (m: Mesh) => { m.material = gearMetal(scene); m.isPickable = false; m.setEnabled(false); shadow?.addShadowCaster(m); return m; };
-    this.bolt = metal(sculpted(scene, 'bolt')); this.hooks = metal(sculpted(scene, 'hooks'));
+    const metal = (m: Mesh) => { m.material = gearMetal(scene); m.isPickable = false; m.setEnabled(false); shadow?.addShadowCaster(m); return withFar(m); };
+    this.bolt = metal(sculpted(scene, 'bolt')); shadow?.removeShadowCaster(this.bolt); this.hooks = metal(sculpted(scene, 'hooks'));
     this.draws = ([[0x2f3a4a, 0xe0702c], [0xd94a3d, 0x3b4048], [0x2a7fb8, 0xf0c24a], [0x3b8f63, 0x8b55d8]] as [number, number][]).map(([m, a]) => metal(dyed(scene, 'quickdraw', m, a)));
   }
 
@@ -687,13 +697,14 @@ export class WallRenderer {
       }
     }
     for (const [s, b] of buckets) {
-      const mesh = this.holdSrc.get(s)!;
-      const count = b.m.length / 16;
-      if (count === 0) { mesh.thinInstanceCount = 0; mesh.setEnabled(false); continue; }
-      mesh.setEnabled(true);
-      mesh.thinInstanceSetBuffer('matrix', new Float32Array(b.m), 16, true);
-      mesh.thinInstanceSetBuffer('color', new Float32Array(b.c), 4, true);
-      mesh.thinInstanceRefreshBoundingInfo(false);
+      const all = this.holdSrc.get(s)!, m = new Float32Array(b.m), c = new Float32Array(b.c);
+      for (const mesh of all) {
+        if (!m.length) { mesh.thinInstanceCount = 0; continue; }
+        mesh.thinInstanceSetBuffer('matrix', m, 16, true);
+        mesh.thinInstanceSetBuffer('color', c, 4, true);
+        mesh.thinInstanceRefreshBoundingInfo(false);
+      }
+      this.showHold(all);
     }
   }
 }

@@ -16,6 +16,7 @@ import { Contact } from '../engine/contact';
 import { createEngine } from '../engine/engine';
 import { setupScene, type SceneRig } from '../engine/sceneSetup';
 import { CameraController, DOLLY } from '../engine/camera';
+import { CELLS, farFor } from '../world/thin';
 import { createMaterials, type MatLib } from '../engine/materials';
 import { Ropes } from '../world/ropes';
 import { Effects } from '../world/fx';
@@ -285,6 +286,7 @@ export class GameView {
     this.createdThisFrame = 0;
     // everyone moves every frame unless the gym is very busy or the machine is struggling
     const far = (this.quality === 'low' ? 34 : this.fps < 38 ? 30 : sim.agents.length > 110 ? 45 : 70) * DOLLY;
+    this.walls.lookFrom(camPos.x, camPos.y, camPos.z, this.fullDetail);
     const seen = new Set<number>();
     for (const a of sim.agents) {
       seen.add(a.id);
@@ -303,6 +305,7 @@ export class GameView {
       const lod = this.fullDetail ? 0 : d > far * 1.8 ? 2 : d > far ? 1 : 0;
       v.root.setEnabled(a.visible);
       if (!a.visible) continue;
+      v.detail(this.fullDetail || this.selection?.kind === 'agent' && this.selection.id === a.id ? 0 : d > farFor(CELLS[1]) ? 2 : d > farFor(CELLS[0]) ? 1 : 0);
       v.update(dt, a, world, lod);
       v.root.position.y -= this.building.dropAt(a.x, a.z);
       v.setOutline(this.selection?.kind === 'agent' && this.selection.id === a.id);

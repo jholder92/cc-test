@@ -5,6 +5,7 @@ import { Curve3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMateria
 import { finishOf } from '../engine/gi';
 import { fitting } from './clutter';
 import { dyed, sculpted, type ModelName } from './models';
+import { withFar } from './thin';
 import { extraModel, extraParts, type Moving } from './extraProps';
 import type { MatLib } from '../engine/materials';
 import { OBJ_BY_ID, onShelf } from '../content/objects';
@@ -877,6 +878,7 @@ export class PropRenderer {
       s = pb.build('prop_' + type);
       const sp = SPECIAL[type]; if (sp) { const m = new PBRMaterial('prop ' + type, this.scene); m.albedoColor = new Color3(1, 1, 1); m.roughness = sp.rough; m.metallic = sp.metal; finishOf(m, { coat: 0.6 }); s.material = m; } else s.material = this.mat;
       s.receiveShadows = true;
+      withFar(s);
       s.isPickable = true;
       s.setEnabled(false);
       this.src.set(type, s);
@@ -936,7 +938,7 @@ export class PropRenderer {
     if (!s) {
       const pb = new PB(this.scene);
       goods(pb, kind);
-      s = pb.build('goods_' + kind); s.material = this.mat; s.receiveShadows = true; s.isPickable = false; s.setEnabled(false);
+      s = pb.build('goods_' + kind); s.material = this.mat; s.receiveShadows = true; withFar(s); s.isPickable = false; s.setEnabled(false);
       this.goodsSrc.set(kind, s);
     }
     return s;

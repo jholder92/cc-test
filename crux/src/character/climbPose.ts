@@ -447,13 +447,22 @@ export class ClimbAnimator {
     this.vel.copy(this.fPel.v); this.lastPhase = ph;
   }
 
+  /** where the hands last were, measured from the hips, and where they were on letting go */
+  private handAt = [new V3(), new V3()]; private letGoAt = [new V3(), new V3()];
+  noteHands(rig: Rig) { [B.handL, B.handR].forEach((b, k) => this.handAt[k].copy(rig.wp[b]).sub(rig.pelvisPos)); }
+  /** The hands leave the holds and swing to the falling pose along a clean path, instead of whipping round. */
+  private letGo(rig: Rig, side: number, to: V3, t: number) {
+    const from = this.letGoAt[side < 0 ? 0 : 1], k = smooth(t / 0.5);
+    return k >= 1 || !from.lenSq() ? to : to.lerp(from.clone().add(rig.pelvisPos), 1 - k);
+  }
+
   /** Coming off a boulder: drop, soak it up through the legs, roll back onto the mat. */
   private poseFall(rig: Rig, sess: ClimbSession, g: ClimbGeom, time: number, seed: number) {
     const s = rig.layout.scaleY;
     const ph = sess.phase;
     if (this.lastPhase !== ph && !(ph === 'land' && this.landFromRope && this.lastPhase === 'land')) {
-      if (ph !== 'land') { this.landFromRope = false; this.released.copy(this.pelvisW.lenSq() > 0 ? this.pelvisW : g.root.clone().addScaled(WUP, 1.5)); sess.releaseY = this.released.y; }
-      else this.released.copy(this.pelvisW);
+      if (ph !== 'land') { this.landFromRope = false; for (const k of [0, 1]) this.letGoAt[k].copy(this.handAt[k]); this.released.copy(this.pelvisW.lenSq() > 0 ? this.pelvisW : g.root.clone().addScaled(WUP, 1.5)); sess.releaseY = this.released.y; }
+      else { this.released.copy(this.pelvisW); for (const v of this.letGoAt) v.set(0, 0, 0); }
       this.lastPhase = ph;
     }
     if (sess.drop && ph !== 'land') { this.poseDrop(rig, sess, g, seed); return; }
@@ -472,27 +481,30 @@ export class ClimbAnimator {
     } else {
       const fall = ph === 'fall', out = fall ? 0.62 : 0.5;
       const h = Math.max(0, this.released.y - standY + 0.18 * s), T = Math.sqrt((2 * h) / 9.81) + 0.01;
-      const legsOut = fall && h > 0.5;
+      const legsOut = fall && h > 0.5, away = out * (T > 0.4 ? Math.min(1, t / T) : smooth(t / 0.45)); // a low drop is more of a step back
       if (t < T) {
         air = true;
         const hop = ph === 'jump' ? Math.sin(Math.min(1, t / 0.25) * Math.PI) * 0.03 : 0;
-        pel.copy(this.released).addScaled(WUP, -0.5 * 9.81 * t * t + hop).addScaled(n, out * (t / T));
+        pel.copy(this.released).addScaled(WUP, -0.5 * 9.81 * t * t + hop).addScaled(n, away);
         up = clamp(t / T, 0, 1);
       } else {
         const lt = t - T;
-        touch = smooth(lt / 0.16);
-        pel.copy(this.released).addScaled(n, out);
+        touch = smooth(lt / 0.34);
+        const sink = (T: number) => { const u = clamp(lt / T, 0, 1); return u * (2 - u); }; // the knees take the speed of the fall, then ease to a stop
+        pel.copy(this.released).addScaled(n, away);
         const hard = clamp(h / 2, 0.35, 1);
         if (legsOut) {
-          crouch = smooth(lt / 0.16) * (1 - smooth((lt - 1.15) / 0.55));
-          back = smooth((lt - 0.14) / 0.3) * (1 - smooth((lt - 0.8) / 0.4));
+          crouch = sink(0.2) * (1 - smooth((lt - 1.15) / 0.55));
+          back = smooth((lt - 0.12) / 0.4) * (1 - smooth((lt - 0.8) / 0.4));
           pel.addScaled(n, back * 0.34 * s);
           pel.y = lerp(standY - crouch * 0.46 * s, floorY + 0.13 * s, back);
         } else {
-          crouch = lt < 0.14 ? smooth(lt / 0.14) : 1 - smooth((lt - 0.24) / 0.55);
+          crouch = sink(0.16) * (1 - smooth((lt - 0.24) / 0.55));
           crouch *= hard;
           pel.y = standY - crouch * 0.42 * s;
         }
+        // already nearly down there: get up from where they were
+        const from = this.released.y - 4.905 * T * T; if (from < pel.y) pel.y = lerp(from, pel.y, smooth(lt / 0.55));
       }
     }
     if (ph !== 'land') { sess.landX = pel.x; sess.landZ = pel.z; } else sess.landX = undefined;
@@ -515,7 +527,7 @@ export class ClimbAnimator {
         const cross = pel.clone().addScaled(right, side * 0.12 * s).addScaled(WUP, 0.42 * s).addScaled(fwd, 0.32 * s);
         hand = hand.lerp(rest.lerp(soak, crouch).lerp(cross, back), touch);
       }
-      rig.armIK(side, this.toLocalP(g, hand), this.dirLocal(g, WUP.clone().scale(-1).addScaled(right, side)), this.dirLocal(g, right.clone().scale(side).addScaled(WUP, 0.5).lerp(fwd.clone().addScaled(WUP, -0.6 + crouch), air ? 0 : touch).normalize()), this.dirLocal(g, right.clone().scale(-side)));
+      rig.armIK(side, this.letGo(rig, side, this.toLocalP(g, hand), t), this.dirLocal(g, WUP.clone().scale(-1).addScaled(right, side)), this.dirLocal(g, right.clone().scale(side).addScaled(WUP, 0.5).lerp(fwd.clone().addScaled(WUP, -0.6 + crouch), air ? 0 : touch).normalize()), this.dirLocal(g, right.clone().scale(-side)));
     }
     rig.look(this.dirLocal(g, fwd.clone().addScaled(WUP, air ? -0.7 : back * 0.5)), 1);
     void time; void seed;
@@ -605,7 +617,7 @@ export class ClimbAnimator {
     for (const sd of [-1, 1]) {
       const i = sd < 0 ? 0 : 1;
       rig.legIK(sd, this.toLocalP(g, feet[i]), this.dirLocal(g, F.clone().addScaled(R, sd * 0.4).addScaled(WUP, 0.35).normalize()), this.dirLocal(g, F.clone().addScaled(WUP, -0.25).normalize()));
-      rig.armIK(sd, this.toLocalP(g, hands[i]), this.dirLocal(g, WUP.clone().scale(-1).addScaled(R, sd * 0.8).normalize()), this.dirLocal(g, F.clone().addScaled(R, sd * 0.4).addScaled(WUP, 0.2).normalize()), this.dirLocal(g, R.clone().scale(-sd).addScaled(WUP, -0.4).normalize()));
+      rig.armIK(sd, this.letGo(rig, sd, this.toLocalP(g, hands[i]), t), this.dirLocal(g, WUP.clone().scale(-1).addScaled(R, sd * 0.8).normalize()), this.dirLocal(g, F.clone().addScaled(R, sd * 0.4).addScaled(WUP, 0.2).normalize()), this.dirLocal(g, R.clone().scale(-sd).addScaled(WUP, -0.4).normalize()));
     }
     rig.look(this.dirLocal(g, F.clone().addScaled(WUP, lookY).normalize()), 1);
   }

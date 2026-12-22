@@ -13,6 +13,7 @@ import * as F from './funPoses';
 import * as R from './rituals';
 import { Follow, Inertia } from './motion';
 import { gear, disposeGear, BAGS, KIT } from './gear';
+import { CELLS, pieces, sparse, type Joined } from '../world/thin';
 /** how far the harness sits above the hip joint */
 const HIP = 0.008;
 import * as T from './training';
@@ -58,7 +59,7 @@ export class CharacterView {
   private skeleton: Skeleton;
   private shoes = '';
   private inertia = new Inertia();
-  private curKey = '';
+  private curKey = ''; private held: Agent['carry'] = 'none';
   private phase = 0;
   private geom: ClimbGeom | null = null;
   private gear = new Map<string, Prop>();
@@ -106,11 +107,12 @@ export class CharacterView {
     geo.extra.forEach((e, i) => { const o = V3.sub(e.pos, abs(e.parent), new V3()); new Bone('x' + i, skeleton, skeleton.bones[e.parent], Matrix.Translation(o.x, o.y, o.z)); });
     const mesh = this.skin = new Mesh('climber' + id, scene);
     const data = new VertexData();
-    data.positions = geo.positions; data.normals = geo.normals; data.indices = shod(geo, false);
+    data.positions = geo.positions; data.normals = geo.normals; data.indices = geo.indices as unknown as number[];
     data.matricesIndices = geo.boneIdx; data.matricesWeights = geo.boneW;
     data.applyToMesh(mesh);
     mesh.setVerticesData(VertexBuffer.ColorKind, geo.colors, true);
     mesh.setVerticesData('gymRest', geo.rest, false, 3); mesh.setVerticesData('gymKind', geo.kind, false, 4);
+    this.joined = pieces(geo.positions, geo.indices, false); this.triangles(false);
     mesh.skeleton = skeleton;
     mesh.parent = this.root;
     mesh.isPickable = false;
@@ -120,6 +122,19 @@ export class CharacterView {
     if (!fabric) { fabric = new PBRMaterial('climberFabric', scene); fabric.roughness = 0.85; fabric.metallic = 0; finishOf(fabric, { folk: true }); }
     mesh.material = fabric;
     shadow?.addShadowCaster(mesh, false);
+  }
+
+  private joined!: Joined; private spans: [number, number][] = []; private span = -1;
+  /** The same body with all, some and few of its triangles, packed end to end; only the stretch that suits the distance is drawn. */
+  private triangles(climbing: boolean) {
+    const near = shod(this.geo, climbing), sets = [near, ...CELLS.map((c) => sparse(this.geo.positions, near, this.joined, c * this.rig.layout.scaleY))], all = new Uint32Array(sets.reduce((n, s) => n + s.length, 0));
+    let n = 0; this.spans = sets.map((s) => { all.set(s, n); n += s.length; return [n - s.length, s.length]; });
+    this.skin.setIndices(all); const k = Math.max(0, this.span); this.span = -1; this.detail(k);
+  }
+  /** 0 close up, 1 across the room, 2 far off */
+  detail(k: number) {
+    if (k === this.span) return; this.span = k;
+    const m = this.skin.subMeshes[0]; [m.indexStart, m.indexCount] = this.spans[k];
   }
 
   /** Show or hide a piece of gear, creating it the first time it's needed. */
@@ -133,7 +148,7 @@ export class CharacterView {
       node.parent = this.root; node.rotationQuaternion = new Quaternion();
       inst.parent = node; inst.isPickable = false;
       if (typeof scale === 'number') inst.scaling.setAll(scale); else inst.scaling.set(...scale);
-      this.shadow?.addShadowCaster(inst);
+      if (!/^(leg|chalkBelt|racked|biner|device|knot)/.test(src)) this.shadow?.addShadowCaster(inst); // too small to notice, and they sit against the body
       this.gear.set(key, (p = { key, bone, pos, rot: new Q().setEuler(rot.x, rot.y, rot.z), node, inst, s: 1 }));
     }
     if (p.inst.isEnabled(false) !== on) p.inst.setEnabled(on);
@@ -175,7 +190,7 @@ export class CharacterView {
       this.shoes = a.shoes;
       shoeColors(this.geo, this.geo.colors, a.shoes === 'street' ? this.ap.streetShoe : this.ap.climbShoe, [0.16, 0.17, 0.19], a.shoes !== 'street');
       this.skin.updateVerticesData(VertexBuffer.ColorKind, this.geo.colors);
-      this.skin.setIndices(shod(this.geo, a.shoes !== 'street'));
+      this.triangles(a.shoes !== 'street');
     }
     const onWall = this.climbing = a.anim === 'climb' && !!a.climb;
     this.follow(dt, a, onWall);
@@ -192,11 +207,12 @@ export class CharacterView {
     // ---------- which activity is this, and how gently should it take over
     let key = a.anim === 'idle' || a.anim === 'walk' ? (this.moving ? 'walk' : 'stand' + (a.anim === 'idle' ? a.animVar % 4 : 0)) : a.anim + ':' + (a.anim === 'talk' || a.anim === 'belay' || a.anim === 'sit' ? a.animVar : a.animVar % 8);
     if (ph) key = ground ? 'g:' + ph : ph === 'fall' || ph === 'jump' ? 'f' : ph === 'land' ? 'land' : ph === 'take' || ph === 'hang' || ph === 'lower' ? 'rope' : ph === 'rest' ? 'rest' + (Math.floor((sess!.t + this.seed) / 2.5) % 2) : 'wall';
-    const start = key !== this.curKey;
+    const start = key !== this.curKey || a.carry !== this.held; // picking something up or putting it down moves the arms too
+    this.held = a.carry;
     let settle = 0.42;
     if (start) {
       const was = this.curKey;
-      settle = key === 'f' ? 0.24 : key === 'rope' ? 0.24 : key === 'land' ? (was === 'f' ? 0.2 : 0.36) : key === 'wall' ? (was.startsWith('g') ? 0.75 : 0.4) : key === 'walk' ? 0.34 : key.startsWith('stand') && was === 'walk' ? 0.42 : key.startsWith('sit') || was.startsWith('sit') || was === 'f' ? 0.75 : 0.5;
+      settle = key === was ? 0.4 : key.startsWith('rest') && was.startsWith('rest') ? 0.8 : key === 'f' ? 0.24 : key === 'rope' ? 0.24 : key === 'land' ? (was === 'f' ? 0.2 : 0.36) : key === 'wall' ? (was.startsWith('g') ? 0.75 : 0.4) : key === 'walk' ? 0.34 : key.startsWith('stand') && was === 'walk' ? 0.42 : key.startsWith('sit') || was.startsWith('sit') || was === 'f' ? 0.75 : 0.5;
       this.curKey = key;
     }
 
@@ -336,8 +352,9 @@ export class CharacterView {
       this.inertia.start(rig, settle);
     }
     this.inertia.apply(rig, dt);
+    if ((key === 'f' || key === 'land') && !sess!.drop && this.geom) rig.keepAbove(this.geom.root.y - ry);
     this.inertia.settleHead(rig, dt, ph && !ground ? 9 : 7);
-    this.inertia.record(rig, dt);
+    this.inertia.record(rig, dt); if (onWall) this.climb.noteHands(rig);
     if (dt > 1e-4) {
       const f = this.frame, g = this.glide, dx = rx - f.x, dy = ry - f.y, dz = rz - f.z, da = angleDiff(f.yaw, yaw);
       // (put somewhere else altogether, such as on to a wall: that isn't movement)

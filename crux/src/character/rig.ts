@@ -234,6 +234,18 @@ export class Rig {
     } else this.updateBone(cl + 3);
   }
 
+  /** Feet never go through the floor: a leg that would is bent until the sole rests on it. */
+  keepAbove(floor: number) {
+    const a = floor + 0.085 * this.layout.scaleY;
+    for (const side of [-1, 1]) {
+      const th = side < 0 ? B.thighL : B.thighR, f = this.wp[th + 2]; if (f.y >= a - 0.002) continue;
+      const hip = this.wp[th], knee = this.wp[th + 1], pole = new V3((hip.x + f.x) / 2, (hip.y + f.y) / 2, (hip.z + f.z) / 2); V3.sub(knee, pole, pole);
+      const front = new V3(0, 0, 1).applyQ(this.wr[B.pelvis]); front.y = 0; if (pole.lenSq() < 4e-4) pole.copy(front);
+      const toe = new V3().copy(this.restDir[th + 2]).applyQ(this.wr[th + 2]); toe.y = Math.max(toe.y, -0.45); if (toe.x * toe.x + toe.z * toe.z < 0.05) toe.add(front);
+      this.legIK(side, new V3(f.x, a, f.z), pole.addScaled(front, 0.06).normalize(), toe.normalize(), new V3(0, 1, 0.01));
+    }
+  }
+
   legIK(side: number, target: V3, pole: V3, toeDir?: V3, footUp?: V3) {
     const th = side < 0 ? B.thighL : B.thighR;
     const S = this.wp[th];

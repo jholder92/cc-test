@@ -1,6 +1,7 @@
 // Things people wear, hold and carry. Each is one small instanced mesh; plain
 // ones take a tint per person, the rest are painted with vertex colours.
 import { dyed, gearMetal } from '../world/models';
+import { withFar } from '../world/thin';
 import { Color3, Color4, DynamicTexture, Matrix, Mesh, MeshBuilder, PBRMaterial, Vector3, VertexBuffer, type Scene } from '@babylonjs/core';
 
 type C = [number, number, number];
@@ -39,7 +40,7 @@ export function gear(scene: Scene): Record<string, Mesh> {
   };
 
   // ---------- sculpted in Blender: harnesses and chalk bags in several colourways, and the metalwork
-  const own = (name: string, m: Mesh, mat = paint) => make(name, [m], mat);
+  const own = (name: string, m: Mesh, mat = paint) => withFar(make(name, [m], mat));
   KIT.forEach(([main, accent], i) => { own('harness' + i, dyed(scene, 'harness', main, accent)); own('legR' + i, dyed(scene, 'legloop', main, accent)); own('legL' + i, dyed(scene, 'legloop', main, accent, true)); own('hung' + i, dyed(scene, 'harness_hung', main, accent)); });
   BAGS.forEach(([main, accent], i) => own('chalk' + i, dyed(scene, 'chalkbag', main, accent)));
   own('chalkBelt', dyed(scene, 'chalkbelt', 0x2b3038, 0xd0683a)); own('biner', dyed(scene, 'krab', 0xc8ccd0, 0xd0683a), metal);
