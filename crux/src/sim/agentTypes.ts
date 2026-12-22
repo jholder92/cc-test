@@ -6,7 +6,7 @@ export type AnimKind =
   | 'climb' | 'belay' | 'matsit' | 'hang' | 'clean' | 'instruct' | 'cheer' | 'spectate' | 'barista' | 'strength' | 'pullup'
   | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover' | 'yoga'
   | 'mime' | 'mirror' | 'pizza' | 'selfie' | 'present' | 'wave' | 'podium' | 'highfive' | 'restock' | 'sign' | 'take' | 'wait_order'
-  | 'chant' | 'film' | 'boom'
+  | 'chant' | 'film' | 'boom' | 'wash' | 'fill' | 'arcade' | 'foosball'
   | 'dangle' | 'slack' | 'slide' | 'ladder' | 'tread' | 'ring' | 'plunge';
 
 export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land'
@@ -64,6 +64,8 @@ export interface Agent {
   vx: number; vz: number;
   speed: number;         // current speed m/s
   maxSpeed: number;
+  /** squeezing past something: arms held in, 0 to 1 */
+  snug?: number;
   path: number[];        // flattened world xz waypoints
   pathIdx: number;
   anim: AnimKind;

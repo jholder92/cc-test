@@ -22,6 +22,7 @@ export interface PoseCtx {
   partnerSide: number;  // -1 / 1: which side a partner is on
   /** belaying: progress through one arm movement, what the hands are doing, and how hard the rope is locked off */
   feed: number; feeding: number; belay: 'pay' | 'take' | 'lower'; lock: number; lean: number;
+  snug: number;         // arms held in to squeeze past something
   jolt: number;         // 0..1 belayer being pulled up by a fall
 }
 
@@ -156,7 +157,7 @@ export function poseWalk(rig: Rig, c: PoseCtx) {
   const A = lerp(0.24 + v * 0.17 + q(8) * 0.1, 0.8, run) * go;
   const swing = (side: number) => {
     const x = side * Math.sin(ph), lag = side * Math.sin(ph - 0.55);
-    armFK(rig, side, x * A + 0.06, 0.1 + 0.03 * Math.abs(x), lerp(0.26, 1.35, run) + Math.max(0, lag) * 0.42 * go);
+    armFK(rig, side, x * A * (1 - 0.45 * c.snug) + 0.06, (0.1 + 0.03 * Math.abs(x)) * (1 - 0.75 * c.snug), lerp(0.26, 1.35, run) + Math.max(0, lag) * 0.42 * go);
   };
   if (c.carry === 'box') boxArms(rig);
   else if (KIT.has(c.carry)) kitArms(rig, c, true);
@@ -517,19 +518,6 @@ export function poseDesk(rig: Rig, c: PoseCtx, staff: boolean) {
     rig.armIK(1, tv, new V3(1, -0.6, -0.4), new V3(0.2, 0.4, 1).normalize(), new V3(-0.5, 0.5, 0).normalize());
     lookAt(rig, c, 1, new V3(0, 0.05, 1));
   }
-}
-
-export function poseBarista(rig: Rig, c: PoseCtx) {
-  const s = rig.layout.scaleY;
-  const cyc = (c.t + c.seed) % 8;
-  const turn = cyc > 5 ? Math.sin(((cyc - 5) / 3) * Math.PI) * 0.6 : 0;
-  stand(rig, c, { lean: 0.1, yaw: turn, sway: 0.4 });
-  for (const side of [-1, 1]) {
-    const w = Math.sin(c.time * 3 + side) * 0.04 * s;
-    tv.set(side * 0.14 * s + turn * 0.2 * s, 1.0 + w, 0.33 * s);
-    rig.armIK(side, tv, new V3(side, -0.6, -0.4), new V3(0, 0, 1), new V3(-side * 0.6, -0.4, 0).normalize());
-  }
-  lookAt(rig, c, 0.8, new V3(turn, -0.4, 1));
 }
 
 /** Mopping (variant 0) or wiping a surface by hand (variant 1). */

@@ -17,7 +17,7 @@ import { OBJ_BY_ID, onShelf } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { CLASS_BY_ID, SCENARIO_BY_ID } from '../content/progression';
 import { activeMembers } from './progress';
-import { isOwned, spotEntry, spotWorld, entrancePoints, zoneAt, type SpotW } from './layout';
+import { CHAIRS, isOwned, spotEntry, spotWorld, entrancePoints, zoneAt, type SpotW } from './layout';
 import { mingle, pizza } from './social';
 import { afterVisit, beforeScore, crave, dayPassFor, faceDid, greet, menuWorth, partyDid, rule, served, uncrave, town } from './town';
 import { restock, shop } from './shop';
@@ -288,7 +288,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
     v.locker = (lock?.o ?? holds).id;
     if (lock) yield* useSpot(sim, a, lock.o, lock.i, 'browse', 1.6, { task: 'Putting their bag away' });
   } else if (sim.rng.chance(0.6)) { sat(v, 'facilities', -0.02); crave(sim, a, v, 'locker'); }
-  const bench = (yield* waitSpot(sim, a, 'change', 15, { kinds: ['sit'], task: 'Waiting for a seat to change shoes', also: 'seat' }));
+  const bench = (yield* waitSpot(sim, a, 'change', 15, { kinds: ['sit'], task: 'Waiting for a seat to change shoes', also: 'seat', filter: (o) => !CHAIRS.has(o.type) }));
   if (bench) {
     yield* useSpot(sim, a, bench.o, bench.i, 'shoes', sim.rng.range(5, 8), { task: 'Putting on climbing shoes', onStart: () => sat(v, 'cleanliness', -bench.o.dirt * 0.04) });
   } else {
@@ -579,7 +579,7 @@ function* play(sim: Sim, a: Agent, v: Visit): G {
   const sp = sim.findSpot('play', a, ['stand']);
   if (!sp) { yield* mingle(sim, a, v); return; }
   const n = OBJ_BY_ID[sp.o.type].name.toLowerCase();
-  if (yield* useSpot(sim, a, sp.o, sp.i, 'deskStaff', sim.rng.range(9, 18), { task: `Playing ${n}`, interruptible: true })) { sat(v, 'fun', 0.03); sat(v, 'social', 0.02); v.energy = clamp(v.energy + 0.06, 0, 1); }
+  if (yield* useSpot(sim, a, sp.o, sp.i, sp.o.type === 'arcade' ? 'arcade' : 'foosball', sim.rng.range(9, 18), { task: `Playing ${n}`, interruptible: true })) { sat(v, 'fun', 0.03); sat(v, 'social', 0.02); v.energy = clamp(v.energy + 0.06, 0, 1); }
 }
 
 function chooseActivity(sim: Sim, a: Agent, p: Person, v: Visit) {
@@ -1050,6 +1050,7 @@ export function* belayFor(sim: Sim, b: Agent, climber: Agent, w: ClimbWall, r: R
   const side = 0.55; // always the same side, so two belayers on neighbouring strips never share a spot
   const spot = wallBase(f, laneU + side, new V3(), Math.min(f.pl.d - f.baseZ - 0.3, standOff(f, laneU + side) + (WALL_BY_ID[w.type].discipline === 'lead' ? 0.95 : 0.65)));
   bi.task = `Belaying ${(climber.ai as AgentAI).person?.name ?? ''}`;
+  b.carry = 'none'; if (bi.exit) yield* getUp(sim, b); // up from the table first
   if (!b.harness) { yield* act(sim, b, 'harness', 3); b.harness = true; }
   if (!(yield* walkTo(sim, b, spot.x, spot.z, 40))) { bi.climbDone = true; return; }
   (bi as any).belayReady = climber.id;
@@ -1102,15 +1103,18 @@ export function* rest(sim: Sim, a: Agent, v: Visit, sec: number): G {
   }, { w: sim.st.walls[0], d: 1e9 }).w : null;
   if (w && WALL_BY_ID[w.type].discipline !== 'toprope' && WALL_BY_ID[w.type].discipline !== 'lead' && sim.rng.chance(0.75)) {
     const f = wallFrame(w);
-    const pt = wallBase(f, sim.rng.range(0.4, w.width - 0.4), new V3(), f.pl.d - f.baseZ - 0.55);
-    if (yield* walkTo(sim, a, pt.x, pt.z, 30)) {
+    // a place along the edge of the mat to themselves, clear of the bags people leave near each end
+    const n = Math.max(1, Math.floor((w.width - 3.3) / 0.85)), at0 = sim.rng.int(0, n - 1), key = (k: number) => `mat${w.id}:${k}`; let place = -1;
+    for (let k = 0; k < n && place < 0; k++) { const q = (at0 + k) % n; if (sim.reserve(key(q), a.id)) place = q; }
+    const pt = wallBase(f, w.width / 2 + (Math.max(0, place) - (n - 1) / 2) * 0.85, new V3(), f.pl.d - f.baseZ - 0.55);
+    if (place >= 0 && (yield* walkTo(sim, a, pt.x, pt.z, 30))) {
       const c = wallBase(f, w.width / 2, new V3(), 0.2);
       faceTo(a, c.x, c.z);
       setAnim(a, 'matsit', sim.rng.int(0, 2));
       let t = 0;
       (ai as any).interruptible = true;
       while (t < sec) { yield; t += sim.dt; recover(); if (ai.resumed) { ai.resumed = false; break; } a.look = wallPoint(f, w.width / 2 + Math.sin(sim.time * 0.3 + a.id) * 1.5, 2); }
-      (ai as any).interruptible = false;
+      sim.release(key(place), a.id); (ai as any).interruptible = false;
       a.look = null;
       return;
     }
@@ -1126,7 +1130,7 @@ function* drinkWater(sim: Sim, a: Agent, v: Visit): G {
   const sp = yield* waitSpot(sim, a, 'water', 10, { task: 'Waiting for the fountain' });
   if (!sp && sim.hasService('water')) return; // somebody's filling a very large bottle: they'll come back
   if (sp) {
-    yield* useSpot(sim, a, sp.o, sp.i, 'drink', sim.rng.range(4, 6), { task: 'Getting water' });
+    yield* useSpot(sim, a, sp.o, sp.i, 'fill', sim.rng.range(5, 6.5), { task: 'Getting water' });
     v.thirst = 0; uncrave(a, v, 'water');
     sat(v, 'facilities', 0.01);
     return;
@@ -1161,7 +1165,7 @@ function* toilet(sim: Sim, a: Agent, v: Visit): G {
   sat(v, 'cleanliness', dirt > 0.5 ? -0.08 : dirt > 0.25 ? -0.03 : 0.01);
   if (dirt > 0.5) thought(a, v, 'The toilets were filthy.', 'disgust');
   const sink = sim.findSpot('wash', a);
-  if (sink) yield* useSpot(sim, a, sink.o, sink.i, 'browse', 2.5, { task: 'Washing hands' });
+  if (sink) yield* useSpot(sim, a, sink.o, sink.i, 'wash', 3, { task: 'Washing hands' });
 }
 
 /** Somewhere to train that this person would enjoy, with how much they'd fancy it. */

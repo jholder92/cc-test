@@ -555,8 +555,8 @@ export class ClimbAnimator {
     // whatever the wall does below them (a slab, a volume, the next wall along), come down in front of it
     if (!this.fallS) this.fallS = [0, 0, 0, 0, 0, 0].map(() => ({ s: Math.max(0.4, this.wallS) }));
     for (let it = 0; it < 2; it++) [[-0.42, 0.2, 0], [0, 0.22, 0], [0.6, 0.2, 0], [-0.2, 0.1, 0.12 + 0.36 * crouch], [-0.55, 0.1, 0.12 + 0.2 * crouch], [-0.84, 0.09, 0.2]].forEach(([dy, room, front], i) => {
-      const at = pel.clone().addScaled(WUP, dy * s).addScaled(fwd, front * s); if (at.y < floorY + 0.1) return;
-      const e = gapTo(g.frame, at, this.fallS![i]), need = room * s - e.d; if (need > 0) pel.addScaled(n, need / Math.max(0.35, e.n.dot(n)));
+      const at = pel.clone().addScaled(WUP, dy * s).addScaled(fwd, front * s), w = clamp((at.y - floorY - 0.05) / 0.3, 0, 1); if (w <= 0) return;
+      const e = gapTo(g.frame, at, this.fallS![i]), need = room * s - e.d; if (need > 0) pel.addScaled(n, (w * need) / Math.max(0.35, e.n.dot(n)));
       if (g.room) pel.addScaled(g.room.along, squeeze(g.room, at, 0.26 * s));
     });
     if (ph !== 'land') { sess.landX = pel.x; sess.landZ = pel.z; } else sess.landX = undefined;
@@ -751,11 +751,11 @@ export class ClimbAnimator {
       const fs = clamp(cs - 0.42 * s - st * 0.13 * s, 0.05, f.length);
       const fp = wallPoint(f, g.laneU + side * 0.15, fs).addScaled(wallNormal(f, g.laneU, fs), 0.09 * s + lift * 0.09 * s);
       const air = pel.clone().addScaled(WUP, -legR * (0.8 + side * 0.05)).addScaled(right, side * 0.12 * s).addScaled(flat, -0.2 * s - clamp(swing, -1.5, 1.5) * 0.16 + Math.sin(time * 1.7 + side + seed) * 0.05);
-      const goal = air.lerp(fp, drop > 0.5 ? onWall * 0.3 : onWall);
+      const goal = air.lerp(fp, onWall * lerp(1, 0.3, smooth((drop - 0.3) / 0.4)));
       const stand = new V3(g.root.x, g.root.y + 0.085 * s, g.root.z).addScaled(right, side * 0.1 * s);
       goal.lerp(stand, smooth((near - 0.35) / 0.6));
       if (goal.y < g.root.y + 0.085 * s) goal.y = g.root.y + 0.085 * s;
-      const p = this.feet[i].to(goal, 16, dt);
+      const p = this.feet[i].to(goal, walking ? 15 : 10, dt);
       rig.legIK(side, this.toLocalP(g, p), this.dirLocal(g, WUP.clone().addScaled(fwd, 0.5).addScaled(right, side * 0.35)), this.dirLocal(g, fwd.clone().addScaled(up, lerp(-0.3, 0.45, onWall)).normalize()));
       let hp: V3, fing = WUP.clone();
       const ropeDir = V3.sub(top, pel, new V3()).normalize();

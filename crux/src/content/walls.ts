@@ -86,14 +86,14 @@ export const WALL_TYPES: WallTypeDef[] = [
   },
   {
     id: 'b_comp', name: 'Competition Boulder Wall', discipline: 'boulder', group: 'Bouldering',
-    relief: { tile: 2, rows: [0, 1, 2.8, 4.8], h: [[0, 0, 0, 0], [0.1, 0, 0.3, 0], [0.5, 0.05, 0, 0.42], [0, 0.3, 0.1, 0]] },
+    relief: { tile: 2, rows: [0, 1, 2.8, 4.8], h: [[0, 0, 0, 0], [0.1, 0, 0.3, 0], [0.42, 0.04, 0, 0.36], [0, 0.3, 0.1, 0]] },
     profile: [v(1.0, 0), v(1.8, 15), v(2.0, 35)], minW: 8, maxW: 18, defW: 10, fallZone: 4, costPerM: 5200, upkeepPerM: 5,
     laneWidth: 2.4, appeal: 1.7, gradeRange: [3, 17], unlock: 'r_compwall', stars: 2, style: 'free', comp: true,
     desc: 'Multi-angle, volume-heavy wall built to IFSC-style spec. Required for bouldering competitions.',
   },
   {
     id: 'b_feature', name: 'Feature Boulder Wall', discipline: 'boulder', group: 'Bouldering',
-    relief: { tile: 2, rows: [0, 1.9, 3.7, 6.3], h: [[0, 0, 0, 0], [0, 0.3, 0, 0.12], [0.1, 1.05, 0, 0.75], [0.75, 0.1, 0.6, 0]] },
+    relief: { tile: 2, rows: [0, 1.9, 3.7, 6.3], h: [[0, 0, 0, 0], [0, 0.3, 0, 0.12], [0.08, 0.8, 0, 0.56], [0.62, 0.1, 0.5, 0]] },
     profile: [v(1.9, 0), v(1.8, 34), v(2.6, 3)], minW: 6, maxW: 16, defW: 10, fallZone: 3.5, costPerM: 3100, upkeepPerM: 3, laneWidth: 1.6,
     appeal: 1.3, gradeRange: [0, 13], style: 'free',
     desc: 'Tall faceted plywood wall with an undercut belly, big macros and volumes. The centrepiece of a modern bouldering gym.',

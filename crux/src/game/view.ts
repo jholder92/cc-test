@@ -308,7 +308,7 @@ export class GameView {
       const d = Math.hypot(a.x - camPos.x, a.y - camPos.y, a.z - camPos.z);
       const lod = this.fullDetail ? 0 : d > far * 1.8 ? 2 : d > far ? 1 : 0;
       v.root.setEnabled(a.visible);
-      if (!a.visible) continue;
+      if (!a.visible) { v.away(); continue; }
       v.detail(this.fullDetail || this.selection?.kind === 'agent' && this.selection.id === a.id ? 0 : d > farFor(CELLS[1]) ? 2 : d > farFor(CELLS[0]) ? 1 : 0);
       v.update(dt, a, world, lod);
       v.root.position.y -= this.building.dropAt(a.x, a.z);

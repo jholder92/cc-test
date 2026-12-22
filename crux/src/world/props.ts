@@ -356,7 +356,7 @@ function model(pb: PB, id: string) {
         const x = 0.04 + (i + 0.5) * w, y = k * (H - 0.045) / 2 + 0.045, c = bag[(i * 3 + k * 4) % 7];
         rucksack(pb, x, y, 0.46, 0.96, c);
       }
-      helmetAt(pb, W * 0.72, H, 0.42, [0.25, 0.5, 0.72]); helmetAt(pb, W * 0.3, H, 0.44, [0.88, 0.52, 0.18]);
+      pb.dyed('helmet', 0x3f80b8, 0x2b3038, W * 0.72, H, 0.42, { yaw: 0.4 }); pb.dyed('helmet', 0xe0852e, 0x2b3038, W * 0.3, H, 0.44, { yaw: -0.25 });
       pb.flat(W * 0.51, H + 0.03, 0.42, 0.24, 0.05, [0.3, 0.55, 0.5]); pb.flat(W * 0.51, H + 0.075, 0.42, 0.21, 0.05, [0.3, 0.55, 0.5]);
       break;
     }
@@ -372,25 +372,10 @@ function model(pb: PB, id: string) {
       pb.box(0.04, 0.12, 1.56, 0.5, 2.0, 1.6, [0.68, 0.72, 0.76]); // half-open door
       pb.cyl(0.5, 0.35, 0, 0.42, 0.2, WHITE, 16); pb.box(0.3, 0.42, 0.05, 0.7, 0.8, 0.22, WHITE);
       break;
-    case 'sink':
-      pb.box(0.02, 0.78, 0.05, W - 0.02, 0.86, 0.6, [0.2, 0.22, 0.25]);
-      pb.box(0.1, 0, 0.1, W - 0.1, 0.78, 0.5, WOOD_D);
-      for (const x of [0.5, 1.5]) { pb.cyl(x, 0.32, 0.8, 0.87, 0.18, WHITE); pb.cyl(x, 0.1, 0.86, 1.05, 0.02, CHROME, 6); }
-      pb.box(0.1, 1.15, 0.02, W - 0.1, 1.95, 0.05, [0.75, 0.82, 0.86]);
-      break;
-    case 'fountain': {
-      // bottle filler: steel cabinet with a basin, a spout, a drip tray and a filter light
-      pb.box(0.28, 0.04, 0.1, 0.72, 0.9, 0.48, STEEL_L); pb.box(0.3, 0, 0.13, 0.7, 0.04, 0.45, BLACK);
-      for (let i = 0; i < 5; i++) pb.box(0.36, 0.14 + i * 0.035, 0.478, 0.64, 0.153 + i * 0.035, 0.484, STEEL);
-      pb.box(0.24, 0.9, 0.1, 0.76, 0.985, 0.58, CHROME); pb.cyl(0.5, 0.37, 0.984, 0.99, 0.15, STEEL, 24); pb.cyl(0.5, 0.37, 0.988, 0.994, 0.022, BLACK, 12);
-      pb.cyl(0.67, 0.34, 0.98, 1.05, 0.014, CHROME, 10); pb.strut(0.67, 1.05, 0.34, 0.6, 1.075, 0.36, 0.02, CHROME); pb.cyl(0.67, 0.5, 0.985, 1.0, 0.026, STEEL, 14);
-      pb.box(0.33, 0.985, 0.1, 0.67, 1.5, 0.2, STEEL_L); pb.box(0.39, 1.05, 0.196, 0.61, 1.34, 0.206, STEEL); pb.box(0.47, 1.3, 0.2, 0.53, 1.335, 0.26, CHROME); pb.box(0.41, 1.045, 0.2, 0.59, 1.06, 0.29, STEEL);
-      pb.flatPanel(0.4, 1.38, 0.203, 0.2, 0.08, [0.14, 0.3, 0.36]); pb.flatPanel(0.42, 1.4, 0.205, 0.09, 0.02, [0.55, 0.85, 0.9]); pb.sphere(0.575, 1.42, 0.203, 0.01, [0.4, 0.9, 0.5], 1, 5);
-      pb.cyl(0.5, 0.27, 1.06, 1.24, 0.034, TEAL, 14); pb.cyl(0.5, 0.27, 1.24, 1.27, 0.022, BLACK, 12);
-      break;
-    }
+    case 'sink': pb.model('sink', 0, 0, 0); break;
+    case 'fountain': pb.model('fountain', 0, 0, 0); break;
     case 'cafe_counter':
-      pb.model('cafe', 0, 0, 0); pb.model('espresso', 2.0, 1.12, 1.52); pb.model('grinder', 1.12, 1.12, 1.5);
+      pb.model('cafe', 0, 0, 0); pb.model('espresso', 2.0, 1.12, 1.52, { yaw: Math.PI }); pb.box(1.72, 1.2, 1.788, 2.28, 1.36, 1.8, BRAND); // working side to the barista pb.model('grinder', 1.12, 1.12, 1.5);
       for (const [x, z, a] of [[0.98, 1.74, 0.6], [2.34, 1.8, 4]]) pb.model('mug', x, 1.12, z, { yaw: a, k: 1.1 });
       break;
     case 'vending':
@@ -490,13 +475,7 @@ function model(pb: PB, id: string) {
       for (let r = 0; r < 6; r++) { const x = 0.58 + r * 0.168, out = r % 2 ? 1 : -1, m = MeshBuilder; void m; pb.box(x - 0.013, 0.92, out < 0 ? 0.62 : 0.88, x + 0.013, 0.946, out < 0 ? 2.12 : 2.38, CHROME); pb.cyl(x, out < 0 ? 0.62 : 2.38, 0.915, 0.951, 0.022, BLACK, 8); for (let k = 0; k < 3; k++) pb.box(x - 0.02, 0.83, 1.18 + k * 0.32 - 0.03, x + 0.02, 0.95, 1.18 + k * 0.32 + 0.03, r % 2 ? [0.8, 0.28, 0.2] : [0.22, 0.42, 0.68]); }
       break;
     }
-    case 'arcade': {
-      const c: C = [0.16, 0.3, 0.38];
-      pb.box(0.16, 0, 0.12, 0.84, 1.0, 0.72, c); pb.box(0.16, 1.0, 0.12, 0.84, 1.86, 0.5, c); pb.box(0.13, 0, 0.1, 0.165, 1.9, 0.74, BRAND); pb.box(0.835, 0, 0.1, 0.87, 1.9, 0.74, BRAND);
-      pb.box(0.2, 1.08, 0.5, 0.8, 1.52, 0.515, BLACK); pb.box(0.235, 1.12, 0.515, 0.765, 1.48, 0.52, [0.42, 0.75, 0.82]); for (let i = 0; i < 7; i++) pb.box(0.27 + i * 0.068, 1.18 + ((i * 5) % 4) * 0.06, 0.52, 0.31 + i * 0.068, 1.22 + ((i * 5) % 4) * 0.06, 0.523, i % 2 ? [0.96, 0.8, 0.35] : BRAND);
-      pb.box(0.18, 1.62, 0.5, 0.82, 1.82, 0.53, [0.96, 0.82, 0.5]); pb.box(0.17, 0.96, 0.5, 0.83, 1.02, 0.86, STEEL); pb.cyl(0.34, 0.7, 1.02, 1.1, 0.012, BLACK, 8); pb.sphere(0.34, 1.12, 0.7, 0.028, BRAND); for (const x of [0.54, 0.63, 0.72]) pb.cyl(x, 0.7, 1.02, 1.035, 0.024, x > 0.6 ? [0.95, 0.8, 0.3] : BRAND, 12);
-      break;
-    }
+    case 'arcade': pb.model('arcade', 0, 0, 0); break;
     case 'bookshelf': {
       for (const x of [0.04, W / 2 - 0.02, W - 0.08]) pb.box(x, 0, 0.08, x + 0.04, 1.75, 0.42, WOOD_D);
       for (let k = 0; k < 5; k++) pb.box(0.04, 0.06 + k * 0.42, 0.08, W - 0.04, 0.1 + k * 0.42, 0.42, WOOD);
@@ -785,14 +764,14 @@ const GLAZING: Record<string, [number, number, number, number, number, number][]
 };
 
 /** Lit faces: neon tubes and the aquarium. Drawn once, glowing, facing the front. */
-const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: number; yaw?: number; draw: (c: CanvasRenderingContext2D, W: number, H: number) => void }> = {
+const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: number; yaw?: number; pitch?: number; also?: number; draw: (c: CanvasRenderingContext2D, W: number, H: number) => void }> = {
   // light behind the cans
   vending: { x: 0.41, y: 1.175, z: 0.7715, w: 0.58, h: 1.15, draw(c, W, H) {
     const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#fff6df'); g.addColorStop(0.25, '#cfe3e6'); g.addColorStop(1, '#6f9099'); c.fillStyle = g; c.fillRect(0, 0, W, H);
     for (let i = 0; i < 4; i++) { const y = H * (0.02 + i * 0.235), q = c.createLinearGradient(0, y, 0, y + H * 0.1); q.addColorStop(0, '#ffffffcc'); q.addColorStop(1, '#ffffff00'); c.fillStyle = q; c.fillRect(0, y, W, H * 0.1); }
   } },
   // the check-in screen, facing whoever is behind the counter
-  desk: { x: 1.31, y: 1.43, z: 1.492, w: 0.58, h: 0.33, yaw: 0, draw(c, W, H) {
+  desk: { x: 1.31, y: 1.43, z: 1.492, w: 0.58, h: 0.33, yaw: 0, also: 0.94, draw(c, W, H) {
     const r = (x: number, y: number, w: number, h: number, k: string, q = 6) => { c.fillStyle = k; c.beginPath(); c.roundRect(x * W, y * H, w * W, h * H, q); c.fill(); };
     r(0, 0, 1, 1, '#f1eee6', 0); r(0, 0, 0.2, 1, '#1f4a52', 0); r(0.2, 0, 0.8, 0.15, '#ffffff', 0); r(0.24, 0.05, 0.3, 0.05, '#c9c3b6');
     for (let i = 0; i < 5; i++) r(0.03, 0.2 + i * 0.13, 0.14, 0.05, i === 1 ? '#f2994a' : '#4d7f86');
@@ -817,9 +796,21 @@ const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: num
   } },
 };
 GLOWS.taproom = { x: 0.306, y: 1.175, z: 1.22, w: 0.2, h: 0.2, yaw: -Math.PI / 2, draw(c, W, H) { c.fillStyle = '#0f3a40'; c.fillRect(0, 0, W, H); c.fillStyle = '#f5c270'; for (let i = 0; i < 6; i++) c.fillRect(W * 0.1, H * (0.12 + i * 0.13), W * (0.5 + (i % 3) * 0.13), H * 0.06); } };
+// a little climber working up a wall of blocky holds
+GLOWS.arcade = { x: 0.5, y: 1.319, z: 0.671, w: 0.58, h: 0.39, pitch: 0.27, draw(c, W, H) {
+  const u = W / 48, p = (x: number, y: number, w: number, h: number, k: string) => { c.fillStyle = k; c.fillRect(Math.round(x * u), Math.round(y * u), Math.ceil(w * u), Math.ceil(h * u)); }, R = Math.floor(H / u);
+  p(0, 0, 48, R, '#1b2350'); for (let i = 0; i < 26; i++) p((i * 17) % 48, (i * 11) % R, 0.6, 0.6, '#c9d4ff'); p(9, 0, 30, R, '#3d4a86'); for (let y = 0; y < R; y += 4) for (let x = 0; x < 30; x += 6) p(9 + x + ((y / 4) % 2) * 3, y, 0.5, 4, '#33407a');
+  for (let i = 0; i < 17; i++) p(11 + ((i * 13) % 26), 2 + i * 1.75, 2, 1.2, ['#ffb03a', '#ff5d5d', '#59e0a5', '#ffe36b'][i % 4]);
+  const x = 22, y = 13; p(x, y, 3, 3, '#ffcf9e'); p(x, y - 1, 3, 1.4, '#e8542f'); p(x - 0.5, y + 3, 4, 5, '#2fd0c8'); p(x - 2.5, y - 1, 1.4, 5, '#ffcf9e'); p(x + 4, y + 2, 1.4, 4, '#ffcf9e'); p(x - 1, y + 8, 1.7, 4, '#28305f'); p(x + 2.4, y + 8, 1.7, 5, '#28305f');
+  c.fillStyle = '#fff'; c.font = `900 ${u * 3}px monospace`; c.fillText('SCORE 08a40', u * 1.5, u * 3.4); c.fillStyle = '#ffe36b'; c.fillText('HI 9A', u * 37, u * 3.4);
+} };
+GLOWS.header = { x: 0.5, y: 1.74, z: 0.7715, w: 0.64, h: 0.24, draw(c, W, H) {
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#ffce5a'); g.addColorStop(1, '#ff7a3a'); c.fillStyle = g; c.fillRect(0, 0, W, H); c.fillStyle = '#c4472066'; for (let i = 0; i < 6; i++) { c.beginPath(); c.moveTo(W * (i * 0.2 - 0.1), H); c.lineTo(W * (i * 0.2 + 0.05), H * 0.35); c.lineTo(W * (i * 0.2 + 0.2), H); c.fill(); }
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `italic 900 ${H * 0.52}px system-ui, sans-serif`; c.lineJoin = 'round'; c.lineWidth = H * 0.12; c.strokeStyle = '#2b2140'; c.strokeText('CRIMP KONG', W / 2, H * 0.52, W * 0.92); c.fillStyle = '#fff6df'; c.fillText('CRIMP KONG', W / 2, H * 0.52, W * 0.92);
+} };
 /** where a brand's name goes on a shop fixture: x, y, z, width, height */
 const LABEL: Record<string, [number, number, number, number, number]> = { shop_shelf: [1, 1.94, 0.136, 1.7, 0.16], shop_harness: [1, 2.015, 0.356, 1.16, 0.22], shop_clothes: [1, 1.8, 0.17, 1.4, 0.3], shop_chalk: [1, 1.68, 0.3, 0.7, 0.26] };
-GLOWS.shop_counter = { ...GLOWS.desk, x: 0.63, y: 1.32, z: 1.221, w: 0.41, h: 0.25 };
+GLOWS.shop_counter = { ...GLOWS.desk, also: undefined, x: 0.63, y: 1.32, z: 1.221, w: 0.41, h: 0.25 };
 /** Props that aren't painted timber or plastic. */
 const SPECIAL: Record<string, { rough: number; metal: number }> = { gold_biner: { rough: 0.22, metal: 0.85 }, mirrorball: { rough: 0.16, metal: 0.8 } };
 
@@ -969,7 +960,7 @@ export class PropRenderer {
         const sg = SIGNS[o.type];
         const lb = LABEL[o.type]; if (lb && o.brand) { const q = this.logo(o.brand, lb[3], lb[4]).createInstance('logo'); q.parent = m; q.position.set(lb[0], lb[1], lb[2]); q.rotation.y = Math.PI; q.isPickable = false; }
         else if (sg && sg[0]) { const q = this.sign(o.type).createInstance('sign'); q.parent = m; q.position.set(sg[1], sg[2], sg[3]); q.rotation.y = Math.PI; q.isPickable = false; }
-        const gl = GLOWS[o.type]; if (gl) { const q = this.lit(o.type).createInstance('glow'); q.parent = m; q.position.set(gl.x, gl.y, gl.z); q.rotation.y = gl.yaw ?? Math.PI; q.isPickable = false; }
+        for (const key of o.type === 'arcade' ? ['arcade', 'header'] : [o.type]) { const gl = GLOWS[key]; if (gl) for (const dx of gl.also ? [0, gl.also] : [0]) { const q = this.lit(key).createInstance('glow'); q.parent = m; q.position.set(gl.x + dx, gl.y, gl.z); q.rotation.set(gl.pitch ?? 0, gl.yaw ?? Math.PI, 0); q.isPickable = false; } }
         const mv = extraParts(this.scene, this.mats, o.type, m, this.shadow); if (mv) this.movers.set(o.id, mv);
         if (o.type === 'shoe_rack') { const q = this.sized().createInstance('sizes'); q.parent = m; q.position.set(1, 1, 0.603); q.rotation.y = Math.PI; q.isPickable = false; }
         const gs = GLAZING[o.type]; if (gs) { const q = this.pane(o.type).createInstance('glazing'); q.parent = m; q.isPickable = false; }

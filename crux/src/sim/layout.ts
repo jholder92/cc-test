@@ -227,12 +227,14 @@ function solidParts(def: ObjDef): [number, number, number, number][] {
   const at = def.spots.find((q) => q.kind === 'staff'), m = 0.05;
   if (!at) return [[m, m, def.w - m, def.d - m]];
   const front: [number, number, number, number] = [m, Math.min(def.d - 0.3, at.z + 0.24), def.w - m, def.d - m];
-  return def.id === 'pizza_counter' ? [front, [m, m, at.x - 0.55, def.d - m]] : [front];
+  // the oven, the prep bench and the back bar
+  if (def.id === 'pizza_counter') return [front, [m, m, at.x - 0.55, def.d - m], [at.x - 0.05, 0.02, def.w - m, 0.4]];
+  return def.id === 'cafe_counter' ? [front, [m, 0.02, def.w - m, 0.44]] : [front];
 }
 
 /** Where to stand just before taking a place, and just after leaving it: in front of a bench, beside a chair that's
  *  pulled up to a table, behind whoever is using a machine. Null if the place is out in the open anyway. */
-const CHAIRS = new Set(['table', 'cowork', 'staff_table', 'office_desk']);
+export const CHAIRS = new Set(['table', 'cowork', 'staff_table', 'office_desk']);
 export function spotEntry(nav: NavGrid, o: PlacedObject, i: number): { x: number; z: number; chair?: boolean } | null {
   const w = spotWorld(o, i), fx = Math.sin(w.yaw), fz = Math.cos(w.yaw), sx = fz, sz = -fx;
   if (w.kind !== 'sit' && nav.walkableW(w.x, w.z)) return null;

@@ -10,6 +10,7 @@ import { B, BONE_NAMES, PARENT } from './skeletonDef';
 import { buildHuman, shoeColors, shod, X, type HumanGeometry } from './humanMesh';
 import type { Appearance } from './appearance';
 import { Rig } from './rig';
+import * as H from './handwork';
 import * as P from './poses';
 import * as F from './funPoses';
 import * as R from './rituals';
@@ -59,6 +60,7 @@ const STANDING = new Set(['walk', 'idle', 'phone', 'wait', 'wait_order', 'talk',
 const FLOOR = new Set([...STANDING, 'belay', 'instruct', 'film', 'chant', 'boom', 'highfive', 'selfie', 'mime', 'wave', 'inspect']);
 const TOWELS: [number, number, number][] = [[0.88, 0.86, 0.8], [0.13, 0.4, 0.42], [0.75, 0.42, 0.2]];
 export class CharacterView {
+  private filling = false;
   rig: Rig;
   root: TransformNode;
   ap: Appearance;
@@ -231,7 +233,7 @@ export class CharacterView {
     const ctx: P.PoseCtx = {
       t: a.animT, time: world.time, seed: this.seed, look: null, speed: this.v, phase: this.phase,
       seatH: a.seatH, variant: a.animVar, carry: a.carry, ability: this.ability,
-      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turn, stepping: smooth(this.turning / 0.3), partnerSide: a.id % 2 ? 1 : -1, jolt: 0, feed: 0, feeding: 0, belay: 'pay', lock: 0, lean: 0,
+      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turn, stepping: smooth(this.turning / 0.3), partnerSide: a.id % 2 ? 1 : -1, jolt: 0, snug: a.snug ?? 0, feed: 0, feeding: 0, belay: 'pay', lock: 0, lean: 0,
     };
     let strolling = false, brisk = false;
     let rx = this.pos.p.x, ry = this.pos.p.y, rz = this.pos.p.z, yaw = this.yaw;
@@ -308,7 +310,11 @@ export class CharacterView {
         case 'harness': P.poseHarness(rig, ctx); break;
         case 'desk': P.poseDesk(rig, ctx, false); break;
         case 'deskStaff': P.poseDesk(rig, ctx, true); break;
-        case 'barista': P.poseBarista(rig, ctx); break;
+        case 'barista': H.poseCoffee(rig, ctx); break;
+        case 'wash': H.poseWash(rig, ctx); break;
+        case 'fill': H.poseFill(rig, ctx); break;
+        case 'arcade': H.poseArcade(rig, ctx); break;
+        case 'foosball': H.poseTable(rig, ctx); break;
         case 'matsit': P.poseMatSit(rig, ctx); break;
         case 'clean': P.poseClean(rig, ctx); break;
         case 'belay': {
@@ -375,7 +381,7 @@ export class CharacterView {
       else { g.x = dx / dt; g.y = dy / dt; g.z = dz / dt; g.yaw = da / dt; }
     }
     this.frame.x = rx; this.frame.y = ry; this.frame.z = rz; this.frame.yaw = yaw;
-    if (onWall) { this.pos.p.set(rx, ry, rz); this.pos.v.set(0, 0, 0); this.yaw = yaw; this.yawV = 0; this.v = 0; this.moving = false; }
+    if (onWall) { this.offWall = true; this.pos.p.set(rx, ry, rz); this.pos.v.set(0, 0, 0); this.yaw = yaw; this.yawV = 0; this.v = 0; this.moving = false; }
 
     this.place(rx, ry, rz, yaw);
     const pel = rig.pelvisPos;
@@ -387,15 +393,17 @@ export class CharacterView {
   }
 
   /** Each foot rests on whatever is under it, so people step up on to a mat rather than wading through its edge. */
-  private under = [0, 0];
+  private under = [0, 0]; private rise = [0, 0];
   private tread(dt: number, floor: (x: number, z: number) => number, rx: number, ry: number, rz: number, yaw: number) {
     const c = Math.cos(yaw), s = Math.sin(yaw), at = (x: number, z: number) => floor(rx + x * c + z * s, rz - x * s + z * c), here = floor(rx, rz);
     let any = false;
     for (const i of [0, 1]) {
       const f = this.rig.wp[i ? B.footR : B.footL], h = Math.max(at(f.x, f.z - 0.04), at(f.x, f.z + 0.17));
       // the swing foot is lifted well before the edge
-      const to = Math.max(h, this.moving && f.y > 0.13 ? at(f.x, f.z + 0.34) : 0), u = this.under[i];
-      this.under[i] = u + Math.max(-2.2 * dt, Math.min(3.4 * dt, to - u)); if (this.under[i] > 0.01 || here > 0.01) any = true;
+      const swing = this.moving && (this.phase + (i ? Math.PI : 0)) % (Math.PI * 2) > Math.PI;
+      const to = swing ? Math.max(h, at(f.x, f.z + 0.2), at(f.x, f.z + 0.4)) : h;
+      for (let left = Math.min(dt, 0.1); left > 1e-5; left -= 1 / 90) { const q = Math.min(left, 1 / 90); this.rise[i] += ((to - this.under[i]) * 225 - this.rise[i] * 30) * q; this.under[i] += this.rise[i] * q; }
+      if (this.under[i] > 0.004 || here > 0.004) any = true;
     }
     if (any) this.rig.keepAbove(this.under[0] - ry, this.under[1] - ry);
   }
@@ -440,6 +448,9 @@ export class CharacterView {
 
   /** Ease the body toward where the simulation has put it; turn on the spot with small steps. */
   private swing = { x: 0, z: 0 };
+  /** out of sight: whenever they come back, it is straight to where they are */
+  away() { this.placed = false; }
+  private lag = new V3(); private offWall = false;
   private follow(dt: number, a: Agent, onWall: boolean) {
     const p = this.pos.p;
     if (a.held && this.placed) {
@@ -450,8 +461,11 @@ export class CharacterView {
     }
     if (!this.placed || Math.hypot(a.x - p.x, a.z - p.z) > 1.6) { this.pos.snap(_v.set(a.x, a.y, a.z)); this.yaw = a.yaw; this.yawV = 0; this.placed = true; return; }
     if (onWall || dt <= 0) return;
+    // stepping away from a wall: they set off from where they landed, and fall in with their path at a walk
+    if (this.offWall) { this.offWall = false; this.lag.set(p.x - a.x, 0, p.z - a.z); if (this.lag.len() > 1.6) this.lag.set(0, 0, 0); }
+    const l = this.lag.len(); if (l > 1e-3) this.lag.scale(Math.max(0, 1 - (0.75 * dt) / l));
     const ox = p.x, oz = p.z;
-    this.pos.to(_v.set(a.x, a.y, a.z), 13, dt);
+    this.pos.to(_v.set(a.x + this.lag.x, a.y, a.z + this.lag.z), 13, dt);
     const v = Math.min(5, Math.hypot(p.x - ox, p.z - oz) / dt);
     this.v = damp(this.v, v, 14, dt);
     this.moving = STANDING.has(a.anim) && a.belaying === undefined ? (this.moving ? this.v > 0.09 : this.v > 0.2) : false;
@@ -480,7 +494,9 @@ export class CharacterView {
     this.wear(icy, 'axeL', 'axe', B.handL); this.wear(icy, 'axeR', 'axe', B.handR);
     this.wear(!!sess && this.geom?.frame.def.style === 'ice', 'helmet', 'helmet', B.head, V3.sub(this.rig.layout.headCenter, this.rig.layout.joints[B.head], new V3()).add(new V3(0, 0.022 * s, 0.004 * s)), new V3(-0.06, 0, 0), s, ([[0.72, 0.12, 0.06], [0.9, 0.62, 0.1], [0.08, 0.28, 0.5], [0.82, 0.84, 0.86]] as [number, number, number][])[this.id % 4]);
     this.wear(hold === 'phone' || a.anim === 'phone' || a.anim === 'wait' || (a.anim === 'selfie' && !a.animVar) || (a.anim === 'sit' && a.animVar % 5 === 1), 'phone', 'phone', B.handR, new V3(-0.03 * s, -0.1 * s, 0.012), new V3(Z, -Math.PI / 2, 0.15));
-    this.wear((hold === 'cup' || a.anim === 'drink' || a.anim === 'eat') && hold !== 'pizza', 'cup', 'cup', B.handR, new V3(-0.046 * s, -0.085 * s, 0.02), new V3(0, 0, 0));
+    this.filling = c.t < H.FILL + 0.5;
+    this.wear(a.anim === 'fill', 'bottle', 'bottle', B.handR, new V3(-0.05 * s, -0.085 * s, 0.0), new V3(0, 0, 0));
+    this.wear((hold === 'cup' || a.anim === 'drink' || a.anim === 'eat' || (a.anim === 'barista' && H.coffeeStep(c.t) > 1)) && hold !== 'pizza', 'cup', 'cup', B.handR, new V3(-0.046 * s, -0.085 * s, 0.02), new V3(0, 0, 0));
     this.wear(hold === 'mop' || (a.anim === 'clean' && !a.animVar), 'mop', 'mop');
     this.wear(hold === 'drill', 'drill', 'drill', B.handR, new V3(-0.02 * s, -0.08 * s, 0.03), new V3(-Math.PI / 2, 0, 0));
     this.wear(hold === 'clipboard' || a.anim === 'inspect' || a.anim === 'sign', 'clipboard', 'clipboard', B.handL, new V3(0.03 * s, -0.12 * s, 0.05), new V3(-0.95, Math.PI, 0));
@@ -641,7 +657,7 @@ export class CharacterView {
       }
       // level things stay level
       if (p.key === 'clipboard' || p.key === 'camera' || p.key === 'boom' || p.key.startsWith('placard')) _q.copy(p.rot);
-      if (p.key === 'cup' || p.key === 'plate') { const f = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); _q.setAxisAngle(0, 1, 0, f); }
+      if (p.key === 'cup' || p.key === 'plate' || (p.key === 'bottle' && this.filling)) { const f = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); _q.setAxisAngle(0, 1, 0, f); }
       tu.set(_q.x, _q.y, _q.z, _q.w);
     }
   }

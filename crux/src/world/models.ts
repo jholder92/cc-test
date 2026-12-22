@@ -8,10 +8,11 @@ import feast from '../models/feast.json';
 import retail from '../models/retail.json';
 import soft from '../models/soft.json';
 import things from '../models/things.json';
+import fittings from '../models/fittings.json';
 
 interface Packed { n: number; lo: number[]; hi: number[]; p: string; m: string; c: string; i: string; g?: string }
-const ALL = { ...animals, ...holds, ...soft, ...things, ...gearModels, ...food, ...retail, ...feast } as Record<string, Packed>;
-export type ModelName = keyof typeof animals | keyof typeof holds | keyof typeof soft | keyof typeof things | keyof typeof gearModels | keyof typeof food | keyof typeof retail | keyof typeof feast;
+const ALL = { ...animals, ...holds, ...soft, ...things, ...gearModels, ...food, ...retail, ...feast, ...fittings } as Record<string, Packed>;
+export type ModelName = keyof typeof animals | keyof typeof holds | keyof typeof soft | keyof typeof things | keyof typeof gearModels | keyof typeof food | keyof typeof retail | keyof typeof feast | keyof typeof fittings;
 const bytes = (s: string) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
 interface Raw { p: Float32Array; n: Float32Array; c: Uint8Array; i: Uint16Array | Uint32Array; g?: Uint8Array }
 const cache = new Map<string, Raw>();

@@ -530,6 +530,7 @@ export class Sim {
           const wx = a.x + (qx - a.x) * most, wz = a.z + (qz - a.z) * most;
           if (m > 1e-4 && free(wx, wz)) { a.x = wx; a.z = wz; }
         }
+        { const [cx, cz] = this.nav.clearOf(a.x, a.z, 0.47); a.snug = clamp((a.snug ?? 0) + (Math.abs(cx - a.x) + Math.abs(cz - a.z) > 0.02 ? 5 : -2.5) * dt, 0, 1); }
         a.yaw = dampAngle(a.yaw, Math.atan2(vx, vz), 9, dt);
         // pushed off course and sliding along a wall: plan again from here
         if (this.nav.cuts(px, pz, nx, nz)) { ai.graze = (ai.graze ?? 0) + dt; if (ai.graze > 0.5) { ai.graze = 0; const n = a.path.length, p = this.nav.findPath(a.x, a.z, a.path[n - 2], a.path[n - 1], undefined, a.kind === 'staff'); if (p) { a.path = p; a.pathIdx = 0; } } }

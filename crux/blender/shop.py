@@ -285,7 +285,7 @@ def oven():
     for r in range(5):
         for x in (1.95, 2.95): k.box(x, 1.6 + r * .11, .402, x + .42 + ((r * 7) % 3) * .06, 1.622 + r * .11, .4035, CREAM, 0); k.box(x + .7, 1.6 + r * .11, .402, x + .78, 1.622 + r * .11, .4035, MUSTARD, 0)
     # a long peel leaning by the oven
-    k.rod((1.62, .02, .92), (1.62, 1.5, .47), .014, OAK, n=12); k.grain.append((k.parts[-1][0], Y)); k.outline(rounded(-.15, -.17, .15, .17, (.07, .07, .14, .14), 7), 0, .012, OAK, .003, 2, Z); o = k.parts[-1][0]; v = verts(o); a = 1.275; v = np.stack([v[:, 0], v[:, 1] * math.cos(a) + v[:, 2] * -math.sin(a) * -1, -v[:, 1] * math.sin(a) + v[:, 2] * -math.cos(a)], 1) + (1.62, 1.62, .43); o.data.vertices.foreach_set('co', v[:, [0, 2, 1]].reshape(-1)); facing_out(o)
+    k.rod((1.5, .02, .8), (1.5, 1.5, .4), .014, OAK, n=12); k.grain.append((k.parts[-1][0], Y)); k.outline(rounded(-.15, -.17, .15, .17, (.07, .07, .14, .14), 7), 0, .012, OAK, .003, 2, Z); o = k.parts[-1][0]; v = verts(o); a = 1.275; v = np.stack([v[:, 0], v[:, 1] * math.cos(a) + v[:, 2] * -math.sin(a) * -1, -v[:, 1] * math.sin(a) + v[:, 2] * -math.cos(a)], 1) + (1.5, 1.62, .36); o.data.vertices.foreach_set('co', v[:, [0, 2, 1]].reshape(-1)); facing_out(o)
     k.finish('pizza_oven', .18)
 def build(only=None):
     for n, f in dict(reception=reception, cafe=cafe, oven=oven, pizzas=pizzas).items():
