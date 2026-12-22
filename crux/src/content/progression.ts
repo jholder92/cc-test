@@ -133,7 +133,7 @@ export const SCENARIOS: ScenarioDef[] = [
   {
     id: 'arch', name: 'The Railway Arch', subtitle: 'Level 1', style: 'industrial', grade: 1, unlocks: [], height: 5.6,
     desc: 'One arch under the line, two walls and a dozen regulars. The roof is far too low for ropes, so this is a bouldering gym. Make it a good one.',
-    lot: { w: 36, h: 36, plot: 4, startPlots: [2, 3, 4, 5, 6].flatMap((z) => [2, 3, 4, 5].map((x) => [x, z] as [number, number])), plotCost: 3500, rent: 0.3 },
+    lot: { w: 36, h: 36, plot: 4, startPlots: [2, 3, 4, 5, 6].flatMap((z) => [2, 3, 4, 5].map((x) => [x, z] as [number, number])), plotCost: 1200, rent: 0.3 },
     money: 30000, rep: 1.0, members: 14, difficulty: 0.95, preset: 'arch',
     objectives: [
       { label: 'Have 3 bouldering walls', kind: 'walls_disc', target: 3, param: 'boulder', star: 1 },

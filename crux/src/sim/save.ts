@@ -43,6 +43,8 @@ export function migrate(st: any): GameState {
   }
   // your two friends join any gym that was started before they turned up
   if (!st.flags.friends1) { addFriends(st, new RNG(st.seed + 91)); st.flags.friends1 = 1; }
+  // land next to the railway arch got much cheaper
+  if (st.scenarioId === 'arch' && !st.flags.land1) { st.lot.plotCost = st.lot.plotCost.map((c: number) => Math.min(c, Math.max(1000, Math.round((c * 0.34) / 500) * 500))); st.flags.land1 = 1; }
   st.version = SAVE_VERSION;
   return st as GameState;
 }

@@ -690,7 +690,8 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     const got = yield* waitUntil(sim, () => { a.look = wallPoint(f, laneU, 2.2); setAnim(a, a.animVar % 3 === 0 ? 'phone' : 'idle'); return !sim.routeUse.has(r.id) || !sim.byId.has(sim.routeUse.get(r.id)!); }, 25 + p.patience * 25);
     a.look = null;
     const i = q.indexOf(a.id); if (i >= 0) q.splice(i, 1);
-    if (!got) { release(); sat(v, 'crowding', -0.03); crave(sim, a, v, 'space'); return false; }
+    // taking turns is part of bouldering: once is fine, it's only a crowd when it keeps happening
+    if (!got) { release(); if (((v as any).missed = ((v as any).missed ?? 0) + 1) > 1) { sat(v, 'crowding', -0.03); crave(sim, a, v, 'space'); } return false; }
   }
   if (!sim.wallOpen(w) || !w.routes.includes(r)) { release(); return false; }
   sim.routeUse.set(r.id, a.id);
@@ -1256,7 +1257,7 @@ export function finishVisit(sim: Sim, a: Agent, p: Person, v: Visit) {
     let chance = clamp((s - 0.58) * 0.5, 0, 0.2) * attract * room * (p.visits > 1 ? 1.5 : 0.7) * (sim.has('r_membership') ? 1.2 : 1);
     if (p.kind === 'family') chance *= 0.5;
     // the first fortnight at a new gym: anyone who has a decent time wants to be a founding member
-    if (st.scenarioId === 'arch' && st.day < 21 && !st.scenarioDone) chance = Math.max(chance, clamp((s - 0.5) * 1.05, 0, 0.26) * attract * room);
+    if (st.scenarioId === 'arch' && st.day < 14 && !st.scenarioDone) chance = Math.max(chance, clamp((s - 0.535) * 0.92, 0, 0.22) * attract * room);
     if (sim.rng.next() < chance) joinMembership(sim, p);
   }
   if (v.classId !== undefined) {

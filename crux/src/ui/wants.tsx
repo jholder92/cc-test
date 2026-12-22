@@ -37,6 +37,7 @@ export function answerWant(ctx: Ctx, id: string) {
   const rack = id === 'shoes' && ctx.sim.st.objects.find((o) => o.type === 'shoe_rack' && (o.stock ?? 10) < 60);
   if (rack) { const r = A.buyShoes(ctx.sim, rack.id, 10); if (r.ok) { audio.play('cash'); ctx.toast('good', '10 more pairs on the rack'); } else ctx.toast('bad', r.reason ?? 'Not possible'); return; }
   if (c.panel) { ctx.openPanel(c.panel); return; }
+  if (c.walls && !A.roomForWall(ctx.sim) && A.nextPlot(ctx.sim) !== null) { ctx.setTool({ kind: 'expand' }); ctx.openPanel(null); ctx.toast('info', 'Pick a plot next door', 'Two or three together make room for another wall.'); return; }
   if (c.walls) { ctx.build({ walls: c.walls }); return; }
   const t = c.build?.find((b) => A.unlockedObject(ctx.sim, b).ok);
   if (t) ctx.build({ object: t }); else if (c.build) ctx.toast('info', OBJ_BY_ID[c.build[0]].name, A.unlockedObject(ctx.sim, c.build[0]).reason);
@@ -59,7 +60,7 @@ export const WEIGHTS: Record<Weight, { label: string; cls: string; tip: string }
 export function answerLabel(ctx: Ctx, id: string) {
   const c = CRAVING_BY_ID[id];
   if (id === 'shoes' && ctx.sim.st.objects.some((o) => o.type === 'shoe_rack' && (o.stock ?? 10) < 60)) return `Buy 10 pairs (£${10 * A.SHOE_PAIR_COST})`;
-  if (c.panel) return c.panel === 'staff' ? 'See staff' : 'See routes'; if (c.walls) return 'Add a wall';
+  if (c.panel) return c.panel === 'staff' ? 'See staff' : 'See routes'; if (c.walls) { const p = A.nextPlot(ctx.sim); return A.roomForWall(ctx.sim) || p === null ? 'Add a wall' : `Make the gym bigger (from £${p.toLocaleString()})`; }
   const t = c.build?.find((b) => A.unlockedObject(ctx.sim, b).ok); return t ? `Build: ${OBJ_BY_ID[t].name}` : 'How do I get it?';
 }
 

@@ -197,6 +197,20 @@ export function buyShoes(sim: Sim, id: number, pairs: number): Result {
   return { ok: true };
 }
 
+/** Is there anywhere left for even a small bouldering wall? */
+const fits = new WeakMap<Sim, { v: number; yes: boolean }>();
+export function roomForWall(sim: Sim) {
+  const c = fits.get(sim); if (c?.v === sim.layoutVersion) return c.yes;
+  const st = sim.st; let yes = false;
+  for (let z = 0; z < st.lot.h && !yes; z++) for (let x = 0; x < st.lot.w && !yes; x++) if (isOwned(st, x, z)) for (let r = 0; r < 4 && !yes; r++) yes = canPlaceWall(st, 'b_vertical', x, z, r, 4).ok;
+  fits.set(sim, { v: sim.layoutVersion, yes }); return yes;
+}
+/** The cheapest plot next door that's for sale, or null. */
+export function nextPlot(sim: Sim): number | null {
+  const L = sim.st.lot, W = plotsW(sim.st), next = (i: number) => (i % W > 0 && L.owned[i - 1]) || (i % W < W - 1 && L.owned[i + 1]) || L.owned[i - W] || L.owned[i + W];
+  const prices = L.plotCost.filter((_, i) => !L.owned[i] && !L.locked[i] && next(i));
+  return prices.length ? Math.min(...prices) : null;
+}
 export function buyPlot(sim: Sim, px: number, pz: number): Result {
   const st = sim.st;
   const i = pz * plotsW(st) + px;
