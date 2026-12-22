@@ -18,6 +18,7 @@ export interface PlacedObject {
   broken?: boolean;
   uses: number;
   usesToday: number;
+  /** day the player paid for it */ bought?: number;
   revenue: number;
   stock?: number;                      // rental racks: pairs owned; shop fixtures: items on display
   brand?: string;                      // shop fixtures: whose range is on it (blank = plain)
@@ -36,6 +37,7 @@ export interface ClimbWall {
   builtDay: number;
   closedUntil?: number;                // absolute minutes while resetting
   usesToday: number;
+  /** day the player paid for it */ bought?: number;
   lastInspectDay: number;
 }
 

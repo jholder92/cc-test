@@ -7,7 +7,7 @@ import { RAMPS } from '../world/heatmap';
 import type { MapKind } from '../sim/footfall';
 import { CRAVING_BY_ID, WEATHER } from '../content/town';
 import { OBJ_BY_ID } from '../content/objects';
-import { needScore, outside, town } from '../sim/town';
+import { needScore, outside, town, weigh, type Weight } from '../sim/town';
 import * as A from '../sim/actions';
 import { audio } from '../audio/audio';
 
@@ -34,6 +34,8 @@ export const WantIcon = ({ id }: { id: string }) => <span className="wicon" dang
 /** What to do about it: the first thing on the list that can be built right now. */
 export function answerWant(ctx: Ctx, id: string) {
   const c = CRAVING_BY_ID[id]; audio.play('click');
+  const rack = id === 'shoes' && ctx.sim.st.objects.find((o) => o.type === 'shoe_rack' && (o.stock ?? 10) < 60);
+  if (rack) { const r = A.buyShoes(ctx.sim, rack.id, 10); if (r.ok) { audio.play('cash'); ctx.toast('good', '10 more pairs on the rack'); } else ctx.toast('bad', r.reason ?? 'Not possible'); return; }
   if (c.panel) { ctx.openPanel(c.panel); return; }
   if (c.walls) { ctx.build({ walls: c.walls }); return; }
   const t = c.build?.find((b) => A.unlockedObject(ctx.sim, b).ok);
@@ -44,8 +46,19 @@ export function showWho(ctx: Ctx, id: string) {
   let n = 0; for (const a of ctx.sim.agents) if (a.ai?.visit?.craves?.includes(id)) { a.want = id; a.wantT = 14; n++; }
   ctx.toast('info', n ? `${n} ${n === 1 ? 'person' : 'people'} here right now` : 'Nobody here right now', n ? 'Look for the bubbles.' : 'The people who asked have gone home.');
 }
+/** Go to where people were when they wanted it. */
+export function showWhere(ctx: Ctx, id: string) {
+  const at = town(ctx.sim.st).needs[id]?.at; if (!at) return;
+  audio.play('click'); ctx.view.cam.focus(at.x, at.z, 14); showWho(ctx, id);
+}
+export const WEIGHTS: Record<Weight, { label: string; cls: string; tip: string }> = {
+  now: { label: 'Fix this first', cls: 'warn', tip: 'It’s costing you happy visitors and new members' },
+  soon: { label: 'Worth doing soon', cls: 'accent', tip: 'People notice, but they’ll live with it for now' },
+  nice: { label: 'Nice to have', cls: '', tip: 'A small grumble. It can wait' },
+};
 export function answerLabel(ctx: Ctx, id: string) {
   const c = CRAVING_BY_ID[id];
+  if (id === 'shoes' && ctx.sim.st.objects.some((o) => o.type === 'shoe_rack' && (o.stock ?? 10) < 60)) return `Buy 10 pairs (£${10 * A.SHOE_PAIR_COST})`;
   if (c.panel) return c.panel === 'staff' ? 'See staff' : 'See routes'; if (c.walls) return 'Add a wall';
   const t = c.build?.find((b) => A.unlockedObject(ctx.sim, b).ok); return t ? `Build: ${OBJ_BY_ID[t].name}` : 'How do I get it?';
 }
@@ -56,7 +69,7 @@ export function WantsStrip({ ctx }: { ctx: Ctx }) {
   if (!t.themes.length) return null;
   return <div className="wants" title="What most people want and can’t get">
     <span className="wl">People want</span>
-    {t.themes.map((id, i) => <button key={id} className={i ? '' : 'first'} onClick={() => { audio.play('click'); showWho(ctx, id); ctx.openPanel('town', 'wants'); }} title={CRAVING_BY_ID[id].fix}><WantIcon id={id} /><span>{CRAVING_BY_ID[id].name}</span><b>{Math.round(needScore(t.needs[id] ?? { today: 0, before: 0, had: 0 }))}</b></button>)}
+    {t.themes.map((id) => ({ id, w: weigh(ctx.sim.st, id, t.needs[id] ?? { today: 0, before: 0, had: 0 }).level })).map(({ id, w }) => <button key={id} className={w === 'now' ? 'first' : ''} onClick={() => { audio.play('click'); showWho(ctx, id); ctx.openPanel('town', 'wants'); }} title={`${WEIGHTS[w].label}. ${CRAVING_BY_ID[id].fix}`}><WantIcon id={id} /><span>{CRAVING_BY_ID[id].name}</span><b>{Math.round(needScore(t.needs[id] ?? { today: 0, before: 0, had: 0 }))}</b></button>)}
   </div>;
 }
 export const temp = (v: number) => `${Math.round(v)}°`;

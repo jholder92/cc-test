@@ -237,7 +237,9 @@ export class BuildingRenderer {
     if (!st || isOwned(st, Math.floor(x), Math.floor(z))) return 0;
     const e = st.lot.entrance;
     const d = e.side === 0 ? e.z - z : e.side === 2 ? z - e.z - 1 : e.side === 3 ? e.x - x : x - e.x - 1;
-    return DROP * Math.max(0, Math.min(1, (d - LIP) / 2.3));
+    // only the ramp slopes; to either side of it you're down on the pavement
+    const c = e.side === 0 || e.side === 2 ? x - e.x - 1 : z - e.z - 1, off = Math.max(0, Math.min(1, (Math.abs(c) - 1.9) / 0.35));
+    return DROP * Math.max(off, Math.min(1, Math.max(0, (d - LIP) / 2.3)));
   }
 
   private lastCam = { x: 0, z: 1 };

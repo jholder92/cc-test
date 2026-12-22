@@ -88,6 +88,23 @@ export class NavGrid {
     return true;
   }
 
+  /** Is there a wall between two nearby points? Furniture doesn't count. */
+  cuts(ax: number, az: number, bx: number, bz: number) {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2));
+    let [x, z] = this.cellOf(ax, az);
+    for (let i = 1; i <= n; i++) {
+      const [nx, nz] = this.cellOf(ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n);
+      if (nx === x && nz === z) continue;
+      if (this.inside(x, z) && this.inside(nx, nz)) {
+        const ex = Math.min(x, nx), ez = Math.min(z, nz), side = (r: number) => nx !== x && this.bx[this.idx(ex, r)] === 1, ahead = (c: number) => nz !== z && this.bz[this.idx(c, ez)] === 1;
+        // across a corner, both ways round have to be shut
+        if (nx !== x && nz !== z ? (side(z) || ahead(nx)) && (ahead(x) || side(nz)) : side(z) || ahead(x)) return true;
+      }
+      x = nx; z = nz;
+    }
+    return false;
+  }
+
   nearestWalkable(wx: number, wz: number, maxR = 8): [number, number] | null {
     const [cx, cz] = this.cellOf(wx, wz);
     if (this.walkable(cx, cz)) return [cx, cz];

@@ -6,6 +6,7 @@ import { markUrl } from '../world/logos';
 import { CRAVING_BY_ID } from '../content/town';
 import { WantIcon, answerWant } from './wants';
 import { bondsOf, faceOf } from '../sim/town';
+import { LOCKER_BAGS, lockerRoom } from '../sim/behaviours';
 import type { Ctx } from './GameScreen';
 import { OBJ_BY_ID, SHOP_ITEMS, onShelf } from '../content/objects';
 import { WALL_BY_ID, HOLD_COLORS, WALL_PALETTES } from '../content/walls';
@@ -116,12 +117,13 @@ function ObjectInspector({ ctx, id }: { ctx: Ctx; id: number }) {
       <StatLine label="Condition" v={o.condition} />
       <StatLine label="Cleanliness" v={1 - o.dirt} />
       <div className="kv">
-        <span>In use</span><span>{users} / {Math.max(1, def.spots.filter((s) => s.kind !== 'staff').length)}</span>
+        <span>{o.type === 'lockers' ? 'At the doors' : 'In use'}</span><span>{users} / {Math.max(1, def.spots.filter((s) => s.kind !== 'staff').length)}</span>
         <span>Uses today</span><span>{o.usesToday} <span className="dim">(lifetime {o.uses})</span></span>
         {o.revenue > 0 && <><span>Revenue</span><span>{money(o.revenue)}</span></>}
         <span>Upkeep</span><span>{money(def.upkeep)}/day</span>
         {o.broken && <><span>Status</span><span className="bad">Broken — needs maintenance</span></>}
         {def.sells && <><span>On the shelf</span><span>{onShelf(o)} of {def.sells.slots} {SHOP_ITEMS[def.sells.item].name.toLowerCase()}</span><span>Sells for</span><span>{money(rangeOf(sim, def.sells.item, o.brand, SHOP_ITEMS[def.sells.item]).price)} <span className="dim">(costs you {money(rangeOf(sim, def.sells.item, o.brand, SHOP_ITEMS[def.sells.item]).unit)})</span></span></>}
+        {o.type === 'lockers' && <><span>Bags inside</span><span>{LOCKER_BAGS - lockerRoom(sim, o)} of {LOCKER_BAGS}</span></>}
         {o.type === 'shoe_rack' && <><span>Rental pairs</span><span>{(o.stock ?? 10) - (o.out ?? 0)} free · {o.out ?? 0} out · {o.stock ?? 10} owned</span></>}
       </div>
       {o.type === 'shoe_rack' && <div className="row">
@@ -146,7 +148,7 @@ function ObjectInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         <button className="btn small" title="Place another (C)" onClick={ctx.duplicate}>Copy</button>
         <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: o.rot, isWall: false, type: o.type })}>Move</button>
         <span className="spacer" />
-        <button className="btn small danger" onClick={() => { A.removeThing(sim, id); ctx.select(null); audio.play('thud'); }}>Demolish (+{money(def.cost * 0.4)})</button>
+        <button className="btn small danger" onClick={() => { A.removeThing(sim, id); ctx.select(null); audio.play('thud'); }}>Remove (+{money(A.refundOf(sim, o))})</button>
       </div>
     </div>
   </>;
@@ -199,7 +201,7 @@ function WallInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         <button className="btn small" title="Build another (C)" onClick={ctx.duplicate}>Copy</button>
         <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: w.rot, isWall: true, type: w.type, width: w.width })}>Move ({money(A.wallCost(w.type, w.width) * 0.25)})</button>
         <span className="spacer" />
-        <button className="btn small danger" onClick={() => { A.removeThing(sim, id); ctx.select(null); audio.play('thud'); }}>Demolish</button>
+        <button className="btn small danger" onClick={() => { A.removeThing(sim, id); ctx.select(null); audio.play('thud'); }}>Remove (+{money(A.refundOf(sim, w))})</button>
       </div>
       <span className="dim" style={{ fontSize: 11 }}>Safety {pct(w.safety)} · last inspected day {w.lastInspectDay + 1}</span>
     </div>

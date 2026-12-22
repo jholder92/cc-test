@@ -27,7 +27,7 @@ export interface Review { day: number; mag: string; scores: [string, number][]; 
 export interface Rival { id: number; name: string; style: string; rep: number; aim: number; price: number; members: number; friend: number; met: number; news: string }
 export interface AwardNight { day: number; season: string; results: { id: string; list: { name: string; score: number; you?: boolean }[] }[]; clips: number; money: number }
 export interface Face { pid: number; name: string; goal: 'grade' | 'people' | 'lead' | 'steady'; target: number; n: number; since: number; line: string; done?: number; gone?: boolean }
-export interface Need { today: number; before: number; had: number }
+export interface Need { today: number; before: number; had: number; /** where people were when they last wanted it */ at?: { x: number; z: number }; /** when that was, and how much it still counts: a shortage nobody has mentioned for hours fades */ last?: number; fade?: number }
 export interface TownState {
   weather: WeatherId[];
   needs: Record<string, Need>; themes: string[];
@@ -121,7 +121,8 @@ export function crave(sim: Sim, a: Agent, v: Visit, id: string) {
   if (v.craves.includes(id)) return;
   v.craves.push(id);
   thought(a, v, c.say);
-  need(sim, id).today++;
+  const n = need(sim, id); n.today++; n.last = sim.absMinute(); n.fade = Math.min(1, (n.fade ?? 1) + 0.25);
+  n.at = n.at ? { x: n.at.x * 0.7 + a.x * 0.3, z: n.at.z * 0.7 + a.z * 0.3 } : { x: a.x, z: a.z };
   sim.footfall.mark(a.x, a.z, -0.7);
   if (t.themes.includes(id)) { a.want = id; a.wantT = 9; }
 }
@@ -140,12 +141,21 @@ function supply(sim: Sim, id: string) {
   }
 }
 function need(sim: Sim, id: string): Need { return (town(sim.st).needs[id] ??= { today: 0, before: 0, had: supply(sim, id) }); }
-export const needScore = (n: Need) => n.today + n.before * 0.6;
+export const needScore = (n: Need) => (n.today + n.before * 0.6) * (n.fade ?? 1);
+/** How much going without knocks off a visit, out of 1. */
+const HURT: Record<string, number> = { staff: 0.14, toilet: 0.1, shoes: 0.08, easier: 0.05, harder: 0.05, fresh: 0.05, seat: 0.04, food: 0.03, water: 0.03, space: 0.03, spachange: 0.03, locker: 0.02, shower: 0.02 };
+export type Weight = 'now' | 'soon' | 'nice';
+/** Is a shortage a real problem? Weighs how many people mention it against how much they mind. */
+export function weigh(st: GameState, id: string, n: Need): { level: Weight; share: number } {
+  const share = Math.min(1, needScore(n) / Math.max(12, st.today.visitors + (st.ledger.at(-1)?.visitors ?? 0) * 0.6)), hurt = share * (HURT[id] ?? 0.03);
+  return { level: hurt >= 0.018 ? 'now' : hurt >= 0.006 ? 'soon' : 'nice', share };
+}
 /** Pick the few shortages worth showing, and notice when the player has dealt with one. */
 function reviewNeeds(sim: Sim) {
   const st = sim.st, t = town(st), bar = Math.max(3, st.today.visitors * 0.05);
   for (const [id, n] of Object.entries(t.needs)) {
     const now = supply(sim, id);
+    if (sim.absMinute() - (n.last ?? 0) > 100 && sim.occupancyNow > 3) n.fade = Math.max(0, (n.fade ?? 1) - 0.08); // it seems to have sorted itself out
     if (now > n.had) {
       const was = t.themes.includes(id), k = ['easier', 'harder', 'fresh'].includes(id) ? 0.5 : 0;
       n.today = Math.floor(n.today * k); n.before = Math.floor(n.before * k); t.themes = t.themes.filter((q) => q !== id);

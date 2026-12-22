@@ -63,6 +63,7 @@ export interface Visit {
   paid: boolean;
   waited: number;
   thoughts: string[];
+  locker?: number;       // lockers their bag is in
   rentedFrom?: number;   // rack the visitor's hire shoes came from
   craves?: string[];     // things they wanted and couldn't have
   critic?: boolean;      // writing a review, and not saying so
@@ -75,7 +76,7 @@ export interface Visit {
   wet?: boolean; iced?: boolean;         // been in the pool
 }
 
-export interface DeskRT { staff: number; queue: number[]; serving: number; serveT: number }
+export interface DeskRT { staff: number; queue: number[]; serving: number; serveT: number; /** which customer and staff spots go with it */ at: number; /** the other end of a reception desk, serving the same line */ b?: DeskRT }
 
 export interface ClassRT {
   slotId: number; type: string; instructor: number; wallId: number; /** yoga studio, for classes on the mats */ matsId?: number; students: number[];
@@ -162,7 +163,11 @@ export class Sim {
     for (const o of this.st.objects) {
       const def = OBJ_BY_ID[o.type];
       if (def.provides.includes('checkin') || def.provides.includes('coffee') || def.provides.includes('pizza') || def.provides.includes('buy') || def.provides.includes('checkin_self')) {
-        if (!this.desks.has(o.id)) this.desks.set(o.id, { staff: -1, queue: [], serving: -1, serveT: 0 });
+        if (!this.desks.has(o.id)) {
+          const d: DeskRT = { staff: -1, queue: [], serving: -1, serveT: 0, at: 0 };
+          if (def.provides.includes('checkin')) d.b = { ...d, at: 2 }; // two can work side by side, with one line between them
+          this.desks.set(o.id, d);
+        }
       }
     }
     for (const id of [...this.desks.keys()]) if (!this.st.objects.some((o) => o.id === id)) this.desks.delete(id);
@@ -224,7 +229,7 @@ export class Sim {
     for (const [k, v] of this.reservations) if (v === a.id) this.reservations.delete(k);
     for (const [k, v] of this.routeUse) if (v === a.id) this.routeUse.delete(k);
     for (const q of this.routeQueue.values()) { const j = q.indexOf(a.id); if (j >= 0) q.splice(j, 1); }
-    for (const d of this.desks.values()) { const j = d.queue.indexOf(a.id); if (j >= 0) d.queue.splice(j, 1); if (d.staff === a.id) d.staff = -1; if (d.serving === a.id) d.serving = -1; }
+    for (const d of this.posts()) { const j = d.queue.indexOf(a.id); if (j >= 0) d.queue.splice(j, 1); if (d.staff === a.id) d.staff = -1; if (d.serving === a.id) d.serving = -1; }
   }
   ai(a: Agent) { return a.ai as AgentAI; }
 
@@ -383,23 +388,44 @@ export class Sim {
     this.admit({ minute: st.minute, people }); return n;
   }
 
+  /** Every place behind a counter where somebody can serve. */
+  *posts() { for (const d of this.desks.values()) { yield d; if (d.b) yield d.b; } }
+
   private serveDesks(dt: number) {
-    for (const [oid, d] of this.desks) {
+    for (const [oid, d] of this.desks) if (d.b || OBJ_BY_ID[this.st.objects.find((o) => o.id === oid)?.type ?? '']?.provides.includes('checkin_self')) this.serveLine(oid, d, dt); else this.serveCounter(oid, d, dt);
+  }
+  /** Check-in: whoever is next gets called forward to the first free place. */
+  private serveLine(oid: number, desk: DeskRT, dt: number) {
+    const o = this.st.objects.find((x) => x.id === oid)!, self = !desk.b;
+    for (const d of desk.b ? [desk, desk.b] : [desk]) {
+      if (d.serving >= 0 && !this.byId.has(d.serving)) d.serving = -1;
+      if (d.staff >= 0 && !this.byId.has(d.staff)) d.staff = -1;
+      const w = spotWorld(o, d.at), who = d.staff >= 0 ? this.byId.get(d.staff)! : null;
+      if (d.serving < 0 && desk.queue.length && (self || (who && this.ai(who).arrived))) {
+        const head = this.byId.get(desk.queue[0]);
+        if (!head) desk.queue.shift();
+        else if (Math.hypot(head.x - w.x, head.z - w.z) < 3.2) { desk.queue.shift(); d.serving = head.id; d.serveT = 0; }
+      }
+      const c = d.serving >= 0 ? this.byId.get(d.serving)! : null;
+      if (c && Math.hypot(c.x - w.x, c.z - w.z) < 0.6) d.serveT += dt * this.pace(d);
+    }
+  }
+  private pace(d: DeskRT) {
+    const s = d.staff >= 0 ? this.ai(this.byId.get(d.staff)!).staff : undefined;
+    return s ? 0.55 + s.skill * 0.6 + (s.traits.includes('hardworking') ? 0.15 : 0) - s.fatigue * 0.3 : 0.9;
+  }
+  private serveCounter(oid: number, d: DeskRT, dt: number) {
+    {
       if (d.serving >= 0 && !this.byId.has(d.serving)) d.serving = -1;
       if (d.staff >= 0 && !this.byId.has(d.staff)) d.staff = -1;
       if (d.serving < 0 && d.queue.length) {
         const o = this.st.objects.find((x) => x.id === oid);
-        const self = o && OBJ_BY_ID[o.type].provides.includes('checkin_self');
-        const staffed = self || (d.staff >= 0 && this.ai(this.byId.get(d.staff)!).arrived);
+        const staffed = d.staff >= 0 && this.ai(this.byId.get(d.staff)!).arrived;
         const head = this.byId.get(d.queue[0]);
         const at = o && spotWorld(o, 0);
         if (staffed && head && (this.ai(head).arrived || (at && Math.hypot(head.x - at.x, head.z - at.z) < 2))) { d.serving = d.queue[0]; d.serveT = 0; }
       }
-      if (d.serving >= 0) {
-        const s = d.staff >= 0 ? this.ai(this.byId.get(d.staff)!).staff : undefined;
-        const k = s ? 0.55 + s.skill * 0.6 + (s.traits.includes('hardworking') ? 0.15 : 0) - s.fatigue * 0.3 : 0.9;
-        d.serveT += dt * k;
-      }
+      if (d.serving >= 0) d.serveT += dt * this.pace(d);
     }
   }
 
@@ -473,10 +499,11 @@ export class Sim {
         a.speed += (target - a.speed) * clamp(dt * 4, 0, 1);
         const nx = a.x + vx * a.speed * dt, nz = a.z + vz * a.speed * dt;
         const px = a.x, pz = a.z;
+        const free = (x: number, z: number) => this.nav.walkableW(x, z) && !this.nav.cuts(px, pz, x, z);
         let blocked = false;
-        if (this.nav.walkableW(nx, nz) || !this.nav.walkableW(a.x, a.z)) { a.x = nx; a.z = nz; }
-        else if (Math.abs(vx) > 0.35 && this.nav.walkableW(nx, a.z)) a.x = nx;
-        else if (Math.abs(vz) > 0.35 && this.nav.walkableW(a.x, nz)) a.z = nz;
+        if (free(nx, nz) || (!this.nav.walkableW(a.x, a.z) && !this.nav.cuts(px, pz, nx, nz))) { a.x = nx; a.z = nz; }
+        else if (Math.abs(vx) > 0.35 && free(nx, a.z)) a.x = nx;
+        else if (Math.abs(vz) > 0.35 && free(a.x, nz)) a.z = nz;
         else {
           // blocked head-on (a path hugging a cell edge, or pushed by the crowd): slide sideways
           // toward whichever side is free, so the walker eases around the corner instead of stalling
@@ -484,7 +511,7 @@ export class Sim {
           const step = Math.max(0.3, a.speed) * dt;
           for (const side of [1, -1]) {
             const px2 = a.x + (-vz * side) * step, pz2 = a.z + (vx * side) * step;
-            if (this.nav.walkableW(px2, pz2) && this.nav.walkableW(px2 + vx * 0.1 - vz * side * 0.1, pz2 + vz * 0.1 + vx * side * 0.1)) { a.x = px2; a.z = pz2; blocked = false; break; }
+            if (free(px2, pz2) && this.nav.walkableW(px2 + vx * 0.1 - vz * side * 0.1, pz2 + vz * 0.1 + vx * side * 0.1)) { a.x = px2; a.z = pz2; blocked = false; break; }
           }
           if (blocked) ai.stuck += dt;
         }

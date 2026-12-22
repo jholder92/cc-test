@@ -90,7 +90,7 @@ export const IMPROVEMENTS: Improvement[] = [
   { id: 'r_safety', name: 'Rope Safety Programme', group: 'On the walls', cost: 7500, grade: 3, desc: 'Inspection logs and drop tests. Rope safety decays 40% slower and insurance is cheaper.' },
   { id: 'r_analytics', name: 'Route Feedback Cards', group: 'On the walls', cost: 4000, grade: 1, desc: 'Climbers rate routes by QR code, so you can see what to set next.' },
   { id: 'r_membership', name: 'Membership Plans', group: 'For customers', cost: 3500, grade: 1, desc: 'Off-peak plans, freezes and direct debit. Fewer people cancel.' },
-  { id: 'r_booking', name: 'Online Booking', group: 'For customers', cost: 6000, grade: 2, after: 'r_membership', desc: 'Classes fill better, and you can install self check-in kiosks.' },
+  { id: 'r_booking', name: 'Online Booking', group: 'For customers', cost: 3000, grade: 1, desc: 'People pay and sign the waiver at home, so checking in is a third quicker. You can also install self check-in kiosks, and classes fill better.' },
   { id: 'r_social', name: 'Social Calendar', group: 'For customers', cost: 5000, grade: 1, desc: 'Women’s nights, LGBTQ+ socials, partner-finding and trips to the rocks. Members stay longer and the community notices.' },
   { id: 'r_vip', name: 'Members’ Lounge', group: 'For customers', cost: 16000, grade: 4, after: 'r_membership', desc: 'Premium members will happily pay about 30% more.' },
   { id: 'r_marketing', name: 'Social Media', group: 'The business', cost: 4000, grade: 1, desc: 'Run campaigns, and get more out of what you spend on marketing.' },

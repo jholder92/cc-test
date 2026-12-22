@@ -17,7 +17,7 @@ import { OBJ_BY_ID, onShelf } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { CLASS_BY_ID, SCENARIO_BY_ID } from '../content/progression';
 import { activeMembers } from './progress';
-import { spotWorld, entrancePoints, zoneAt, type SpotW } from './layout';
+import { isOwned, spotWorld, entrancePoints, zoneAt, type SpotW } from './layout';
 import { mingle, pizza } from './social';
 import { afterVisit, beforeScore, crave, dayPassFor, faceDid, greet, menuWorth, partyDid, rule, served, uncrave } from './town';
 import { restock, shop } from './shop';
@@ -174,6 +174,27 @@ export function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: A
   return done;
 }
 
+/** Bags one bank of lockers holds: ten cubbies, two to a cubby. */
+export const LOCKER_BAGS = 20;
+export const lockerRoom = (sim: Sim, o: PlacedObject) => LOCKER_BAGS - sim.agents.reduce((n, a) => n + +((a.ai as AgentAI).visit?.locker === o.id), 0);
+
+/** The nearest free place, giving whoever is there a little while to finish. Null if there's none, or nobody budged. */
+export function* waitSpot(sim: Sim, a: Agent, tag: string, sec: number, opts: { kinds?: string[]; filter?: (o: PlacedObject) => boolean; task?: string; /** something else that will do if it's busy */ also?: string } = {}): Generator<void, ReturnType<Sim['findSpot']>, void> {
+  const look = () => sim.findSpot(tag, a, opts.kinds, opts.filter) ?? (opts.also ? sim.findSpot(opts.also, a, opts.kinds) : null);
+  let sp = look(); if (sp) return sp;
+  // stand nearby, out of the way of whoever is using it
+  let near: { x: number; z: number; yaw: number } | null = null, bd = 1e9;
+  for (const o of sim.st.objects) if (OBJ_BY_ID[o.type].provides.includes(tag) && (!opts.filter || opts.filter(o))) { const w = spotWorld(o, 0), d = Math.hypot(w.x - a.x, w.z - a.z); if (d < bd) { bd = d; near = w; } }
+  if (!near) return null;
+  if (opts.task) (a.ai as AgentAI).task = opts.task;
+  if (tag !== 'toilet' && bd > 2.5) {
+    const s = tag === 'change' ? 1 : -1, x = near.x + Math.sin(near.yaw) * s * 1.3 + sim.rng.range(-0.8, 0.8), z = near.z + Math.cos(near.yaw) * s * 1.3 + sim.rng.range(-0.8, 0.8), c = sim.nav.nearestWalkable(x, z, 4);
+    if (c && !sim.nav.cuts(near.x, near.z, (c[0] + 0.5) * 0.5, (c[1] + 0.5) * 0.5)) yield* walkTo(sim, a, (c[0] + 0.5) * 0.5, (c[1] + 0.5) * 0.5, 20, 0.4);
+  }
+  for (let t = 0; t < sec && !(a.ai as AgentAI).leaving;) { if ((sp = look())) return sp; setAnim(a, t > 6 ? 'phone' : 'wait'); yield; t += sim.dt; }
+  return null;
+}
+
 export function thought(a: Agent, v: Visit, text: string, bubble?: string) {
   if (!v.thoughts.includes(text)) v.thoughts.push(text);
   if (bubble) { a.bubble = bubble; a.bubbleT = 4; }
@@ -185,9 +206,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
   const ai = a.ai as AgentAI;
   const p = ai.person!;
   const v = ai.visit!;
-  const ep = entrancePoints(sim.st);
   ai.task = 'Arriving';
-  yield* walkTo(sim, a, ep.inside.x + sim.rng.range(-0.8, 0.8), ep.inside.z + sim.rng.range(-0.5, 0.5));
   // ---------- check in
   const checked = yield* checkIn(sim, a, p, v);
   if (!checked) { yield* leave(sim, a, p, v); return; }
@@ -196,14 +215,14 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
   if (!ownGear) {
     const racks = sim.st.objects.filter((o) => o.type === 'shoe_rack');
     const inStock = racks.some((o) => rackFree(o) > 0);
-    const sp = inStock ? sim.findSpot('shoehire', a) : null;
-    if (sp) {
-      yield* useSpot(sim, a, sp.o, sp.i, 'browse', 3, { task: 'Renting shoes' });
+    const sp = inStock ? yield* waitSpot(sim, a, 'shoehire', 20, { filter: (o) => rackFree(o) > 0, task: 'Waiting for hire shoes' }) : null;
+    if (inStock) {
+      if (sp) yield* useSpot(sim, a, sp.o, sp.i, 'browse', 3, { task: 'Renting shoes' });
       // take a pair from whichever rack still has one
-      const rack = rackFree(sp.o) > 0 ? sp.o : racks.find((o) => rackFree(o) > 0);
+      const rack = sp && rackFree(sp.o) > 0 ? sp.o : racks.find((o) => rackFree(o) > 0);
       if (rack) {
         rack.out = (rack.out ?? 0) + 1; v.rentedFrom = rack.id;
-        sim.income('Shoe hire', sim.st.prices.shoeHire, sp.o);
+        sim.income('Shoe hire', sim.st.prices.shoeHire, rack);
         v.spent += sim.st.prices.shoeHire;
       } else { sat(v, 'facilities', -0.08); crave(sim, a, v, 'shoes'); }
     } else if (racks.length) { sat(v, 'facilities', -0.08); crave(sim, a, v, 'shoes'); }
@@ -211,10 +230,13 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
   }
   // ---------- changing
   ai.task = 'Getting changed';
-  const lock = sim.findSpot('locker', a);
-  if (lock) yield* useSpot(sim, a, lock.o, lock.i, 'browse', 1.6, { task: 'Using a locker' });
-  else if (sim.rng.chance(0.6)) { sat(v, 'facilities', -0.02); crave(sim, a, v, 'locker'); }
-  const bench = sim.findSpot('change', a, ['sit']);
+  const roomy = (o: PlacedObject) => lockerRoom(sim, o) > 0, holds = sim.st.objects.find((o) => OBJ_BY_ID[o.type].provides.includes('locker') && roomy(o));
+  if (holds) {
+    const lock = yield* waitSpot(sim, a, 'locker', 14, { filter: roomy, task: 'Waiting to reach the lockers' });
+    v.locker = (lock?.o ?? holds).id;
+    if (lock) yield* useSpot(sim, a, lock.o, lock.i, 'browse', 1.6, { task: 'Putting their bag away' });
+  } else if (sim.rng.chance(0.6)) { sat(v, 'facilities', -0.02); crave(sim, a, v, 'locker'); }
+  const bench = (yield* waitSpot(sim, a, 'change', 15, { kinds: ['sit'], task: 'Waiting for a seat to change shoes', also: 'seat' }));
   if (bench) {
     yield* useSpot(sim, a, bench.o, bench.i, 'shoes', sim.rng.range(5, 8), { task: 'Putting on climbing shoes', onStart: () => sat(v, 'cleanliness', -bench.o.dirt * 0.04) });
   } else {
@@ -237,7 +259,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
     while (guard++ < 60) try {
       if (ai.leaving || sim.st.minute > v.arriveMin + v.budget || sim.st.minute > DAY_CLOSE - 12) break;
       if (v.energy < 0.12) { thought(a, v, 'That was a solid session.'); break; }
-      v.thirst += 0.06; v.bladder += 0.05; v.hunger += sponsoredBy(sim.st, 'cliffedge') ? 0.028 : 0.04;
+      v.thirst += 0.16; v.bladder += 0.05; v.hunger += sponsoredBy(sim.st, 'cliffedge') ? 0.028 : 0.04;
       // a friend is waiting at a roped wall: make ourselves available to belay them
       if (p.belayCert && partnerWaiting(sim, a)) {
         (ai as any).interruptible = true;
@@ -276,6 +298,7 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
     (ai as any).free = false;
   }
   // ---------- wind down
+  if (!ai.leaving && v.classId === undefined && v.thirst > 0.3 && sim.hasService('water') && sim.rng.chance(0.7)) yield* drinkWater(sim, a, v);
   if (!ai.leaving && v.classId === undefined && p.age > 17 && sim.st.minute > 12 * 60 && sim.hasService('taps') && sim.rng.chance(0.2 + p.social * 0.4) && (yield* pint(sim, a, p, v))) { yield* mingle(sim, a, v); if (a.carry === 'cup') a.carry = 'none'; }
   if (!ai.leaving && v.classId === undefined && sim.hasService('pizza') && sim.rng.chance(0.2 + p.social * 0.25)) yield* pizza(sim, a, p, v);
   else if (!ai.leaving && sim.rng.chance(0.22 + p.spend * 0.3) && sim.hasService('coffee')) yield* cafe(sim, a, p, v);
@@ -283,6 +306,11 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
   ai.task = 'Changing back';
   const bench2 = sim.findSpot('change', a, ['sit']);
   if (bench2 && !ai.leaving) yield* useSpot(sim, a, bench2.o, bench2.i, 'shoes', sim.rng.range(4, 6), { task: 'Changing shoes' });
+  if (v.locker !== undefined) {
+    const l = ai.leaving ? null : yield* waitSpot(sim, a, 'locker', 6, { filter: (o) => o.id === v.locker, task: 'Waiting to reach the lockers' });
+    if (l) yield* useSpot(sim, a, l.o, l.i, 'browse', 1.4, { task: 'Getting their bag' });
+    v.locker = undefined;
+  }
   a.shoes = 'street'; a.harness = false;
   if (!ai.leaving && v.classId === undefined && p.age > 17 && sim.hasService('recover') && sim.rng.chance(p.membership === 'premium' ? 0.6 : 0.3)) {
     const r = sim.findSpot('recover', a, ['sit']);
@@ -298,37 +326,61 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
   yield* leave(sim, a, p, v);
 }
 
-/** Places to stand in line: straight back from the counter, turning when something is in the way. */
+/** Places to stand in line: a few back from the counter, then round to the door, out, and along the front of the building. */
+const LINE_STEP = 0.72, LINE_MAX = 46;
+/** Rooms people are happy to queue in. Nobody waits for reception in the toilets. */
+const LINE_ROOMS = ['reception', 'lobby', 'none', 'spectator', 'social'];
 const lineCache = new WeakMap<PlacedObject, { v: number; pts: { x: number; z: number; yaw: number }[] }>();
-export function queueLine(sim: Sim, o: PlacedObject, spot = 0) {
+export function queueLine(sim: Sim, o: PlacedObject) {
   const c = lineCache.get(o);
   if (c && c.v === sim.layoutVersion) return c.pts;
   // keep people out from under the climbers, unless the room leaves no other way to line up
-  const clear = layLine(sim, o, spot, true), pts = clear.length >= 12 ? clear : [clear, layLine(sim, o, spot, false)].sort((a, b) => b.length - a.length)[0];
+  const clear = layLine(sim, o, true), pts = clear.length >= 12 ? clear : [clear, layLine(sim, o, false)].sort((a, b) => b.length - a.length)[0];
   lineCache.set(o, { v: sim.layoutVersion, pts });
   return pts;
 }
-function layLine(sim: Sim, o: PlacedObject, spot: number, clear: boolean) {
+function layLine(sim: Sim, o: PlacedObject, clear: boolean) {
+  const nav = sim.nav, ep = entrancePoints(sim.st), n = ep.normal, al = { x: Math.abs(n.z), z: Math.abs(n.x) };
   const under = clear ? sim.st.walls.map((w) => { const f = wallFrame(w), a = wallLocalToWorld(f, -0.3, 0, 0, new V3()), b = wallLocalToWorld(f, w.width + 0.3, 0, Math.max(2.4, f.pl.d - f.baseZ + 0.2), new V3()); return [Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)]; }) : [];
-  const w = spotWorld(o, spot);
-  const pts = [{ x: w.x, z: w.z, yaw: w.yaw }];
-  let dx = -Math.sin(w.yaw), dz = -Math.cos(w.yaw), x = w.x, z = w.z, side = 1;
-  const e = entrancePoints(sim.st).inside;
-  if ((e.x - x) * dz - (e.z - z) * dx < 0) side = -1; // turn toward the door first
-  const ok = (px: number, pz: number) => sim.nav.walkableW(px, pz) && pts.every((q) => Math.hypot(q.x - px, q.z - pz) > 0.6) && !under.some((r) => px > r[0] && pz > r[1] && px < r[2] && pz < r[3]);
-  for (let i = 0; i < 26; i++) {
-    const L = 0.72;
-    if (!ok(x + dx * L, z + dz * L)) {
-      const tx = dz * side, tz = -dx * side;
-      if (ok(x + tx * L, z + tz * L)) { dx = tx; dz = tz; }
-      else if (ok(x - tx * L, z - tz * L)) { dx = -tx; dz = -tz; side = -side; }
-      else break;
+  const own = zoneAt(sim.st, o.x, o.z), at = (out: number, along: number) => ({ x: ep.door.x + n.x * out + al.x * along, z: ep.door.z + n.z * out + al.z * along });
+  const outside = (x: number, z: number) => (x - ep.door.x) * n.x + (z - ep.door.z) * n.z > 0.2;
+  const ok = (x: number, z: number, pts: { x: number; z: number }[], last: { x: number; z: number }) => {
+    if (!nav.walkableW(x, z) || nav.cuts(last.x, last.z, x, z) || pts.some((q) => Math.hypot(q.x - x, q.z - z) < 0.6)) return false;
+    if (outside(x, z)) return true;
+    const room = zoneAt(sim.st, x, z);
+    return (room === own || LINE_ROOMS.includes(room)) && !under.some((r) => x > r[0] && z > r[1] && x < r[2] && z < r[3]);
+  };
+  // the front of the line stands a step back from the counter, between the places where people are served
+  const fronts = OBJ_BY_ID[o.type].spots.map((s, i) => (s.kind === 'staff' ? null : spotWorld(o, i))).filter((s) => !!s), f0 = fronts[0]!;
+  const bx = -Math.sin(f0.yaw), bz = -Math.cos(f0.yaw), mx = fronts.reduce((s, q) => s + q.x, 0) / fronts.length, mz = fronts.reduce((s, q) => s + q.z, 0) / fronts.length;
+  const head = [0.85, 0.5, 0].map((k) => ({ x: mx + bx * k, z: mz + bz * k })).find((q) => nav.walkableW(q.x, q.z) && !nav.cuts(mx, mz, q.x, q.z)) ?? { x: f0.x, z: f0.z };
+  // out by one side of the doorway, so people going home can still get past
+  const front = (s: number, k: number) => { const q = at(3.15, s * k), w = at(-1, s * k); return nav.walkableW(q.x, q.z) && isOwned(sim.st, w.x, w.z); }; // as far as the corner of the building
+  const room = (s: number) => { let k = 2; while (k < 14 && front(s, k)) k++; return k; };
+  const side = room(1) >= 7 || room(1) >= room(-1) ? 1 : -1, far = room(side) - 0.6;
+  let best: { x: number; z: number }[] = [head];
+  for (let back = 7; back >= 0; back--) {
+    const pts = [head]; let good = true;
+    for (let i = 0; i < back && good; i++) { const l = pts[pts.length - 1], x = l.x + bx * LINE_STEP, z = l.z + bz * LINE_STEP; if (ok(x, z, pts, l)) pts.push({ x, z }); else good = false; }
+    if (!good) continue;
+    const from = pts[pts.length - 1], door = at(-0.5, side * 0.5), path = nav.findPath(from.x, from.z, door.x, door.z);
+    if (!path) { if (pts.length > best.length) best = pts; continue; }
+    for (const q of [at(3.15, side * 0.6), at(3.15, side * far), at(3.95, side * far), at(3.95, side * 2.4)]) path.push(q.x, q.z);
+    // walk the route, leaving somebody every so often
+    let px = from.x, pz = from.z, need = LINE_STEP;
+    walk: for (let i = 0; i < path.length; i += 2) {
+      let d = Math.hypot(path[i] - px, path[i + 1] - pz);
+      while (d >= need) {
+        const k = need / d; px += (path[i] - px) * k; pz += (path[i + 1] - pz) * k; d -= need; need = LINE_STEP;
+        const l = pts[pts.length - 1];
+        if (ok(px, pz, pts, l)) pts.push({ x: px, z: pz }); else if (Math.hypot(px - l.x, pz - l.z) < 0.7) need = 0.12; else break walk;
+        if (pts.length >= LINE_MAX) break walk;
+      }
+      need -= d; px = path[i]; pz = path[i + 1];
     }
-    const nx = x + dx * L, nz = z + dz * L;
-    pts.push({ x: nx, z: nz, yaw: Math.atan2(x - nx, z - nz) });
-    x = nx; z = nz;
+    if (pts.length > best.length) best = pts;
   }
-  return pts;
+  return best.map((q, i) => { const p = i ? best[i - 1] : { x: q.x - bx, z: q.z - bz }; return { ...q, yaw: Math.atan2(p.x - q.x, p.z - q.z) }; });
 }
 
 /** Reception and the kitchen stop taking people half an hour before the doors shut. */
@@ -336,9 +388,12 @@ export const LAST_ORDERS = DAY_CLOSE - 28;
 function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
   const ai = a.ai as AgentAI;
   ai.task = 'Queuing to check in';
-  // members can use self-service kiosks
-  const desks = sim.st.objects.filter((o) => !o.broken && (OBJ_BY_ID[o.type].provides.includes('checkin') || (p.membership !== 'none' && v.classId === undefined && OBJ_BY_ID[o.type].provides.includes('checkin_self'))));
+  // kiosks are for members, anyone who has been before, and first-timers who booked ahead
+  const online = sim.has('r_booking'), alone = v.classId === undefined && (p.membership !== 'none' || !v.firstVisit || (online && p.id % 5 < 3));
+  const desks = sim.st.objects.filter((o) => !o.broken && (OBJ_BY_ID[o.type].provides.includes('checkin') || (alone && OBJ_BY_ID[o.type].provides.includes('checkin_self'))));
   if (!desks.length) {
+    const ep = entrancePoints(sim.st);
+    yield* walkTo(sim, a, ep.inside.x + sim.rng.range(-0.8, 0.8), ep.inside.z + sim.rng.range(-0.5, 0.5));
     sat(v, 'staff', -0.15); thought(a, v, "There's no reception desk!", 'angry');
     return sim.rng.chance(0.4);
   }
@@ -347,49 +402,54 @@ function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
   for (const o of desks) {
     const d = sim.desks.get(o.id); if (!d) continue;
     const w = spotWorld(o, 0);
-    const staffed = OBJ_BY_ID[o.type].provides.includes('checkin_self') || d.staff >= 0;
-    const sc = d.queue.length * 6 + Math.hypot(w.x - a.x, w.z - a.z) * 0.3 + (staffed ? 0 : 30);
+    const open = OBJ_BY_ID[o.type].provides.includes('checkin_self') ? 1 : +(d.staff >= 0) + +((d.b?.staff ?? -1) >= 0), staffed = open > 0;
+    const sc = ((d.queue.length + +(d.serving >= 0)) * 6) / Math.max(1, open) + Math.hypot(w.x - a.x, w.z - a.z) * 0.3 + (staffed ? 0 : 30);
     if (sc < bs) { bs = sc; best = o; }
   }
   const d = sim.desks.get(best.id)!;
   d.queue.push(a.id);
-  const w = spotWorld(best, 0);
   let waited = 0;
   let lastPos = -1;
-  const svc = 1.8 + (v.firstVisit ? 2.2 : 0) + (v.classId !== undefined ? 0.8 : 0);
+  let post: DeskRT | null = null; // the place we've been called to
+  const svc = (1.8 + (v.firstVisit ? 2.2 : 0) + (v.classId !== undefined ? 0.8 : 0)) * (online ? 0.67 : 1);
   while (true) {
-    const pos = d.queue.indexOf(a.id);
-    if (pos < 0) return false;
-    if (pos !== lastPos) {
+    const pos = d.queue.indexOf(a.id), mine: DeskRT | null = d.serving === a.id ? d : d.b?.serving === a.id ? d.b : null, t0 = sim.time;
+    if (mine && !post) {
+      post = mine; ai.task = 'Checking in';
+      if (!(yield* goSpot(sim, a, spotWorld(best, mine.at)))) yield* goSpot(sim, a, spotWorld(best, mine.at));
+      if (post.serving !== a.id) return false;
+    } else if (!mine && pos < 0) return false;
+    else if (!mine && pos !== lastPos) {
       lastPos = pos;
       const line = queueLine(sim, best), q = line[Math.min(pos, line.length - 1)];
-      if (pos === 0) yield* goSpot(sim, a, w); else { yield* walkTo(sim, a, q.x, q.z, 30, pos >= line.length ? 1.6 : 0.25); a.yaw = q.yaw; }
+      yield* walkTo(sim, a, q.x, q.z, 60, pos >= line.length ? 1.6 : 0.25); a.yaw = q.yaw;
       (a.ai as AgentAI).arrived = true;
+      waited += Math.max(0, sim.time - t0) * 0.4; // shuffling forward still counts, a bit
+      continue;
     }
-    setAnim(a, pos === 0 ? 'talk' : (waited > 8 ? 'phone' : 'wait'));
-    if (d.serving === a.id && d.serveT >= svc) break;
+    setAnim(a, post ? 'talk' : (waited > 8 ? 'phone' : 'wait'));
+    if (post && post.serveT >= svc) break;
     yield;
     waited += sim.dt;
     const limit = 40 + p.patience * 80;
-    if (sim.st.minute > LAST_ORDERS && d.serving !== a.id) {
+    if (sim.st.minute > LAST_ORDERS && !post) {
       // too late to start: they put their phone away and head home
       const i = d.queue.indexOf(a.id); if (i >= 0) d.queue.splice(i, 1);
       sat(v, 'queue', -0.12); thought(a, v, 'They’ll be closing soon. Another day.'); sim.todayQueueWait += waited; return false;
     }
-    if (waited > limit) {
+    if (waited > limit && !post) {
       const i = d.queue.indexOf(a.id); if (i >= 0) d.queue.splice(i, 1);
       sat(v, 'queue', -0.25); thought(a, v, 'Gave up waiting at reception.', 'angry'); crave(sim, a, v, 'staff');
       sim.todayQueueWait += waited;
       return false;
     }
   }
-  const i = d.queue.indexOf(a.id); if (i >= 0) d.queue.splice(i, 1);
-  d.serving = -1;
+  post.serving = -1;
   sim.todayQueueWait += waited;
   v.waited += waited;
   if (waited > 20) { sat(v, 'queue', -clamp((waited - 20) * 0.004, 0, 0.18)); if (waited > 34) crave(sim, a, v, 'staff'); }
   else sat(v, 'queue', 0.02);
-  const recep = d.staff >= 0 ? sim.ai(sim.byId.get(d.staff)!).staff : undefined;
+  const recep = post.staff >= 0 && sim.byId.has(post.staff) ? sim.ai(sim.byId.get(post.staff)!).staff : undefined;
   if (recep?.traits.includes('friendly')) { sat(v, 'staff', 0.04); thought(a, v, 'Lovely welcome at the desk.'); }
   else if (recep) sat(v, 'staff', 0.01 + recep.skill * 0.02);
   // payment
@@ -467,7 +527,7 @@ function chooseActivity(sim: Sim, a: Agent, p: Person, v: Visit) {
   const ai = a.ai as AgentAI;
   add('climb', 3.2 * clamp(v.energy * 1.4, 0.2, 1.2));
   add('rest', 1.3 * (1 - v.energy) + 0.3);
-  add('water', v.thirst > 0.45 ? v.thirst * 2 : 0);
+  add('water', v.thirst > 0.35 ? v.thirst * 3.4 : 0);
   add('toilet', v.bladder > 0.55 ? v.bladder * 2 : 0);
   if (p.age > 12) {
     // regulars come in with a plan; newcomers have one go because it looks fun
@@ -996,9 +1056,10 @@ export function* rest(sim: Sim, a: Agent, v: Visit, sec: number): G {
 }
 
 function* drinkWater(sim: Sim, a: Agent, v: Visit): G {
-  const sp = sim.findSpot('water', a);
+  const sp = yield* waitSpot(sim, a, 'water', 10, { task: 'Waiting for the fountain' });
+  if (!sp && sim.hasService('water')) return; // somebody's filling a very large bottle: they'll come back
   if (sp) {
-    yield* useSpot(sim, a, sp.o, sp.i, 'drink', 3, { task: 'Getting water' });
+    yield* useSpot(sim, a, sp.o, sp.i, 'drink', sim.rng.range(4, 6), { task: 'Getting water' });
     v.thirst = 0; uncrave(a, v, 'water');
     sat(v, 'facilities', 0.01);
     return;
@@ -1024,9 +1085,8 @@ function* snack(sim: Sim, a: Agent, v: Visit): G {
 }
 
 function* toilet(sim: Sim, a: Agent, v: Visit): G {
-  const sp = sim.findSpot('toilet', a);
+  const sp = yield* waitSpot(sim, a, 'toilet', 24, { task: 'Waiting for the toilet' });
   if (!sp) { sat(v, 'facilities', -0.1); crave(sim, a, v, 'toilet'); v.bladder = 0; return; }
-  // queueing at toilets: if all spots busy findSpot returns null; handled above
   const dirt = sp.o.dirt;
   yield* useSpot(sim, a, sp.o, sp.i, 'toilet', sim.rng.range(5, 8), { task: 'Using the toilet', onStart: () => { a.visible = false; } });
   a.visible = true;
@@ -1196,7 +1256,7 @@ export function finishVisit(sim: Sim, a: Agent, p: Person, v: Visit) {
     let chance = clamp((s - 0.58) * 0.5, 0, 0.2) * attract * room * (p.visits > 1 ? 1.5 : 0.7) * (sim.has('r_membership') ? 1.2 : 1);
     if (p.kind === 'family') chance *= 0.5;
     // the first fortnight at a new gym: anyone who has a decent time wants to be a founding member
-    if (st.scenarioId === 'arch' && st.day < 14 && !st.scenarioDone) chance = Math.max(chance, clamp((s - 0.54) * 0.9, 0, 0.22) * attract * room);
+    if (st.scenarioId === 'arch' && st.day < 21 && !st.scenarioDone) chance = Math.max(chance, clamp((s - 0.5) * 1.05, 0, 0.26) * attract * room);
     if (sim.rng.next() < chance) joinMembership(sim, p);
   }
   if (v.classId !== undefined) {
@@ -1404,7 +1464,7 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
       case 'cafe': yield* counterShift(sim, a, 'coffee', 'barista'); break;
       case 'chef': yield* counterShift(sim, a, 'pizza', 'pizza'); break;
       case 'retail': {
-        const till = [...sim.desks.values()].find((d) => d.staff === a.id);
+        const till = [...sim.posts()].find((d) => d.staff === a.id);
         if (!till?.queue.length && (yield* restock(sim, a))) break;
         yield* counterShift(sim, a, 'buy', 'deskStaff'); break;
       }
@@ -1419,7 +1479,7 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
     s.fatigue = clamp(s.fatigue + worked * 0.0009 * (1.3 - s.speed * 0.5) * (s.traits.includes('laidback') ? 0.8 : 1), 0, 1);
     if (worked < 0.5) yield* act(sim, a, 'idle', 2);
   }
-  for (const d of sim.desks.values()) if (d.staff === a.id) d.staff = -1;
+  for (const d of sim.posts()) if (d.staff === a.id) d.staff = -1;
   ai.task = 'Going home';
   a.carry = 'none';
   yield* walkTo(sim, a, ep.inside.x, ep.inside.z, 60);
@@ -1429,7 +1489,7 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
 function* staffBreak(sim: Sim, a: Agent): G {
   const ai = a.ai as AgentAI;
   const s = ai.staff!;
-  for (const d of sim.desks.values()) if (d.staff === a.id) d.staff = -1;
+  for (const d of sim.posts()) if (d.staff === a.id) d.staff = -1;
   const sp = sim.findSpot('staffrest', a, ['sit']);
   if (sp) {
     yield* useSpot(sim, a, sp.o, sp.i, 'sit', 25, { task: 'On a break', variant: sim.rng.chance(0.5) ? 1 : 0 });
@@ -1448,8 +1508,9 @@ function* counterShift(sim: Sim, a: Agent, tag: string, anim: AnimKind): G {
     if (!OBJ_BY_ID[o.type].provides.includes(tag)) continue;
     const d = sim.desks.get(o.id);
     if (!d) continue;
-    if (d.staff === a.id) { target = { o, d }; break; }
-    if (d.staff < 0 && !target) target = { o, d };
+    if (d.staff === a.id || d.b?.staff === a.id) { target = { o, d: d.staff === a.id ? d : d.b! }; break; }
+    // an empty desk first, then the second chair at one that's already open
+    if (d.staff < 0 ? !target || target.d.at > 0 : d.b && d.b.staff < 0 && !target) target = { o, d: d.staff < 0 ? d : d.b! };
   }
   if (!target) {
     // nothing to staff: help on the floor
@@ -1461,7 +1522,7 @@ function* counterShift(sim: Sim, a: Agent, tag: string, anim: AnimKind): G {
   }
   const { o, d } = target;
   const def = OBJ_BY_ID[o.type];
-  const si = def.spots.findIndex((sp) => sp.kind === 'staff');
+  const si = def.spots.findIndex((sp, i) => sp.kind === 'staff' && i >= d.at);
   if (si < 0) return;
   if (d.staff !== a.id) {
     d.staff = a.id;

@@ -166,7 +166,7 @@ export function RadialMenu({ ctx, drawer, setDrawer, panel, setPanel }: {
     { label: 'Rooms', icon: 'zone', on: drawer === 'zones', fn: toggleD('zones', 'zones'), title: 'Paint zones, partitions, doors' },
     { label: 'Expand', icon: 'expand', on: t === 'expand', fn: go(() => { setDrawer(null); ctx.setTool(t === 'expand' ? { kind: 'select' } : { kind: 'expand' }); }), title: 'Buy neighbouring plots' },
     { label: 'Undo', icon: 'undo', on: false, fn: go(ctx.undo), title: canUndo(ctx.sim) ? `Undo: ${canUndo(ctx.sim)} (Ctrl+Z)` : 'Nothing to undo yet' },
-    { label: 'Remove', icon: 'remove', on: t === 'remove', fn: go(() => { setDrawer(null); ctx.setTool(t === 'remove' ? { kind: 'select' } : { kind: 'remove' }); }), title: 'Demolish (40% refund)' },
+    { label: 'Remove', icon: 'remove', on: t === 'remove', fn: go(() => { setDrawer(null); ctx.setTool(t === 'remove' ? { kind: 'select' } : { kind: 'remove' }); }), title: 'Remove: all your money back the same day, 40% after that' },
   ];
   // quarter dial: hub at (36,-36) from the corner, sectors out to R
   const R = 118, r = 47, cx = 36, cy = 118;
@@ -271,12 +271,12 @@ export function ToolHint({ ctx }: { ctx: Ctx }) {
     case 'wall': body = <><b>Drag to draw a wall</b> as long as you like, or click for {t.width} m · {k('R')} turn · {k('[')}{k(']')} width · {k('Ctrl')}{k('Z')} undo · {k('Esc')} done</>; break;
     case 'blueprint': body = <>Click to build the whole {t.bp.group === 'Climbing' ? 'bay' : 'room'} · {k('R')} rotate · {k('Ctrl')}{k('Z')} undo · {k('Esc')} done</>; break;
     case 'capture': body = <>Drag a box round part of your gym to save it as a blueprint · {k('Esc')} cancel</>; break;
-    case 'move': body = <>Click to drop · {k('R')} rotate · {k('Esc')} cancel</>; break;
+    case 'move': body = <>Click to drop. Moving is free · {k('R')} rotate · {k('Esc')} cancel</>; break;
     case 'zone': body = <>Drag to paint <b>{t.zone === 'none' ? 'eraser' : t.zone}</b> · {k('Esc')} done</>; break;
     case 'partition': body = <>Click a grid edge to place a <b>{t.mode}</b> · {k('Esc')} done</>; break;
     case 'expand': body = <>Click a highlighted plot next to your building · {k('Esc')} done</>; break;
     case 'carry': body = <><b>Click where you want them.</b> Next to a boulder wall and they’ll climb it · {k('Esc')} put them back</>; break;
-    case 'remove': body = <>Click to demolish · refunds 40% · {k('Esc')} done</>; break;
+    case 'remove': body = <>Click to remove · full refund on the day you buy it, 40% after that · {k('Esc')} done</>; break;
   }
   return <div className="toolhint"><span>{body}</span></div>;
 }

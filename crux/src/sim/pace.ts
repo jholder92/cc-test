@@ -22,7 +22,7 @@ export const STEPS: Step[] = [
   { id: 'clean', label: 'Hire a cleaner', tip: 'Staff, then Hire. Chalk gets everywhere.', pay: 250, done: (s) => s.st.staff.some((x) => x.role === 'cleaner') },
   { id: 'v25', label: 'Welcome 25 visitors', tip: 'They’ll come. Keep the doors open.', pay: 300, done: (s) => s.st.stats.totalVisitors >= 25 },
   { id: 'wall', label: 'Build another wall', tip: 'Wall Editor, bottom left.', pay: 600, done: (s) => s.st.walls.length > (s.st.flags.startWalls ?? 0) },
-  { id: 'reply', label: 'Answer somebody on the feed', tip: 'Town, then the feed. A kind word goes a long way.', pay: 150, done: (s) => (s.st.counters.replies ?? 0) > 0 },
+  { id: 'reply', label: 'Reply to a complaint on Instagrip', tip: 'Open Your town, then the Instagrip tab, and press Reply on a complaint. If there isn’t one yet, check back later.', pay: 150, done: (s) => (s.st.counters.replies ?? 0) > 0 },
   { id: 's100', label: 'See 100 routes finished', tip: 'More walls means more climbing.', pay: 400, done: (s) => s.st.stats.totalSends >= 100 },
   { id: 'class', label: 'Book a class or an event', tip: 'Manage, then Classes or Events.', pay: 400, done: (s) => s.st.classes.length + s.st.events.length > 0 },
   { id: 'join', label: 'Sign up 5 new members', tip: 'Happy visitors join on their way out.', pay: 500, done: (s) => activeMembers(s.st) >= (s.st.flags.startMembers ?? 0) + 5 },

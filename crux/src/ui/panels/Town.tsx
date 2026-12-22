@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { Ctx } from '../GameScreen';
 import { AWARDS, AWARD_EVERY, AWARD_NAME, CHALLENGES, CRAVING_BY_ID, MENU, PERKS, PRIZES, RULES, WEATHER, ruleSlots, seasonName } from '../../content/town';
-import { MEET_COST, REPLY_COST, answerChallenge, buyPerk, buyPrize, challengeText, meetRival, fixRoof, needScore, outside, roofCosts, replyTo, setMenu, toggleRule, town, type Challenge } from '../../sim/town';
+import { MEET_COST, REPLY_COST, answerChallenge, buyPerk, buyPrize, challengeText, meetRival, fixRoof, needScore, outside, roofCosts, replyTo, setMenu, toggleRule, town, weigh, type Challenge, type Need } from '../../sim/town';
 import { CAMPAIGN, CHANNEL, answerProtest, plantCost } from '../../sim/visitors';
 import { DAYS } from '../../sim/types';
 import { BRAND_BY_ID, NEWS } from '../../content/brands';
@@ -12,7 +12,7 @@ import { dailyPay, dropSponsor, keeping, lateOk, payBack, signSponsor, sponsorSl
 import { gradeLabel } from '../../climbing/grades';
 import { activeMembers } from '../../sim/progress';
 import { Bar, Stars, clock, money } from '../common';
-import { ClipIcon, WantIcon, answerLabel, answerWant, showWho, temp } from '../wants';
+import { ClipIcon, WantIcon, answerLabel, answerWant, showWhere, showWho, WEIGHTS, temp } from '../wants';
 import { Scrapbook } from '../fun';
 import { audio } from '../../audio/audio';
 
@@ -28,17 +28,18 @@ export function TownPanel({ ctx, tab: first }: { ctx: Ctx; tab?: string }) {
   let body;
   if (tab === 'wants') {
     const list = Object.entries(t.needs).filter(([, n]) => needScore(n) >= 1).sort((a, b) => needScore(b[1]) - needScore(a[1])), top = Math.max(1, needScore(list[0]?.[1] ?? { today: 0, before: 0, had: 0 }));
+    const how = (id: string, n: Need) => weigh(st, id, n), people = (s: number) => (s > 0.8 ? 'nearly everyone' : s > 0.42 ? 'about half of visitors' : s < 0.03 ? 'a handful of people' : `about 1 in ${Math.round(1 / s)} visitors`);
     const row = ([id, n]: (typeof list)[0], big: boolean) => <div key={id} className={`card wantrow ${big ? 'big' : ''}`}>
       <WantIcon id={id} />
       <div className="col" style={{ flex: 1, gap: 5, minWidth: 0 }}>
-        <div className="row"><b>{CRAVING_BY_ID[id].name}</b><span className="spacer" /><span className="muted">{n.today} today{n.before ? `, ${n.before} before` : ''}</span></div>
-        <Bar v={needScore(n) / top} color={big ? 'var(--warn)' : 'var(--text-3)'} />
-        {big && <><span className="muted">{CRAVING_BY_ID[id].fix}</span><div className="row" style={{ flexWrap: 'wrap' }}><button className="btn small primary" onClick={() => answerWant(ctx, id)}>{answerLabel(ctx, id)}</button><button className="btn small" onClick={() => showWho(ctx, id)}>Show me who</button></div></>}
+        <div className="row" style={{ flexWrap: 'wrap', rowGap: 3 }}><b>{CRAVING_BY_ID[id].name}</b><span style={{ whiteSpace: 'nowrap' }} className={`tag ${WEIGHTS[how(id, n).level].cls}`} title={WEIGHTS[how(id, n).level].tip}>{WEIGHTS[how(id, n).level].label}</span><span className="spacer" /><span className="muted">{people(how(id, n).share)}</span></div>
+        <Bar v={needScore(n) / top} color={how(id, n).level === 'now' ? 'var(--warn)' : how(id, n).level === 'soon' ? 'var(--accent)' : 'var(--text-3)'} />
+        {big && <><span><b>If you leave it:</b> {CRAVING_BY_ID[id].cost}</span><span className="muted"><b>What helps:</b> {CRAVING_BY_ID[id].fix}</span><div className="row" style={{ flexWrap: 'wrap' }}><button className="btn small primary" onClick={() => answerWant(ctx, id)}>{answerLabel(ctx, id)}</button>{n.at && <button className="btn small" onClick={() => showWhere(ctx, id)}>Show me where</button>}<button className="btn small" onClick={() => showWho(ctx, id)}>Show me who</button></div></>}
       </div>
     </div>;
     const big = list.filter(([id]) => t.themes.includes(id)), rest = list.filter(([id]) => !t.themes.includes(id));
     body = <>
-      <p className="muted lead">The bubbles over people’s heads only ever show your biggest shortages, so if the room is full of one picture, that’s the thing to fix.</p>
+      <p className="muted lead">The bubbles over people’s heads only ever show your biggest shortages, so if the room is full of one picture, that’s the thing to fix. The label on each one tells you how much it matters.</p>
       {big.length ? big.map((x) => row(x, true)) : <div className="card muted">Nobody is short of anything much. Lovely.</div>}
       {rest.length > 0 && <><h4>Mentioned by a few</h4>{rest.slice(0, 6).map((x) => row(x, false))}</>}
     </>;

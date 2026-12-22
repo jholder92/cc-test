@@ -22,21 +22,21 @@ export const SUMMER: Record<WeatherId, number> = { sunny: 4, fair: 3, cloudy: 1.
 // What people want and can't get. Everything is counted, but only the few shortages shared by
 // the most people ever appear as bubbles, so a glance across the room says what to fix first.
 export const MAX_THEMES = 3;
-export interface CravingDef { id: string; name: string; say: string; /** what to build */ build?: string[]; walls?: string; panel?: 'routes' | 'staff' | 'finance'; fix: string }
+export interface CravingDef { id: string; name: string; say: string; /** what to build */ build?: string[]; walls?: string; panel?: 'routes' | 'staff' | 'finance'; fix: string; /** what happens if you leave it */ cost: string }
 export const CRAVINGS: CravingDef[] = [
-  { id: 'food', name: 'Something to eat or drink', say: 'I’d love a coffee and something to eat.', build: ['cafe_counter', 'pizza_counter', 'vending'], fix: 'A café or pizza counter with somebody to run it. A vending machine helps too.' },
-  { id: 'water', name: 'Water', say: 'Could really use a water fountain.', build: ['fountain'], fix: 'Water fountains are cheap. Spread them around.' },
-  { id: 'toilet', name: 'A free toilet', say: 'I couldn’t find a toilet!', build: ['toilet'], fix: 'Add more cubicles.' },
-  { id: 'seat', name: 'Somewhere to sit', say: 'I’d love somewhere comfy to sit down.', build: ['bench', 'sofa', 'beanbags'], fix: 'Benches by the entrance for changing shoes, sofas and beanbags by the walls.' },
-  { id: 'locker', name: 'A locker', say: 'Wish there were lockers for my stuff.', build: ['lockers'], fix: 'Add lockers in the changing room.' },
-  { id: 'shoes', name: 'Rental shoes', say: 'There were no rental shoes in my size.', build: ['shoe_rack'], fix: 'Add a rack, or buy more pairs for the one you have.' },
-  { id: 'shower', name: 'A shower', say: 'I’d stay longer if there was a shower.', build: ['shower'], fix: 'Add showers in the changing room.' },
-  { id: 'spachange', name: 'Somewhere to get changed', say: 'I’d use the sauna if there was somewhere to get changed.', build: ['spa_change'], fix: 'Put changing cubicles in the spa. Nobody uses the sauna or plunge without them.' },
-  { id: 'easier', name: 'Easier routes', say: 'Not enough easy routes for me.', panel: 'routes', fix: 'Shift your grade mix down and reset a wall.' },
-  { id: 'harder', name: 'Harder routes', say: 'Nothing hard enough to challenge me.', panel: 'routes', fix: 'Shift your grade mix up and reset a wall.' },
-  { id: 'fresh', name: 'New routes', say: 'Some of these routes have been up forever.', panel: 'routes', fix: 'Reset the oldest wall.' },
-  { id: 'space', name: 'A free wall', say: 'The walls are too crowded.', walls: 'Bouldering', fix: 'More climbing, or longer walls.' },
-  { id: 'staff', name: 'Someone at the desk', say: 'I waited ages at reception.', panel: 'staff', fix: 'Hire another receptionist or add a desk.' },
+  { id: 'food', name: 'Something to eat or drink', say: 'I’d love a coffee and something to eat.', build: ['cafe_counter', 'pizza_counter', 'vending'], fix: 'A café or pizza counter with somebody to run it. A vending machine helps too.', cost: 'Hungry people go home a bit sooner. You’re also missing out on the sales.' },
+  { id: 'water', name: 'Water', say: 'Could really use a water fountain.', build: ['fountain'], fix: 'Water fountains are cheap. One near the walls gets used the most.', cost: 'A small grumble. Nobody leaves over it.' },
+  { id: 'toilet', name: 'A free toilet', say: 'I couldn’t find a toilet!', build: ['toilet'], fix: 'Add another cubicle. People wait a little while for one before they give up.', cost: 'People really mind this one, and it puts them off joining.' },
+  { id: 'seat', name: 'Somewhere to sit', say: 'I’d love somewhere comfy to sit down.', build: ['bench', 'sofa', 'beanbags'], fix: 'They want this just after check-in, to put their shoes on, so a changing bench near reception works best. Sofas and beanbags by the walls are for resting.', cost: 'A small grumble. They’ll change standing up instead.' },
+  { id: 'locker', name: 'A locker', say: 'Wish there were lockers for my stuff.', build: ['lockers'], fix: 'One bank of lockers holds 20 people’s bags. When they’re all full, add another in reception or the changing room.', cost: 'A small grumble. They’ll leave their bag by the wall.' },
+  { id: 'shoes', name: 'Rental shoes', say: 'There were no rental shoes in my size.', build: ['shoe_rack'], fix: 'All your pairs are out on people’s feet. Buy a few more: each pair pays for itself quickly.', cost: 'New visitors have a noticeably worse time, and you lose the hire fee.' },
+  { id: 'shower', name: 'A shower', say: 'I’d stay longer if there was a shower.', build: ['shower'], fix: 'Add showers in the changing room.', cost: 'A small grumble, mostly from members.' },
+  { id: 'spachange', name: 'Somewhere to get changed', say: 'I’d use the sauna if there was somewhere to get changed.', build: ['spa_change'], fix: 'Put changing cubicles in the spa. Nobody uses the sauna or plunge without them.', cost: 'The spa sits empty until you do.' },
+  { id: 'easier', name: 'Easier routes', say: 'Not enough easy routes for me.', panel: 'routes', fix: 'Shift your grade mix down and reset a wall.', cost: 'Beginners who can’t get up anything don’t come back.' },
+  { id: 'harder', name: 'Harder routes', say: 'Nothing hard enough to challenge me.', panel: 'routes', fix: 'Shift your grade mix up and reset a wall.', cost: 'Your strongest regulars get bored and drift off.' },
+  { id: 'fresh', name: 'New routes', say: 'Some of these routes have been up forever.', panel: 'routes', fix: 'Reset the oldest wall.', cost: 'Regulars get bored and drift off.' },
+  { id: 'space', name: 'A free wall', say: 'The walls are too crowded.', walls: 'Bouldering', fix: 'Another wall is the big answer, but it can wait until you can afford it. Cheaper: make a wall a metre or two wider, or add a hangboard or pull-up bar so there’s something to do in between.', cost: 'They wait a bit longer between climbs. Nobody leaves over it.' },
+  { id: 'staff', name: 'Someone at the desk', say: 'I waited ages at reception.', panel: 'staff', fix: 'A second receptionist can work at the same desk, which halves the wait. Online Booking makes every check-in quicker, and self check-in kiosks need no staff.', cost: 'Long waits make a bad first impression, and some people give up and go home.' },
 ];
 export const CRAVING_BY_ID: Record<string, CravingDef> = Object.fromEntries(CRAVINGS.map((c) => [c.id, c]));
 

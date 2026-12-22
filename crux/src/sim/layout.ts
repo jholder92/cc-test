@@ -80,6 +80,11 @@ function rectFree(st: GameState, occ: Int32Array, r: { x0: number; z0: number; x
 type Rect = { x0: number; z0: number; x1: number; z1: number };
 /** Does this bit of room wall run through the middle of a rectangle, rather than along its edge? */
 export const cutsThrough = (p: { x: number; z: number; dir: number }, r: Rect) => (p.dir === 0 ? p.z > r.z0 && p.z < r.z1 && p.x >= r.x0 && p.x < r.x1 : p.x > r.x0 && p.x < r.x1 && p.z >= r.z0 && p.z < r.z1);
+/** Is a bit of room wall between a spot and the thing it belongs to? */
+const between = (q: { x: number; z: number; dir: number }, p: { x: number; z: number }, r: Rect) => {
+  const nx = Math.max(r.x0 + 0.01, Math.min(r.x1 - 0.01, p.x)), nz = Math.max(r.z0 + 0.01, Math.min(r.z1 - 0.01, p.z));
+  return q.dir === 0 ? p.x >= q.x && p.x < q.x + 1 && (nz - q.z) * (p.z - q.z) < 0 : p.z >= q.z && p.z < q.z + 1 && (nx - q.x) * (p.x - q.x) < 0;
+};
 const roomWall = (st: GameState, r: Rect): PlaceCheck => (st.partitions.some((p) => cutsThrough(p, r)) ? { ok: false, reason: 'There’s a room wall in the way' } : { ok: true });
 
 export function canPlaceObject(st: GameState, type: string, x: number, z: number, rot: number, ignoreId = -1): PlaceCheck {
@@ -95,10 +100,11 @@ export function canPlaceObject(st: GameState, type: string, x: number, z: number
     for (let zz = r.z0; zz < r.z1; zz++) for (let xx = r.x0; xx < r.x1; xx++) if (def.zone.includes(st.zones[zz * st.lot.w + xx])) okZone = true;
     if (!okZone) return { ok: false, reason: `Must be placed in: ${def.zone.join(' / ')}` };
   }
-  // use-spots must be inside the building and not blocked
+  // use-spots must be inside the building, on this side of any room wall, and not blocked
   for (let i = 0; i < def.spots.length; i++) {
     const p = localToWorldXZ(objPlacement({ x, z, rot }, def), def.spots[i].x, def.spots[i].z);
     if (!isOwned(st, p.x, p.z)) return { ok: false, reason: 'Access side is blocked by the outer wall' };
+    if (st.partitions.some((q) => between(q, p, r))) return { ok: false, reason: 'A room wall is in the way of the side people use' };
     const cx = Math.floor(p.x), cz = Math.floor(p.z);
     const id = occ[cz * st.lot.w + cx];
     if (id && !(cx >= r.x0 && cx < r.x1 && cz >= r.z0 && cz < r.z1)) {
@@ -194,7 +200,9 @@ export function buildNav(st: GameState, nav: NavGrid) {
   for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
     if (isOwned(st, x, z)) continue;
     const dx = x + 0.5 - ep.outside.x, dz = z + 0.5 - ep.outside.z;
-    const near = Math.abs(dx) < 3.6 && Math.abs(dz) < 3.6;
+    const out = dx * ep.normal.x + dz * ep.normal.z, along = dx * ep.normal.z + dz * ep.normal.x;
+    // the way in, and a strip of pavement along the front where a long line can wait
+    const near = (Math.abs(dx) < 3.6 && Math.abs(dz) < 3.6) || (out > -1.6 && out < 1.1 && Math.abs(along) < 15);
     if (!near) nav.blockRectW(x, z, x + 1, z + 1);
   }
   for (const ed of exteriorEdges(st)) if (!ed.door) nav.blockEdge1m(ed.x, ed.z, ed.dir);

@@ -333,7 +333,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
         view.selection = p;
         const o = p.kind === 'object' ? st.objects.find((x) => x.id === p.id) : null;
         const w = p.kind === 'wall' ? sim.wall(p.id) : null;
-        const refund = o ? OBJ_BY_ID[o.type].cost * 0.4 : w ? A.wallCost(w.type, w.width) * 0.4 : 0;
+        const refund = o ? A.refundOf(sim, o) : w ? A.refundOf(sim, w) : 0;
         showTip(sx, sy, `Remove ${o ? OBJ_BY_ID[o.type].name : w ? WALL_BY_ID[w.type].name : ''} · refund ${money(refund)}`, true);
       } else { view.selection = null; showTip(sx, sy, 'Click an object or wall to remove it'); }
     } else {
