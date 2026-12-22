@@ -5,6 +5,7 @@ import type { MatLib } from '../engine/materials';
 import type { PB } from './props';
 import { SLIDE, TREAD, slideY } from '../content/extras';
 import { hash2 } from '../util/math';
+import { sculpted } from './models';
 
 type C = [number, number, number];
 const OAK: C = [0.8, 0.64, 0.46], OAK_D: C = [0.6, 0.45, 0.31], DARK: C = [0.17, 0.19, 0.22], STEEL: C = [0.44, 0.48, 0.52], PALE: C = [0.95, 0.93, 0.88], TEAL: C = [0.12, 0.42, 0.45], ORANGE: C = [0.89, 0.42, 0.2], GOLD: C = [0.93, 0.7, 0.24], CREAM: C = [0.94, 0.88, 0.76], BRASS: C = [0.82, 0.62, 0.26];
@@ -154,6 +155,11 @@ export function extraParts(scene: Scene, mats: MatLib, type: string, parent: Abs
       const m = put(MeshBuilder.CreateRibbon('curtain', { pathArray: rows, sideOrientation: 2 }, scene), k ? 'curtainB' : 'curtainA'); m.position.set(0.12 + k * 0.96, 0, 1.5); m.scaling.x = 0.24; m.scaling.z = 1.7; return m;
     });
     return { step(dt, _b, at) { cs.forEach((m, k) => { const to = at?.(k) ? 1 : 0.24, q = m.scaling.x + (to - m.scaling.x) * Math.min(1, dt * 5); m.scaling.x = q; m.scaling.z = 1.7 - 0.7 * q; }); } };
+  }
+  if (type === 'toilet' || type === 'shower') {
+    // stands open against the side until somebody goes in, then swings shut behind them
+    const m = put(sculpted(scene, type === 'toilet' ? 'toilet_door' : 'shower_door'), 'joinery'); m.position.set(0.077, 0, 1.585); const wide = 1.42; m.rotation.y = wide;
+    return { step(dt, busy) { m.rotation.y += ((busy ? 0 : wide) - m.rotation.y) * Math.min(1, dt * 4.5); } };
   }
   node.dispose(); return null;
 }

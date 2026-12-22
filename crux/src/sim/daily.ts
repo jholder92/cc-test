@@ -8,7 +8,7 @@ import { DAY_OPEN, DAY_CLOSE } from './types';
 import { emptyDay, makePerson } from './create';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
-import { CLASS_BY_ID, SCENARIO_BY_ID } from '../content/progression';
+import { CLASS_BY_ID, ROLE_BY_ID, SCENARIO_BY_ID } from '../content/progression';
 import { finishCourse } from './growth';
 import { clamp } from '../util/math';
 import { ownedArea, objectsProviding } from './layout';
@@ -351,6 +351,11 @@ export function endDay(sim: Sim) {
   if (st.ledger.length > 400) st.ledger.splice(0, st.ledger.length - 400);
   st.history.members.push(members); st.history.rep.push(st.reputation); st.history.money.push(Math.round(st.money));
   for (const k of ['members', 'rep', 'money'] as const) if (st.history[k].length > 400) st.history[k].splice(0, 1);
+  // did the gym pay its way this week? Money spent on growing it doesn't count against you
+  if ((st.day + 1) % 7 === 0 && st.ledger.length >= 7) {
+    const run = st.ledger.slice(-7).reduce((s, d) => s + Object.entries(d.income).reduce((a, [k, v]) => a + (k === 'Refunds' ? 0 : v), 0) - Object.entries(d.expense).reduce((a, [k, v]) => a + (GROWTH.has(k) ? 0 : v), 0), 0);
+    if (run > 0) st.counters.profitWeeks = (st.counters.profitWeeks ?? 0) + 1;
+  }
   // monthly summary
   if ((st.day + 1) % 28 === 0) {
     const month = st.ledger.slice(-28);
@@ -369,6 +374,7 @@ export function endDay(sim: Sim) {
   void DAY_OPEN;
 }
 
+const GROWTH = new Set(['Construction', 'Land', 'Improvements', 'Training', 'Inspections', 'Equipment', 'Recruitment']);
 function updateReputation(sim: Sim, satToday: number, n: number) {
   const st = sim.st;
   const f: Record<string, number> = {};
@@ -400,7 +406,7 @@ function staffDaily(sim: Sim) {
   const hr = sim.has('r_hr');
   for (const s of [...st.staff]) {
     const market = 0.75 + s.skill * 0.6 + (s.level - 1) * 0.08;
-    const pay = s.salary / (({ reception: 95, setter: 135, instructor: 110, coach: 160, cleaner: 80, maintenance: 120, cafe: 85, retail: 85, manager: 190 } as Record<string, number>)[s.role] * market);
+    const pay = s.salary / (ROLE_BY_ID[s.role].baseSalary * market);
     let dm = (pay - 1) * 0.04 + (hasRoom ? 0.004 : -0.0065) + (manager ? 0.006 : 0) + (hr ? 0.006 : 0) - Math.max(0, s.fatigue - 0.6) * 0.03 + (st.reputation - 2.5) * 0.002 + (0.68 - s.morale) * 0.015 + bondMorale(st, s);
     if (s.traits.includes('laidback')) dm = dm > 0 ? dm : dm * 0.5;
     if (s.traits.includes('ambitious') && pay < 1.05) dm -= 0.006;

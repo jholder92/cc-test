@@ -206,7 +206,8 @@ export function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: A
   const w = spotWorld(o, i);
   const ai = a.ai as AgentAI;
   if (opts.task) ai.task = opts.task;
-  const door = DOORWAY[o.type] ?? 0, entry = door ? null : spotEntry(sim.nav, o, i), ok = entry ? yield* takePlace(sim, a, w, entry, anim, opts.variant) : yield* goSpot(sim, a, w, { approach: -door });
+  const shut = o.type === 'toilet' || o.type === 'shower';
+  const door = DOORWAY[o.type] ?? 0, entry = door ? null : spotEntry(sim.nav, o, i), ok = entry ? yield* takePlace(sim, a, w, entry, shut ? 'idle' : anim, opts.variant) : yield* goSpot(sim, a, w, { approach: -door });
   if (!ok || !sim.st.objects.includes(o)) { sim.release(key, a.id); return false; }
   if (w.kind === 'sit') { a.seatH = w.h; ai.lockY = sim.nav.heightAt(w.x, w.z); }
   if (w.y !== undefined) ai.lockY = w.y;
@@ -214,7 +215,11 @@ export function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: A
   o.dirt = clamp(o.dirt + 0.012, 0, 1);
   o.condition = clamp(o.condition - 0.0015, 0, 1);
   opts.onStart?.();
-  const done = yield* act(sim, a, anim, sec, opts);
+  if (shut) {   // the door swings to behind them, and they come out facing the way they're going
+    a.curtain = true; yield* act(sim, a, 'idle', 0.75, {}); a.visible = false;
+  }
+  const done = yield* act(sim, a, shut ? 'idle' : anim, sec, opts);
+  if (shut) { a.yaw = w.yaw + Math.PI; a.visible = true; yield* act(sim, a, 'idle', 0.15, {}); a.curtain = false; yield* act(sim, a, 'idle', 0.45, {}); }
   ai.lockY = null;
   sim.release(key, a.id);
   if (done && ai.exit) yield* getUp(sim, a);
@@ -240,8 +245,15 @@ export function* waitSpot(sim: Sim, a: Agent, tag: string, sec: number, opts: { 
   if (!near) return null;
   if (opts.task) (a.ai as AgentAI).task = opts.task;
   if (tag !== 'toilet' && bd > 2.5) {
-    const s = tag === 'change' ? 1 : -1, x = near.x + Math.sin(near.yaw) * s * 1.3 + sim.rng.range(-0.8, 0.8), z = near.z + Math.cos(near.yaw) * s * 1.3 + sim.rng.range(-0.8, 0.8), c = sim.nav.nearestWalkable(x, z, 4);
-    if (c && !sim.nav.cuts(near.x, near.z, (c[0] + 0.5) * 0.5, (c[1] + 0.5) * 0.5)) yield* walkTo(sim, a, (c[0] + 0.5) * 0.5, (c[1] + 0.5) * 0.5, 20, 0.4);
+    // out of the way: not on top of anybody, nor in a place somebody else is about to need
+    const s = tag === 'change' ? 1 : -1, spots = sim.st.objects.flatMap((o) => OBJ_BY_ID[o.type].spots.map((_, i) => spotWorld(o, i))).filter((q) => Math.hypot(q.x - near!.x, q.z - near!.z) < 4.5);
+    let c: [number, number] | null = null;
+    for (let k = 0; k < 28; k++) {
+      const r = 0.8 + k * 0.07, x = near.x + Math.sin(near.yaw) * s * 1.3 + sim.rng.range(-r, r), z = near.z + Math.cos(near.yaw) * s * 1.3 + sim.rng.range(-r, r), q = sim.nav.nearestWalkable(x, z, 4) as [number, number] | null;
+      if (!q) continue; const qx = (q[0] + 0.5) * 0.5, qz = (q[1] + 0.5) * 0.5; if (sim.nav.cuts(near.x, near.z, qx, qz)) continue;
+      c ??= q; if (roomAt(sim, a, qx, qz, 0.6) && !spots.some((p) => Math.hypot(p.x - qx, p.z - qz) < 0.6)) { c = q; break; }
+    }
+    if (c) yield* walkTo(sim, a, (c[0] + 0.5) * 0.5, (c[1] + 0.5) * 0.5, 20, 0.4);
   }
   for (let t = 0; t < sec && !(a.ai as AgentAI).leaving;) { if ((sp = look())) return sp; setAnim(a, t > 6 ? 'phone' : 'wait'); yield; t += sim.dt; }
   return null;
@@ -547,6 +559,38 @@ function priceTol(sim: Sim) {
   return ({ urban: 1.45, comp: 1.15, community: 0.75, mega: 1.05 } as Record<string, number>)[sc] ?? 1;
 }
 
+/** Is there room for another person here, counting anyone already on their way? */
+export function roomAt(sim: Sim, a: Agent, x: number, z: number, r = 0.85) {
+  for (const b of sim.agents) {
+    if (b === a || !b.visible) continue;
+    if (Math.hypot(b.x - x, b.z - z) < r && b.anim !== 'walk') return false;
+    const g = (b.ai as AgentAI).goal; if (g && Math.hypot(g.x - x, g.z - z) < r) return false;
+  }
+  return true;
+}
+/** Somewhere along the foot of a wall that isn't taken. */
+function alongWall(sim: Sim, a: Agent, w: ClimbWall, out: number) {
+  const f = wallFrame(w); let pt = wallBase(f, sim.rng.range(0.5, w.width - 0.5), new V3(), f.pl.d - f.baseZ + out);
+  for (let k = 0; k < 10 && !roomAt(sim, a, pt.x, pt.z); k++) pt = wallBase(f, sim.rng.range(0.4, w.width - 0.4), new V3(), f.pl.d - f.baseZ + out + (k > 4 ? sim.rng.range(0, 0.9) : 0));
+  return pt;
+}
+/** Staff get to an object's working side: whoever is using it finishes first, and nobody else steps in. Returns the spot they hold. */
+function* attend(sim: Sim, a: Agent, o: PlacedObject): G<number> {
+  const n = OBJ_BY_ID[o.type].spots.length, at = (i: number) => { const w = spotWorld(o, i); return { x: w.x + Math.sin(w.yaw) * 0.3, z: w.z + Math.cos(w.yaw) * 0.3, w }; };
+  let i = -1; for (let k = 0; k < n && i < 0; k++) if (sim.reserve(sim.spotKey(o, k), a.id)) i = k;
+  if (i < 0) {
+    // occupied: wait a step back for it to come free
+    const key = sim.spotKey(o, 0), q = spotWorld(o, 0), s = Math.sin(q.yaw), c = Math.cos(q.yaw), side = a.id % 2 ? 0.9 : -0.9;
+    if (sim.saved.has(key) && sim.byId.has(sim.saved.get(key)!)) return -1;
+    sim.saved.set(key, a.id);
+    const by = [[1.2, 0], [0.9, side], [0.9, -side], [-1.2, 0]].map(([d, e]) => ({ x: q.x + s * d + c * e, z: q.z + c * d - s * e })).find((p) => sim.nav.walkableW(p.x, p.z) && !sim.nav.cuts(q.x, q.z, p.x, p.z) && roomAt(sim, a, p.x, p.z, 0.5));
+    if (by) { yield* walkTo(sim, a, by.x, by.z, 40); faceTo(a, q.x, q.z); }
+    setAnim(a, 'wait'); const here = () => sim.st.objects.includes(o), ok = (yield* waitUntil(sim, () => !here() || sim.reserve(key, a.id), 25)) && here(); sim.saved.delete(key); if (!ok) return -1; i = 0;
+  }
+  const p = at(i); if ((yield* walkTo(sim, a, p.x, p.z, 60)) && sim.st.objects.includes(o)) { faceTo(a, p.w.x - Math.sin(p.w.yaw), p.w.z - Math.cos(p.w.yaw)); return i; }
+  sim.release(sim.spotKey(o, i), a.id); if (sim.st.objects.includes(o)) markUnreachable(sim, o); return -1;
+}
+
 export function* warmUp(sim: Sim, a: Agent, v: Visit): G {
   const ai = a.ai as AgentAI;
   const p = ai.person!;
@@ -558,7 +602,7 @@ export function* warmUp(sim: Sim, a: Agent, v: Visit): G {
     const w = sim.st.walls[sim.rng.int(0, sim.st.walls.length - 1)];
     if (w) {
       const f = wallFrame(w);
-      const pt = wallBase(f, sim.rng.range(0.5, w.width - 0.5), new V3(), f.pl.d - f.baseZ + 0.6);
+      const pt = alongWall(sim, a, w, 0.6);
       if (yield* walkTo(sim, a, pt.x, pt.z, 40)) {
         faceTo(a, wallBase(f, w.width / 2).x, wallBase(f, w.width / 2).z);
         yield* act(sim, a, 'stretch', sim.rng.range(6, 10), { task: 'Warming up', variant: sim.rng.int(0, 4) });
@@ -791,6 +835,8 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     session.phase = ph; session.t = 0; session.dur = dur * tempo; let i = 0;
     while (session.t < session.dur) { if (i < cues.length && session.t >= cues[i][0] * session.dur) sim.sound(cues[i++][1], a.x, a.z); yield; }
   };
+  // the wall may have been sold, moved or reset while they were getting ready
+  if (!sim.st.walls.includes(w) || !w.routes.includes(r)) { release(); if (belayer) (belayer.ai as AgentAI).climbDone = true; sim.routeUse.delete(stripOf(r)); return false; }
   a.climb = session;
   a.x = base.x; a.z = base.z; a.y = base.y;
   setAnim(a, 'climb');
@@ -1051,8 +1097,15 @@ export function* belayFor(sim: Sim, b: Agent, climber: Agent, w: ClimbWall, r: R
   const spot = wallBase(f, laneU + side, new V3(), Math.min(f.pl.d - f.baseZ - 0.3, standOff(f, laneU + side) + (WALL_BY_ID[w.type].discipline === 'lead' ? 0.95 : 0.65)));
   bi.task = `Belaying ${(climber.ai as AgentAI).person?.name ?? ''}`;
   b.carry = 'none'; if (bi.exit) yield* getUp(sim, b); // up from the table first
-  if (!b.harness) { yield* act(sim, b, 'harness', 3); b.harness = true; }
-  if (!(yield* walkTo(sim, b, spot.x, spot.z, 40))) { bi.climbDone = true; return; }
+  // the pair before us may still be on this strip: hang back until they've cleared off
+  const strip = stripOf(r), free = () => { const u = sim.routeUse.get(strip); return (u === undefined || u === climber.id || !sim.byId.has(u)) && !sim.agents.some((q) => q !== b && q !== climber && q.visible && q.anim !== 'walk' && !q.climb && Math.hypot(q.x - spot.x, q.z - spot.z) < 0.5); };
+  if (!free() || !b.harness) {
+    const back = wallBase(f, clamp(laneU + side + 0.5, 0.3, w.width - 0.3), new V3(), f.pl.d - f.baseZ + 0.5);
+    yield* walkTo(sim, b, back.x, back.z, 30, 0.3); let t = 0;
+    if (!b.harness) { yield* act(sim, b, 'harness', 3); b.harness = true; }
+    while (!bi.climbDone && sim.byId.has(climber.id) && !free()) { setAnim(b, 'wait'); faceTo(b, spot.x, spot.z); yield; t += sim.dt; if (t > 8 && sim.routeUse.get(strip) === climber.id) break; }
+  }
+  if (bi.climbDone || !(yield* walkTo(sim, b, spot.x, spot.z, 40))) { bi.climbDone = true; return; }
   (bi as any).belayReady = climber.id;
   b.belaying = climber.id; b.carry = 'none'; // whatever they were eating gets finished first
   setAnim(b, 'belay', 1);
@@ -1159,8 +1212,7 @@ function* toilet(sim: Sim, a: Agent, v: Visit): G {
   const sp = yield* waitSpot(sim, a, 'toilet', 24, { task: 'Waiting for the toilet' });
   if (!sp) { sat(v, 'facilities', -0.1); crave(sim, a, v, 'toilet'); v.bladder = 0; return; }
   const dirt = sp.o.dirt;
-  yield* useSpot(sim, a, sp.o, sp.i, 'toilet', sim.rng.range(5, 8), { task: 'Using the toilet', onStart: () => { a.visible = false; } });
-  a.visible = true;
+  yield* useSpot(sim, a, sp.o, sp.i, 'toilet', sim.rng.range(5, 8), { task: 'Using the toilet' });
   v.bladder = 0; uncrave(a, v, 'toilet');
   sat(v, 'cleanliness', dirt > 0.5 ? -0.08 : dirt > 0.25 ? -0.03 : 0.01);
   if (dirt > 0.5) thought(a, v, 'The toilets were filthy.', 'disgust');
@@ -1574,6 +1626,7 @@ function* staffBreak(sim: Sim, a: Agent): G {
     yield* useSpot(sim, a, sp.o, sp.i, 'sit', 25, { task: 'On a break', variant: sim.rng.chance(0.5) ? 1 : 0 });
     s.fatigue = 0.1; s.morale = clamp(s.morale + 0.02, 0, 1);
   } else {
+    const q = Array.from({ length: 12 }, () => randomFloorPoint(sim)).find((q) => q && Math.hypot(q.x - a.x, q.z - a.z) < 12 && roomAt(sim, a, q.x, q.z, 1)); if (q) yield* walkTo(sim, a, q.x, q.z, 20);
     yield* act(sim, a, 'phone', 18, { task: 'On a break (no staff room)' });
     s.fatigue = 0.35; s.morale = clamp(s.morale - 0.03, 0, 1);
   }
@@ -1654,7 +1707,7 @@ function* setterWork(sim: Sim, a: Agent): G {
     if (walls.length) {
       const ww = walls[sim.rng.int(0, walls.length - 1)];
       const f = wallFrame(ww);
-      const pt = wallBase(f, sim.rng.range(0.5, ww.width - 0.5), new V3(), f.pl.d - f.baseZ + 0.4);
+      const pt = alongWall(sim, a, ww, 0.4);
       if (yield* walkTo(sim, a, pt.x, pt.z, 40)) {
         faceTo(a, wallBase(f, ww.width / 2).x, wallBase(f, ww.width / 2).z);
         yield* act(sim, a, 'inspect', 8, { task: 'Checking routes for feedback', look: () => wallPoint(f, ww.width / 2, 2.4) });
@@ -1717,19 +1770,19 @@ function* cleanerWork(sim: Sim, a: Agent): G {
   const ai = a.ai as AgentAI;
   const s = ai.staff!;
   const st = sim.st;
-  let worst: PlacedObject | null = null;
-  for (const o of st.objects) if (OBJ_BY_ID[o.type].spots.length && !unreachable(sim, o) && (!worst || o.dirt > worst.dirt)) worst = o;
+  a.tending = undefined; let worst: PlacedObject | null = null;
+  for (const o of st.objects) if (OBJ_BY_ID[o.type].spots.length && !unreachable(sim, o) && (!worst || o.dirt > worst.dirt) && !sim.agents.some((b) => b !== a && b.tending === o.id)) worst = o;
   const eff = (0.6 + s.skill * 0.5) * (s.traits.includes('meticulous') ? 1.2 : 1);
   if (worst && worst.dirt > 0.22 && worst.dirt > st.floorDirt) {
-    const w = spotWorld(worst, 0);
-    ai.task = `Cleaning ${OBJ_BY_ID[worst.type].name}`;
-    if (yield* walkTo(sim, a, w.x + Math.sin(w.yaw) * 0.3, w.z + Math.cos(w.yaw) * 0.3, 60)) {
-      faceTo(a, w.x - Math.sin(w.yaw), w.z - Math.cos(w.yaw));
+    ai.task = `Cleaning ${OBJ_BY_ID[worst.type].name}`; a.tending = worst.id;
+    const i = yield* attend(sim, a, worst);
+    if (i >= 0) {
       // surfaces are wiped down by hand; the mop is only for floors
       yield* act(sim, a, 'clean', 7 / eff, { carry: 'none', variant: 1 });
       worst.dirt = clamp(worst.dirt - 0.7 * eff, 0, 1);
-      s.experience += 2;
-    } else markUnreachable(sim, worst);
+      s.experience += 2; sim.release(sim.spotKey(worst, i), a.id);
+    } else yield* act(sim, a, 'idle', 1);
+    a.tending = undefined;
     return;
   }
   if (st.floorDirt > 0.08) {
@@ -1783,15 +1836,15 @@ function* maintenanceWork(sim: Sim, a: Agent): G {
     return;
   }
   if (broken) {
-    const w = spotWorld(broken, 0);
-    ai.task = `Repairing ${OBJ_BY_ID[broken.type].name}`;
-    if (yield* walkTo(sim, a, w.x + Math.sin(w.yaw) * 0.3, w.z + Math.cos(w.yaw) * 0.3, 60)) {
-      faceTo(a, w.x - Math.sin(w.yaw), w.z - Math.cos(w.yaw));
+    ai.task = `Repairing ${OBJ_BY_ID[broken.type].name}`; a.tending = broken.id;
+    const i = yield* attend(sim, a, broken);
+    if (i >= 0) {
       yield* act(sim, a, 'setting', 12 / eff, { carry: 'drill' });
       broken.broken = false;
       broken.condition = clamp(broken.condition + 0.45 * eff, 0, 1);
-      s.experience += 3;
-    } else markUnreachable(sim, broken);
+      s.experience += 3; sim.release(sim.spotKey(broken, i), a.id);
+    } else yield* act(sim, a, 'idle', 1);
+    a.tending = undefined;
     return;
   }
   ai.task = 'Routine checks';
@@ -1808,8 +1861,10 @@ function* instructorWork(sim: Sim, a: Agent): G {
   const beginner = sim.agents.find((b) => b.kind === 'customer' && (b.ai as AgentAI).person && (b.ai as AgentAI).person!.ability < 2 && !b.climb && (b.ai as any).interruptible);
   if (beginner && sim.rng.chance(0.6)) {
     ai.task = 'Giving tips to a beginner';
-    const dx = beginner.x - a.x, dz = beginner.z - a.z; const d = Math.hypot(dx, dz) || 1;
-    if (yield* walkTo(sim, a, beginner.x - (dx / d) * 1.0, beginner.z - (dz / d) * 1.0, 30)) {
+    // stand to one side of them, where there's room
+    const by = Array.from({ length: 10 }, (_, k) => ({ x: beginner.x + Math.cos(k * 0.628) * 1.05, z: beginner.z + Math.sin(k * 0.628) * 1.05 }))
+      .filter((q) => sim.nav.walkableW(q.x, q.z) && !sim.nav.cuts(q.x, q.z, beginner.x, beginner.z) && roomAt(sim, a, q.x, q.z, 0.75)).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0];
+    if (by && (yield* walkTo(sim, a, by.x, by.z, 30)) && Math.hypot(beginner.x - a.x, beginner.z - a.z) < 1.7) {
       faceTo(a, beginner.x, beginner.z);
       yield* act(sim, a, 'instruct', 8, { look: () => ({ x: beginner.x, y: beginner.y + 1.5, z: beginner.z }) });
       const bv = (beginner.ai as AgentAI).visit;

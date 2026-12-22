@@ -19,6 +19,7 @@ export function migrate(st: any): GameState {
   st.counters ??= {};
   st.history ??= { members: [], rep: [], money: [] };
   st.flags ??= {};
+  for (const s of st.staff ?? []) if (!Number.isFinite(s.morale)) s.morale = 0.7; // chefs used to lose theirs overnight
   st.settingPolicy.auto ??= true;
   st.prices.pizza ??= 9;
   // the two-storey hangboard tower was dropped: refund any that were built

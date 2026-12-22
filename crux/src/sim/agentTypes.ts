@@ -82,6 +82,8 @@ export interface Agent {
   swim?: boolean;
   /** behind a drawn curtain, getting changed */
   curtain?: boolean;
+  /** the object a cleaner or repairer is seeing to */
+  tending?: number;
   talking: number;       // agent id of conversation partner or -1
   bubble: string | null; // floating thought icon key
   bubbleT: number;

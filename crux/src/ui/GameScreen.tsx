@@ -471,7 +471,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   const undoLast = useCallback(() => {
     const sim = simRef.current; if (!sim) return;
     const r = undo(sim);
-    if (r.ok) { audio.play('click'); toast('info', `Undone: ${r.label}`); select(null); } else toast('info', 'Nothing to undo');
+    if (r.ok) { audio.play('click'); toast('info', `Undone: ${r.label}`); select(null); } else toast('info', r.reason ?? 'Nothing to undo');
   }, []);
   /** pick up a copy of the selected thing */
   const duplicate = useCallback(() => {

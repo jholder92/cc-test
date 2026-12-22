@@ -41,6 +41,8 @@ def fountain():
     k.box(.4, 1.462, .598, .6, 1.49, .603, INKY, .002); k.box(.415, 1.469, .602, .47, 1.483, .6045, hexc(0x8fe0a0), 0); [k.box(.49 + i * .022, 1.469, .602, .506 + i * .022, 1.483, .6045, hexc(0xf6f0e2), 0) for i in range(4)]
     k.sculpture([Blob((.5, .52, .6), (.075, .075, .012), WHITE), limb((.5, .56, .6), (.5, .68, .6), .045, .006, WHITE)], .005, .02, 260)
     for i in range(7): k.box(.36, .14 + i * .03, .598, .64, .152 + i * .03, .604, dim(C, .55), 0)
+    for i in range(9): k.box(.34, .2 + i * .034, .264, .66, .216 + i * .034, .272, dim(C, .5), 0)
+    k.box(.3, .62, .262, .7, 1.4, .271, dim(C, .86), .004); k.tube([(.62, .55, .27), (.66, .3, .2), (.68, .05, .16), (.68, .015, .06)], .012, STEEL, 10)
     k.finish('fountain', .13)
 
 def arcade():
@@ -63,6 +65,8 @@ def arcade():
     for i in range(6): k.turned([(.022, 0), (.022, .006), (.017, .008), (.017, .014), (.012, .016), (.001, .015)], (-.04 - (i % 3) * .072, .002, -.035 + (i // 3) * .07 - .012 * (i % 3)), (MUSTARD, RUST, PAPER, hexc(0x3f9a8a), MUSTARD, RUST)[i], 22)
     for x in (-.03, .02): k.turned([(.012, 0), (.012, .005), (.001, .006)], (x, .002, -.115), PAPER, 14)
     k.tilted(n, (.5, 1.0, .84), -.12)
+    # the back: a plywood hatch with vents and a lock
+    k.box(.165, .1, .12, .835, 1.88, .145, dim(TEAL, .8), .004); k.box(.24, .3, .108, .76, 1.4, .124, dim(TEAL, 1.05), .006); [k.box(.32, 1.5 + i * .04, .114, .68, 1.52 + i * .04, .122, INKY, 0) for i in range(6)]; k.box(.48, .8, .1, .52, .86, .11, CHROME, .004)
     # screen leaning back inside a dark surround, and the header
     n = len(k.parts); k.box(-.34, 0, -.02, .34, .5, 0, INKY, .002); k.box(-.3, .05, -.001, .3, .455, .004, hexc(0x101418), .002); k.tilted(n, (.5, 1.07, .73), .27)
     k.box(.16, 1.6, .5, .84, 1.88, .77, INKY, .004); k.box(.16, 1.5, .4, .84, 1.6, .6, dim(INKY, .8), 0)

@@ -12,7 +12,7 @@ import { customerLife, staffLife } from './behaviours';
 import { Footfall } from './footfall';
 import { keepBack } from './pace';
 import { makePerson } from './create';
-import type { Gold, Pigeon, Pop } from './play';
+import { PUT_DOWN, type Gold, type Pigeon, type Pop } from './play';
 import { newVisit, startDay, endDay, minuteTick, type Arrival } from './daily';
 import { stepEvent } from './events';
 import type { Route } from '../climbing/routes';
@@ -97,7 +97,7 @@ export interface SimListener {
 }
 
 /** standing about, and able to shuffle over a bit */
-const ELBOW = new Set(['idle', 'phone', 'wait', 'wait_order', 'talk', 'drink', 'cheer', 'spectate']);
+const ELBOW = new Set(['idle', 'inspect', 'phone', 'wait', 'wait_order', 'talk', 'drink', 'cheer', 'spectate']);
 export class Sim {
   st: GameState;
   rng: RNG;
@@ -238,6 +238,18 @@ export class Sim {
     for (const q of this.routeQueue.values()) { const j = q.indexOf(a.id); if (j >= 0) q.splice(j, 1); }
     for (const d of this.posts()) { const j = d.queue.indexOf(a.id); if (j >= 0) d.queue.splice(j, 1); if (d.staff === a.id) d.staff = -1; if (d.serving === a.id) d.serving = -1; }
   }
+  /** The wall has been sold, moved or rebuilt: everyone on it lands on the floor and thinks again. */
+  offWall(wallId: number) {
+    for (const a of [...this.agents]) {
+      const c = a.climb; if (!c || c.wallId !== wallId) continue;
+      const ai = a.ai as AgentAI, b = this.byId.get(c.belayerId); if (b) (b.ai as AgentAI).climbDone = true;
+      a.climb = null; a.anim = 'idle'; a.animT = 0; a.path = []; ai.goal = null; ai.stepping = null; ai.lockY = null; ai.stuck = 0; this.letGo(a);
+      const p = this.nav.walkableW(a.x, a.z) ? null : this.nav.nearestWalkable(a.x, a.z, 12); if (p) { a.x = (p[0] + 0.5) * NAV_RES; a.z = (p[1] + 0.5) * NAV_RES; }
+      a.y = this.nav.heightAt(a.x, a.z); a.bubble = 'angry'; a.bubbleT = 2;
+      ai.visit?.thoughts.push('I was halfway up that!');
+      try { ai.gen?.throw(PUT_DOWN); } catch (e) { if (e !== PUT_DOWN) console.error(e); this.removeAgent(a); }
+    }
+  }
   ai(a: Agent) { return a.ai as AgentAI; }
 
   spawnCustomer(p: Person, visit: Visit) {
@@ -258,7 +270,10 @@ export class Sim {
   }
 
   // ---------------------------------------------------------------- reservations
-  reserve(key: string, id: number) { const c = this.reservations.get(key); if (c !== undefined && c !== id && this.byId.has(c)) return false; this.reservations.set(key, id); return true; }
+  /** Spots a cleaner or a repairer is waiting for: nobody new takes them. */
+  saved = new Map<string, number>();
+  private spoken(key: string, id = -1) { const s = this.saved.get(key); return s !== undefined && s !== id && this.byId.has(s); }
+  reserve(key: string, id: number) { const c = this.reservations.get(key); if ((c !== undefined && c !== id && this.byId.has(c)) || this.spoken(key, id)) return false; this.reservations.set(key, id); return true; }
   release(key: string, id: number) { if (this.reservations.get(key) === id) this.reservations.delete(key); }
   spotKey(o: PlacedObject, i: number) { return `o${o.id}:${i}`; }
 
@@ -271,7 +286,7 @@ export class Sim {
       for (let i = 0; i < def.spots.length; i++) {
         if (!kinds.includes(def.spots[i].kind)) continue;
         const r = this.reservations.get(this.spotKey(o, i));
-        if (r !== undefined && this.byId.has(r)) continue;
+        if ((r !== undefined && this.byId.has(r)) || this.spoken(this.spotKey(o, i))) continue;
         const w = spotWorld(o, i);
         const d = Math.hypot(w.x - from.x, w.z - from.z) + o.dirt * 4 + (1 - o.condition) * 3;
         if (!best || d < best.d) best = { o, i, d };
@@ -288,7 +303,7 @@ export class Sim {
     for (const w of this.st.walls) { const r = w.routes.find((x) => x.id === id); if (r) return { w, r }; }
     return null;
   }
-  wallOpen(w: ClimbWall) { return !(w.closedUntil && w.closedUntil > this.absMinute()); }
+  wallOpen(w: ClimbWall) { return this.st.walls.includes(w) && !(w.closedUntil && w.closedUntil > this.absMinute()); }
   /** Walls are kept clear while an event is using them. */
   heldForEvent(wallId: number, visitor?: string) {
     return this.events.some((e) => e.venue?.wallId === wallId && (['final', 'race', 'demo', 'podium'].includes(e.phase) || (e.phase === 'qualifying' && visitor !== e.type) || (e.phase === 'welcome' || e.phase === 'talk')));
@@ -543,7 +558,11 @@ export class Sim {
       } else {
         a.speed += (0 - a.speed) * clamp(dt * 6, 0, 1);
         if (a.speed < 0.02) a.speed = 0;
-        if (a.visible && ELBOW.has(a.anim) && ai.lockY === null && !ai.vip) this.makeRoom(a, dt);
+        if (a.visible && ELBOW.has(a.anim) && ai.lockY === null && !ai.vip) {
+          // something has just been built where they stand: shuffle out of it
+          const [qx, qz] = this.nav.clearOf(a.x, a.z, 0.12), m = Math.hypot(qx - a.x, qz - a.z);
+          if (m > 0.02) { const s = Math.min(1, (1.4 * dt) / m); a.x += (qx - a.x) * s; a.z += (qz - a.z) * s; if (m > 0.6 && !this.nav.walkableW(qx, qz)) this.unstick(a); } else this.makeRoom(a, dt);
+        }
       }
       if (ai.lockY !== null) a.y = ai.lockY;
       else if (a.anim !== 'climb') { const fy = this.nav.heightAt(a.x, a.z); a.y += (fy - a.y) * clamp(dt * 10, 0, 1); }

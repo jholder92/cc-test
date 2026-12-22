@@ -92,6 +92,12 @@ def shoebox(k, x, y, z, w, h, d, c, lid=None, yaw=0.):
     n = len(k.parts); k.box(-w / 2, 0, -d / 2, w / 2, h * .8, d / 2, c, .002, 1); k.box(-w / 2 - .003, h * .72, -d / 2 - .003, w / 2 + .003, h, d / 2 + .003, lid or dim(c, .82), .003, 1); k.box(-w * .3, h * .2, d / 2, w * .02, h * .58, d / 2 + .0015, PAPER, 0); k.box(-w * .27, h * .42, d / 2 + .001, -w * .04, h * .5, d / 2 + .002, INKY, 0); k.box(-w * .27, h * .27, d / 2 + .001, -w * .12, h * .33, d / 2 + .002, INKY, 0)
     k.tilted(n, (x, y, z), 0, yaw)
 def ticket(k, x, y, z): k.box(x - .032, y, z, x + .032, y + .03, z + .003, PAPER, 0); k.box(x - .024, y + .011, z + .003, x + .004, y + .02, z + .0036, INKY, 0); k.box(x + .01, y + .011, z + .003, x + .024, y + .02, z + .0036, RUST, 0)
+def backing(k, x0, x1, y0, y1, z, color=BIRCH, n=3):
+    """the side nobody sells from: ply panels in a batten frame, facing -z"""
+    w = (x1 - x0) / n
+    for i in range(n): k.wood(x0 + i * w + .004, y0, z - .006, x0 + (i + 1) * w - .004, y1, z + .004, dim(color, .92 + .06 * (i % 2)), Y, .001, 1)
+    for i in range(n + 1): x = min(max(x0 + i * w, x0 + .03), x1 - .03); k.wood(x - .03, y0, z - .022, x + .03, y1, z - .005, dim(color, .8), Y, .003, 1)
+    for y in (y0 + .03, (y0 + y1) / 2, y1 - .03): k.wood(x0 + .06, y - .03, z - .02, x1 - .06, y + .03, z - .005, dim(color, .8), X, .003, 1)
 def fixtures():
     # the shoe wall: slats behind, slim oak ledges with lit undersides, and stacked boxes in the base
     reset(); k = Fit(); W = 2; H = 2.05; q = rnd(6); COL = [RUST, CREAM, TEAL, MUSTARD]
@@ -102,7 +108,7 @@ def fixtures():
         for i in range(3):
             y = .1
             for j in range(3): h = .128 + .012 * q.random(); shoebox(k, .225 + b * .955 + i * .305, y, .3 + .02 * q.random(), .285, h, .4, COL[int(q.integers(4))], yaw=.05 * (q.random() - .5)); y += h + .001; 
-    slatwall(k, .05, W - .05, .6, 1.84, .1)
+    slatwall(k, .05, W - .05, .6, 1.84, .1); backing(k, .05, W - .05, .1, 2.04, .055, OAK)
     for j in range(3):
         y = .76 + j * .4; k.wood(.07, y - .022, .095, W - .07, y, .41, OAK, X, .005); k.box(.09, y - .03, .37, W - .09, y - .022, .385, hexc(0xfff3d2), 0); k.box(.07, y - .024, .409, W - .07, y + .014, .414, CHROME, .001, 1)
         for i in range(5): ticket(k, .24 + i * .38, y - .02, .414)
@@ -113,7 +119,7 @@ def fixtures():
     # hardware wall: a black frame, two rows of harness pegs, a rail for quickdraws, and helmets below
     reset(); k = Fit()
     for x in (.0, W - .05): k.box(x, 0, .3, x + .05, 2.02, .36, INKY, .005); k.box(x, 0, .06, x + .05, .05, .76, INKY, .008)
-    slatwall(k, .05, W - .05, .52, 1.9, .335); k.box(.05, .1, .3, W - .05, .52, .315, dim(BIRCH, .8), 0)
+    slatwall(k, .05, W - .05, .52, 1.9, .335); backing(k, .05, W - .05, .1, 1.9, .3, BIRCH); k.box(.05, .1, .3, W - .05, .52, .315, dim(BIRCH, .8), 0)
     k.box(.36, 1.88, .32, 1.64, 2.15, .353, RUST, .008); k.wood(.02, .1, .3, W - .02, .135, .74, OAK, X, .006); k.wood(.02, .47, .3, W - .02, .505, .7, OAK, X, .006); k.box(.02, .47, .698, W - .02, .52, .703, CHROME, .001, 1)
     for x in (.02, W - .045): k.wood(x, .13, .33, x + .025, .48, .7, OAK, Y, .003)
     for y in (1.84, 1.05):
@@ -124,7 +130,7 @@ def fixtures():
     k.finish('hardware_wall', .14, .42)
     # chalk and small things: two shelves, then pegs of chalk bags
     reset(); k = Fit(); H = 1.5
-    k.box(.05, 0, .03, W - .05, .07, .46, INKY, 0); k.wood(.02, .06, .02, W - .02, .1, .56, OAK, X, .006)
+    k.box(.05, 0, .03, W - .05, .07, .46, INKY, 0); k.wood(.02, .06, .02, W - .02, .1, .56, OAK, X, .006); backing(k, .05, W - .05, .1, H - .01, .06, OAK)
     for x in (.0, W - .05): k.wood(x, 0, .02, x + .05, H + .02, .11, WALNUT, Y, .006)
     for x in (.02, W - .05): k.plate([(-.0, 0), (.0, 0)], 0, 0, INKY) if 0 else k.wood(x, .09, .03, x + .03, .74, .4, OAK, Y, .004)
     slatwall(k, .05, W - .05, .1, H, .1)
@@ -153,7 +159,7 @@ def fixtures():
     k.finish('till', .14, .42)
     # hire shoes: a birch cubby, with the edges of the ply showing
     reset(); k = Fit(); H, N, D = 2.0, 6, .6; w = (W - .04) / N; ED = hexc(0xc99a63)
-    k.box(.04, 0, .1, W - .04, .06, D - .04, INKY, 0); k.box(.02, .05, .09, W - .02, H, .102, dim(BIRCH, .72), 0)
+    k.box(.04, 0, .1, W - .04, .06, D - .04, INKY, 0); k.box(.02, .05, .09, W - .02, H, .102, dim(BIRCH, .72), 0); backing(k, .0, W, .05, H, .084, BIRCH)
     for r_ in range(N + 1): y = .05 + r_ * (H - .075) / N; k.wood(.0, y, .09, W, y + .024, D, BIRCH, X, .002, 1); k.box(.001, y + .003, D - .001, W - .001, y + .021, D + .0015, ED, 0)
     for i in range(N + 1): x = i * (W - .024) / N; k.wood(x, .05, .09, x + .024, H, D - .004, BIRCH, Y, .002, 1); k.box(x + .003, .05, D - .005, x + .021, H, D - .0025, ED, 0)
     k.wood(-.0, H, .07, W, H + .03, D + .02, OAK, X, .008); k.box(.35, H + .03, .2, 1.65, H + .26, .235, hexc(0x24525a), .008)

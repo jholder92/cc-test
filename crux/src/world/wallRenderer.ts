@@ -18,6 +18,7 @@ import { rotYaw, surfaceLocal } from '../climbing/wallGeometry';
 import type { MatLib } from '../engine/materials';
 import { dyed, gearMetal, mould, sculpted } from './models';
 import { beam } from './timber';
+import { dressTop } from './wallTops';
 import { CELLS, farFor, lighterCopies, withFar } from './thin';
 import { GATE, gatePose, onGate } from '../climbing/belayGate';
 import type { ClimbSession } from '../sim/agentTypes';
@@ -295,6 +296,7 @@ export class WallRenderer {
     this.shadow?.addShadowCaster(sides);
     sides.parent = root;
     sides.receiveShadows = true;
+    if (!f.def.room && !f.def.landing) { const deck = dressTop(scene, f, w.id, back); if (deck) { deck.material = this.mats.get('joinery'); deck.parent = root; } }
     // ---------- corner returns: carry the plywood on to a wall standing at right angles
     for (const end of [0, W]) {
       const sg = end ? 1 : -1;

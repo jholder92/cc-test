@@ -192,7 +192,7 @@ export function entrancePoints(st: GameState) {
   const along = e.side === 0 || e.side === 2 ? { x: 1, z: 0 } : { x: 0, z: 1 };
   const cx = e.x + 0.5 + along.x * 0.5, cz = e.z + 0.5 + along.z * 0.5;
   return {
-    inside: { x: cx - n.x * 1.5, z: cz - n.z * 1.5 },
+    inside: { x: cx - n.x * 1.1, z: cz - n.z * 1.1 },
     door: { x: cx + n.x * 0.5, z: cz + n.z * 0.5 },
     outside: { x: cx + n.x * 4, z: cz + n.z * 4 },
     normal: n,

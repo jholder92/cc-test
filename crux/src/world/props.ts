@@ -211,18 +211,7 @@ export class PB {
     v.positions = p; v.indices = ix; v.normals = n; v.uvs = uv; v.applyToMesh(m);
     return this.col(m, c);
   }
-  chair(x: number, z: number, yaw: number, seatH = 0.46, c: C = STEEL, seat: C = WOOD) {
-    // simple chair facing yaw (0 = +z), positioned around (x,z)
-    const s = new PB(this.scene);
-    s.box(-0.22, seatH - 0.04, -0.22, 0.22, seatH, 0.2, seat);
-    s.box(-0.22, seatH, -0.24, 0.22, seatH + 0.42, -0.2, seat);
-    for (const [lx, lz] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.17], [0.19, 0.17]]) s.cyl(lx, lz, 0, seatH - 0.04, 0.016, c, 6);
-    for (const m of s.parts) {
-      m.rotation.y = yaw; m.position.set(x, 0, z);
-      m.bakeCurrentTransformIntoVertices();
-      this.parts.push(m);
-    }
-  }
+  chair(x: number, z: number, yaw: number) { this.model('chair', x, 0, z, { yaw }); }
   /** One slouched sack: a smooth pear with a dip pressed into the front for sitting. */
   beanbag(x: number, z: number, c: C) {
     const m = MeshBuilder.CreateLathe('p', { shape: [[0, 0], [0.36, 0.005], [0.44, 0.07], [0.465, 0.16], [0.44, 0.27], [0.385, 0.38], [0.32, 0.49], [0.245, 0.6], [0.16, 0.69], [0.07, 0.735], [0, 0.74]].map(([r, y]) => new Vector3(r, y, 0)), tessellation: 30, updatable: true, sideOrientation: Mesh.DOUBLESIDE }, this.scene);
@@ -322,22 +311,8 @@ function model(pb: PB, id: string) {
     case 'plant':
       pb.model('plant', 0.5, 0, 0.5);
       break;
-    case 'mural': {
-      pb.box(0.05, 0.3, 0.05, W - 0.05, 2.9, 0.12, [0.95, 0.9, 0.8]);
-      const cols: C[] = [[0.18, 0.3, 0.45], [0.94, 0.45, 0.2], [0.95, 0.75, 0.25], [0.2, 0.55, 0.5]];
-      for (let i = 0; i < 5; i++) {
-        const x = 0.2 + i * 0.55;
-        pb.box(x, 0.4, 0.12, x + 0.6, 0.6 + ((i * 37) % 7) * 0.28, 0.14, cols[i % 4]);
-      }
-      pb.box(0.15, 2.3, 0.12, W - 0.15, 2.45, 0.14, BLACK);
-      break;
-    }
-    case 'trophy':
-      pb.box(0.05, 0, 0.1, W - 0.05, 0.8, 0.6, WOOD_D);
-      pb.box(0.05, 0.8, 0.1, W - 0.05, 1.9, 0.6, GLASS);
-      for (let i = 0; i < 4; i++) { pb.cyl(0.35 + i * 0.43, 0.35, 0.82, 1.0 + (i % 2) * 0.12, 0.06, [0.95, 0.75, 0.25], 10, 0.09); }
-      pb.box(0.05, 1.9, 0.1, W - 0.05, 1.95, 0.6, WOOD_D);
-      break;
+    case 'mural': pb.model('mural', 0, 0, 0); break;
+    case 'trophy': pb.model('trophy', 0, 0, 0); break;
     case 'bench': {
       slatBench(pb, 0.02, W - 0.02, 0.555, 0.67, 0.45);
       // a pair of street shoes left on the shelf
@@ -347,46 +322,26 @@ function model(pb: PB, id: string) {
     case 'lockers': {
       // open cubbies with rucksacks, helmet on top
       const H = 1.16, N = 5, w = (W - 0.08) / N;
-      pb.box(0.02, 0, 0.12, W - 0.02, H, 0.15, OAK);
-      for (let k = 0; k <= 2; k++) pb.box(0.02, k * (H - 0.045) / 2, 0.14, W - 0.02, k * (H - 0.045) / 2 + 0.045, 0.72, WOOD);
-      for (let i = 0; i <= N; i++) pb.box(0.02 + i * w, 0, 0.14, 0.06 + i * w, H, 0.72, WOOD);
+      pb.model('lockers', 0, 0, 0);
       const bag: C[] = [[0.7, 0.26, 0.2], [0.22, 0.46, 0.62], [0.32, 0.56, 0.32], [0.85, 0.66, 0.2], [0.25, 0.34, 0.45], [0.82, 0.45, 0.2], [0.3, 0.6, 0.62]];
       for (let k = 0; k < 2; k++) for (let i = 0; i < N; i++) {
         if ((i + k * 3) % 7 === 5) continue;
-        const x = 0.04 + (i + 0.5) * w, y = k * (H - 0.045) / 2 + 0.045, c = bag[(i * 3 + k * 4) % 7];
-        rucksack(pb, x, y, 0.46, 0.96, c);
+        const x = 0.04 + (i + 0.5) * w, y = k * (H - 0.085) / 2 + 0.085, c = bag[(i * 3 + k * 4) % 7];
+        rucksack(pb, x, y, 0.46, 0.9, c);
       }
       pb.dyed('helmet', 0x3f80b8, 0x2b3038, W * 0.72, H, 0.42, { yaw: 0.4 }); pb.dyed('helmet', 0xe0852e, 0x2b3038, W * 0.3, H, 0.44, { yaw: -0.25 });
       pb.flat(W * 0.51, H + 0.03, 0.42, 0.24, 0.05, [0.3, 0.55, 0.5]); pb.flat(W * 0.51, H + 0.075, 0.42, 0.21, 0.05, [0.3, 0.55, 0.5]);
       break;
     }
-    case 'shower':
-      pb.box(0, 0, 0, 1, 0.04, 2, TILE);
-      pb.box(0, 0, 0, 0.05, 2.1, 1.6, TILE); pb.box(0.95, 0, 0, 1, 2.1, 1.6, TILE); pb.box(0, 0, 0, 1, 2.1, 0.05, TILE);
-      pb.box(0.05, 0.1, 1.55, 0.95, 2.0, 1.58, GLASS);
-      pb.cyl(0.5, 0.25, 1.9, 1.95, 0.1, CHROME);
-      break;
-    case 'toilet':
-      pb.box(0, 0.12, 0, 0.04, 2.0, 1.6, [0.75, 0.78, 0.8]); pb.box(0.96, 0.12, 0, 1, 2.0, 1.6, [0.75, 0.78, 0.8]);
-      pb.box(0, 0.12, 0, 1, 2.0, 0.04, TILE);
-      pb.box(0.04, 0.12, 1.56, 0.5, 2.0, 1.6, [0.68, 0.72, 0.76]); // half-open door
-      pb.cyl(0.5, 0.35, 0, 0.42, 0.2, WHITE, 16); pb.box(0.3, 0.42, 0.05, 0.7, 0.8, 0.22, WHITE);
-      break;
+    case 'shower': pb.model('shower', 0, 0, 0); break;
+    case 'toilet': pb.model('toilet', 0, 0, 0); break;
     case 'sink': pb.model('sink', 0, 0, 0); break;
     case 'fountain': pb.model('fountain', 0, 0, 0); break;
     case 'cafe_counter':
       pb.model('cafe', 0, 0, 0); pb.model('espresso', 2.0, 1.12, 1.52, { yaw: Math.PI }); pb.box(1.72, 1.2, 1.788, 2.28, 1.36, 1.8, BRAND); // working side to the barista pb.model('grinder', 1.12, 1.12, 1.5);
       for (const [x, z, a] of [[0.98, 1.74, 0.6], [2.34, 1.8, 4]]) pb.model('mug', x, 1.12, z, { yaw: a, k: 1.1 });
       break;
-    case 'vending':
-      pb.box(0.05, 0, 0.05, 0.95, 1.85, 0.75, [0.75, 0.15, 0.15]);
-      pb.box(0.12,0.6,0.75,0.7,1.75,0.77,STEEL);
-      for(let i=0;i<4;i++) pb.box(0.13,0.65+i*0.27,0.77,0.7,0.678+i*0.27,0.806,STEEL_L);
-      pb.box(0.16,0.19,0.75,0.83,0.41,0.781,BLACK);
-      pb.box(0.76,1.26,0.776,0.89,1.37,0.793,TEAL);
-      for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) pb.box(0.16 + c * 0.13, 0.68 + r * 0.27, 0.77, 0.25 + c * 0.13, 0.85 + r * 0.27, 0.795, [[0.9, 0.2, 0.2], [0.2, 0.6, 0.9], [0.95, 0.8, 0.2], [0.3, 0.8, 0.4]][(r + c) % 4] as C);
-      pb.box(0.75, 0.9, 0.75, 0.9, 1.4, 0.78, BLACK);
-      break;
+    case 'vending': pb.model('vending', 0, 0, 0); break;
     case 'table':
       pb.box(0.62, 0.68, 0.62, 1.38, 0.73, 1.38, WOOD); pb.box(0.64, 0.665, 0.64, 1.36, 0.682, 1.36, OAK); pb.cyl(1, 1, 0.02, 0.68, 0.04, STEEL, 16); pb.cyl(1, 1, 0, 0.022, 0.27, STEEL, 28); pb.cyl(1, 1, 0.022, 0.05, 0.12, STEEL, 20, 0.045); pb.cyl(1, 1, 0.64, 0.665, 0.06, STEEL, 16, 0.16);
       pb.box(0.98, 0.73, 0.76, 1.1, 0.735, 0.92, [0.93, 0.92, 0.88]); pb.box(1.0, 0.735, 0.78, 1.08, 0.737, 0.79, BRAND); pb.cyl(0.84, 1.14, 0.73, 0.736, 0.08, [0.9, 0.88, 0.84], 20);
@@ -403,16 +358,7 @@ function model(pb: PB, id: string) {
       pb.model('throw', 0.45, 0.71, 0.5, { pitch: Math.PI / 2 - 0.42, roll: 0.0, yaw: 0.35, tint: TEAL }); pb.model('throw', W - 0.5, 0.7, 0.5, { pitch: Math.PI / 2 - 0.42, yaw: -0.3, tint: [0.88, 0.68, 0.32] });
       }
       break;
-    case 'bleacher':
-      // lowest row at the front, everyone facing out
-      for (let t = 0; t < 3; t++) {
-        const f = D - 0.1 - t * 0.9, y = 0.45 * (t + 1);
-        pb.box(0, 0, f - 0.9, W, y, f, [0.3, 0.33, 0.37]); pb.box(0, y - 0.05, f - 0.02, W, y, f + 0.012, STEEL_L);
-        for (let i = 0; i < 4; i++) pb.box(0.04, y, f - 0.52 + i * 0.125, W - 0.04, y + 0.04, f - 0.41 + i * 0.125, WOOD);
-      }
-      for (const x of [0.03, W - 0.07]) pb.box(x, 1.35, 0.06, x + 0.04, 2.35, 0.1, STEEL);
-      for (const y of [1.85, 2.32]) pb.bar(0, W, y, 0.08, 0.022, STEEL_L);
-      break;
+    case 'bleacher': pb.model('stand', 0, 0, 0); break;
     case 'shop_shelf': {
       // slatted wall and lit ledges; the shoes on them are the real stock
       pb.model('shoe_wall', 0, 0, 0);
@@ -590,30 +536,18 @@ function model(pb: PB, id: string) {
       pb.box(0.35, 0.42, 0.4, 0.5, 0.75, 1.3, [0.3, 0.3, 0.32]); pb.box(1.5, 0.42, 0.4, 1.65, 0.75, 1.3, [0.3, 0.3, 0.32]);
       pb.box(0.6, 0, 1.4, 1.4, 0.3, 1.9, BLACK);
       break;
-    case 'staff_table':
-      pb.box(0.4, 0.72, 0.5, 1.6, 0.76, 1.5, WHITE); for (const [x, z] of [[0.5, 0.6], [1.5, 0.6], [0.5, 1.4], [1.5, 1.4]]) pb.cyl(x, z, 0, 0.72, 0.025, STEEL, 6);
-      pb.chair(1, 0.2, 0); pb.chair(1, 1.8, Math.PI);
-      pb.cyl(0.8, 1.0, 0.76, 0.86, 0.04, WHITE); pb.cyl(1.25, 1.1, 0.76, 0.86, 0.04, BRAND);
-      break;
-    case 'office_desk':
-      pb.box(0.1, 0.72, 0.8, 1.9, 0.76, 1.6, WOOD); pb.box(0.15, 0, 0.85, 0.2, 0.72, 1.55, STEEL); pb.box(1.8, 0, 0.85, 1.85, 0.72, 1.55, STEEL);
-      pb.box(0.7, 0.76, 1.35, 1.3, 1.15, 1.38, BLACK); pb.box(0.95, 0.76, 1.38, 1.05, 0.95, 1.45, BLACK);
-      pb.box(0.75, 0.76, 1.0, 1.2, 0.78, 1.15, [0.2, 0.2, 0.2]);
-      pb.chair(1, 0.4, 0, 0.46, BLACK, BLACK);
-      break;
-    case 'hold_rack':
-      pb.box(0.05, 0, 0.05, W - 0.05, 1.9, 0.1, STEEL);
-      for (let k = 0; k < 4; k++) {
-        const y = 0.15 + k * 0.45;
-        pb.box(0.05, y, 0.1, W - 0.05, y + 0.03, 0.62, STEEL_L);
-        for (let i = 0; i < 7; i++) pb.sphere(0.2 + i * 0.26, y + 0.1, 0.35, 0.09 + (i % 3) * 0.02, [[0.85, 0.2, 0.2], [0.2, 0.5, 0.85], [0.95, 0.8, 0.2], [0.3, 0.7, 0.35], [0.6, 0.3, 0.8], [0.95, 0.5, 0.2], [0.1, 0.1, 0.1]][(i + k) % 7] as C, 0.6, 6);
+    case 'staff_table': pb.model('staff_table', 0, 0, 0); pb.chair(1, 0.2, 0); pb.chair(1, 1.8, Math.PI); break;
+    case 'office_desk': pb.model('office_desk', 0, 0, 0); pb.chair(1, 0.4, 0); break;
+    case 'hold_rack': {
+      // sorted by shape: every crate has its own mix, with the big volumes on top
+      pb.model('hold_store', 0, 0, 0); const kinds = ['jug', 'edge', 'bean', 'pinch', 'sloper', 'pocket', 'crimp'] as const;
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) for (let n = 0; n < 8; n++) {
+        const q = j * 3 + i, layer = n < 5 ? 0 : 1, a = n * 2.4 + q; pb.model(kinds[(q + (n % 2)) % 7], 0.395 + i * 0.605 + 0.17 * Math.cos(a) * (layer ? 0.5 : 1), 0.29 + j * 0.56 + layer * 0.06, 0.375 + 0.12 * Math.sin(a) * (layer ? 0.5 : 1), { yaw: a * 1.3, pitch: -Math.PI / 2 + 0.5 * Math.sin(n * 3.1), k: 0.85, tint: CRATE[(q * 3 + n * 2) % CRATE.length] });
       }
+      pb.model('volume', 0.42, 1.83, 0.36, { pitch: -Math.PI / 2, tint: CRATE[1] }); pb.model('volume_dome', 1.05, 1.83, 0.36, { pitch: -Math.PI / 2, k: 0.8, tint: CRATE[4] }); pb.model('volume_wedge', 1.6, 1.83, 0.36, { pitch: -Math.PI / 2, yaw: 0.2, tint: CRATE[2] });
       break;
-    case 'washer':
-      pb.box(0.2, 0, 0.3, 1.8, 1.3, 1.7, STEEL_L);
-      pb.cyl(1.0, 1.7, 0.4, 0.95, 0.35, [0.3, 0.35, 0.4], 18);
-      pb.box(0.3, 1.1, 1.7, 0.8, 1.25, 1.72, BLACK);
-      break;
+    }
+    case 'washer': pb.model('hold_washer', 0, 0, 0); for (let i = 0; i < 9; i++) pb.model((['jug', 'bean', 'pinch', 'pocket'] as const)[i % 4], 1.32 + (i % 3) * 0.2, 0.83, 0.55 + Math.floor(i / 3) * 0.38, { yaw: i * 1.7, pitch: -Math.PI / 2, tint: CRATE[(i * 5) % CRATE.length] }); break;
     case 'first_aid': {
       pb.box(0.2, 0.06, 0.1, 0.8, 0.75, 0.45, WOOD_D); pb.box(0.23, 0, 0.13, 0.77, 0.06, 0.42, BLACK); pb.box(0.17, 0.75, 0.07, 0.83, 0.79, 0.48, WOOD);
       for (const x of [0.215, 0.505]) { pb.box(x, 0.08, 0.448, x + 0.28, 0.735, 0.462, WOOD); } for (const x of [0.465, 0.52]) pb.box(x, 0.38, 0.46, x + 0.014, 0.5, 0.482, STEEL);
@@ -632,13 +566,7 @@ function model(pb: PB, id: string) {
       for (const [x, a, b, z] of [[0.075, 0xe2ab42, 0x2b3038, 0.43], [W - 0.075, 0x8a4aa8, 0xf1ede4, 0.43]]) pb.dyed('rope_coil', a, b, x, 1.63, z, { yaw: Math.PI / 2, k: 1.1 });
       break;
     }
-    case 'softplay':
-      pb.box(0, 0, 0, W, 0.08, D, [0.95, 0.75, 0.25]);
-      pb.box(0.2, 0.08, 0.2, 1.2, 0.6, 1.2, [0.2, 0.55, 0.85]); pb.box(1.3, 0.08, 0.3, 2.0, 0.4, 1.0, [0.9, 0.3, 0.3]);
-      pb.box(0.3, 0.08, 1.8, 2.7, 0.3, 2.6, [0.3, 0.75, 0.4]);
-      pb.cyl(2.3, 0.6, 0.08, 1.0, 0.35, [0.9, 0.45, 0.2], 14);
-      pb.box(2.0, 0.08, 1.2, 2.8, 0.15, 1.6, [0.6, 0.3, 0.8]);
-      break;
+    case 'softplay': pb.model('softplay', 0, 0, 0); break;
     case 'gym_cat': {
       pb.cyl(0.5, 0.52, 0, 0.17, 0.33, [0.72, 0.56, 0.38], 28, 0.4); for (let i = 0; i < 4; i++) pb.flat(0.5, 0.03 + i * 0.042, 0.52, 0.68 + i * 0.035, 0.036, i % 2 ? [0.62, 0.46, 0.3] : [0.8, 0.65, 0.46]); pb.flat(0.5, 0.185, 0.52, 0.8, 0.055, [0.8, 0.65, 0.46]);
       pb.oval(0.5, 0.17, 0.52, 0.72, 0.14, 0.72, [0.62, 0.3, 0.26]);
@@ -758,6 +686,8 @@ const SIGNS: Record<string, [string, number, number, number, number, number, str
 
 /** Clear panes, as opposite corners: the cake cabinet and the guard over the pizzas. */
 const GLAZING: Record<string, [number, number, number, number, number, number][]> = {
+  vending: [[0.12, 0.6, 0.752, 0.7, 1.75, 0.757]],
+  trophy: [[0.075, 0.77, 0.606, 1.925, 1.935, 0.612]],
   cafe_counter: [[2.735, 1.155, 1.822, 3.845, 1.52, 1.828], [2.726, 1.155, 1.35, 2.732, 1.52, 1.82], [3.848, 1.155, 1.35, 3.854, 1.52, 1.82]],
   shop_counter: [[0.1, 0.53, 1.704, 1.9, 0.965, 1.71]],
   pizza_counter: [[2.09, 1.392, 1.56, 3.905, 1.4, 1.8], [2.09, 1.14, 1.936, 3.905, 1.3, 1.944]],
@@ -766,7 +696,7 @@ const GLAZING: Record<string, [number, number, number, number, number, number][]
 /** Lit faces: neon tubes and the aquarium. Drawn once, glowing, facing the front. */
 const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: number; yaw?: number; pitch?: number; also?: number; draw: (c: CanvasRenderingContext2D, W: number, H: number) => void }> = {
   // light behind the cans
-  vending: { x: 0.41, y: 1.175, z: 0.7715, w: 0.58, h: 1.15, draw(c, W, H) {
+  vending: { x: 0.412, y: 1.175, z: 0.318, w: 0.59, h: 1.15, draw(c, W, H) {
     const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#fff6df'); g.addColorStop(0.25, '#cfe3e6'); g.addColorStop(1, '#6f9099'); c.fillStyle = g; c.fillRect(0, 0, W, H);
     for (let i = 0; i < 4; i++) { const y = H * (0.02 + i * 0.235), q = c.createLinearGradient(0, y, 0, y + H * 0.1); q.addColorStop(0, '#ffffffcc'); q.addColorStop(1, '#ffffff00'); c.fillStyle = q; c.fillRect(0, y, W, H * 0.1); }
   } },
@@ -812,6 +742,7 @@ GLOWS.header = { x: 0.5, y: 1.74, z: 0.7715, w: 0.64, h: 0.24, draw(c, W, H) {
 const LABEL: Record<string, [number, number, number, number, number]> = { shop_shelf: [1, 1.94, 0.136, 1.7, 0.16], shop_harness: [1, 2.015, 0.356, 1.16, 0.22], shop_clothes: [1, 1.8, 0.17, 1.4, 0.3], shop_chalk: [1, 1.68, 0.3, 0.7, 0.26] };
 GLOWS.shop_counter = { ...GLOWS.desk, also: undefined, x: 0.63, y: 1.32, z: 1.221, w: 0.41, h: 0.25 };
 /** Props that aren't painted timber or plastic. */
+const CRATE: C[] = [[0.86, 0.36, 0.2], [0.2, 0.55, 0.6], [0.93, 0.72, 0.24], [0.42, 0.62, 0.36], [0.55, 0.38, 0.62], [0.9, 0.56, 0.62], [0.24, 0.4, 0.62], [0.92, 0.9, 0.84]];
 const SPECIAL: Record<string, { rough: number; metal: number }> = { gold_biner: { rough: 0.22, metal: 0.85 }, mirrorball: { rough: 0.16, metal: 0.8 } };
 
 interface Pop { m: InstancedMesh; t: number }

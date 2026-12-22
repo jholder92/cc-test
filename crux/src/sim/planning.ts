@@ -197,15 +197,17 @@ export function commitPlan(sim: Sim, p: Plan, label: string): Result {
   sim.rebuildLayout(); sim.routeVersion++;
   sim.sound('build', (p.rect.x0 + p.rect.x1) / 2, (p.rect.z0 + p.rect.z1) / 2);
   remember(sim, label, () => {
+    const gone: number[] = [];
     for (const id of ids) {
       const oi = st.objects.findIndex((o) => o.id === id), wi = st.walls.findIndex((w) => w.id === id);
       if (oi >= 0) st.objects.splice(oi, 1);
-      if (wi >= 0) { st.walls.splice(wi, 1); st.setterQueue = st.setterQueue.filter((q) => q !== id); for (const a of sim.agents) if (a.climb?.wallId === id) { a.climb = null; a.anim = 'idle'; } }
+      if (wi >= 0) { st.walls.splice(wi, 1); st.setterQueue = st.setterQueue.filter((q) => q !== id); gone.push(id); }
       for (const [k] of sim.reservations) if (k.startsWith(`o${id}:`)) sim.reservations.delete(k);
     }
     if (p.zones.length) st.zones.splice(0, st.zones.length, ...zones);
     if (p.parts.length) st.partitions = partitions;
     sim.expense('Construction', -p.cost);
+    sim.rebuildLayout(); for (const id of gone) sim.offWall(id);
   });
   return { ok: true };
 }

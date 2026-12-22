@@ -23,6 +23,7 @@ export function metric(st: GameState, kind: string, param?: string): number {
     case 'stars': return st.reputation;
     case 'money': return st.money;
     case 'profitableMonths': return st.stats.profitableMonths;
+    case 'profitWeeks': return st.counters.profitWeeks ?? 0;
     case 'totalVisitors': return st.stats.totalVisitors;
     case 'totalSends': return st.stats.totalSends;
     case 'routesSet': return st.stats.routesSet;
@@ -73,7 +74,7 @@ function contractOffers(sim: Sim) {
   if (offers >= 3 || (st.day % 4 !== 1 && offers > 0)) return;
   const pool = CONTRACTS.filter((d) => d.minStars <= st.reputation + 0.25 && !st.contracts.some((c) => c.defId === d.id && (c.status === 'offer' || c.status === 'active')));
   if (!pool.length) return;
-  const d = sim.rng.weighted(pool, pool.map((p) => p.weight));
+  const d = sim.rng.weighted(pool, pool.map((p) => p.weight * (st.objectives.some((o) => !o.done && o.kind === 'contracts_tag' && o.param === p.tag) ? 4 : 1)));
   const scale = clamp(0.8 + st.reputation * 0.15, 0.8, 1.6);
   const c: Contract = {
     id: st.nextId++, defId: d.id, org: d.org, title: d.title, desc: d.desc,

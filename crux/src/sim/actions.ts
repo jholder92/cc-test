@@ -2,7 +2,7 @@
 // so costs, validation and messaging are consistent.
 import { rangeOf, sponsoredBy } from './sponsors';
 import type { Sim } from './sim';
-import type { ClimbWall, PlacedObject, StaffRole, ZoneType, Staff, Prices, ClassSlot } from './types';
+import type { GameState, ClimbWall, PlacedObject, StaffRole, ZoneType, Staff, Prices, ClassSlot } from './types';
 import { OBJ_BY_ID, SHOP_ITEMS, onShelf } from '../content/objects';
 import { WALL_BY_ID, HOLD_SETS } from '../content/walls';
 import { CLASS_BY_ID, EVENT_BY_ID, GUESTS, ROLE_BY_ID } from '../content/progression';
@@ -80,7 +80,7 @@ export function removeThing(sim: Sim, id: number): Result {
     const back = refundOf(sim, o);
     sim.income('Refunds', back);
     kickUsers(sim, id);
-    remember(sim, `Removed ${OBJ_BY_ID[o.type].name}`, () => { st.objects.push(o); sim.income('Refunds', -back); });
+    remember(sim, `Removed ${OBJ_BY_ID[o.type].name}`, () => { st.objects.push(o); sim.income('Refunds', -back); }, () => canPlaceObject(st, o.type, o.x, o.z, o.rot));
     sim.rebuildLayout();
     return { ok: true };
   }
@@ -89,10 +89,9 @@ export function removeThing(sim: Sim, id: number): Result {
     st.walls.splice(st.walls.indexOf(w), 1);
     const back = refundOf(sim, w);
     sim.income('Refunds', back);
-    remember(sim, `Removed ${WALL_BY_ID[w.type].name}`, () => { st.walls.push(w); sim.income('Refunds', -back); });
+    remember(sim, `Removed ${WALL_BY_ID[w.type].name}`, () => { st.walls.push(w); sim.income('Refunds', -back); }, () => canPlaceWall(st, w.type, w.x, w.z, w.rot, w.width));
     st.setterQueue = st.setterQueue.filter((x) => x !== id);
-    for (const a of sim.agents) if (a.climb?.wallId === id) { a.climb = null; a.anim = 'idle'; }
-    sim.rebuildLayout();
+    sim.rebuildLayout(); sim.offWall(id);
     sim.routeVersion++;
     return { ok: true };
   }
@@ -110,7 +109,7 @@ export function moveThing(sim: Sim, id: number, x: number, z: number, rot: numbe
   if (o) {
     const c = canPlaceObject(st, o.type, x, z, rot, id); if (!c.ok) return c;
     const was = { x: o.x, z: o.z, rot: o.rot };
-    remember(sim, `Moved ${OBJ_BY_ID[o.type].name}`, () => { Object.assign(o, was); kickUsers(sim, id); });
+    remember(sim, `Moved ${OBJ_BY_ID[o.type].name}`, () => { Object.assign(o, was); kickUsers(sim, id); }, () => (st.objects.includes(o) ? canPlaceObject(st, o.type, was.x, was.z, was.rot, id) : fail('It’s been sold')));
     o.x = x; o.z = z; o.rot = rot;
     kickUsers(sim, id);
     sim.rebuildLayout();
@@ -120,10 +119,9 @@ export function moveThing(sim: Sim, id: number, x: number, z: number, rot: numbe
   if (w) {
     const c = canPlaceWall(st, w.type, x, z, rot, w.width, id); if (!c.ok) return c;
     const was = { x: w.x, z: w.z, rot: w.rot };
-    remember(sim, `Moved ${WALL_BY_ID[w.type].name}`, () => { Object.assign(w, was); for (const a of sim.agents) if (a.climb?.wallId === id) { a.climb = null; a.anim = 'idle'; } });
+    remember(sim, `Moved ${WALL_BY_ID[w.type].name}`, () => { Object.assign(w, was); sim.rebuildLayout(); sim.offWall(id); }, () => (st.walls.includes(w) ? canPlaceWall(st, w.type, was.x, was.z, was.rot, w.width, id) : fail('It’s been sold')));
     w.x = x; w.z = z; w.rot = rot;
-    for (const a of sim.agents) if (a.climb?.wallId === id) { a.climb = null; a.anim = 'idle'; }
-    sim.rebuildLayout();
+    sim.rebuildLayout(); sim.offWall(id);
     sim.routeVersion++;
     return { ok: true };
   }
@@ -141,7 +139,7 @@ export function resizeWall(sim: Sim, id: number, width: number): Result {
   if (delta < 0) sim.income('Refunds', wallCost(w.type, -delta) * (w.bought === st.day ? 1 : 0.4));
   w.width = width;
   setWall(st, w, st.staff.find((s) => s.role === 'setter') ?? null, new RNG(sim.rng.int(1, 1e9)));
-  sim.rebuildLayout();
+  sim.rebuildLayout(); sim.offWall(id);
   sim.routeVersion++;
   return { ok: true };
 }
@@ -162,6 +160,12 @@ export function paintZone(sim: Sim, zone: ZoneType, x0: number, z0: number, x1: 
   return n ? { ok: true } : fail('Paint inside your building');
 }
 
+/** The way in has to stay open: two metres in from the front door, all the way across it. */
+function atDoor(st: GameState, x: number, z: number, dir: 0 | 1) {
+  const e = st.lot.entrance, n = [[0, 1], [-1, 0], [0, -1], [1, 0]][e.side], cells = entranceCells(st).flatMap((c) => [0, 1, 2].map((k) => [c.x + n[0] * k, c.z + n[1] * k]));
+  const has = (cx: number, cz: number) => cells.some((c) => c[0] === cx && c[1] === cz), other = dir === 0 ? has(x, z - 1) : has(x - 1, z);
+  return has(x, z) && other;
+}
 /** Toggle a partition on a 1 m edge: none → wall → door → window → none. */
 export function cyclePartition(sim: Sim, x: number, z: number, dir: 0 | 1, mode: 'wall' | 'door' | 'window' | 'remove'): Result {
   const st = sim.st;
@@ -170,6 +174,7 @@ export function cyclePartition(sim: Sim, x: number, z: number, dir: 0 | 1, mode:
   // must be inside the building on both sides
   const a = dir === 0 ? [x, z - 1] : [x - 1, z];
   if (!isOwned(st, x, z) || !isOwned(st, a[0], a[1])) return fail('Partitions go inside the building');
+  if (atDoor(st, x, z, dir)) return fail('That would block the front door');
   if (i < 0 && [...st.walls.map((w) => wallWorldRect(w)), ...st.objects.map((o) => objWorldRect(o, OBJ_BY_ID[o.type]))].some((r) => cutsThrough({ x, z, dir }, r))) return fail('Something is in the way');
   const cost = mode === 'window' ? 160 : mode === 'door' ? 220 : 90;
   if (!sim.canAfford(cost)) return fail('Not enough money');

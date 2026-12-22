@@ -30,6 +30,7 @@ interface Strategy {
 const STRATS: Record<string, Strategy> = {
   balanced: { name: 'balanced', reserve: 12000, marketing: 120, priceMul: 1, loan: false, wallsPerPlot: 0.9 },
   frugal: { name: 'frugal', reserve: 25000, marketing: 40, priceMul: 1.05, loan: false, wallsPerPlot: 0.7 },
+  goals: { name: 'goals', reserve: 5000, marketing: 120, priceMul: 1, loan: false, wallsPerPlot: 0.9 }, // plays to the objectives, like most people do
   aggressive: { name: 'aggressive', reserve: 5000, marketing: 250, priceMul: 0.92, loan: true, wallsPerPlot: 1.1 },
 };
 
@@ -136,7 +137,8 @@ function makeZone(zone: ZoneType, w: number, d: number) {
 }
 function zoneCells(zone: ZoneType) { let n = 0; for (const z of st.zones) if (z === zone) n++; return n; }
 function count(type: string) { return st.objects.filter((o) => o.type === type).length; }
-function avail() { return st.money - strat.reserve; }
+let earmark = 0; // put by for the next goal
+function avail() { return st.money - strat.reserve - earmark; }
 let savingNow = false;
 const OPTIONAL = new Set(['plant', 'mural', 'sofa', 'fingerboard', 'pullup', 'vending', 'stretch_mat', 'table', 'shower', 'softplay', 'shop_shelf', 'shop_counter', 'office_desk', 'hold_rack']);
 function place(type: string, zone?: ZoneType[], near?: { x: number; z: number }) {
@@ -167,11 +169,53 @@ function hireRole(role: StaffRole) {
   return r.ok;
 }
 
+// ---------------------------------------------------------------- playing to the goals
+const ROPED = ['toprope', 'lead', 'autobelay'];
+const FOR_DISC: Record<string, string[]> = { boulder: ['b_vertical', 'b_overhang', 'b_slab'], toprope: ['r_vertical'], autobelay: ['r_auto'], lead: ['l_lead'], kids: ['k_kids'], training: ['t_spray', 't_campus'] };
+function buildFor(types: string[]) {
+  for (const t of types) {
+    if (tooTall(st, t)) { const r = nextRoof(st); if (r) { earmark = r.cost; if (st.money > r.cost + 3000 && raiseRoof(sim).ok) { log(`roof ${r.to} (goal)`); lastWallFail = -99; earmark = 0; } return true; } continue; }
+    if (!A.unlockedWall(sim, t).ok) {
+      const c = COURSES.find((x) => x.gives.includes(WALL_BY_ID[t].unlock ?? '')); if (!c || st.grade < c.grade) continue;
+      if (st.staff.some((x) => x.course)) return true;
+      if (!staffCount(c.role[0])) hireRole(c.role[0]);
+      const pre = c.after ? COURSES.find((x) => x.id === c.after)! : null, go = pre && courseBlock(sim, pre) === null ? pre : c;
+      const who = candidates(st, go)[0]; if (!courseBlock(sim, go) && who && st.money > courseCost(sim, go) + 2000 && sendOnCourse(sim, go.id, who.id).ok) log(`course ${go.id} (goal)`);
+      return true;
+    }
+    const d = WALL_BY_ID[t], width = Math.min(d.maxW, Math.max(d.minW, d.defW)), cost = A.wallCost(t, width);
+    if (st.money < cost + 2500) { earmark = cost; return true; }
+    const p = findWallSpot(t, width) ?? (d.minW < width ? findWallSpot(t, d.minW) : null);
+    if (!p) { const n = A.nextPlot(sim); if (n !== null) { const pw = plotsW(st); if (st.money > st.lot.plotCost[n] + 4000) A.buyPlot(sim, n % pw, Math.floor(n / pw)); else earmark = st.lot.plotCost[n]; } continue; }
+    if (A.buildWall(sim, t, p.x, p.z, p.rot, width, '#8b9096').ok) { log(`built wall ${t} (goal)`); return true; }
+  }
+  return false;
+}
+function pursue(kind: string, target: number, param?: string) {
+  if (metric(st, kind, param) >= target) return;
+  if (kind === 'walls_roped') buildFor(['r_vertical', 'r_auto', 'l_lead']);
+  else if (kind === 'walls_disc') buildFor(FOR_DISC[param!] ?? []);
+  else if (kind === 'disciplines') { const have = new Set(st.walls.map((w) => WALL_BY_ID[w.type].discipline as string)); for (const k of ['boulder', 'toprope', 'autobelay', 'lead', 'training', 'kids']) if (!have.has(k) && buildFor(FOR_DISC[k])) break; }
+  else if (kind === 'routes_band') {
+    const i = ['beginner', 'novice', 'intermediate', 'advanced', 'elite'].indexOf(param!); st.settingPolicy.gradeMix = [0, 1, 2, 3, 4].map((k) => (k === i ? 3 : param === 'elite' ? 0.7 : 1));
+    if (param === 'elite') { const c = COURSES.find((x) => x.id === 'c_grade')!, who = candidates(st, c)[0]; if (!courseBlock(sim, c) && who && st.money > courseCost(sim, c) + 2000) sendOnCourse(sim, 'c_grade', who.id); }
+    if (st.setterQueue.length < 1) { const w = st.walls.filter((x) => param !== 'elite' || WALL_BY_ID[x.type].gradeRange[1] >= 13).sort((a, b) => Math.min(...a.routes.map((r) => r.setDay)) - Math.min(...b.routes.map((r) => r.setDay)))[0]; if (w && Math.min(...w.routes.map((r) => r.setDay)) < st.day - 3) A.queueReset(sim, w.id); }
+  } else if (kind === 'objects') while (count(param!) < target && place(param!));
+  else if (kind === 'staff_role' && !staffCount(param as StaffRole)) hireRole(param as StaffRole);
+  else if (kind === 'event' && param === 'bloc_regional') { if (!st.walls.some((w) => w.type === 'b_comp')) buildFor(['b_comp']); }
+  else if (kind === 'event' && param === 'lead_national') { if (!st.walls.some((w) => w.type === 'l_comp')) buildFor(['l_comp']); }
+}
+function goals() {
+  earmark = 0;
+  for (const o of st.objectives) if (!o.done) { if (o.kind === 'grade') { for (const c of gradeChecks(st)) if (!c.ok) pursue(c.kind, c.target, c.param); } else pursue(o.kind, o.target, o.param); if (earmark) break; }
+}
+
 // ---------------------------------------------------------------- daily decisions
 let wallIdx = 0, lastWallFail = -99;
 function decide() {
   // a player who wants ropes saves for the roof before filling the floor
-  const roofGoal = scen === 'local' && !!nextRoof(st);
+  const roofGoal = strat.name !== 'goals' && scen === 'local' && !!nextRoof(st);
+  if (strat.name === 'goals') goals();
   const occ = Math.max(...peakWeek, 1);
   const members = activeMembers(st);
   const dailyCost = Object.values(dailyCosts(sim)).reduce((a, b) => a + b, 0);
@@ -320,10 +364,11 @@ const doneDay: Record<string, number> = {};
 let lastDay = -1;
 const climbTally: Record<string, number> = {}; const seenAg = new Set<number>(); const grp = { solo: 0, grouped: 0, withCert: 0, kids: 0 };
 const dbgTasks = new Map<string, number>(); const dbgDone = new Set<number>();
-while (st.day < DAYS) {
+const track: string[] = [];
+while (st.day < DAYS && !(strat.name === 'goals' && st.objectives.length && st.objectives.every((o) => o.done))) {
   if (st.day !== lastDay) {
     if (lastDay >= 0) { peakWeek.push(peakToday); if (peakWeek.length > 7) peakWeek.shift(); }
-    peakToday = 0; lastDay = st.day;
+    peakToday = 0; lastDay = st.day; if (st.day % 5 === 0) track.push(`${st.day}:${activeMembers(st)}m ${Math.round(st.money / 1000)}k ${st.reputation.toFixed(1)}*`);
     decide();
     for (const o of st.objectives) if (o.done && doneDay[o.id] === undefined) { doneDay[o.id] = st.day; log(`OBJECTIVE ★${o.star} ${o.label}`); }
     if (st.day % 28 === 0) console.error(`d${st.day} g${st.grade} h=${st.lot.height} [${gradeChecks(st).filter((c) => !c.ok).map((c) => c.label + ' ' + c.v.toFixed(1)).join('; ')}] money=${Math.round(st.money)} loan=${st.loan} members=${activeMembers(st)} rep=${st.reputation.toFixed(2)} walls=${st.walls.length} staff=${st.staff.length} peak=${Math.max(...peakWeek, 0)} plots=${st.lot.owned.filter(Boolean).length}`);
@@ -345,6 +390,7 @@ for (const o of st.objectives) if (o.done && doneDay[o.id] === undefined) doneDa
 const res = {
   scen, strat: strat.name, seed, days: st.day, secs: Math.round((Date.now() - t0) / 1000),
   objectives: st.objectives.map((o) => ({ star: o.star, label: o.label, day: doneDay[o.id] ?? null, value: +metric(st, o.kind, o.param).toFixed(2), target: o.target })),
+  track,
   stars: st.objectives.filter((o) => o.done).length,
   roles: Object.fromEntries(['reception', 'setter', 'cleaner', 'maintenance', 'instructor', 'cafe', 'retail', 'coach', 'manager'].map((r) => [r, st.staff.filter((s) => s.role === r).length + '@' + Math.round(st.staff.filter((s) => s.role === r).reduce((a, s) => a + s.salary, 0) / Math.max(1, staffCount(r as StaffRole)))])),
   wallFails: failedBuild, quits, staffRoom: count('staff_table'),

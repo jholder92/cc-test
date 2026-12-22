@@ -195,7 +195,7 @@ export const WALL_TYPES: WallTypeDef[] = [
   {
     id: 'l_comp', name: 'Competition Lead Wall', discipline: 'lead', group: 'Roped',
     relief: { tile: 2.6, rows: [0, 3, 8, 12, 15.5], h: [[0, 0], [0.25, 0], [0, 0.6], [0.5, 0], [0, 0.3]] },
-    profile: [v(3, 0), v(5, 12), v(4, 30), v(3.5, 12)], minW: 8, maxW: 18, defW: 10, fallZone: 4, costPerM: 11500, upkeepPerM: 9, laneWidth: 2.6,
+    profile: [v(3, 0), v(5, 12), v(4, 30), v(3.5, 12)], minW: 8, maxW: 18, defW: 10, fallZone: 4, costPerM: 7200, upkeepPerM: 9, laneWidth: 2.6,
     appeal: 1.8, gradeRange: [3.5, 17], unlock: 'r_complead', stars: 3, style: 'free', comp: true,
     desc: 'A 15 m championship wall. Required to host lead competitions and national events.',
   },
