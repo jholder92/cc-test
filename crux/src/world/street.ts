@@ -16,7 +16,7 @@ type P3 = [number, number, number];
 export interface Plot { x0: number; x1: number; z0: number; z1: number; /** way in, along x, on the +z side */ gate: number; /** the raised slab */ slab: { x0: number; x1: number; z0: number; z1: number }; door: { x: number; z: number } }
 
 Effect.ShadersStore.lampPoolVertexShader = `precision highp float; attribute vec3 position; attribute vec2 uv; uniform mat4 world, viewProjection; varying vec2 vUV; void main() { vUV = uv * 2. - 1.; gl_Position = viewProjection * world * vec4(position, 1.); }`;
-Effect.ShadersStore.lampPoolFragmentShader = `precision highp float; varying vec2 vUV; uniform float level; void main() { float q = min(dot(vUV, vUV), 1.), e = (1. - q) * (1. - q) / (1. + 4. * q); gl_FragColor = vec4(level * 2.3 * e * vec3(.15, .093, .045), 1.); }`;
+Effect.ShadersStore.lampPoolFragmentShader = `precision highp float; varying vec2 vUV; uniform float level; void main() { float q = min(dot(vUV, vUV), 1.), e = (1. - q) * (1. - q) / (1. + 4. * q); gl_FragColor = vec4(level * 1.7 * e * e * vec3(.2, .15, .098), 1.); }`;
 
 const PAVE = 2.3, ROAD = 6.8, FAR_PAVE = 2.5, K = 0.13;
 const CREAM: P3 = [0.86, 0.83, 0.76], BRICKS: P3[] = [[1, 0.86, 0.78], [0.86, 0.72, 0.66], [1.1, 1.02, 0.9], [0.78, 0.66, 0.62], [1.02, 0.8, 0.68]];

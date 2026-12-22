@@ -472,7 +472,12 @@ float gymStrand = 0.5;
   finalDiffuse += giE * surfaceAlbedo;
   // ---- what the surface mirrors
   vec3 giV = normalize(vEyePosition.xyz - vPositionW);
-  vec3 giRf = reflect(-giV, giN);
+  vec3 giM = giN;
+#ifdef NORMAL
+  // sealed and worn-smooth surfaces mirror from the skin on top, not from every pit in the grain
+  if (giFinish.y > 0.0) { vec3 giG = normalize(vNormalW); giG *= sign(dot(giG, giN) + 1e-5); giM = normalize(mix(giG, giN, 0.22)); }
+#endif
+  vec3 giRf = reflect(-giV, giM);
   float giNV = clamp(dot(giN, giV), 0.0, 1.0);
   vec3 giS = max(vec3(0.0), vec3(r0.w, g0.w, b0.w) + vec3(dot(r0.xyz, giRf), dot(g0.xyz, giRf), dot(b0.xyz, giRf))) * giTint.rgb;
   giS = mix(giS, mix(giDown.rgb, giUp.rgb, smoothstep(-0.2, 0.6, giRf.y)), giFar);

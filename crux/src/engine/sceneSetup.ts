@@ -69,6 +69,8 @@ export interface SceneRig {
   fitShadows(cameraDistance: number): void;
   setQuality(q: 'low' | 'medium' | 'high', camera: Camera): void;
   setTimeOfDay(minute: number): void;
+  /** Drop the traced lamp shadows and reflections to win back speed. False if there was nothing to drop. */
+  lighten(camera: Camera): boolean;
   /** overcast 0..1; eases across so the light never jumps */
   grey: number;
 }
@@ -159,7 +161,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
   bias(35 / 2048);
 
   let occlusion: SSAO2RenderingPipeline | undefined;
-  let last: PostProcess[] = [];
+  let last: PostProcess[] = [], traced: PostProcess[] = [];
   const rig: SceneRig = {
     scene,
     sun,
@@ -193,9 +195,15 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       if (Math.abs(g.shadowMaxZ - want) > want * 0.06) g.shadowMaxZ = want;
       bias(want / 6 / shadow.mapSize);
     },
+    lighten(camera) {
+      if (!traced.length) return false;
+      for (const p of traced) p.dispose(camera);
+      last = last.filter((p) => !traced.includes(p)); traced = [];
+      return true;
+    },
     setQuality(q, camera) {
       for (const p of last) p.dispose(camera);
-      last = [];
+      last = []; traced = [];
       rig.pipeline?.dispose();
       occlusion?.dispose(true);
       occlusion = undefined;
@@ -218,7 +226,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
         occlusion.expensiveBlur = high;
         occlusion.textureSamples = high ? 4 : 1;
       }
-      const traced = occlusion && caps.halfFloatTargets && !engine.isWebGPU ? bounceLight(scene, camera, high) : [];
+      traced = occlusion && caps.halfFloatTargets && !engine.isWebGPU ? bounceLight(scene, camera, high) : [];
       const p = new DefaultRenderingPipeline('Daylight', caps.halfFloatTargets, scene, [camera]);
       p.samples = low ? 1 : Math.max(1, Math.min(4, caps.msaa));
       p.fxaaEnabled = true;
@@ -264,7 +272,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
         const lamp = 0.34 + Math.max(0.18 * golden, 0.24 * grey * (1 - night)) + 0.36 * night;
         gi.setLamps([lamp, lamp * 0.83, lamp * 0.6]);
         room.lamps = Math.min(1, lamp / 0.68); room.wet = ground.wet * (1 - ground.snow);
-        const up = L(new Color3(0.72, 0.77, 0.86), new Color3(0.58, 0.58, 0.66), new Color3(0.13, 0.16, 0.26));
+        const up = L(new Color3(0.72, 0.77, 0.86), new Color3(0.58, 0.58, 0.66), new Color3(0.17, 0.205, 0.32));
         const down = L(new Color3(0.36, 0.36, 0.36), new Color3(0.36, 0.31, 0.27), new Color3(0.09, 0.09, 0.11));
         gi.setOpenAir([up.r, up.g, up.b], [down.r, down.g, down.b]);
         hemi.intensity = 0; bounce.intensity = 0;

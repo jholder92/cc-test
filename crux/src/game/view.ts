@@ -176,7 +176,8 @@ export class GameView {
     const fps = this.engine.getFps(), base = this.rig.baseScale, now = this.engine.getHardwareScalingLevel();
     this.slow = document.hidden || fps > 32 ? 0 : fps < 26 ? this.slow + dt : this.slow;
     this.quick = !document.hidden && fps > 52 && now > base + 0.01 ? this.quick + dt : 0;
-    if (this.slow > 4 && now < base * 1.3 - 0.01) { this.slow = 0; this.engine.setHardwareScalingLevel(Math.min(base * 1.3, now * 1.1)); }
+    if (this.slow > 4 && this.rig.lighten(this.cam.cam)) this.slow = 0;
+    else if (this.slow > 4 && now < base * 1.3 - 0.01) { this.slow = 0; this.engine.setHardwareScalingLevel(Math.min(base * 1.3, now * 1.1)); }
     else if (this.quick > 12 && this.retries > 0) { this.quick = 0; this.retries--; this.engine.setHardwareScalingLevel(Math.max(base, now / 1.1)); }
   }
 
