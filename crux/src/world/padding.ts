@@ -82,11 +82,12 @@ export class Cushion {
   }
 }
 
-export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow?: ShadowGenerator, freeL = true, freeR = true) {
-  const w = f.pl.w,
+export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow?: ShadowGenerator, freeL = true, freeR = true, span: [number, number] = [0, f.pl.w]) {
+  // only the stretch of mat that isn't shared with the wall round the corner
+  const w = span[1] - span[0],
     d = f.pl.d - f.baseZ,
     h = f.matH;
-  const origin = wallLocalToWorld(f, w, 0, 0);
+  const origin = wallLocalToWorld(f, span[1], 0, 0);
   const frame = new TransformNode('padding', root.getScene());
   frame.parent = root;
   frame.position.set(origin.x, 0, origin.z);

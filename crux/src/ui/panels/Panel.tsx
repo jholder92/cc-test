@@ -14,6 +14,7 @@ import { StaffPanel, PeoplePanel, RoutesPanel, ProgrammePanel } from './Manage';
 import { ContractsPanel } from './Progress';
 import { GrowPanel, MoveOnCard } from './Grow';
 import { tooLow } from '../../sim/growth';
+import { WallSteps } from '../BuildDrawer';
 import { TownPanel } from './Town';
 import { SettingsBody } from './SettingsPanel';
 
@@ -176,6 +177,7 @@ function GoalsPanel({ ctx }: { ctx: Ctx }) {
         <div key={o.id} className="col" style={{ gap: 3 }}>
           <div className="row"><span className="stars" style={{ minWidth: 70 }}>{'★'.repeat(o.star)}</span><span className={o.done ? 'good' : ''}>{o.done ? '✓ ' : ''}{o.label}</span><span className="spacer" /><span className="dim">{o.kind === 'stars' ? metric(st, o.kind).toFixed(2) : Math.floor(metric(st, o.kind, o.param))} / {o.target}</span></div>
           <div className="bar"><i style={{ width: `${(o.done ? 1 : prog(o.kind, o.target, o.param)) * 100}%`, background: o.done ? 'var(--good)' : 'var(--accent)' }} /></div>
+          {!o.done && o.kind === 'walls_roped' && <WallSteps ctx={ctx} id="r_vertical" />}
         </div>
       ))}
     </div>}

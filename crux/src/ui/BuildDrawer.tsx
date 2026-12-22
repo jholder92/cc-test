@@ -9,6 +9,7 @@ import { OBJECTS, ZONES, type ObjCategory } from '../content/objects';
 import { WALL_TYPES, WALL_PALETTES, type WallTypeDef } from '../content/walls';
 import { howToGet } from '../content/growth';
 import { tooTall } from '../sim/layout';
+import { wallSteps } from '../sim/growth';
 import * as A from '../sim/actions';
 import { money } from './common';
 import { gradeLabel } from '../climbing/grades';
@@ -42,6 +43,12 @@ function MiniPlan({ b }: { b: Blueprint }) {
 const bpCost = (sim: Ctx['sim'], b: Blueprint) => b.objs.reduce((s, o) => s + (OBJ_BY_ID[o.t]?.cost ?? 0), 0) + b.walls.reduce((s, w) => s + (WALL_BY_ID[w.t] ? A.wallCost(w.t, w.w) : 0), 0) + b.zones.reduce((s, z) => s + (z.x1 - z.x0) * (z.z1 - z.z0) * 12, 0) + (sim ? 0 : 0);
 const bpNeeds = (sim: Ctx['sim'], b: Blueprint) => [...new Set([...[...b.objs.map((o) => OBJ_BY_ID[o.t]?.unlock), ...b.walls.map((w) => WALL_BY_ID[w.t]?.unlock)].filter((r): r is string => !!r && !sim.has(r)).map(howToGet), ...b.walls.map((w) => tooTall(sim.st, w.t)).filter((r): r is string => !!r)])];
 
+/** What to do before this wall can go up, each with a way straight to it. */
+export function WallSteps({ ctx, id }: { ctx: Ctx; id: string }) {
+  const steps = wallSteps(ctx.sim, id); if (!steps.length) return null;
+  return <div className="wallsteps">{steps.map((s) => <div key={s.text} className="row"><span>{s.text}</span><span className="spacer" />{s.tab && <span role="button" tabIndex={0} className="btn small" onClick={(e) => { e.stopPropagation(); ctx.openPanel('grow', s.tab); }}>Show me</span>}</div>)}</div>;
+}
+
 export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 'build' | 'walls' | 'zones'; close: () => void; initialCat?: string }) {
   const { sim } = ctx;
   const [cat, setCat] = useState<string>(initialCat ?? (mode === 'walls' ? 'Bouldering' : 'Climbing'));
@@ -74,8 +81,8 @@ export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 
                 <span className="tag">{gradeLabel(w.gradeRange[0], w.discipline)}–{gradeLabel(w.gradeRange[1], w.discipline)}</span>
                 <span className="tag">{w.minW}–{w.maxW} m wide</span>
                 <span className="tag">£{w.costPerM.toLocaleString()}/m</span>
-                {!u.ok && <span className="tag bad">{u.reason}</span>}
               </div>
+              {!u.ok && <WallSteps ctx={ctx} id={w.id} />}
               {on && <div className="row" style={{ marginTop: 6 }} onClick={(e) => e.stopPropagation()}>
                 <span className="muted">Width</span>
                 <input type="range" min={w.minW} max={w.maxW} value={t.width} onChange={(e) => ctx.setTool({ ...t, width: +e.target.value })} />

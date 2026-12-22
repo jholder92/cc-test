@@ -5,7 +5,7 @@ import type { GameState, PlacedObject, ClimbWall, ZoneType } from './types';
 import { OBJ_BY_ID, type ObjDef, type UseSpot } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { localToWorldXZ, profileExtents, rotYaw, worldSize } from '../climbing/wallGeometry';
-import { wallFootprint, wallFrame, wallBase } from '../climbing/wallFrame';
+import { matHeightFor, wallFootprint, wallFrame, wallBase } from '../climbing/wallFrame';
 import { headroom } from '../climbing/clearance';
 import { PROP_SIZE, standing } from './dressing';
 import { NavGrid } from './nav';
@@ -38,6 +38,34 @@ export function wallWorldRect(w: { x: number; z: number; rot: number; type: stri
   return { x0: w.x, z0: w.z, x1: w.x + ws.w, z1: w.z + ws.d };
 }
 
+type WallAt = { x: number; z: number; rot: number; type: string; width: number };
+/** Just the padding in front of a wall, in world metres. */
+function matRect(w: WallAt): Rect {
+  const fp = wallFootprint(w.type, w.width), pl = { x: w.x, z: w.z, rot: w.rot, w: w.width, d: fp.d };
+  const a = localToWorldXZ(pl, 0, Math.ceil(fp.baseZ)), b = localToWorldXZ(pl, w.width, fp.d);
+  return { x0: Math.min(a.x, b.x), z0: Math.min(a.z, b.z), x1: Math.max(a.x, b.x), z1: Math.max(a.z, b.z) };
+}
+/** Two bouldering walls that meet in a corner may share the mat between them. Returns the shared part. */
+export function sharedMat(a: WallAt, b: WallAt): Rect | null {
+  const plain = (w: WallAt) => { const d = WALL_BY_ID[w.type]; return d.discipline === 'boulder' && !d.landing && !d.room; };
+  if (!((a.rot ^ b.rot) & 1) || !plain(a) || !plain(b) || matHeightFor(WALL_BY_ID[a.type]) !== matHeightFor(WALL_BY_ID[b.type])) return null;
+  const meet = (p: Rect, q: Rect): Rect => ({ x0: Math.max(p.x0, q.x0), z0: Math.max(p.z0, q.z0), x1: Math.min(p.x1, q.x1), z1: Math.min(p.z1, q.z1) });
+  const all = meet(wallWorldRect(a), wallWorldRect(b)), m = meet(matRect(a), matRect(b));
+  if (all.x1 <= all.x0 || all.z1 <= all.z0) return null;
+  // nothing but padding may overlap, and the shared part reaches right across at least one of the mats
+  if (m.x0 !== all.x0 || m.z0 !== all.z0 || m.x1 !== all.x1 || m.z1 !== all.z1) return null;
+  return matCut(a, all) || matCut(b, all) ? all : null;
+}
+/** Which stretch of a wall's own mat a shared part replaces, measured along the wall. Null unless it runs the full depth at one end. */
+export function matCut(w: WallAt, r: Rect): [number, number] | null {
+  const m = matRect(w), alongX = !(w.rot & 1);
+  if (alongX ? r.z0 > m.z0 || r.z1 < m.z1 : r.x0 > m.x0 || r.x1 < m.x1) return null;
+  const lo = alongX ? r.x0 - w.x : r.z0 - w.z, hi = alongX ? r.x1 - w.x : r.z1 - w.z;
+  if (lo > 0 && hi < w.width) return null;
+  const flip = (w.rot & 3) >= 2; // turned round, the wall counts from its far end
+  return flip ? [w.width - hi, w.width - lo] : [lo, hi];
+}
+
 export interface SpotW { x: number; z: number; yaw: number; h: number; kind: UseSpot['kind']; y?: number }
 export function spotWorld(o: PlacedObject, i: number): SpotW {
   const def = OBJ_BY_ID[o.type];
@@ -66,10 +94,10 @@ const wallTop = (type: string) => profileExtents(WALL_BY_ID[type].profile).heigh
 
 export interface PlaceCheck { ok: boolean; reason?: string }
 
-function rectFree(st: GameState, occ: Int32Array, r: { x0: number; z0: number; x1: number; z1: number }): PlaceCheck {
+function rectFree(st: GameState, occ: Int32Array, r: { x0: number; z0: number; x1: number; z1: number }, share?: Set<number>): PlaceCheck {
   for (let z = r.z0; z < r.z1; z++) for (let x = r.x0; x < r.x1; x++) {
     if (!isOwned(st, x, z)) return { ok: false, reason: 'Outside your building — buy more land' };
-    if (occ[z * st.lot.w + x]) return { ok: false, reason: 'Space is occupied' };
+    const id = occ[z * st.lot.w + x]; if (id && !share?.has(id)) return { ok: false, reason: 'Space is occupied' };
   }
   // keep the entrance clear
   const e = entranceCells(st);
@@ -131,7 +159,8 @@ export function canPlaceWall(st: GameState, type: string, x: number, z: number, 
   if (width < def.minW || width > def.maxW) return { ok: false, reason: `Width must be ${def.minW}–${def.maxW} m` };
   const r = wallWorldRect({ x, z, rot, type, width });
   const occ = buildOccupancy(st, ignoreId);
-  const c = rectFree(st, occ, r);
+  const share = new Set(st.walls.filter((o) => o.id !== ignoreId && sharedMat({ x, z, rot, type, width }, o)).map((o) => o.id));
+  const c = rectFree(st, occ, r, share);
   if (!c.ok) return c;
   const cut = roomWall(st, r); if (!cut.ok) return cut;
   // a strip in front of the fall zone must be reachable
@@ -140,7 +169,8 @@ export function canPlaceWall(st: GameState, type: string, x: number, z: number, 
   const fp = wallFootprint(type, width);
   for (let i = 0; i < width; i++) {
     const p = localToWorldXZ({ x, z, rot, w: width, d: fp.d }, i + 0.5, fp.d + 0.5);
-    if (isOwned(st, p.x, p.z) && !occ[Math.floor(p.z) * st.lot.w + Math.floor(p.x)]) reachable++;
+    const id = isOwned(st, p.x, p.z) ? occ[Math.floor(p.z) * st.lot.w + Math.floor(p.x)] : -1;
+    if (!id || share.has(id)) reachable++;
   }
   if (def.landing || def.room) {
     const p = localToWorldXZ({ x, z, rot, w: width, d: fp.d }, width - 0.5, fp.d + 0.5);

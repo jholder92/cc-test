@@ -465,3 +465,6 @@ button.polaroid:hover { translate: 0 -3px; }
 
 .card.moveon { border-color: var(--accent); }
 .moveon-go { width: 100%; margin: 4px 0 6px; }
+.wallsteps { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; padding: 7px 9px; border-radius: 8px; background: rgba(255,190,90,.12); font-size: 12px; line-height: 1.35; }
+.item.locked .wallsteps { opacity: 1; }
+.wallsteps .btn { flex: none; }

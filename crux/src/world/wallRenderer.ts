@@ -9,7 +9,7 @@ import { Contact } from '../engine/contact';
 // instances, coloured per route).
 import { Color3, DynamicTexture, PBRMaterial, Matrix, Mesh, MeshBuilder, Quaternion, Scene, StandardMaterial, TransformNode, Vector3, Vector4, VertexData, type ShadowGenerator } from '@babylonjs/core';
 import { V3, RNG, easeOutBack } from '../util/math';
-import { wallWorldRect } from '../sim/layout';
+import { matCut, sharedMat, wallWorldRect } from '../sim/layout';
 import { HOLD_COLORS, HOLD_SHAPES, type HoldShape } from '../content/walls';
 import type { ClimbWall } from '../sim/types';
 import { wallFrame, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
@@ -365,7 +365,14 @@ export class WallRenderer {
         const q = wallLocalToWorld(f, u, 0, padFront - 0.5, new V3());
         return !this.all.some((o) => { if (o === w) return false; const r = wallWorldRect(o); return q.x > r.x0 - 0.1 && q.x < r.x1 + 0.1 && q.z > r.z0 - 0.1 && q.z < r.z1 + 0.1; });
       };
-      matField(f, root, this.mats, this.shadow, free(W + 0.4), free(-0.4));
+      // two walls meeting in a corner: one lays the whole corner, the other stops at its edge
+      const span: [number, number] = [0, W];
+      for (const o of this.all) {
+        const r = o === w ? null : sharedMat(w, o), mine = r && matCut(w, r); if (!r || !mine) continue;
+        if (matCut(o, r) && w.id < o.id) continue;
+        if (mine[0] <= 0) span[0] = Math.max(span[0], mine[1]); else span[1] = Math.min(span[1], mine[0]);
+      }
+      if (span[1] - span[0] > 0.2) matField(f, root, this.mats, this.shadow, free(W + 0.4) && span[1] === W, free(-0.4) && span[0] === 0, span);
     } else if (!f.def.autoBelay) {
       const rub = MeshBuilder.CreateBox('rub' + w.id, { width: W, height: 0.03, depth: padFront }, scene);
       const c = wallLocalToWorld(f, W / 2, 0.015, padFront / 2, new V3());

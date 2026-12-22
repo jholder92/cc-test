@@ -1,13 +1,13 @@
 // The gym growing up: grade inspections, staff courses, improvements and the roof.
 import type { Sim } from './sim';
 import type { GameState, Staff } from './types';
-import { COURSE_BY_ID, GYM_GRADES, IMP_BY_ID, gradeGives, type Course } from '../content/growth';
+import { COURSES, COURSE_BY_ID, GYM_GRADES, IMP_BY_ID, gradeGives, howToGet, type Course } from '../content/growth';
 import { SCENARIOS, SCENARIO_BY_ID } from '../content/progression';
 import { OBJ_BY_ID } from '../content/objects';
 import { metric } from './progress';
 import type { Result } from './actions';
 import { wallNeeds } from './layout';
-import { WALL_TYPES } from '../content/walls';
+import { WALL_BY_ID, WALL_TYPES } from '../content/walls';
 
 const no = (reason: string): Result => ({ ok: false, reason });
 const gain = (st: GameState, ids: string[]) => { for (const id of ids) if (!st.unlocks.includes(id)) st.unlocks.push(id); };
@@ -134,6 +134,22 @@ export function tooLow(st: GameState, kind: string, param?: string) {
   if (!kinds) return false;
   const top = Math.max(h, ...(SCENARIO_BY_ID[st.scenarioId]?.roof ?? []).map((r) => r.to));
   return Math.min(...WALL_TYPES.filter((w) => kinds.includes(w.discipline)).map((w) => wallNeeds(w.id))) > top;
+}
+/** What stands between you and a wall, in order, and the Grow tab that sorts each one out. */
+export function wallSteps(sim: Sim, id: string): { text: string; tab?: 'grade' | 'courses' | 'improve' | 'building' }[] {
+  const st = sim.st, d = WALL_BY_ID[id], h = st.lot.height, need = wallNeeds(id), out: ReturnType<typeof wallSteps> = [];
+  if (h !== undefined && need > h + 1e-6) {
+    const roofs = (SCENARIO_BY_ID[st.scenarioId]?.roof ?? []).filter((r) => r.to > h + 0.01), to = roofs.find((r) => r.to >= need - 1e-6);
+    if (!to) return [{ text: `Needs ${need} m of height, and the roof here ${roofs.length ? 'only goes' : 'can’t go'} ${roofs.length ? `up to ${roofs[roofs.length - 1].to} m` : 'any higher'}. One for a later gym.` }];
+    out.push({ text: `Raise the roof to ${to.to} m · £${roofs.filter((r) => r.to <= to.to).reduce((s, r) => s + r.cost, 0).toLocaleString()}`, tab: 'building' });
+  }
+  if (d.unlock && !sim.has(d.unlock)) {
+    const c = COURSES.find((x) => x.gives.includes(d.unlock!)), away = c && onCourse(st, c.id);
+    if (away) out.push({ text: `${away.name} is away on the course for this` });
+    else if (c) out.push({ text: `Send your ${c.role[0]} on a course: ${c.name}`, tab: 'courses' });
+    else out.push({ text: howToGet(d.unlock), tab: GYM_GRADES.some((g) => g.gives.includes(d.unlock!)) ? 'grade' : IMP_BY_ID[d.unlock] ? 'improve' : undefined });
+  }
+  return out;
 }
 /** This gym has given you what it can: time to think about a bigger one. */
 export function moveOn(st: GameState) {
