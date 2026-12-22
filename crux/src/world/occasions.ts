@@ -8,6 +8,7 @@ import type { Agent } from '../sim/agentTypes';
 import { entrancePoints } from '../sim/layout';
 import { friendAgent, panAt } from '../sim/friends';
 import { town } from '../sim/town';
+import { gearMetal } from './models';
 import { clamp } from '../util/math';
 
 const WOOL: C = [0.95, 0.92, 0.85], WOOL2: C = [0.89, 0.85, 0.77], FACE: C = [0.97, 0.94, 0.9], EAR: C = [0.93, 0.66, 0.62], INK: C = [0.07, 0.06, 0.07], HOOF: C = [0.2, 0.17, 0.16], MARK: C = [0.86, 0.22, 0.36];
@@ -19,16 +20,16 @@ export const maker = (scene: Scene, mats: MatLib, shadow?: ShadowGenerator) => (
 export const hoop = (pb: PB, x: number, y: number, z: number, r: number, w: number, c: C, n = 36) => { for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1.08) / n) * 6.2832; pb.strut(x + Math.cos(a) * r, y, z + Math.sin(a) * r, x + Math.cos(b) * r, y, z + Math.sin(b) * r, w, c); } };
 
 class Lamb {
-  readonly root: TransformNode; private body: TransformNode; private head: TransformNode; private legs: Mesh[] = []; private ears: Mesh[] = []; private tail: Mesh;
+  readonly root: TransformNode; private body: TransformNode; private head: TransformNode; private legs: { hip: Mesh; knee: Mesh }[] = []; private ears: Mesh[] = []; private tail: Mesh;
   private trail: { x: number; z: number; y: number }[] = []; private x: number; private z: number; private y = 0; private yaw = 0; private t = 0; private hop = 0; private sit = 0; private sp = 0; private bleat = 6;
   constructor(scene: Scene, mats: MatLib, start: { x: number; z: number }, shadow?: ShadowGenerator) {
     this.root = new TransformNode('lamb', scene); this.body = new TransformNode('lamb body', scene); this.body.parent = this.root; this.head = new TransformNode('lamb head', scene); this.head.parent = this.body; this.head.position.set(0, 0.55, 0.2);
-    const make = maker(scene, mats, shadow), h = (n: number) => { const q = Math.sin(n * 91.7) * 4375.5; return q - Math.floor(q); };
+    const make = maker(scene, mats, shadow);
     make((pb) => { pb.model('lamb_body', 0, 0, 0); }, this.body);
-    make((pb) => { pb.model('lamb_head', 0, 0, 0); for (const s of [-1, 1]) { pb.oval(s * 0.057, 0.046, 0.083, 0.02, 0.029, 0.023, INK); pb.sphere(s * 0.06, 0.053, 0.093, 0.0045, WOOL); } }, this.head);
-    for (const s of [-1, 1]) this.ears.push(make((pb) => { pb.model('lamb_ear', 0, 0, 0, { k: [s, 1, 1] }); }, this.head, s * 0.058, 0.062, 0.01));
-    for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) this.legs.push(make((pb) => { pb.model('lamb_leg', 0, 0, 0); }, this.body, sx * 0.076, 0.31, sz * 0.14));
-    this.tail = make((pb) => { pb.oval(0, -0.05, -0.012, 0.05, 0.12, 0.05, WOOL); }, this.body, 0, 0.45, -0.225);
+    make((pb) => { pb.model('lamb_head', 0, 0, 0); }, this.head); make((pb) => { pb.model('lamb_eyes', 0, 0, 0); }, this.head).material = gearMetal(scene);
+    for (const s of [-1, 1]) this.ears.push(make((pb) => { pb.model('lamb_ear', 0, 0, 0, { k: [s, 1, 1] }); }, this.head, s * 0.05, 0.078, 0.012));
+    for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const hip = make((pb) => { pb.model('lamb_thigh', 0, 0, 0); }, this.body, sx * 0.068, 0.31, sz * 0.132); this.legs.push({ hip, knee: make((pb) => { pb.model('lamb_shin', 0, 0, 0); }, hip, 0, -0.149, 0) }); }
+    this.tail = make((pb) => { pb.model('lamb_tail', 0, 0, 0); }, this.body, 0, 0.455, -0.2);
     this.x = start.x; this.z = start.z;
   }
   step(dt: number, lead: Agent | undefined, floor: (x: number, z: number) => number, baa: () => void) {
@@ -50,7 +51,11 @@ class Lamb {
     const k = this.t * (this.sp > 1.3 ? 15 : 11), boing = Math.sin(Math.max(0, this.hop) * Math.PI) * 0.16;
     this.root.position.set(this.x, this.y + boing, this.z); this.root.rotation.y = this.yaw;
     this.body.position.y = -S * 0.19 + moving * Math.abs(Math.sin(k)) * 0.018; this.body.rotation.x = boing * 0.8 - moving * 0.03 * Math.sin(k * 2);
-    this.legs.forEach((l, i) => { l.rotation.x = moving * Math.sin(k + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.62 + S * (i < 2 ? -1.5 : 1.5) - boing * (i < 2 ? 3 : -3); l.scaling.y = 1 - 0.62 * S; });
+    // diagonal pairs swing together, each knee folding as its leg comes forward; lying down, the front legs reach out and the back ones tuck in
+    this.legs.forEach((l, i) => {
+      const a = k + (i === 0 || i === 3 ? 0 : Math.PI), front = i < 2, amp = this.sp > 1.3 ? 0.5 : 0.36, g = Math.min(1, this.sp / 0.6), fold = Math.max(0, -Math.cos(a)) ** 1.5;
+      l.hip.rotation.x = g * Math.sin(a) * amp + S * (front ? -1.2 : -1.05) - boing * (front ? 3 : -3); l.knee.rotation.x = g * fold * (this.sp > 1.3 ? 1.1 : 0.8) + S * (front ? 0 : 1.95) + boing * (front ? 2.5 : 1.5);
+    });
     // looking up at them, then around the room
     const look = lead && !moving ? clamp((lead.y + 1.3 - 0.5) / Math.max(0.9, Math.hypot(lead.x - this.x, lead.z - this.z)), -0.2, 1) : 0.1;
     this.head.rotation.x += (-look * 0.48 + Math.sin(this.t * 0.7) * 0.06 - this.head.rotation.x) * Math.min(1, dt * 3); this.head.rotation.y = moving ? 0 : Math.sin(this.t * 0.45) * 0.32; this.head.rotation.z = moving ? 0 : Math.sin(this.t * 0.31) * 0.16;
@@ -62,26 +67,9 @@ class Lamb {
   dispose() { this.root.dispose(false, false); }
 }
 
-const IRON: C = [0.13, 0.13, 0.14], RICE: C = [0.83, 0.62, 0.26], RICE2: C = [0.7, 0.46, 0.17], PRAWN: C = [0.95, 0.5, 0.34], PRAWN2: C = [0.98, 0.7, 0.55], MUSSEL: C = [0.12, 0.13, 0.2], PEA: C = [0.36, 0.56, 0.2], LEMON: C = [0.97, 0.84, 0.3], WOOD: C = [0.72, 0.52, 0.32];
+/** paella for forty, over a gas ring, with a table of plates beside it */
 function pan(scene: Scene, mats: MatLib, shadow?: ShadowGenerator) {
-  const root = new TransformNode('paella', scene), h = (n: number) => { const q = Math.sin(n * 73.3) * 9173.7; return q - Math.floor(q); };
-  maker(scene, mats, shadow)((pb) => {
-    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2 + 0.4; pb.strut(Math.cos(a) * 0.5, 0, Math.sin(a) * 0.5, Math.cos(a) * 0.34, 0.62, Math.sin(a) * 0.34, 0.03, IRON); }
-    hoop(pb, 0, 0.56, 0, 0.36, 0.035, IRON, 20); for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; pb.oval(Math.cos(a) * 0.36, 0.6, Math.sin(a) * 0.36, 0.04, 0.09, 0.04, [0.3, 0.6, 0.98]); }
-    pb.cyl(0, 0, 0.64, 0.7, 0.56, IRON, 44, 0.62); hoop(pb, 0, 0.72, 0, 0.625, 0.05, IRON, 44); hoop(pb, 0, 0.752, 0, 0.632, 0.024, [0.42, 0.42, 0.43], 44); pb.cyl(0, 0, 0.7, 0.726, 0.612, RICE, 44);
-    for (const s of [-1, 1]) { pb.strut(s * 0.63, 0.73, -0.1, s * 0.74, 0.78, -0.07, 0.022, [0.75, 0.2, 0.16]); pb.strut(s * 0.63, 0.73, 0.1, s * 0.74, 0.78, 0.07, 0.022, [0.75, 0.2, 0.16]); pb.strut(s * 0.74, 0.78, -0.08, s * 0.74, 0.78, 0.08, 0.022, [0.75, 0.2, 0.16]); }
-    for (let i = 0; i < 330; i++) { const a = i * 2.39996, r = Math.sqrt(i / 330) * 0.585; pb.oval(Math.cos(a) * r, 0.728 + h(i) * 0.008, Math.sin(a) * r, 0.05, 0.024, 0.026, i % 3 ? RICE : RICE2, h(i + 5)); }
-    for (let i = 0; i < 26; i++) { const a = h(i) * 6.28, r = Math.sqrt(h(i + 40)) * 0.52; pb.sphere(Math.cos(a) * r, 0.744, Math.sin(a) * r, 0.013, PEA); }
-    // prawns the size of a shoe
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.283, r = i % 2 ? 0.42 : 0.27, x = Math.cos(a) * r, z = Math.sin(a) * r; for (let j = 0; j < 6; j++) { const b = a + 0.8 + j * 0.46, q = 0.062, w = 0.05 - j * 0.0055; pb.oval(x + Math.cos(b) * q, 0.757, z + Math.sin(b) * q, w, w, w, j % 2 ? PRAWN : PRAWN2); } }
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + 0.35, r = 0.5; for (const s of [-1, 1]) pb.oval(Math.cos(a) * r + s * 0.017, 0.765, Math.sin(a) * r, 0.03, 0.05, 0.075, MUSSEL, s * 0.5, a); pb.oval(Math.cos(a) * r, 0.758, Math.sin(a) * r, 0.026, 0.02, 0.045, PRAWN2); }
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283 + 0.9; pb.oval(Math.cos(a) * 0.15, 0.757, Math.sin(a) * 0.15, 0.08, 0.045, 0.045, LEMON, 0, a); }
-    pb.strut(0.2, 0.745, -0.1, 0.62, 1.02, -0.34, 0.024, WOOD); pb.oval(0.17, 0.748, -0.085, 0.11, 0.02, 0.08, WOOD, 0, 0.5);
-    // plates and a gas bottle
-    for (let i = 0; i < 6; i++) pb.cyl(-0.95, 0.1, 0.66 + i * 0.012, 0.672 + i * 0.012, 0.13, FACE, 22, 0.14); pb.box(-1.22, 0.62, -0.2, -0.7, 0.66, 0.4, WOOD); for (const [x, z] of [[-1.18, -0.16], [-0.74, -0.16], [-1.18, 0.36], [-0.74, 0.36]]) pb.box(x - 0.02, 0, z - 0.02, x + 0.02, 0.62, z + 0.02, WOOD);
-    pb.cyl(0.95, 0.35, 0, 0.42, 0.14, [0.9, 0.42, 0.14], 20); pb.oval(0.95, 0.42, 0.35, 0.28, 0.16, 0.28, [0.9, 0.42, 0.14]); pb.cyl(0.95, 0.35, 0.48, 0.56, 0.035, IRON, 10);
-  }, root);
-  return root;
+  const root = new TransformNode('paella', scene); maker(scene, mats, shadow)((pb) => { pb.model('paella', 0, 0, 0); pb.model('paella_rice', 0, 0, 0); }, root); return root;
 }
 
 const PARTY: C[] = [[0.91, 0.63, 0.23], [0.25, 0.56, 0.58], [0.85, 0.35, 0.24], [0.96, 0.92, 0.85], [0.3, 0.53, 0.75], [0.56, 0.72, 0.35]];

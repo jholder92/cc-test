@@ -42,22 +42,30 @@ def pigeon():
 
 WOOL, WOOL2, FACE, EAR, MARK, HOOF = hexc(0xf6efe2), hexc(0xe6dbc8), hexc(0x4a413c), hexc(0xd99a90), hexc(0x4f86b8), hexc(0x2b2523)
 def lamb():
-    def curls(p):
-        # tight little curls: rounded cells pushed out of the fleece
-        return np.array([-(.02 * max(0, .62 - noise.voronoi(Vector(q * 24))[0][0]) ** 1.0) + .004 * noise.noise(Vector(q * 60)) for q in p])
-    b = [B((0, .4, 0), (.128, .13, .215), WOOL), B((0, .42, .12), (.115, .125, .1), WOOL), B((0, .4, -.13), (.125, .125, .105), WOOL), limb((0, .47, .15), (0, .53, .19), .082, .068, WOOL)]
-    b += [B((s * .072, .3, z), (.05, .075, .058), WOOL) for s in (-1, 1) for z in (.13, -.14)] + [limb((0, .455, -.225), (0, .37, -.255), .03, .024, WOOL)]
-    ob = sculpt(b, .0075, .025, ripple=curls); lo = lighter(ob, 9000); ao = occlusion(lo, .07, 40)
-    m = [(limb((.0, .56, s * .035 - .04), (.13, .47, s * .035 - .03), .015, .013, MARK), .012) for s in (-1, 1)]
-    c = paint(lo, b, m); k = np.clip(ao, 0, 1)[:, None]; c = c * (.9 + .1 * k) ; export('lamb_body', lo, c, ao, .45)
-    h = [B((0, .037, .03), (.068, .073, .075), FACE), B((0, .004, .1), (.047, .046, .062), FACE), B((0, .016, .15), (.026, .017, .013), INK)]
-    pom = [B((x, y, z), (.036, .032, .034), WOOL) for x, y, z in ((0, .118, .005), (-.035, .108, .0), (.035, .108, .0), (0, .112, .042), (-.028, .098, .036), (.028, .098, .036), (0, .1, -.04), (.045, .08, -.03), (-.045, .08, -.03))]
-    cut = [limb((s * .011, .012, .166), (s * .016, .016, .16), .0035, .003, INK) for s in (-1, 1)] + [limb((0, -.004, .164), (0, -.02, .158), .002, .002, INK)] + [B((s * .058, .046, .083), (.012, .017, .014), INK) for s in (-1, 1)]
-    ob = sculpt(h + pom, .0042, .008, cut, ripple=lambda p: curls(p) * np.clip((p[:, 1] - .07 - .5 * np.maximum(p[:, 2] - .04, 0)) / .02, 0, 1) * .7); lo = lighter(ob, 5200); export('lamb_head', lo, paint(lo, h + pom), occlusion(lo, .06, 40), .5)
-    e = [B((.062, 0, 0), (.066, .013, .032), FACE, rot=(0, .1, 0))]; ob = sculpt(e, .004, .005, [B((.066, .013, .012), (.05, .012, .021), EAR)]); lo = lighter(ob, 700)
-    export('lamb_ear', lo, paint(lo, e, [(B((.066, .01, .01), (.046, .011, .02), EAR), .006)]), occlusion(lo, .05, 32), .7)
-    l = [limb((0, -.02, 0), (0, -.25, 0), .03, .0205, FACE), B((0, -.16, .002), (.026, .024, .027), FACE), limb((0, -.262, .003), (0, -.295, .006), .026, .029, HOOF)]
-    ob = sculpt(l, .0045, .006, [limb((0, -.31, .036), (0, -.27, .036), .003, .003, HOOF)]); lo = lighter(ob, 900); export('lamb_leg', lo, paint(lo, l), occlusion(lo, .06, 32), .6)
+    """a few weeks old: far too much wool, a soft dark face and big eyes. Each leg has a knee."""
+    cell = lambda q, k=29.: np.array([noise.voronoi(Vector(p * k))[0][0] for p in q])
+    def curls(p, k=29., deep=.017): d = cell(p, k); return -deep * np.sqrt(np.clip(1 - (d / .78) ** 2, 0, 1))          # tight round tufts
+    def woolly(lo, blobs, marks=(), k=29.):
+        c = paint(lo, blobs, marks); d = cell(verts(lo), k); w = (c.min(1) > .55)[:, None]; return np.where(w, c * (1.03 - .2 * np.clip((d - .34) / .4, 0, 1)[:, None] * np.array((.85, 1, 1.12))), c)
+    b = [B((0, .4, .0), (.122, .122, .19), WOOL), B((0, .415, .115), (.113, .124, .095), WOOL), B((0, .4, -.115), (.124, .126, .1), WOOL), limb((0, .455, .135), (0, .535, .175), .088, .07, WOOL)] + [B((s * .07, .3, z), (.05, .06, .056), WOOL) for s in (-1, 1) for z in (.12, -.13)]
+    ob = sculpt(b, .0052, .03, ripple=curls); lo = lighter(ob, 15000); m = [(limb((.0, .56, s * .035 - .04), (.13, .47, s * .035 - .03), .021, .019, MARK), .008) for s in (-1, 1)]; export('lamb_body', lo, woolly(lo, b, m), occlusion(lo, .06, 48), .42)
+    # the head: a round brow, a short muzzle, eyelids and a small smile
+    SOFT, PALE, NOSE_ = hexc(0x5b4d46), hexc(0x8c786c), hexc(0x2c2426)
+    h = [B((0, .048, .02), (.068, .068, .07), FACE), B((0, .014, .082), (.044, .04, .055), FACE), B((0, .004, .112), (.036, .03, .034), SOFT)] + [B((s * .034, .012, .06), (.032, .034, .04), FACE) for s in (-1, 1)] + [B((s * .0445, .048, .064), (.0205, .021, .0185), FACE) for s in (-1, 1)]
+    pom = [B(p, r, WOOL) for p, r in (((0, .118, .0), (.05, .036, .046)), ((0, .108, .042), (.034, .026, .024)), ((-.036, .1, .018), (.03, .03, .034)), ((.036, .1, .018), (.03, .03, .034)), ((0, .085, -.044), (.06, .05, .034)))]
+    cut = [B((s * .0445, .0475, .0815), (.0162, .0155, .0125), INK) for s in (-1, 1)] + [limb((s * .01, .013, .146), (s * .0165, .0185, .14), .0036, .0028, INK) for s in (-1, 1)] + [limb((0, .004, .147), (0, -.0045, .1435), .0017, .0017, INK)] + [limb((s * a0, y0, z0), (s * a1, y1, z1), .0018, .0018, INK) for s in (-1, 1) for a0, y0, z0, a1, y1, z1 in ((0, -.0045, .1435, .013, -.0085, .1385), (.013, -.0085, .1385, .0235, -.0035, .127))]
+    ob = sculpt(h + pom, .0036, .0085, cut, ripple=lambda p: curls(p, 38, .014) * np.clip((p[:, 1] - .083 - .45 * np.maximum(p[:, 2] - .04, 0)) / .014, 0, 1)); lo = lighter(ob, 7600)
+    m = [(B((0, .0165, .146), (.017, .0095, .014), NOSE_), .004)] + [(B((s * .0445, .048, .08), (.0195, .0185, .02), hexc(0x352c29)), .004) for s in (-1, 1)] + [(limb((s * .03, .078, .078), (s * .056, .078, .062), .005, .004, PALE), .006) for s in (-1, 1)] + [(limb((s * .002, -.0045, .1445), (s * .022, -.0045, .1295), .0022, .002, INK), .002) for s in (-1, 1)]; export('lamb_head', lo, woolly(lo, h + pom, m, 38), occlusion(lo, .045, 40), .5)
+    # eyes: dark and shiny, with a warm brown ring and one small light
+    k = Kit(); 
+    for s in (-1, 1): k.parts.append((lighter(sculpt([B((s * .0445, .0475, .073), (.0165, .0162, .0135), INK)], .0018, .002), 420), lambda p, s=s: np.where((np.hypot(p[:, 0] - s * .0455, p[:, 1] - .047) < .0108)[:, None], INK, np.where((np.hypot(p[:, 0] - s * .0455, p[:, 1] - .047) < .0138)[:, None], hexc(0x54361f), hexc(0x2a2220))))); k.parts.append((sculpt([B((s * .0475, .0525, .0858), (.0034, .0034, .0016), CREAM)], .0011, .0005), CREAM))
+    k.done('lamb_eyes', .01, None, .9)
+    e = [B((.05, -.004, 0), (.056, .008, .028), FACE, rot=(0, .1, -.1)), B((.09, -.016, .002), (.032, .007, .02), FACE, rot=(0, .1, -.34))]; ob = sculpt(e, .0036, .012, [B((.062, .008, .003), (.045, .0095, .0185), EAR, rot=(0, .1, -.16))]); lo = lighter(ob, 900)
+    export('lamb_ear', lo, paint(lo, e, [(B((.062, .004, .003), (.042, .009, .0165), hexc(0xc08a80), rot=(0, .1, -.16)), .008)]), occlusion(lo, .04, 32), .65)
+    t = [B((0, -.012, 0), (.056, .05, .05), WOOL), limb((0, -.03, 0), (0, -.115, .002), .045, .03, WOOL), limb((0, -.1, .002), (0, -.15, .0), .023, .0205, FACE)]; ob = sculpt(t, .0044, .008, ripple=lambda p: curls(p, 34, .014) * np.clip((p[:, 1] + .128) / .012, 0, 1)); lo = lighter(ob, 2300); export('lamb_thigh', lo, woolly(lo, t, (), 34), occlusion(lo, .06, 32), .5)
+    l = [B((0, 0, .001), (.0235, .024, .0245), FACE), limb((0, -.01, 0), (0, -.108, 0), .0185, .0155, FACE), limb((0, -.105, .001), (0, -.128, .006), .0185, .0205, FACE), limb((0, -.132, .009), (0, -.152, .013), .0215, .0245, HOOF)]; ob = sculpt(l, .0036, .006, [limb((0, -.165, .044), (0, -.125, .036), .0034, .0024, HOOF), Slab((0, -.175, 0), (.1, .0135, .1), HOOF, .001)]); lo = lighter(ob, 900); export('lamb_shin', lo, paint(lo, l), occlusion(lo, .05, 32), .6)
+    t = [limb((0, 0, 0), (0, -.075, -.016), .034, .026, WOOL), B((0, -.09, -.018), (.024, .024, .023), WOOL)]; ob = sculpt(t, .0048, .008, ripple=lambda p: curls(p, 38, .012)); lo = lighter(ob, 1300); export('lamb_tail', lo, woolly(lo, t, (), 38), occlusion(lo, .04, 32), .5)
+
 def build():
     for f in (cat, pigeon, lamb): reset(); f()
     save('animals')

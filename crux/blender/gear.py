@@ -137,4 +137,4 @@ def metal():
 def build(only=None):
     for n, f in dict(worn=worn, chalkbag=chalkbag, metal=metal).items():
         if only in (None, n): f()
-    save('gear' if only is None else 'gear_' + only)
+    save('gear', only)
