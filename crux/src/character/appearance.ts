@@ -2,7 +2,7 @@ import { RNG } from '../util/math';
 import type { BodyParams } from './skeletonDef';
 
 export type RGB = [number, number, number];
-export type HairStyle = 'short' | 'buzz' | 'crop' | 'long' | 'ponytail' | 'bun' | 'curly' | 'bob' | 'bald' | 'braid' | 'swept';
+export type HairStyle = 'short' | 'buzz' | 'crop' | 'long' | 'ponytail' | 'bun' | 'curly' | 'bob' | 'bald' | 'braid' | 'swept' | 'tidy';
 export type TopStyle = 'tee' | 'tank' | 'longsleeve' | 'hoodie' | 'sportsbra' | 'staff';
 export type BottomStyle = 'shorts' | 'leggings' | 'trousers' | 'climbpants' | 'joggers';
 export type Headwear = 'none' | 'beanie' | 'headband' | 'cap';
@@ -34,6 +34,7 @@ export interface Appearance {
   swim?: boolean;
   /** outdoor jackets, taken off to climb */
   coat?: 'puffer' | 'flight';
+  brow?: [number, number, number];
   /** frame shape when `glasses` is on */
   frames?: 'wire' | 'bold';
   smile?: 'open' | 'wide';
@@ -168,13 +169,13 @@ export function friendAppearance(look: FriendLook, outdoors: boolean): Appearanc
   const base = generateAppearance(look.length * 131 + 3, { female: false, age: 31 });
   const common = { ...base, exact: true, headwear: 'none' as Headwear, glasses: true, topAccent: hex(0xe9e6df), smile: undefined };
   if (look === 'puffer') return {
-    ...common, seed: 4, skin: hex(0xeec4a6), lip: hex(0xc4756a), hair: hex(0x5f4430), hairStyle: 'swept', facialHair: 'none', frames: 'wire', smile: 'open',
+    ...common, seed: 4, skin: hex(0xeec4a6), lip: hex(0xc4756a), hair: hex(0x5f4430), hairStyle: 'tidy', brow: hex(0x57402f), facialHair: 'none', frames: 'wire', smile: 'open',
     body: { height: 1.83, female: false, build: 0.1, muscle: 0.28, shoulder: 0.99, hip: 0.95, ape: 1.01, legRatio: 1.02, headScale: 1, age: 31 },
     top: 'longsleeve', topColor: outdoors ? hex(0x2b303c) : hex(0x1f4aa8), coat: outdoors ? 'puffer' : undefined,
     bottom: 'trousers', bottomColor: hex(0x20242d), streetShoe: hex(0x4b423b), climbShoe: hex(0xf2c94c), climbShoeAccent: hex(0x23262d), chalkBag: hex(0xd2543a),
   };
   return {
-    ...common, seed: 6, skin: hex(0xf0c5ab), lip: hex(0xc47a6e), hair: hex(0xa86a42), hairStyle: 'bald', facialHair: 'stubble', frames: 'bold', smile: 'wide', wristband: hex(0x4aa3dc), watch: true,
+    ...common, seed: 6, skin: hex(0xf0c5ab), lip: hex(0xc47a6e), hair: hex(0xa86a42), hairStyle: 'bald', brow: hex(0xb98a62), facialHair: 'stubble', frames: 'bold', smile: 'wide', wristband: hex(0x4aa3dc), watch: true,
     body: { height: 1.8, female: false, build: 0.46, muscle: 0.55, shoulder: 1.07, hip: 1, ape: 1, legRatio: 0.99, headScale: 1, age: 31 },
     top: 'longsleeve', topColor: outdoors ? hex(0x84604c) : hex(0x23252c), topAccent: hex(0x262b38), coat: outdoors ? 'flight' : undefined,
     bottom: 'trousers', bottomColor: hex(0xc2ae8c), streetShoe: hex(0x6a4a35), climbShoe: hex(0x2f80ed), climbShoeAccent: hex(0x23262d), chalkBag: hex(0x3f7d58),

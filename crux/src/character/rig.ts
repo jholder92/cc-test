@@ -89,7 +89,37 @@ export class Rig {
     this.fk();
   }
 
+  /** Elbows, knees and wrists remember where they were, so they swing round instead of flipping when the sum has two answers. */
+  dt = 0;
+  private was = [0, 1, 2, 3].map(() => ({ on: false, p: new V3(), w: 0 }));
+  private now = [0, 1, 2, 3].map(() => ({ on: false, p: new V3(), w: 0 }));
+  private wrist = [0, 1].map(() => ({ on: false, was: new Q(), now: new Q(), set: false }));
+  forget() { for (const m of this.was) m.on = false; for (const m of this.wrist) m.on = false; }
+  private commit() {
+    for (let i = 0; i < 4; i++) { const a = this.was[i], b = this.now[i]; a.on = b.on; a.p.copy(b.p); a.w = b.w; b.on = false; }
+    for (const m of this.wrist) { m.on = m.set; m.was.copy(m.now); m.set = false; }
+  }
+  /** Turn a joint's bend direction toward the wanted one, about the line of the limb. */
+  private swingPole(i: number, dir: V3, pole: V3, frame: Q) {
+    const a = this.was[i], b = this.now[i];
+    let w = 0;
+    if (a.on && this.dt > 0) {
+      const p = new V3().copy(a.p).applyQ(frame); p.addScaled(dir, -p.dot(dir));
+      if (p.lenSq() > 0.02) {
+        p.normalize();
+        const q = V3.cross(dir, p, new V3()), ang = Math.atan2(pole.dot(q), pole.dot(p)), k = 19;
+        w = a.w;
+        let left = Math.min(this.dt, 0.2), turn = 0;
+        while (left > 1e-5) { const h = Math.min(left, 1 / 60); left -= h; w = clamp(w + (k * k * (ang - turn) - 2 * k * w) * h, -11, 11); turn += w * h; }
+        pole = p.scale(Math.cos(turn)).addScaled(q, Math.sin(turn));
+      }
+    }
+    b.on = true; b.w = w; b.p.copy(pole).applyQ(new Q().copy(frame).conj());
+    return pole;
+  }
+
   reset() {
+    this.commit();
     this.mopHead = null;
     for (let b = 0; b < BONE_COUNT; b++) this.local[b].identity();
     this.pelvisPos.copy(this.restPelvis);
@@ -192,12 +222,15 @@ export class Rig {
     this.updateFrom(cl);
     const S = this.wp[cl + 1];
     const dir = V3.sub(target, S, new V3()).normalize();
-    const p = this.limitPole(dir, pole, this.wr[B.chest], side, false);
+    const p = this.swingPole(side < 0 ? 0 : 1, dir, this.limitPole(dir, pole, this.wr[B.chest], side, false), this.wr[B.chest]);
     this.twoBone(cl + 1, cl + 2, target, p, false);
     if (fingerDir && palmN) {
       // wrist: flexion/extension and deviation stay within ~75° of the forearm
       const fore = new V3().copy(this.restDir[cl + 2]).applyQ(this.wr[cl + 2]);
       this.aim(cl + 3, coneClamp(fore, fingerDir, LIM.wrist, tmpV[5]), palmN);
+      const m = this.wrist[side < 0 ? 0 : 1], q = this.local[cl + 3];
+      if (m.on && this.dt > 0) { const c = Math.min(1, Math.abs(q.x * m.was.x + q.y * m.was.y + q.z * m.was.z + q.w * m.was.w)), ang = 2 * Math.acos(c), k = Math.min(1 - Math.exp(-20 * this.dt), (10 * this.dt) / Math.max(1e-6, ang)); q.copy(new Q().copy(m.was).slerp(q, k)); this.updateBone(cl + 3); }
+      m.now.copy(q); m.set = true;
     } else this.updateBone(cl + 3);
   }
 
@@ -222,7 +255,7 @@ export class Rig {
       tgt = new V3().copy(S).addScaled(nd, dist);
       d.copy(nd);
     }
-    const p = this.limitPole(d, pole, pq, side, true);
+    const p = this.swingPole(side < 0 ? 2 : 3, d, this.limitPole(d, pole, pq, side, true), pq);
     this.twoBone(th, th + 1, tgt, p, true);
     if (toeDir) {
       // ankle: about 25° of dorsiflexion and 50° of plantarflexion from neutral

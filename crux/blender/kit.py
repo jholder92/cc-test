@@ -56,8 +56,13 @@ def sculpt(blobs, voxel, blend=0.012, cut=(), ripple=None):
         for c, r in ([(b.at, b.size.max())] + ([(b.to, b.r1)] if b.to is not None else [])): lo = np.minimum(lo, c - r); hi = np.maximum(hi, c + r)
     lo -= voxel * 3 + blend; hi += voxel * 3 + blend
     n = np.ceil((hi - lo) / voxel).astype(int) + 1
-    g = np.stack(np.meshgrid(*[lo[i] + np.arange(n[i]) * voxel for i in range(3)], indexing='ij'), -1).reshape(-1, 3)
-    f = field(g, blobs, blend, cut, ripple).reshape(n)
+    # a coarse look first, then a close one only where the surface might be
+    C = 4; m = (n - 1) // C + 2; cg = np.stack(np.meshgrid(*[lo[i] + np.arange(m[i]) * voxel * C for i in range(3)], indexing='ij'), -1).reshape(-1, 3)
+    cf = field(cg, blobs, blend, cut).reshape(m); near = np.abs(cf) < voxel * C * 2.4
+    for ax in range(3): a, b = [slice(None)] * 3, [slice(None)] * 3; a[ax], b[ax] = slice(1, None), slice(None, -1); o = near.copy(); o[tuple(a)] |= near[tuple(b)]; o[tuple(b)] |= near[tuple(a)]; near = o
+    ix = np.indices(n).reshape(3, -1); at = tuple(np.minimum((ix + C // 2) // C, m[:, None] - 1)); f = cf[at]; hot = near[at]; idx = np.nonzero(hot)[0]
+    for part in np.array_split(idx, max(1, len(idx) // 60000)): f[part] = field(lo + ix[:, part].T * voxel, blobs, blend, cut, ripple)
+    f = f.reshape(n)
     v, q = surface_nets(f, lo, voxel); ob = facing_out(link('sculpt', [P(*x) for x in v], [tuple(x) for x in q]))
     return ob
 def field(g, blobs, blend, cut=(), ripple=None):

@@ -17,7 +17,8 @@ export interface PoseCtx {
   carry: string;
   ability: number;      // 0..1 for style differences
   k: number;            // 0..1 through a timed action
-  turn: number;         // turning on the spot: step phase (0 = not turning)
+  turn: number;         // turning on the spot: step phase
+  stepping: number;     // and how much the feet are lifting for it, 0 to 1
   partnerSide: number;  // -1 / 1: which side a partner is on
   /** belaying: progress through one arm movement, what the hands are doing, and how hard the rope is locked off */
   feed: number; feeding: number; belay: 'pay' | 'take' | 'lower'; lock: number; lean: number;
@@ -59,7 +60,7 @@ export function stand(rig: Rig, c: PoseCtx, o: { lean?: number; crouch?: number;
   const st = (o.stance ?? 1) * 0.1 * s, ankleY = 0.085 * s;
   for (const side of [-1, 1]) {
     const free = clamp(-w * side, 0, 1);               // unloaded leg relaxes forward and out
-    const step = Math.max(0, Math.sin(c.turn + (side > 0 ? Math.PI : 0))) * (c.turn ? 1 : 0);
+    const step = Math.max(0, Math.sin(c.turn + (side > 0 ? Math.PI : 0))) * c.stepping;
     const shuffle = free * clamp(rate * 6, 0, 1) * 0.02;
     tv.set(side * (st + (0.012 + free * 0.035) * s), ankleY + (step * 0.055 + shuffle) * s, (side < 0 ? 0.015 : -0.01) * s + free * 0.055 * s);
     rig.legIK(side, tv, new V3(side * (0.15 + free * 0.18), 0, 1), new V3(side * (0.16 + free * 0.12), -0.12 - step * 0.3, 1).normalize());
@@ -142,10 +143,11 @@ export function poseWalk(rig: Rig, c: PoseCtx) {
     } else {
       // swing: knee leads, foot clears the floor early and reaches late
       const u = (p - Math.PI) / Math.PI;
-      const e = u < 0.5 ? 2.2 * u * u : 1 - 1.8 * (1 - u) ** 2;
-      z = -L / 2 + clamp(e, 0, 1) * L + (1 - u) * 0.035 * s * go;
-      const lift = Math.sin(Math.PI * u ** 0.72);
-      y = ankleY + (1 - smooth(u / 0.5)) * 0.062 * s * go + lift * lerp(0.062, 0.2, run) * s * go;
+      // (it leaves the floor and meets it again at the floor's own speed, so there's no snap at either end)
+      const u2 = u * u, u3 = u2 * u;
+      z = L * ((3 * u2 - 2 * u3) - 0.5 - (2 * u3 - 3 * u2 + u)) + (1 - smooth(u)) * 0.035 * s * go;
+      const w = u ** 0.8, lift = 16 * w * w * (1 - w) * (1 - w);
+      y = ankleY + (1 - smooth(u / 0.5)) * 0.062 * s * go + smooth((u - 0.6) / 0.4) * 0.012 * s + lift * lerp(0.062, 0.2, run) * s * go;
       toe = lerp(-1.07, 0.3, smooth(u / 0.8)) * go - 0.12 * (1 - go);
     }
     tv.set(side * width * s - pel.x * 0.25, y, z);

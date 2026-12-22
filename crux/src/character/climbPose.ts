@@ -57,7 +57,7 @@ export class ClimbAnimator {
   /** 0..1 how far a hand is into the chalk bag */
   dip = 0;
   /** body trackers, so weight shifts are continuous from one hold to the next */
-  private fPel = new Follow(); private fHands = new Follow(); private fN = new Follow(); private fUp = new Follow();
+  private fPel = new Follow(); private fHands = new Follow(); private fN = new Follow(); private fUp = new Follow(); private fLook = new Follow(); private fFing = [new Follow(), new Follow()]; private fPalm = [new Follow(), new Follow()]; private fToe = [new Follow(), new Follow()];
   /** the climber as a weight on a rope */
   private body = new V3(); private vel = new V3(); private hangT = -1; private ceil = 0; private wallS = 1;
   private feet = [new Follow(), new Follow()];
@@ -187,7 +187,7 @@ export class ClimbAnimator {
       const a1 = loop.clone().lerp(chest, smooth(u)), b1 = chest.clone().lerp(qd.clone().addScaled(n, 0.04 - snap).addScaled(WUP, -0.06), smooth(u));
       offTo = a1.lerp(b1, smooth(u));
       offK = smoother(k / 0.2) * (1 - smoother((k - 0.78) / 0.2));
-      offFinger = u > 0.4 ? up.clone().addScaled(n, -0.2) : WUP.clone().scale(-1).addScaled(n, -0.3);
+      offFinger = WUP.clone().scale(-1).addScaled(n, -0.3).lerp(up.clone().addScaled(n, -0.2), smooth((u - 0.2) / 0.4)).addScaled(right, 0.05);
       if (k > 0.2 && k < 0.74) this.ropeHand = off1 ? 1 : -1;
     } else if (ph === 'chalk') {
       const k = clamp(sess.t / Math.max(0.1, sess.dur), 0, 1);
@@ -197,11 +197,11 @@ export class ClimbAnimator {
       const bag = this.fPel.p.clone().addScaled(n, 0.17 * s).addScaled(WUP, -0.03 * s);
       const inBag = smooth((k - 0.2) / 0.1) * (1 - smooth((k - 0.56) / 0.1));
       bag.addScaled(right, sd * 0.012 * Math.sin(sess.t * 15) * inBag).addScaled(WUP, (0.1 - 0.12 * inBag + 0.02 * Math.sin(sess.t * 12) * inBag) * s);
-      const wide = this.fPel.p.clone().addScaled(right, sd * 0.34 * s).addScaled(n, 0.16).addScaled(WUP, 0.12 * s + (k > 0.6 && k < 0.8 ? Math.sin(sess.t * 26) * 0.035 : 0));
+      const wide = this.fPel.p.clone().addScaled(right, sd * 0.34 * s).addScaled(n, 0.16).addScaled(WUP, 0.12 * s + Math.sin(sess.t * 26) * 0.035 * smooth((k - 0.62) / 0.06) * (1 - smooth((k - 0.76) / 0.08)));
       // the arm swings out wide on the way there and on the way back
       offTo = k < 0.2 ? wide.lerp(bag, smooth((k - 0.06) / 0.14)) : k > 0.62 ? bag.lerp(wide, smooth((k - 0.62) / 0.1)) : bag;
       offK = smoother(k / 0.16) * (1 - smoother((k - 0.8) / 0.18));
-      offFinger = inBag > 0.2 ? WUP.clone().scale(-1).addScaled(n, 0.1) : WUP.clone().scale(-0.5).addScaled(right, sd);
+      offFinger = WUP.clone().scale(-0.5).addScaled(right, sd).normalize().lerp(WUP.clone().scale(-1).addScaled(n, 0.1), inBag);
       this.dip = inBag;
     }
     if (off1 >= 0 && offTo) {
@@ -269,10 +269,10 @@ export class ClimbAnimator {
         const sh = pel.clone().addScaled(bodyUp, shH).addScaled(right, side * shW);
         const d = V3.sub(P[l], sh, new V3());
         const dl = d.len();
-        if (dl > reach) pel.addScaled(d, ((dl - reach) / dl) * (moving === l ? 0.85 : 1));
+        if (dl > reach) pel.addScaled(d, ((dl - reach) / dl) * (moving === l ? 0.85 : 1) * (l === off1 ? 1 - offK : 1));
         // good technique: hang on long arms and let the legs do the bending
         const straight = reach * (overhang > 0.15 ? 0.93 : 0.86) * (0.92 + ability * 0.08);
-        if (l !== moving && dl < straight) pel.addScaled(d, -((straight - dl) / Math.max(0.05, dl)) * 0.45);
+        if (l !== moving && dl < straight) pel.addScaled(d, -((straight - dl) / Math.max(0.05, dl)) * 0.45 * (l === off1 ? 1 - offK : 1));
       }
       for (let l = 2; l < 4; l++) {
         if (free[l]) continue;
@@ -331,8 +331,9 @@ export class ClimbAnimator {
         const shake = Math.sin(time * 16 + l) * 0.05 * s;
         tgt = pel.clone().addScaled(right, side * 0.28 * s).addScaled(WUP, -0.05 * s + shake).addScaled(n, 0.22 * s);
         fingers = WUP.clone().scale(-1); palm = right.clone().scale(-side);
-      } else if (l === off1 && offK > 0.3 && offFinger) {
-        fingers = offFinger.normalize(); palm = ph === 'chalk' ? n.clone().scale(-1) : right.clone().scale(-side);
+      } else if (l === off1 && offK > 0 && offFinger) {
+        const k = smooth((offK - 0.1) / 0.6);
+        fingers.lerp(offFinger.normalize(), k).addScaled(right, side * 0.9 * Math.sin(Math.PI * k)).normalize(); if (ph !== 'chalk') palm.lerp(right.clone().scale(-side), k).normalize();
       } else if (l === moving && dyn && mt > 0.4 && mt < 0.75) {
         fingers = up.clone(); palm = n.clone().scale(-1);
       }
@@ -344,6 +345,8 @@ export class ClimbAnimator {
         else if (hold.shape === 'sloper') fingers.addScaled(n, 0.3).normalize();
         fingers.addScaled(right, Math.sin(hold.rot) * 0.4).normalize();
       }
+      // hands turn onto the next hold rather than snapping round to it
+      if (live) { fingers.copy(this.fFing[l].to(fingers, 15, dt)).normalize(); palm.copy(this.fPalm[l].to(palm, 15, dt)).normalize(); } else { this.fFing[l].snap(fingers); this.fPalm[l].snap(palm); }
       const pole = up.clone().scale(-0.8).addScaled(right, side * (0.55 + overhang * 0.3)).addScaled(n, 0.35 - overhang * 0.2);
       rig.armIK(side, this.toLocal(g, tgt, tl), this.dirLocal(g, pole), this.dirLocal(g, fingers), this.dirLocal(g, palm));
       this.handW[l].copy(tgt);
@@ -358,6 +361,7 @@ export class ClimbAnimator {
         tgt = pel.clone().addScaled(WUP, -(legR * 0.88)).addScaled(right, side * 0.12 * s + sw * 0.3).addScaled(n, 0.12 * s + sw);
         toe = WUP.clone().scale(-0.6).addScaled(n, -0.4).normalize();
       }
+      if (live) toe.copy(this.fToe[l - 2].to(toe, 15, dt)).normalize(); else this.fToe[l - 2].snap(toe);
       // knees point out to the side and toward the wall (hips turned out), never behind the climber
       const pole = n.clone().scale(-0.3).addScaled(right, side * 0.9).addScaled(up, 0.3 + overhang * 0.3);
       rig.legIK(side, this.toLocal(g, tgt, tl), this.dirLocal(g, pole), this.dirLocal(g, toe), this.dirLocal(g, up.clone().addScaled(n, 0.4).normalize()));
@@ -373,7 +377,8 @@ export class ClimbAnimator {
       else lookW = pel.clone().addScaled(WUP, -1.5).addScaled(n, 0.6);
     }
     const headW = pel.clone().addScaled(chestUp, 0.62 * s);
-    const ld = V3.sub(lookW, headW, new V3());
+    const ld = V3.sub(lookW, headW, new V3()).normalize();
+    if (live) ld.copy(this.fLook.to(ld, 8, dt)); else this.fLook.snap(ld);
     rig.look(this.dirLocal(g, ld), 1, this.dirLocal(g, chestUp.clone()));
     this.vel.copy(this.fPel.v);
     this.lastPhase = ph;

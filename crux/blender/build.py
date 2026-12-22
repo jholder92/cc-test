@@ -1,4 +1,6 @@
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib
-for n in sys.argv[1:] or ['holds', 'animals', 'soft', 'things']: t = time.time(); importlib.import_module(n).build(); print(n, 'took', round(time.time() - t), 's')
+for n in sys.argv[1:] or ['holds', 'animals', 'soft', 'things', 'people']:
+    # one part of a set can be built on its own, as in people:heads
+    t = time.time(); m, *part = n.split(':'); importlib.import_module(m).build(*part); print(n, 'took', round(time.time() - t), 's')

@@ -1,11 +1,11 @@
 // Babylon binding for a simulated person: skinned mesh, skeleton, gear, and
 // the per-frame animation driver that turns simulation state into movement.
 import { finishOf } from '../engine/gi';
-import { Bone, Matrix, Vector3, VertexData, Color3, Color4, Mesh, PBRMaterial, Quaternion, Scene, Skeleton, TransformNode, VertexBuffer, type ShadowGenerator, type InstancedMesh } from '@babylonjs/core';
+import { Axis, Bone, Matrix, Vector3, VertexData, Color3, Color4, Mesh, PBRMaterial, Quaternion, Scene, Skeleton, TransformNode, VertexBuffer, type ShadowGenerator, type InstancedMesh } from '@babylonjs/core';
 import { Contact } from '../engine/contact';
 import { V3, Q, clamp, smooth, damp, angleDiff, noise1 } from '../util/math';
 import { B, BONE_NAMES, PARENT } from './skeletonDef';
-import { buildHuman, shoeColors, X, type HumanGeometry } from './humanMesh';
+import { buildHuman, shoeColors, shod, X, type HumanGeometry } from './humanMesh';
 import type { Appearance } from './appearance';
 import { Rig } from './rig';
 import * as P from './poses';
@@ -20,6 +20,7 @@ import type { ClimbWall } from '../sim/types';
 import { wallFrame, wallLocalToWorld } from '../climbing/wallFrame';
 import { CLIP_IN, CLIP_OUT, GATE_NEAR, gateLoop, gatePose, gateStand } from '../climbing/belayGate';
 
+const _lid = new Quaternion();
 export interface CharacterWorld {
   wall(id: number): ClimbWall | undefined;
   agent(id: number): Agent | undefined;
@@ -65,13 +66,17 @@ export class CharacterView {
   private mix = { from: new Float32Array(BONE_NAMES.length * 4 + 7), to: new Float32Array(BONE_NAMES.length * 4 + 7), now: new Float32Array(BONE_NAMES.length * 4 + 7), n: 0, i: 0, wall: false, snap: true };
   // where the body is and how it is moving, eased from the simulation's position
   private pos = new Follow();
-  private yaw = 0; private yawV = 0; private turn = 0; private turning = 0; private v = 0; private moving = false;
+  private yaw = 0; private yawV = 0; private turn = 0; private turning = 0; private stride = 0; private v = 0; private moving = false;
   private placed = false;
   private frame = { x: 0, y: 0, z: 0, yaw: 0 };
+  /** on a route, or standing at the foot of one */
+  climbing = false;
+  private glide = { x: 0, y: 0, z: 0, yaw: 0 };
   /** how far from the start holds the climber is standing, after landing out on the mat */
   private rope = { idle: 0, on: 0, at: 0, y: 0, id: -1, owed: 0, u: 0, take: false, lock: 0, lean: 0, clips: 0, look: new Follow() };
   private stray = new V3(); private strayYaw = 0;
   private grip = [0.3, 0.3]; private blink = 1; private blinkAt = 0; private mouth = 1;
+  private glance = { x: 0, y: 0 }; private gaze = { x: 0, y: 0 }; private glanceAt = 0; private droop = 0;
   seed: number;
   ability = 0.5;
   outlined = false;
@@ -80,7 +85,7 @@ export class CharacterView {
 
   constructor(private scene: Scene, ap: Appearance, private id: number, private shadow?: ShadowGenerator) {
     this.ap = ap;
-    this.seed = (ap.seed % 1000) / 37;
+    this.seed = (ap.seed % 1000) / 37; this.droop = ((ap.seed * 7) % 5) * 0.03;
     const geo = this.geo = buildHuman(ap);
     this.rig = new Rig(geo.layout);
     this.root = new TransformNode('char' + id, scene);
@@ -98,7 +103,7 @@ export class CharacterView {
     geo.extra.forEach((e, i) => { const o = V3.sub(e.pos, abs(e.parent), new V3()); new Bone('x' + i, skeleton, skeleton.bones[e.parent], Matrix.Translation(o.x, o.y, o.z)); });
     const mesh = this.skin = new Mesh('climber' + id, scene);
     const data = new VertexData();
-    data.positions = geo.positions; data.normals = geo.normals; data.indices = geo.indices;
+    data.positions = geo.positions; data.normals = geo.normals; data.indices = shod(geo, false);
     data.matricesIndices = geo.boneIdx; data.matricesWeights = geo.boneW;
     data.applyToMesh(mesh);
     mesh.setVerticesData(VertexBuffer.ColorKind, geo.colors, true);
@@ -167,8 +172,9 @@ export class CharacterView {
       this.shoes = a.shoes;
       shoeColors(this.geo, this.geo.colors, a.shoes === 'street' ? this.ap.streetShoe : this.ap.climbShoe, [0.16, 0.17, 0.19], a.shoes !== 'street');
       this.skin.updateVerticesData(VertexBuffer.ColorKind, this.geo.colors);
+      this.skin.setIndices(shod(this.geo, a.shoes !== 'street'));
     }
-    const onWall = a.anim === 'climb' && !!a.climb;
+    const onWall = this.climbing = a.anim === 'climb' && !!a.climb;
     this.follow(dt, a, onWall);
     if (this.curKey && lod > 0) {
       this.skip++; this.lastT += dt;
@@ -187,17 +193,18 @@ export class CharacterView {
     let settle = 0.42;
     if (start) {
       const was = this.curKey;
-      settle = key === 'f' ? 0.16 : key === 'rope' ? 0.24 : key === 'land' ? 0.2 : key === 'wall' ? (was.startsWith('g') ? 0.75 : 0.4) : key === 'walk' ? 0.34 : key.startsWith('stand') && was === 'walk' ? 0.42 : key.startsWith('sit') || was.startsWith('sit') || was === 'f' ? 0.75 : 0.5;
+      settle = key === 'f' ? 0.24 : key === 'rope' ? 0.24 : key === 'land' ? (was === 'f' ? 0.2 : 0.36) : key === 'wall' ? (was.startsWith('g') ? 0.75 : 0.4) : key === 'walk' ? 0.34 : key.startsWith('stand') && was === 'walk' ? 0.42 : key.startsWith('sit') || was.startsWith('sit') || was === 'f' ? 0.75 : 0.5;
       this.curKey = key;
     }
 
     const ctx: P.PoseCtx = {
       t: a.animT, time: world.time, seed: this.seed, look: null, speed: this.v, phase: this.phase,
       seatH: a.seatH, variant: a.animVar, carry: a.carry, ability: this.ability,
-      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turning > 0.12 ? this.turn : 0, partnerSide: a.id % 2 ? 1 : -1, jolt: 0, feed: 0, feeding: 0, belay: 'pay', lock: 0, lean: 0,
+      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turn, stepping: smooth(this.turning / 0.3), partnerSide: a.id % 2 ? 1 : -1, jolt: 0, feed: 0, feeding: 0, belay: 'pay', lock: 0, lean: 0,
     };
+    let strolling = false, brisk = false;
     let rx = this.pos.p.x, ry = this.pos.p.y, rz = this.pos.p.z, yaw = this.yaw;
-    rig.reset();
+    rig.dt = dt; rig.reset(); if (start) rig.forget();
     let grip = GRIP[a.anim] ?? GRIP.idle;
     if (sess) {
       const wall = world.wall(sess.wallId), route = wall?.routes.find((r) => r.id === sess.routeId);
@@ -210,12 +217,11 @@ export class CharacterView {
         this.climb.pose(rig, sess, g, world.time, this.seed, this.ability, dt);
         if (!ground && ph !== 'fall' && ph !== 'jump') this.stray.set(0, 0, 0);
         else if (!ground && sess.landX !== undefined) { this.stray.set(sess.landX - rx, 0, sess.landZ! - rz); this.strayYaw = 0; }
-        let strolling = false;
         // read the problem from a step back, then walk in to start
         const fresh = this.lastSess !== sess; this.lastSess = sess;
         const back = sess.tied ? 0 : ph === 'approach' && sess.dur - sess.t > 1.3 ? 0.8 : ph === 'approach' && sess.auto && !sess.attempt ? GATE_NEAR - 0.5 : 0;
         if (ph === 'approach' && fresh && this.stray.lenSq() < 1e-4) { this.stray.set(-Math.sin(yaw) * 0.8, 0, -Math.cos(yaw) * 0.8); }
-        const gate = sess.auto && (ph === 'clipin' || ph === 'clipout');
+        const gate = sess.auto && (ph === 'clipin' || ph === 'clipout'); brisk = gate;
         if (gate) {
           // step back as the gate comes down, and in again as it goes up
           const foot = wallLocalToWorld(fr, g.laneU, 0, 0, new V3()), bx = -Math.sin(yaw), bz = -Math.cos(yaw), at = (rx - foot.x) * bx + (rz - foot.z) * bz;
@@ -317,15 +323,24 @@ export class CharacterView {
     }
 
     // ---------- carry momentum across the change
-    const skipped = this.inertia.jumped(rig, dt);
+    const skipped = this.inertia.jumped(rig, dt, key === 'walk' || strolling || brisk || key === 'f' || key === 'tread:0');
     if (start || skipped) {
       if (!start) settle = 0.34;
-      if (Math.hypot(this.frame.x - rx, this.frame.y - ry, this.frame.z - rz) + Math.abs(angleDiff(this.frame.yaw, yaw)) > 0.002) { this.mix.snap ||= !onWall || !this.mix.wall; this.inertia.rebase(this.frame, { x: rx, y: ry, z: rz, yaw }); }
+      // where the body would be by now had it just carried on: only the difference from that needs blending away
+      const f = this.frame, g = this.glide, on = { x: f.x + g.x * dt, y: f.y + g.y * dt, z: f.z + g.z * dt, yaw: f.yaw + g.yaw * dt };
+      const off = Math.hypot(on.x - rx, on.y - ry, on.z - rz) + Math.abs(angleDiff(on.yaw, yaw));
+      if (off > 0.002) { if (off > 0.05) this.mix.snap ||= !onWall || !this.mix.wall; this.inertia.rebase(on, { x: rx, y: ry, z: rz, yaw }); }
       this.inertia.start(rig, settle);
     }
     this.inertia.apply(rig, dt);
     this.inertia.settleHead(rig, dt, ph && !ground ? 9 : 7);
     this.inertia.record(rig, dt);
+    if (dt > 1e-4) {
+      const f = this.frame, g = this.glide, dx = rx - f.x, dy = ry - f.y, dz = rz - f.z, da = angleDiff(f.yaw, yaw);
+      // (put somewhere else altogether, such as on to a wall: that isn't movement)
+      if (Math.hypot(dx, dy, dz) > 0.05 + 6 * dt || Math.abs(da) > 0.1 + 8 * dt) g.x = g.y = g.z = g.yaw = 0;
+      else { g.x = dx / dt; g.y = dy / dt; g.z = dz / dt; g.yaw = da / dt; }
+    }
     this.frame.x = rx; this.frame.y = ry; this.frame.z = rz; this.frame.yaw = yaw;
     if (onWall) { this.pos.p.set(rx, ry, rz); this.pos.v.set(0, 0, 0); this.yaw = yaw; this.yawV = 0; this.v = 0; this.moving = false; }
 
@@ -366,7 +381,8 @@ export class CharacterView {
       if (q.idle > 0.35) q.u = 0;
     }
     q.on = damp(q.on, q.u > 0 ? 1 : 0, q.u > 0 ? 12 : 6, dt);
-    if (q.u > 0) q.at = q.u;
+    // the hands glide to where the rope movement has got to, the short way round the loop
+    if (q.on < 0.06) q.at = q.u; else if (q.u > 0) { let d = q.u - q.at; d -= Math.round(d); q.at = (q.at + d * (1 - Math.exp(-16 * dt)) + 1) % 1; }
     q.lock = damp(q.lock, loaded ? 1 : low ? 0.55 : 0, loaded ? 9 : 4, dt);
     q.lean = damp(q.lean, pulling ? 1 : 0, 3.5, dt);
     ctx.feed = q.at; ctx.feeding = q.on; ctx.belay = low ? 'lower' : q.take ? 'take' : 'pay'; ctx.lock = q.lock; ctx.lean = q.lean;
@@ -396,7 +412,8 @@ export class CharacterView {
     // spring toward the wanted heading, limited to a natural turning speed
     // the chef turns to the oven to load and unload it
     const wish = a.yaw + (a.anim === 'pizza' && a.animVar && a.animT % 12 > 7.1 && a.animT % 12 < 11.4 ? -Math.PI / 2 : 0);
-    const w = this.moving ? 9 : 5.2, d = angleDiff(this.yaw, wish), max = this.moving ? 7 : 3.6;
+    this.stride = damp(this.stride, this.moving ? 1 : 0, 6, dt);
+    const w = 5.2 + 3.4 * this.stride, d = angleDiff(this.yaw, wish), max = 3.6 + 2.6 * this.stride;
     let left = Math.min(dt, 0.2);
     while (left > 1e-5) {
       const h = Math.min(left, 1 / 60); left -= h;
@@ -409,7 +426,7 @@ export class CharacterView {
   }
 
   private dress(a: Agent, key: string, c: P.PoseCtx, s: number, ground: boolean) {
-    const Z = 0, sess = a.anim === 'climb' ? a.climb : null, hold = sess ? 'none' : a.carry;
+    const Z = 0, sess = a.anim === 'climb' ? a.climb : null, hold = sess || a.belaying !== undefined ? 'none' : a.carry;
     const R0 = new V3(-0.028 * s, -0.082 * s, 0.012 * s);
     const icy = !!sess && this.geom?.frame.def.style === 'ice' && sess.phase !== 'clipin' && sess.phase !== 'clipout';
     for (const [k, b] of [['crampL', B.footL], ['crampR', B.footR]] as const) this.wear(!!sess && this.geom?.frame.def.style === 'ice', k, 'crampon', b, new V3(0, -0.07 * s, 0.06 * s), new V3(0, 0, 0), s);
@@ -480,7 +497,7 @@ export class CharacterView {
   private face(dt: number, a: Agent, time: number, grip: [number, number]) {
     if (time > this.blinkAt) this.blinkAt = time + 1.6 + ((this.seed * 7.3 + time * 1.7) % 1) * 3.8;
     const since = this.blinkAt - time;
-    this.blink = since < 0.14 ? Math.max(0.08, Math.abs(since - 0.07) / 0.07) : a.anim === 'talk' && a.animVar === 12 ? 0.36 : 1;
+    this.blink = since < 0.18 ? smooth(Math.abs(since - 0.07) / 0.09) : a.anim === 'talk' && a.animVar === 12 ? 0.36 : 1;
     const speaking = (a.anim === 'talk' && a.animVar === 10) || a.anim === 'present' || a.anim === 'instruct' || (a.anim === 'deskStaff' && a.animVar === 1);
     const laugh = (a.anim === 'talk' && a.animVar === 12) || a.anim === 'cheer' || a.anim === 'podium' || a.anim === 'selfie';
     this.mouth = damp(this.mouth, speaking ? 1 + Math.max(0, noise1(time * 7, this.seed) + 0.25) * 6.5 : laugh ? 4.2 : 1, 18, dt);
@@ -493,7 +510,12 @@ export class CharacterView {
       curl(i ? X.tipR : X.tipL, 0, 0, 1, d * (0.08 + g * 1.45));
       curl(i ? X.thumbR : X.thumbL, 0.35, 0, 0.94, d * (g * 0.75 - 0.1));
     }
-    bones[X.eyes].setScale(ts.set(1, this.blink, 1));
+    bones[X.eyes].setRotationQuaternion(Quaternion.RotationAxisToRef(Axis.X, (1 - this.blink) * 1.02 + this.droop, _lid));
+    // eyes dart to something new, rest, then dart again
+    if (time > this.glanceAt) { const r = noise1(time * 3.1, this.seed + 21), q = noise1(time * 2.3, this.seed + 33); this.glanceAt = time + 0.7 + Math.abs(q) * 2.6; this.glance.x = Math.abs(r) < 0.25 ? 0 : r * 0.5; this.glance.y = q * 0.2; }
+    this.gaze.x = damp(this.gaze.x, this.glance.x, 22, dt); this.gaze.y = damp(this.gaze.y, this.glance.y, 22, dt);
+    Quaternion.RotationYawPitchRollToRef(clamp(this.gaze.x, -0.32, 0.32), clamp(this.gaze.y, -0.16, 0.16), 0, _lid);
+    bones[X.gazeL].setRotationQuaternion(_lid); bones[X.gazeR].setRotationQuaternion(_lid);
     bones[X.mouth].setScale(ts.set(1 - Math.min(0.22, (this.mouth - 1) * 0.05), this.mouth, 1));
     bones[X.brows].setPosition(tp.set(this.brow().x, this.brow().y + (speaking ? noise1(time * 1.3, this.seed + 9) * 0.004 : laugh ? 0.004 : 0), this.brow().z));
   }

@@ -926,7 +926,7 @@ export function* belayFor(sim: Sim, b: Agent, climber: Agent, w: ClimbWall, r: R
   if (!b.harness) { yield* act(sim, b, 'harness', 3); b.harness = true; }
   if (!(yield* walkTo(sim, b, spot.x, spot.z, 40))) { bi.climbDone = true; return; }
   (bi as any).belayReady = climber.id;
-  b.belaying = climber.id;
+  b.belaying = climber.id; b.carry = 'none'; // whatever they were eating gets finished first
   setAnim(b, 'belay', 1);
   const anchor = wallPoint(f, laneU, f.length * 0.5);
   while (!bi.climbDone && sim.byId.has(climber.id)) {

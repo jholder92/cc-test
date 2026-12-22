@@ -211,7 +211,7 @@ export function posePizza(rig: Rig, c: PoseCtx) {
     const cyc = (c.t * 0.9) % 1, th = cyc < 0.3 ? -Math.sin((cyc / 0.3) * Math.PI) * 0.1 : Math.sin(((cyc - 0.3) / 0.7) * Math.PI) * 0.2;
     stand(rig, c, { sway: 0.3, crouch: Math.max(0, -th) * 0.35 });
     for (const s of [-1, 1]) hand(rig, s, new V3(s * 0.13, 0.36 + th, 0.3), { fingers: new V3(0, 0.3, 1).normalize(), palm: new V3(0, 1, 0) });
-    rig.look(new V3(0, cyc > 0.3 ? 0.55 : -0.1, 1), 1);
+    rig.look(new V3(0, -0.1 + 0.6 * Math.sin(clamp((cyc - 0.22) / 0.78, 0, 1) * Math.PI), 1), 1);
   } else if (k < 0.62) {
     stand(rig, c, { lean: 0.16, sway: 0.2 });
     const a = c.t * 5, r = 0.05 + 0.06 * ((k - 0.38) / 0.24);

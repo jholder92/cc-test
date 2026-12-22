@@ -291,7 +291,8 @@ export class GameView {
       let v = this.views.get(a.id);
       if (v && (v.swim !== !!a.swim || v.outdoors !== outdoors(a))) { v.dispose(); this.views.delete(a.id); v = undefined; } // back out of the cubicle in something else
       if (!v) {
-        if (this.createdThisFrame >= 3) continue;
+        // one new arrival a frame, so a crowd at the door never causes a stutter (a few at once while the gym is loading)
+        if (this.createdThisFrame >= (this.time < 1.5 || this.dry ? 3 : 1)) continue;
         const nv = this.makeView(a);
         if (!nv) continue;
         v = nv;
