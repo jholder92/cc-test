@@ -132,7 +132,7 @@ void main() {
   if (in0 > 0.5) {
     vec3 R = vec3(E.x, -E.y, E.z), H = W + R * ((lampN.z - W.y) / max(0.05, R.y)); vec2 d = H.xz - lampNear(H.xz), a = normalize(R.xz + 1e-4), q = vec2(dot(d, a), dot(d, vec2(-a.y, a.x)));
     float s = exp(-q.x * q.x * 0.35 - q.y * q.y * 1.5) + 0.35 * exp(-dot(q, q) * 0.16);
-    c.rgb += colour * s * f * (1.0 - k.a) * mood.z;
+    c.rgb += colour * s * f * (1.0 - k.a) * mood.z * smoothstep(0.75, 0.3, nv);
   }
   gl_FragColor = c;
 }`;
