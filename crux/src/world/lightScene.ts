@@ -1,5 +1,5 @@
 // Describes the current gym to the light bake as coloured voxels.
-import { Voxels, type RGB } from '../engine/gi';
+import { Voxels, type Lamp, type RGB } from '../engine/gi';
 import type { GameState } from '../sim/types';
 import { isOwned, objWorldRect } from '../sim/layout';
 import { OBJ_BY_ID, ZONE_BY_ID } from '../content/objects';
@@ -58,4 +58,25 @@ export function voxelise(st: GameState, H: number, shell: string) {
     v.box(r.x0 + 0.1, 0, r.z0 + 0.1, r.x1 - 0.1, h, r.z1 - 0.1, o.type === 'vending' || o.type === 'lockers' ? m.vinyl : m.wood);
   }
   return v;
+}
+
+/**
+ * Where the gym's own lights hang: high bays over the open floor, and a row of floods
+ * washing down the face of every climbing wall.
+ */
+export function lampsOf(st: GameState, H: number): Lamp[] {
+  const out: Lamp[] = [];
+  let x0 = st.lot.w, x1 = 0, z0 = st.lot.h, z1 = 0;
+  for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (isOwned(st, x, z)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); z0 = Math.min(z0, z); z1 = Math.max(z1, z + 1); }
+  const y = Math.min(H - 0.9, 5.4), step = (a: number, b: number) => Math.max(1, Math.round((b - a) / 5));
+  const nx = step(x0, x1), nz = step(z0, z1);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + ((i + 0.5) * (x1 - x0)) / nx, z = z0 + ((j + 0.5) * (z1 - z0)) / nz;
+    if (isOwned(st, Math.floor(x), Math.floor(z))) out.push({ x, y, z, power: 15 });
+  }
+  for (const w of st.walls) {
+    const f = wallFrame(w), n = Math.max(1, Math.round(w.width / 3)), out0 = Math.max(0.6, f.maxZ) + 1.7;
+    for (let i = 0; i < n; i++) { const p = wallLocalToWorld(f, ((i + 0.5) * w.width) / n, f.height + 0.9, out0); out.push({ x: p.x, y: Math.min(H - 0.3, p.y), z: p.z, power: 9 + f.height * 0.9 }); }
+  }
+  return out;
 }

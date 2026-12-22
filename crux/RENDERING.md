@@ -30,16 +30,20 @@ Append a query to the local root URL.
 
 Art direction follows the supplied Hackney concept image. Level 1 (`hackney` in `src/sim/create.ts`) opens on that layout.
 
-0. **Light bake** (`src/engine/gi.ts`, `src/world/lightScene.ts`). When the layout or cutaway changes, the gym is copied into 0.5 m voxels and a 1 m lattice of probes traces 96 rays each, two bounces. Results are first-order spherical harmonics in three half-float 3D textures. The `GymGI` material plugin reads them in every PBR material as `giR/giG/giB` with uniforms `giMin`, `giInv`, `giTint`. The first bake runs before the first frame; later ones are spread over frames.
+0. **Light bake** (`src/engine/gi.ts`, `src/world/lightScene.ts`). When the layout or cutaway changes, the gym is copied into 0.5 m voxels and a 1 m lattice of probes traces 96 rays each, two bounces. Results are first-order spherical harmonics in three half-float 3D textures. The `GymGI` material plugin reads them in every PBR material as `giR/giG/giB` with uniforms `giMin`, `giInv`, `giTint`. The first bake runs before the first frame; later ones are spread over frames. A fourth volume holds the gym's own lamps, so evenings dim the sun and bring up the lamps without rebaking.
 1. **Shadows.** Three stabilised cascades with PCF and texel-scaled bias.
 2. **Forward PBR** with MSAA into a half-float target: sun plus the baked volume.
 3. **SSAO2** for creases (medium and high).
 4. **Bloom** on highlights only, then Khronos neutral tone mapping.
-5. **Finish** (`finish.ts`): slight lift and warm tint, faint vignette. No blur.
+5. **Finish** (`finish.ts`): FXAA, then contrast-adaptive sharpening, a gentle S-curve, split tone, faint vignette and dither. No blur.
 
 ## Modelling
 
 - `world/shell.ts`: walls, arched windows, pitched roof, skylights and trusses, built per straight run so corners mitre and camera-side walls cut away.
+- `world/street.ts`: the neighbourhood around the plot (roads, pavements, terraces, shops, gardens, car park, lamps, bus and traffic). Houses on the camera's side step aside for a small park.
+- `world/foliage.ts`: trees, hedges and shrubs with real leaf geometry and a breeze.
+- `world/sunbeams.ts`: faint shafts of daylight behind sunlit windows.
+- `engine/sky.ts`: the sky dome, and a one-off reflection cube of the room re-taken when the layout or time of day changes. `finishOf()` in `gi.ts` sets each material's polish, clear coat, grit and large-scale variation.
 - `climbing/wallGeometry.ts` `Relief`: faceted panels. Holds, climbers and ropes all use the same surface function, so they follow the folds.
 - `world/wallRenderer.ts`: plywood corner returns, mixed-colour scatter holds (decorative, never on a route), route cards, rope coils.
 - `character/humanMesh.ts`: figures about six heads tall.

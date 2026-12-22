@@ -18,6 +18,7 @@ export async function runViewTest(canvas: HTMLCanvasElement, q: URLSearchParams)
   const speed = +(q.get('speed') ?? 1);
   sim.speed = speed;
   (window as any).__sim = sim; (window as any).__view = view;
+  await view.warm();
   if (q.has('manual')) {
     // step by hand from the console: __step(frames, dt)
     (window as any).__step = (n: number, dt = 1 / 30, run = true) => { for (let i = 0; i < n; i++) { if (run) sim.update(dt); else for (const a of sim.agents) a.animT += dt; view.dry = i < n - 1; view.frame(dt); } };

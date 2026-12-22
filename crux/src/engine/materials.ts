@@ -1,5 +1,6 @@
 // Canvas materials for the gym, CC0 PBR sets for the surrounding site.
 import { surface } from './surfaces';
+import { finishOf } from './gi';
 import { Color3, PBRMaterial, Scene, Texture } from '@babylonjs/core';
 
 export interface MatLib {
@@ -83,7 +84,7 @@ export function createMaterials(scene: Scene): MatLib {
   timber(mk('wood', {}));
   timber(mk('woodDark', { color: new Color3(0.68, 0.59, 0.53) }));
   scan('gym_oak', 0.9, 1)(mk('floor_wood', { env: 0.7 }));
-  scan('gym_floor', 0.25, 1)(mk('floor_concrete', { env: 0.7 }));
+  scan('gym_floor', 0.25, 1)(mk('floor_concrete', { env: 0.7, color: new Color3(0.76, 0.77, 0.79) }));
   scan('gym_vinyl', 1.5, 0.8, { albedo: false, rough: false })(surface(scene, 'vinyl', 0.62)(mk('mat', {})));
   surface(scene, 'brick', 0.91)(mk('brick', {}));
   scan('gym_brick', 0.625, 1)(mk('stock', {}));
@@ -141,6 +142,23 @@ export function createMaterials(scene: Scene): MatLib {
   mk('ceramic', { color: new Color3(0.95, 0.95, 0.95), rough: 0.15, env: 0.8 });
   mk('chrome', { color: new Color3(0.8, 0.8, 0.82), rough: 0.12, metal: 1, env: 1 });
 
+  photo('asphalt', 'asphalt', { scale: 0.22, rough: 1, bump: 0.8, tint: new Color3(1.02, 1.04, 1.1) });
+  photo('lawn', 'grass', { scale: 0.35, rough: 1, bump: 0.7 }).albedoTexture = T('lawn.webp', 0.35);
+  photo('flags', 'paving', { scale: 0.42, rough: 1, tint: new Color3(1.5, 1.5, 1.56) });
+  photo('townBrick', 'brick', { scale: 0.9, rough: 1, tint: new Color3(1.05, 0.98, 0.95) });
+  mk('roadPaint', { rough: 0.7 });
+  mk('enamel', { rough: 0.45 });
+  photo('soil', 'grass', { scale: 0.5, rough: 1, tint: new Color3(0.75, 0.7, 0.75) });
+  mk('townGlass', { color: new Color3(0.035, 0.05, 0.065), rough: 0.12 });
+  // ---- how each surface wears and shines beyond its texture
+  const wear: [string, Parameters<typeof finishOf>[1]][] = [
+    ['floor_concrete', { macro: 0.24, polish: 1, coat: 0.55 }], ['floor_wood', { macro: 0.16, polish: 0.8, coat: 0.3 }], ['floor_tile', { polish: 0.9, coat: 0.3 }], ['floor_rubber', { macro: 0.2 }], ['floor_carpet', { macro: 0.16 }],
+    ['stock', { macro: 0.26 }], ['brick', { macro: 0.25 }], ['mat', { macro: 0.16, polish: 0.8 }], ['plaster', { macro: 0.12 }], ['slate', { macro: 0.4, polish: 0.4 }],
+    ['asphalt', { macro: 0.42, polish: 0.35 }], ['ground', { macro: 0.4, polish: 0.35 }], ['flags', { macro: 0.24, polish: 0.2 }], ['lawn', { macro: 0.5 }], ['townBrick', { macro: 0.3 }], ['kerb', { macro: 0.2 }],
+    ['hold', { coat: 0.25, grit: 0.36 }], ['volume', { macro: 0.06, grit: 0.22 }], ['ceramic', { coat: 0.9 }], ['joinery', { polish: 0.3 }], ['glassDark', { coat: 1 }], ['townGlass', { coat: 1 }], ['roadPaint', { macro: 0.5 }], ['stone', { macro: 0.14 }],
+  ];
+  for (const [n, f] of wear) if (cache.has(n)) finishOf(cache.get(n)!, f);
+
   const wallCache = new Map<string, PBRMaterial>();
   return {
     wall(color: string) {
@@ -152,6 +170,7 @@ export function createMaterials(scene: Scene): MatLib {
         const tint = Color3.FromHexString(color).toLinearSpace();
         m.albedoColor = Color3.Lerp(Color3.White(), tint, 0.06);
         mk('trim_' + color, { color: tint, rough: 0.77 });
+        finishOf(m, { macro: 0.12, polish: 0.12 });
         m.metallic = 0;
         m.environmentIntensity = 0.45;
         m.backFaceCulling = false;

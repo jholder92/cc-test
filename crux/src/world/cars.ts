@@ -4,6 +4,7 @@
 // full car park costs only a couple of dozen draw calls.
 import { Color3, Color4, Mesh, MeshBuilder, PBRMaterial, Scene, TransformNode, VertexBuffer, VertexData, type ShadowGenerator } from '@babylonjs/core';
 import { RNG } from '../util/math';
+import { finishOf } from '../engine/gi';
 
 type Ctrl = [number, number][]; // (t, value) control points, t: 0 front .. 1 rear
 
@@ -188,23 +189,41 @@ function buildType(ct: CarType, scene: Scene, mats: CarMats): Built {
     mir.setVerticesData(VertexBuffer.ColorKind, c);
     parts.push(mir);
   }
+  // wheel-arch lips, bumpers and a crease along the doors, all in body colour
+  const paintBox = (w: number, h: number, d: number, x: number, y: number, z: number, rz = 0) => { const m = MeshBuilder.CreateBox('p', { width: w, height: h, depth: d }, scene); m.rotation.z = rz; m.position.set(x, y, z); m.setVerticesData(VertexBuffer.ColorKind, new Array(m.getTotalVertices() * 4).fill(1)); parts.push(m); };
+  for (const sx of [-1, 1]) {
+    for (const t of ct.wheelT) { const a = MeshBuilder.CreateTorus('arch', { diameter: ct.wheelR * 2.32, thickness: 0.07, tessellation: 14 }, scene); a.rotation.z = Math.PI / 2; a.position.set(sx * (hw - 0.012), ct.wheelR, (0.5 - t) * ct.L); a.bakeCurrentTransformIntoVertices(); const ap = a.getVerticesData(VertexBuffer.PositionKind)!, ai = a.getIndices()!, keep: number[] = []; for (let i = 0; i < ai.length; i += 3) if ([0, 1, 2].every((k) => ap[ai[i + k] * 3 + 1] > ct.wheelR * 0.95)) keep.push(ai[i], ai[i + 1], ai[i + 2]); a.setIndices(keep); a.setVerticesData(VertexBuffer.ColorKind, new Array(a.getTotalVertices() * 4).fill(1)); parts.push(a); }
+    // door pillar over the side glass
+    if (ct.panelVan === undefined) { const h = ct.roof - ct.belt, x0 = hw * 0.94, x1 = hw * 0.76, tB = (ct.tW + ct.tR) / 2; for (const t of ct.tR - ct.tW > 0.34 ? [tB - 0.02, ct.tR - 0.08] : [tB]) paintBox(0.02, Math.hypot(h, x0 - x1) * 0.98, 0.075, sx * ((x0 + x1) / 2 + 0.014), ct.belt + h / 2 - 0.01, (0.5 - t) * ct.L, sx * Math.atan2(x0 - x1, h)); }
+  }
   const body = Mesh.MergeMeshes(parts, true, true)!;
   body.name = ct.name + 'Body';
   // tyres, rims and arch shadows
   const dark: Mesh[] = [], rims: Mesh[] = [];
   for (const t of ct.wheelT) for (const sx of [-1, 1]) {
     const z = (0.5 - t) * ct.L;
-    const tyre = MeshBuilder.CreateCylinder('tyre', { diameter: ct.wheelR * 2, height: 0.22, tessellation: 22 }, scene);
-    tyre.rotation.z = Math.PI / 2; tyre.position.set(sx * (hw - 0.14), ct.wheelR, z);
+    const tyre = MeshBuilder.CreateCylinder('tyre', { diameter: ct.wheelR * 2, height: 0.22, tessellation: 26 }, scene);
+    tyre.rotation.z = Math.PI / 2; tyre.position.set(sx * (hw - 0.09), ct.wheelR, z);
     dark.push(tyre);
     const rim = MeshBuilder.CreateCylinder('rim', { diameter: ct.wheelR * 1.25, height: 0.02, tessellation: 18 }, scene);
-    rim.rotation.z = Math.PI / 2; rim.position.set(sx * (hw - 0.02), ct.wheelR, z);
+    rim.rotation.z = Math.PI / 2; rim.position.set(sx * (hw + 0.018), ct.wheelR, z);
     rims.push(rim);
+    // five spokes: dark cut-outs between them, and a hub
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2, c = MeshBuilder.CreateCylinder('cut', { diameter: ct.wheelR * 0.36, height: 0.012, tessellation: 10 }, scene); c.rotation.z = Math.PI / 2; c.position.set(sx * (hw + 0.026), ct.wheelR + Math.cos(a) * ct.wheelR * 0.36, z + Math.sin(a) * ct.wheelR * 0.36); dark.push(c); }
   }
   // grille and lower bumper trim
   const grille = MeshBuilder.CreateBox('grille', { width: ct.W * 0.42, height: 0.12, depth: 0.03 }, scene);
   grille.position.set(0, interp(ct.top, 0) - 0.17, ct.L / 2 - 0.005);
   dark.push(grille);
+  const trim = (w: number, h: number, d: number, x: number, y: number, z: number, to = dark) => { const m = MeshBuilder.CreateBox('trim', { width: w, height: h, depth: d }, scene); m.position.set(x, y, z); to.push(m); };
+  const low = interp(ct.bottom, 0.5), seams = ct.panelVan === undefined ? [ct.tA + 0.035, (ct.tW + ct.tR) / 2, ct.tR + 0.01] : [ct.tA + 0.04, ct.panelVan];
+  for (const sx of [-1, 1]) {
+    for (const t of seams) trim(0.012, ct.belt - low - 0.24, 0.014, sx * (hw + 0.001), (ct.belt + low) / 2 + 0.02, (0.5 - t) * ct.L);   // door gaps
+    trim(0.03, 0.09, ct.L * (ct.wheelT[1] - ct.wheelT[0]) - ct.wheelR * 2.3, sx * (hw + 0.004), low + 0.1, (0.5 - (ct.wheelT[0] + ct.wheelT[1]) / 2) * ct.L); // sill
+    for (const t of ct.wheelT) { const w = MeshBuilder.CreateCylinder('well', { diameter: ct.wheelR * 2.26, height: 0.04, tessellation: 24 }, scene); w.rotation.z = Math.PI / 2; w.position.set(sx * (hw - 0.016), ct.wheelR, (0.5 - t) * ct.L); dark.push(w); }
+    for (const t of seams.slice(1)) trim(0.03, 0.028, 0.16, sx * (hw + 0.012), ct.belt - 0.14, (0.5 - t) * ct.L + 0.16, rims); // handles
+  }
+  for (const f of [1, -1]) { trim(ct.W * 0.8, 0.13, 0.05, 0, interp(ct.bottom, f > 0 ? 0 : 1) + 0.09, f * (ct.L / 2 + 0.006)); trim(0.5, 0.11, 0.02, 0, interp(ct.top, f > 0 ? 0 : 1) - (f > 0 ? 0.32 : 0.24), f * (ct.L / 2 + 0.018), rims); }
   const darkM = Mesh.MergeMeshes(dark, true, true)!;
   const rimM = Mesh.MergeMeshes(rims, true, true)!;
   // lights
@@ -241,7 +260,7 @@ export class CarPark {
     };
     const mats: CarMats = {
       paint: pbr('carPaint', new Color3(1, 1, 1), 0.42, 0, (m) => { m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.35; m.clearCoat.roughness = 0.05; m.environmentIntensity = 0.9; m.backFaceCulling = false; }),
-      glass: pbr('carGlass', new Color3(0.32, 0.42, 0.46), 0.12, 0, (m) => { m.environmentIntensity = 1.4; m.backFaceCulling = false; }),
+      glass: pbr('carGlass', new Color3(0.035, 0.05, 0.062), 0.1, 0, (m) => { m.environmentIntensity = 1.4; m.backFaceCulling = false; }),
       rubber: pbr('carRubber', new Color3(0.09, 0.09, 0.1), 0.85, 0),
       alloy: pbr('carAlloy', new Color3(0.72, 0.73, 0.75), 0.4, 0),
       head: pbr('carHead', new Color3(0.9, 0.9, 0.88), 0.15, 0.2, (m) => { m.emissiveColor = new Color3(0.25, 0.25, 0.23); }),
@@ -249,27 +268,33 @@ export class CarPark {
     };
     // the paint colour comes from the per-instance colour buffer
     mats.paint.albedoColor = new Color3(1, 1, 1);
+    finishOf(mats.paint, { coat: 1 }); finishOf(mats.glass, { coat: 1 }); finishOf(mats.alloy, { polish: 0.4 });
+    this.lamps = [mats.head, mats.tail];
     this.built = TYPES.map((t) => buildType(t, s, mats));
   }
 
+  /** the car added most recently, for anything that wants to drive it */
+  last: TransformNode | null = null;
   clear() { for (const n of this.nodes) n.dispose(); this.nodes = []; }
 
-  /** Lower every car to the yard level. */
-  drop(y: number) { for (const n of this.nodes) n.position.y = -y; }
+  private lamps: PBRMaterial[] = [];
+  setNight(k: number) { this.lamps[0].emissiveColor.set(0.25 + 1.6 * k, 0.25 + 1.45 * k, 0.23 + 1.1 * k); this.lamps[1].emissiveColor.set(0.25 + 0.9 * k, 0.01, 0.01); }
+  /** ground level the cars stand on */
+  y = 0;
 
   /** Place a car centred at (x, z), facing yaw (radians). seed picks type and paint. */
   add(x: number, z: number, yaw: number, seed: number) {
     const r = new RNG(seed * 7 + 3);
     const b = this.built[r.weighted([0, 1, 2, 3], [4, 3, 3, 1])];
     const node = new TransformNode('car', this.scene);
-    node.position.set(x, 0, z); node.rotation.y = yaw;
+    node.position.set(x, this.y, z); node.rotation.y = yaw;
     const col = Color3.FromHexString(r.pick(PAINTS)).toLinearSpace();
     for (const src of [b.body, b.glass, b.dark, b.rims, b.head, b.tail]) {
       const inst = src.createInstance('ci');
       inst.parent = node; inst.isPickable = false;
       if (src === b.body) { inst.instancedBuffers.color = new Color4(col.r, col.g, col.b, 1); this.shadow?.addShadowCaster(inst); }
     }
-    this.nodes.push(node);
+    this.nodes.push(node); this.last = node;
     return b.ct.L;
   }
 }

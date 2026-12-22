@@ -18,6 +18,7 @@ import {
   Texture,
   ToHalfFloat,
   type AbstractEngine,
+  type BaseTexture,
   type Material,
   type Scene,
   type SubMesh,
@@ -49,14 +50,32 @@ export class Voxels {
 }
 
 export interface Sunlight { dir: [number, number, number]; sun: RGB; sky: RGB; horizon: RGB }
+/** A downlight: position in metres and strength. */
+export interface Lamp { x: number; y: number; z: number; power: number }
 
 class Volume {
   enabled = false;
   min = [0, 0, 0];
   inv = [1, 1, 1];
+  size = [1, 1, 1];
   tint: RGB = [1, 1, 1];
+  /** colour and strength of the gym's own lamps */
+  lamp: RGB = [0, 0, 0];
+  /** open-air light away from the building: from above, and off the ground */
+  up: RGB = [0.8, 0.86, 0.95];
+  down: RGB = [0.3, 0.3, 0.3];
+  /** red, green, blue, then the lamps on their own */
   tex: RawTexture3D[] = [];
 }
+
+/** What shiny surfaces see: a cube map of the gym taken from its middle. */
+export const mirror = {
+  tex: null as BaseTexture | null,
+  blank: null as BaseTexture | null,
+  /** off while the cube itself is being drawn */
+  on: false,
+  pos: [0, 2, 0], min: [0, 0, 0], max: [1, 1, 1],
+};
 const volume = new Volume();
 
 const RAYS = 96;
@@ -67,7 +86,7 @@ for (let i = 0; i < RAYS; i++) {
 }
 
 /** Trace the volume. Yields regularly so a rebuild can be spread over frames. */
-function* bake(v: Voxels, L: Sunlight): Generator<void, { d: Float32Array[]; n: number[] }> {
+function* bake(v: Voxels, L: Sunlight, lamps: Lamp[]): Generator<void, { d: Float32Array[]; n: number[] }> {
   const { nx, ny, nz, mat, palette } = v;
   const at = (i: number, j: number, k: number) => mat[(k * ny + j) * nx + i];
   const sl = Math.hypot(...L.dir), sd = L.dir.map((c) => -c / sl);
@@ -168,7 +187,54 @@ function* bake(v: Voxels, L: Sunlight): Generator<void, { d: Float32Array[]; n: 
     }
     prev = out;
   }
-  return { d: out, n: [px, py, pz] };
+  // ---------- the lamps: direct light with real occlusion, then one bounce, in one channel
+  const direct = new Float32Array(count * 4), glow = new Float32Array(count * 4);
+  const clear = (x: number, y: number, z: number, X: number, Y: number, Z: number) => {
+    const d = Math.hypot(X - x, Y - y, Z - z), n = Math.ceil(d * 1.4);
+    for (let q = 1; q < n; q++) {
+      const t = q / n, i = Math.floor(x + (X - x) * t), j = Math.floor(y + (Y - y) * t), k = Math.floor(z + (Z - z) * t);
+      if (i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz && at(i, j, k)) return false;
+    }
+    return true;
+  };
+  const LV = lamps.map((l) => ({ x: (l.x - v.x0) / CELL, y: (l.y - v.y0) / CELL, z: (l.z - v.z0) / CELL, p: l.power }));
+  for (let c = 0; c < pz; c++) {
+    for (let b = 0; b < py; b++) for (let a = 0; a < px; a++) {
+      const o = ((c * py + b) * px + a) * 4;
+      const x = 2 * a, y = 2 * b + 0.3, z = 2 * c;
+      for (const l of LV) {
+        const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = (dx * dx + dy * dy + dz * dz) * CELL * CELL;
+        if (d2 > 170 || dy < -1) continue;
+        const d = Math.sqrt(d2) + 1e-4, cs = (dy * CELL) / d;
+        const cone = Math.max(0, Math.min(1, (cs - 0.3) / 0.55));
+        if (cone <= 0) continue;
+        if (!clear(x, y, z, l.x, l.y, l.z)) continue;
+        const e = (l.p * cone * cone * (3 - 2 * cone)) / (d2 + 2.5), k = (0.75 * e * CELL) / d;
+        direct[o] += k * dx; direct[o + 1] += k * dy; direct[o + 2] += k * dz; direct[o + 3] += 0.25 * e;
+      }
+    }
+    yield;
+  }
+  for (let c = 0; c < pz; c++) {
+    for (let b = 0; b < py; b++) for (let a = 0; a < px; a++) {
+      const o = ((c * py + b) * px + a) * 4;
+      let sx = 0, sy = 0, sz = 0, sw = 0;
+      for (let r = 0; r < RAYS; r += 2) {
+        const dx = dirs[3 * r], dy = dirs[3 * r + 1], dz = dirs[3 * r + 2];
+        const m = march(2 * a + 0.01, 2 * b + 0.01, 2 * c + 0.01, dx, dy, dz);
+        if (!m) continue;
+        const nX = axis === 0 ? (dx > 0 ? -1 : 1) : 0, nY = axis === 1 ? (dy > 0 ? -1 : 1) : 0, nZ = axis === 2 ? (dz > 0 ? -1 : 1) : 0;
+        const w = ((Math.min(pz - 1, Math.max(0, Math.round((hk + 0.5 + nZ) / 2))) * py + Math.min(py - 1, Math.max(0, Math.round((hj + 0.5 + nY) / 2)))) * px + Math.min(px - 1, Math.max(0, Math.round((hi + 0.5 + nX) / 2)))) * 4;
+        const e = Math.max(0, direct[w + 3] + 0.667 * (direct[w] * nX + direct[w + 1] * nY + direct[w + 2] * nZ));
+        const p = palette[m], l = e * (0.4 * p[0] + 0.45 * p[1] + 0.15 * p[2]);
+        sx += l * dx; sy += l * dy; sz += l * dz; sw += l;
+      }
+      const f = 2 / RAYS;
+      glow[o] = direct[o] + 3 * f * sx; glow[o + 1] = direct[o + 1] + 3 * f * sy; glow[o + 2] = direct[o + 2] + 3 * f * sz; glow[o + 3] = direct[o + 3] + f * sw;
+    }
+    yield;
+  }
+  return { d: [...out, glow], n: [px, py, pz] };
 }
 
 export class GlobalLight {
@@ -177,10 +243,15 @@ export class GlobalLight {
   constructor(private scene: Scene) {}
   get ready() { return volume.enabled; }
   setTint(c: RGB) { volume.tint = c; }
+  setLamps(c: RGB) { volume.lamp = c; }
+  setOpenAir(up: RGB, down: RGB) { volume.up = up; volume.down = down; }
+  get busy() { return !!this.job; }
+  /** Called once a finished bake is on the GPU. */
+  onDone: (() => void) | null = null;
   /** Begin (or restart) a bake. The first one runs to completion so the gym opens lit. */
-  start(v: Voxels, light: Sunlight) {
+  start(v: Voxels, light: Sunlight, lamps: Lamp[] = []) {
     this.vox = v;
-    this.job = bake(v, light);
+    this.job = bake(v, light, lamps);
     if (!volume.enabled) {
       const t = performance.now();
       this.step(Infinity);
@@ -193,7 +264,7 @@ export class GlobalLight {
     const t = performance.now();
     do {
       const r = this.job.next();
-      if (r.done) { this.upload(r.value); this.job = null; return; }
+      if (r.done) { this.upload(r.value); this.job = null; this.onDone?.(); return; }
     } while (performance.now() - t < ms);
   }
   private upload({ d, n }: { d: Float32Array[]; n: number[] }) {
@@ -208,10 +279,29 @@ export class GlobalLight {
     });
     volume.min = [v.x0 - 0.5, v.y0 - 0.5, v.z0 - 0.5];
     volume.inv = [1 / n[0], 1 / n[1], 1 / n[2]];
+    volume.size = [n[0], n[1], n[2]];
     volume.enabled = true;
   }
   dispose() { for (const t of volume.tex) t.dispose(); volume.tex = []; volume.enabled = false; this.job = null; }
 }
+
+const NOISE = `
+float gymHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float gymNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gymHash(i), gymHash(i + vec2(1.0, 0.0)), f.x), mix(gymHash(i + vec2(0.0, 1.0)), gymHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}`;
+
+/**
+ * Finish of a surface beyond its texture. Set through `finishOf(material, …)` before first use.
+ *   macro: strength of slow, room-sized variation in tone (0..1), so big areas never read as one flat colour
+ *   polish: how much that variation also moves the gloss (sealed concrete, damp tarmac)
+ *   coat: strength of a clear lacquer layer on top (car paint, resin holds, varnish)
+ *   grit: depth of a fine cast texture, for polyurethane holds
+ */
+export interface SurfaceFinish { macro?: number; polish?: number; coat?: number; grit?: number; scale?: number }
+const finishes = new WeakMap<Material, SurfaceFinish>();
+export function finishOf<T extends Material>(m: T, f: SurfaceFinish) { finishes.set(m, { ...finishes.get(m), ...f }); return m; }
 
 class GIPlugin extends MaterialPluginBase {
   constructor(material: Material) {
@@ -222,25 +312,39 @@ class GIPlugin extends MaterialPluginBase {
   override getClassName() { return 'GIPlugin'; }
   override prepareDefines(defines: any) { defines.GYMGI = true; }
   override isReadyForSubMesh() { return volume.enabled; }
-  override getSamplers(s: string[]) { s.push('giR', 'giG', 'giB'); }
+  override getSamplers(s: string[]) { s.push('giR', 'giG', 'giB', 'giL', 'giCube'); }
   override getUniforms() {
     return {
       ubo: [
-        { name: 'giMin', size: 3, type: 'vec3' },
-        { name: 'giInv', size: 3, type: 'vec3' },
-        { name: 'giTint', size: 3, type: 'vec3' },
+        { name: 'giMin', size: 4, type: 'vec4' },
+        { name: 'giInv', size: 4, type: 'vec4' },
+        { name: 'giSize', size: 4, type: 'vec4' },
+        { name: 'giTint', size: 4, type: 'vec4' },
+        { name: 'giLamp', size: 4, type: 'vec4' },
+        { name: 'giUp', size: 4, type: 'vec4' },
+        { name: 'giDown', size: 4, type: 'vec4' },
+        { name: 'giPos', size: 4, type: 'vec4' },
+        { name: 'giBoxA', size: 4, type: 'vec4' },
+        { name: 'giBoxB', size: 4, type: 'vec4' },
+        { name: 'giFinish', size: 4, type: 'vec4' },
       ],
-      fragment: 'uniform vec3 giMin;\nuniform vec3 giInv;\nuniform vec3 giTint;',
+      fragment: 'uniform vec4 giMin, giInv, giSize, giTint, giLamp, giUp, giDown, giPos, giBoxA, giBoxB, giFinish;',
     };
   }
   override bindForSubMesh(ubo: UniformBuffer, _s: Scene, _e: AbstractEngine, _m: SubMesh) {
     if (!volume.enabled) return;
-    ubo.updateFloat3('giMin', volume.min[0], volume.min[1], volume.min[2]);
-    ubo.updateFloat3('giInv', volume.inv[0], volume.inv[1], volume.inv[2]);
-    ubo.updateFloat3('giTint', volume.tint[0], volume.tint[1], volume.tint[2]);
+    const v4 = (n: string, a: number[], w = 0) => ubo.updateFloat4(n, a[0], a[1], a[2], w);
+    const f = finishes.get(this._material) ?? {};
+    v4('giMin', volume.min); v4('giInv', volume.inv); v4('giSize', volume.size);
+    v4('giTint', volume.tint, mirror.on && mirror.tex ? 1 : 0); v4('giLamp', volume.lamp);
+    v4('giUp', volume.up); v4('giDown', volume.down);
+    v4('giPos', mirror.pos); v4('giBoxA', mirror.min); v4('giBoxB', mirror.max);
+    ubo.updateFloat4('giFinish', f.macro ?? 0, f.polish ?? 0, f.coat ?? 0, f.grit ?? 0);
     ubo.setTexture('giR', volume.tex[0]);
     ubo.setTexture('giG', volume.tex[1]);
     ubo.setTexture('giB', volume.tex[2]);
+    ubo.setTexture('giL', volume.tex[3]);
+    ubo.setTexture('giCube', (mirror.on && mirror.tex) || mirror.blank);
   }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type !== 'fragment') return null;
@@ -250,22 +354,83 @@ class GIPlugin extends MaterialPluginBase {
 uniform highp sampler3D giR;
 uniform highp sampler3D giG;
 uniform highp sampler3D giB;
+uniform highp sampler3D giL;
+uniform highp samplerCube giCube;
+float gymTone = 0.0;
+${NOISE}
+#endif`,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+#ifdef GYMGI
+{
+  vec3 gM = abs(vNormalW);
+  vec2 gP = gM.y > 0.6 ? vPositionW.xz : gM.x > gM.z ? vPositionW.zy : vPositionW.xy;
+  if (giFinish.x > 0.0) {
+    // room-sized drift, patches and faint wear, laid along whichever way the surface faces
+    float n1 = gymNoise(gP * 0.17 + 3.1), n2 = gymNoise(gP * 0.61 + 11.7), n3 = gymNoise(gP * vec2(2.3, 2.1));
+    gymTone = (n1 - 0.5) * 1.1 + (n2 - 0.5) * 0.7 + (n3 - 0.5) * 0.3;
+    surfaceAlbedo *= 1.0 + giFinish.x * gymTone;
+  }
+  if (giFinish.w > 0.0) {
+    // cast grit: only worth drawing while a grain covers more than a pixel
+    vec2 gW = fwidth(gP * 95.0);
+    float gFade = 1.0 - smoothstep(0.35, 1.0, max(gW.x, gW.y));
+    if (gFade > 0.0) {
+      vec2 q = gP * 95.0;
+      float c0 = gymNoise(q), cx = gymNoise(q + vec2(0.6, 0.0)), cy = gymNoise(q + vec2(0.0, 0.6));
+      vec3 gX = gM.y > 0.6 ? vec3(1.0, 0.0, 0.0) : gM.x > gM.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+      vec3 gY = gM.y > 0.6 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+      normalW = normalize(normalW - giFinish.w * gFade * (gX * (cx - c0) + gY * (cy - c0)));
+      surfaceAlbedo *= 1.0 - 0.16 * gFade * (0.5 - c0);
+    }
+  }
+}
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
 #ifdef GYMGI
 {
   vec3 giN = normalize(normalW);
-  vec3 giP = (vPositionW + giN * 0.45 - giMin) * giInv;
-  vec4 r0 = texture(giR, giP), g0 = texture(giG, giP), b0 = texture(giB, giP);
-  vec3 giE = max(vec3(0.0), vec3(r0.w, g0.w, b0.w) + 0.667 * vec3(dot(r0.xyz, giN), dot(g0.xyz, giN), dot(b0.xyz, giN)));
-  finalDiffuse += giE * giTint * surfaceAlbedo;
-  // broad reflection of the same light field, for sheen on vinyl, varnish and resin
+  vec3 giW = vPositionW + giN * 0.45 - giMin.xyz;
+  vec3 giP = giW * giInv.xyz;
+  vec4 r0 = texture(giR, giP), g0 = texture(giG, giP), b0 = texture(giB, giP), l0 = texture(giL, giP);
+  // beyond the baked box the light settles to open sky
+  vec3 giO = max(-giW, giW - giSize.xyz);
+  float giFar = smoothstep(-3.5, 1.0, max(giO.x, giO.z));
+  vec3 giE = max(vec3(0.0), vec3(r0.w, g0.w, b0.w) + 0.667 * vec3(dot(r0.xyz, giN), dot(g0.xyz, giN), dot(b0.xyz, giN))) * giTint.rgb;
+  giE = mix(giE, mix(giDown.rgb, giUp.rgb, giN.y * 0.5 + 0.5), giFar);
+  giE += max(0.0, l0.w + 0.667 * dot(l0.xyz, giN)) * giLamp.rgb * (1.0 - giFar);
+  finalDiffuse += giE * surfaceAlbedo;
+  // ---- what the surface mirrors
   vec3 giV = normalize(vEyePosition.xyz - vPositionW);
   vec3 giRf = reflect(-giV, giN);
-  vec3 giS = max(vec3(0.0), vec3(r0.w, g0.w, b0.w) + vec3(dot(r0.xyz, giRf), dot(g0.xyz, giRf), dot(b0.xyz, giRf)));
-  float giF = 0.04 + max(0.0, 0.7 - roughness) * pow(1.0 - clamp(dot(giN, giV), 0.0, 1.0), 5.0);
-  vec3 giF0 = mix(vec3(giF), max(baseColor, vec3(giF)), reflectivityOut.metallic);
-  finalDiffuse += giS * giTint * giF0 * mix(1.0, 0.25, roughness * roughness);
+  float giNV = clamp(dot(giN, giV), 0.0, 1.0);
+  vec3 giS = max(vec3(0.0), vec3(r0.w, g0.w, b0.w) + vec3(dot(r0.xyz, giRf), dot(g0.xyz, giRf), dot(b0.xyz, giRf))) * giTint.rgb;
+  giS = mix(giS, mix(giDown.rgb, giUp.rgb, smoothstep(-0.2, 0.6, giRf.y)), giFar);
+  giS += max(0.0, l0.w + dot(l0.xyz, giRf)) * giLamp.rgb * (1.0 - giFar);
+  float giRough = clamp(roughness - giFinish.y * (0.16 + 0.45 * gymTone), 0.08, 1.0);
+  vec3 giCoat = giS;
+  if (giTint.w > 0.5) {
+    // indoors the picture is pinned to the walls of the room, so reflections line up with windows
+    vec3 bA = (giBoxB.xyz - vPositionW) / giRf, bB = (giBoxA.xyz - vPositionW) / giRf;
+    vec3 bM = max(bA, bB);
+    vec3 giHit = vPositionW + giRf * max(0.01, min(min(bM.x, bM.y), bM.z)) - giPos.xyz;
+    float giIn = step(max(max(giBoxA.x - vPositionW.x, vPositionW.x - giBoxB.x), max(giBoxA.z - vPositionW.z, vPositionW.z - giBoxB.z)), 0.0);
+    vec3 giD = mix(giRf, giHit, giIn);
+    vec3 giBase = textureLod(giCube, giD, 6.0).rgb;
+    // keep the picture's detail but the brightness the light field gives at this very spot
+    vec3 giK = clamp((giS + 0.02) / (giBase + 0.02), vec3(0.0), vec3(3.0));
+    vec3 giPic = textureLod(giCube, giD, giRough * 5.5).rgb * giK;
+    giCoat = textureLod(giCube, giD, 0.6).rgb * giK;
+    giS = mix(giPic, giS, smoothstep(0.75, 1.0, giRough));
+  }
+  vec4 giQ = giRough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+  float giA = min(giQ.x * giQ.x, exp2(-9.28 * giNV)) * giQ.x + giQ.y;
+  vec2 giAB = vec2(-1.04, 1.04) * giA + giQ.zw;
+  vec3 giF0 = mix(vec3(0.04), max(baseColor, vec3(0.04)), reflectivityOut.metallic);
+  finalDiffuse += giS * (giF0 * giAB.x + giAB.y);
+  if (giFinish.z > 0.0) {
+    float giC = giFinish.z * (0.045 + 0.955 * pow(1.0 - giNV, 5.0));
+    finalDiffuse = finalDiffuse * (1.0 - giC) + giCoat * giC;
+  }
 }
 #endif`,
     };

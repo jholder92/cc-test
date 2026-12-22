@@ -16,7 +16,7 @@ import { wallFrame, wallLocalToWorld, wallPoint } from '../climbing/wallFrame';
 
 const WOOD: C = [0.8, 0.62, 0.42], WOOD_D: C = [0.62, 0.45, 0.31], OAK: C = [0.55, 0.4, 0.28], STEEL: C = [0.29, 0.32, 0.36], STEEL_L: C = [0.62, 0.64, 0.67], WHITE: C = [0.92, 0.92, 0.9], BLACK: C = [0.07, 0.07, 0.08];
 const CLAY: C = [0.74, 0.45, 0.32], TEAL: C = [0.17, 0.44, 0.45], NAVY: C = [0.2, 0.27, 0.38], ORANGE: C = [0.88, 0.45, 0.24], CREAM: C = [0.92, 0.87, 0.76], MOSS: C = [0.38, 0.48, 0.34], GOLD: C = [0.88, 0.68, 0.32];
-export interface WallInfo { dir: 0 | 1; line: number; side: number; a: number; b: number; holes: { t0: number; t1: number }[]; trusses: number[]; drop: number }
+export interface WallInfo { dir: 0 | 1; line: number; side: number; a: number; b: number; holes: { t0: number; t1: number }[]; trusses: number[]; /** height of the stone string course */ course: number; drop: number }
 
 export class Dressing {
   private root: TransformNode | null = null;
@@ -99,7 +99,7 @@ export class Dressing {
         let g = -1, best: [number, number] = [0, 0];
         for (let t = w.a + 0.2; t <= w.b; t += 0.2) { const ok = t < w.b - 0.3 && !window(t, 0.15) && !covered(t, 0.4, 0.15); if (ok && g < 0) g = t; if (!ok && g >= 0) { if (t - g > best[1] - best[0]) best = [g, t]; g = -1; } }
         if (best[1] - best[0] > 5) {
-          muraled = true; const m = (best[0] + best[1]) / 2, wd = Math.min(5.6, best[1] - best[0] - 0.3), y = Math.min(4.6, H - 1.35 - wd / 4); paint = [m - wd / 2 - 0.2, m + wd / 2 + 0.2];
+          muraled = true; const m = (best[0] + best[1]) / 2, above = H - 1.3 - (w.course + 0.2), wd = Math.min(5.6, best[1] - best[0] - 0.3, above > 1.7 ? above * 2 : 9), y = above > 1.7 ? w.course + 0.2 + wd / 4 : Math.min(4.6, H - 1.35 - wd / 4); paint = [m - wd / 2 - 0.2, m + wd / 2 + 0.2];
           const [x, z] = at(m, 0.02), p = MeshBuilder.CreatePlane('mural', { width: wd, height: wd / 2 }, this.scene); p.rotation.y = yaw + Math.PI; p.position.set(x, y, z); p.material = this.muralMat(st.gymName); p.parent = root; p.isPickable = false; p.receiveShadows = true; list.push(p);
         }
       }

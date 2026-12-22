@@ -25,7 +25,7 @@ import type { Plan } from '../sim/planning';
 import { canPlaceObject, canPlaceWall, objWorldRect, wallWorldRect } from '../sim/layout';
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
-import { voxelise } from '../world/lightScene';
+import { lampsOf, voxelise } from '../world/lightScene';
 import { GUESTS, ROLE_BY_ID } from '../content/progression';
 
 export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: number } | { kind: 'wall'; id: number } | null;
@@ -92,6 +92,7 @@ export class GameView {
     this.props = new PropRenderer(scene, this.rig.shadow, this.mats);
     this.quality = quality;
     this.rig.setQuality(quality, this.cam.cam);
+    this.building.fullStreet = quality !== 'low';
     this.ghostOk = new StandardMaterial('ghostOk', scene); this.ghostOk.diffuseColor = new Color3(0.3, 0.9, 0.5); this.ghostOk.emissiveColor = new Color3(0.1, 0.4, 0.2); this.ghostOk.alpha = 0.45;
     this.ghostBad = new StandardMaterial('ghostBad', scene); this.ghostBad.diffuseColor = new Color3(0.95, 0.3, 0.25); this.ghostBad.emissiveColor = new Color3(0.5, 0.1, 0.1); this.ghostBad.alpha = 0.45;
     this.ropes = new Ropes(scene, this.rig.shadow);
@@ -138,6 +139,28 @@ export class GameView {
 
   setQuality(q: 'low' | 'medium' | 'high') { this.quality = q; this.rig.setQuality(q, this.cam.cam); }
 
+  /** Draw quietly until every material and texture is in, so the loading screen lifts on a finished picture. */
+  async warm(limit = 15000) {
+    const t = performance.now(), sc = this.rig.scene;
+    for (let n = 0; performance.now() - t < limit; ) {
+      this.frame(0);
+      await new Promise((r) => setTimeout(r, 30));
+      if (this.engine.isDisposed) return;
+      n = sc.isReady(false) && !sc.isLoading && !this.rig.gi?.busy ? n + 1 : 0;
+      if (n > 3) break;
+    }
+  }
+
+  private slow = 0; private quick = 0; private retries = 2;
+  /** If the machine can't keep up, draw a little coarser rather than stutter, and sharpen again once it can. */
+  adapt(dt: number) {
+    const fps = this.engine.getFps(), base = this.rig.baseScale, now = this.engine.getHardwareScalingLevel();
+    this.slow = document.hidden || fps > 32 ? 0 : fps < 26 ? this.slow + dt : this.slow;
+    this.quick = !document.hidden && fps > 52 && now > base + 0.01 ? this.quick + dt : 0;
+    if (this.slow > 4 && now < base * 1.3 - 0.01) { this.slow = 0; this.engine.setHardwareScalingLevel(Math.min(base * 1.3, now * 1.1)); }
+    else if (this.quick > 12 && this.retries > 0) { this.quick = 0; this.retries--; this.engine.setHardwareScalingLevel(Math.max(base, now / 1.1)); }
+  }
+
   frame(dt: number) {
     const sim = this.sim;
     const st = sim.st;
@@ -172,13 +195,16 @@ export class GameView {
     this.building.applyCutaway(Math.cos(c.alpha), Math.sin(c.alpha));
     // bounced light follows the layout and whichever walls are standing
     const lit = sim.layoutVersion + '|' + this.building.shellKey;
-    if (this.rig.gi && lit !== this.litSeen) { this.litSeen = lit; this.rig.relight(voxelise(st, this.building.height, this.building.shellKey)); }
+    if (this.rig.gi && lit !== this.litSeen) { this.litSeen = lit; this.rig.relight(voxelise(st, this.building.height, this.building.shellKey), lampsOf(st, this.building.height)); }
     this.rig.gi?.step(5);
+    this.reflect();
     // time of day
     const minute = st.minute;
     this.rig.setTimeOfDay(Math.min(minute, DAY_CLOSE + 60));
-    const night = Math.max(0, Math.min(1, (minute - 18 * 60) / 180));
+    const night = this.rig.night;
     this.building.setNight(night);
+    this.building.beams.set(this.rig.beam);
+    this.building.street.update(dt * (sim.paused ? 0 : Math.min(3, sim.speed)));
     // characters
     this.syncCharacters(dt * (sim.paused ? 0 : sim.speed));
     const step = dt * (sim.paused ? 0 : sim.speed);
@@ -191,6 +217,23 @@ export class GameView {
     this.onFrame?.();
     if (!this.dry) this.rig.scene.render();
     this.fps = this.engine.getFps();
+  }
+
+  private mirrorSeen = '';
+  /** Refresh what shiny surfaces reflect when the layout settles, and again as day turns to night. */
+  private reflect() {
+    if (!this.rig.gi || this.rig.gi.busy) return;
+    const key = this.litSeen + '|' + Math.round(this.rig.night * 2) + this.quality;
+    if (key === this.mirrorSeen) return;
+    this.mirrorSeen = key;
+    const { x0, x1, z0, z1 } = this.home, H = this.building.height;
+    const people = new Set([...this.views.values()].map((v) => v.root));
+    const list = () => this.rig.scene.meshes.filter((m) => {
+      if (!m.isEnabled() || !m.isVisible || !m.material || m.name === 'sky' || m.name === 'mirrorOnly' || m.material.name === 'contact' || m.material.disableDepthWrite) return false;
+      let p: any = m; while (p.parent) p = p.parent;
+      return !people.has(p) && m.getTotalVertices() > 0;
+    });
+    this.rig.sky.capture(this.quality === 'low' ? 64 : this.quality === 'high' ? 256 : 128, [(x0 + x1) / 2, 2.2, (z0 + z1) / 2], [x0, 0, z0], [x1, H, z1], list);
   }
 
   private syncCharacters(dt: number) {

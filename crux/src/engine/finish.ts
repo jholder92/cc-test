@@ -1,100 +1,66 @@
 import { Constants, PostProcess, ShaderLanguage, ShaderStore, type Camera } from '@babylonjs/core';
 
-// Miniature lens, after HDR resolve and ACES, in display space.
-// Pass A blurs horizontally, pass B vertically, then grades and vignettes. The blur
-// radius follows a screen-aligned focus band: sharp through the middle of play,
-// soft on the far roofline (top) and the near corner (bottom, heavier on the left),
-// so orbiting or following an agent never pulls focus off the centre.
-// Uniforms: dir (texel step along the pass axis), strength (0..1 quality scale),
-// grade (1 on the last pass only).
-const band = {
-  wgsl: `fn blurAmount(uv: vec2f) -> f32 {
-  let top = smoothstep(0.66, 1.0, uv.y);
-  let bottom = smoothstep(0.2, 0.0, uv.y) * 0.8 * mix(1.0, 0.5, smoothstep(0.15, 0.85, uv.x));
-  let corner = smoothstep(0.42, 0.0, length(vec2f(uv.x, uv.y * 1.4))) * 0.55;
-  return clamp(max(max(top, bottom), corner), 0.0, 1.0);
-}`,
-  glsl: `float blurAmount(vec2 uv) {
-  float top = smoothstep(0.66, 1.0, uv.y);
-  float bottom = smoothstep(0.2, 0.0, uv.y) * 0.8 * mix(1.0, 0.5, smoothstep(0.15, 0.85, uv.x));
-  float corner = smoothstep(0.42, 0.0, length(vec2(uv.x, uv.y * 1.4))) * 0.55;
-  return clamp(max(max(top, bottom), corner), 0.0, 1.0);
-}`,
-};
-
-ShaderStore.ShadersStoreWGSL.miniLensPixelShader = `
-varying vUV: vec2f;
-var textureSamplerSampler: sampler;
-var textureSampler: texture_2d<f32>;
-uniform dir: vec2f;
-uniform strength: f32;
-uniform grade: f32;
-${band.wgsl}
-fn tap(uv: vec2f) -> vec3f { return textureSampleLevel(textureSampler, textureSamplerSampler, uv, 0.0).rgb; }
-@fragment
-fn main(input: FragmentInputs) -> FragmentOutputs {
-  let uv = input.vUV;
-  let r = blurAmount(uv) * uniforms.strength * 3.0;
-  let o1 = uniforms.dir * r * 1.3846;
-  let o2 = uniforms.dir * r * 3.2308;
-  var c = tap(uv) * 0.2270 + (tap(uv + o1) + tap(uv - o1)) * 0.3162 + (tap(uv + o2) + tap(uv - o2)) * 0.0703;
-  if (uniforms.grade > 0.5) {
-    let luma = dot(c, vec3f(0.2126, 0.7152, 0.0722));
-    let tone = smoothstep(0.12, 0.85, luma);
-    // cool slate shadows, warm highlights, a touch more hold saturation in the mids
-    c = c + mix(vec3f(0.014, 0.015, 0.019), vec3f(0.010, 0.002, -0.012), tone);
-    c = mix(vec3f(luma), c, 1.0);
-    let v = uv - vec2f(0.5);
-    c = c * (1.0 - 0.14 * dot(v, v));
-  }
-  fragmentOutputs.color = vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
-}`;
-
-ShaderStore.ShadersStore.miniLensPixelShader = `
+// The last pass, after tone mapping and edge smoothing, in display space:
+//   1. contrast-adaptive sharpening, so small things stay crisp from far away without halos
+//      (strongest where neighbouring pixels are alike, backing off at hard edges)
+//   2. a gentle film curve: deeper blacks, a soft shoulder, slightly richer mid colours,
+//      cool in the shadows and warm in the light
+//   3. a faint vignette, and half a step of noise so skies and walls never band
+// Uniforms: texel (1/size), amount (sharpening 0..1).
+ShaderStore.ShadersStore.gymFinishPixelShader = `
 precision highp float;
 varying vec2 vUV;
 uniform sampler2D textureSampler;
-uniform vec2 dir;
-uniform float strength;
-uniform float grade;
-${band.glsl}
-vec3 tap(vec2 uv) { return texture2D(textureSampler, uv).rgb; }
+uniform vec2 texel;
+uniform float amount;
 void main() {
-  vec2 uv = vUV;
-  float r = blurAmount(uv) * strength * 3.0;
-  vec2 o1 = dir * r * 1.3846, o2 = dir * r * 3.2308;
-  vec3 c = tap(uv) * 0.2270 + (tap(uv + o1) + tap(uv - o1)) * 0.3162 + (tap(uv + o2) + tap(uv - o2)) * 0.0703;
-  if (grade > 0.5) {
-    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    float tone = smoothstep(0.12, 0.85, luma);
-    c += mix(vec3(0.014, 0.015, 0.019), vec3(0.010, 0.002, -0.012), tone);
-    c = mix(vec3(luma), c, 1.0);
-    vec2 v = uv - 0.5;
-    c *= 1.0 - 0.14 * dot(v, v);
-  }
+  vec3 e = texture2D(textureSampler, vUV).rgb;
+  vec3 b = texture2D(textureSampler, vUV + vec2(0.0, -texel.y)).rgb, h = texture2D(textureSampler, vUV + vec2(0.0, texel.y)).rgb;
+  vec3 d = texture2D(textureSampler, vUV + vec2(-texel.x, 0.0)).rgb, f = texture2D(textureSampler, vUV + vec2(texel.x, 0.0)).rgb;
+  vec3 mn = min(e, min(min(b, h), min(d, f))), mx = max(e, max(max(b, h), max(d, f)));
+  vec3 w = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-3)), 0.0, 1.0)) * (-0.2 * amount);
+  vec3 c = clamp((e + (b + h + d + f) * w) / (1.0 + 4.0 * w), 0.0, 1.0);
+  vec3 s = c * c * (3.0 - 2.0 * c);
+  c = mix(c, s, 0.24);
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, 1.06);
+  c += mix(vec3(-0.002, 0.003, 0.012), vec3(0.012, 0.004, -0.01), smoothstep(0.08, 0.8, l));
+  vec2 v = vUV - 0.5;
+  c *= 1.0 - 0.2 * dot(v, v);
+  c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
+ShaderStore.ShadersStoreWGSL.gymFinishPixelShader = `
+varying vUV: vec2f;
+var textureSamplerSampler: sampler;
+var textureSampler: texture_2d<f32>;
+uniform texel: vec2f;
+uniform amount: f32;
+fn tap(uv: vec2f) -> vec3f { return textureSampleLevel(textureSampler, textureSamplerSampler, uv, 0.0).rgb; }
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let uv = input.vUV; let t = uniforms.texel;
+  let e = tap(uv);
+  let b = tap(uv + vec2f(0.0, -t.y)); let h = tap(uv + vec2f(0.0, t.y)); let d = tap(uv + vec2f(-t.x, 0.0)); let f = tap(uv + vec2f(t.x, 0.0));
+  let mn = min(e, min(min(b, h), min(d, f))); let mx = max(e, max(max(b, h), max(d, f)));
+  let w = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3f(0.001)), vec3f(0.0), vec3f(1.0))) * (-0.2 * uniforms.amount);
+  var c = clamp((e + (b + h + d + f) * w) / (1.0 + 4.0 * w), vec3f(0.0), vec3f(1.0));
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.24);
+  let l = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+  c = mix(vec3f(l), c, 1.06) + mix(vec3f(-0.002, 0.003, 0.012), vec3f(0.012, 0.004, -0.01), smoothstep(0.08, 0.8, l));
+  let v = uv - vec2f(0.5);
+  c = c * (1.0 - 0.2 * dot(v, v));
+  fragmentOutputs.color = vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
+}`;
 
-/** Adds the two lens passes to the camera; returns them for disposal. */
-export function finish(camera: Camera, strength = 1, tiltShift = false) {
-  const lang = camera.getEngine().isWebGPU ? ShaderLanguage.WGSL : ShaderLanguage.GLSL;
-  const pass = (name: string, horizontal: boolean) => {
-    const pp = new PostProcess(name, 'miniLens', {
-      camera,
-      uniforms: ['dir', 'strength', 'grade'],
-      samplingMode: Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
-      shaderLanguage: lang,
-    });
-    pp.onApply = (e) => {
-      const h = pp.height || 1, w = pp.width || 1;
-      // scale with resolution so the look is the same on hi-dpi screens
-      const k = h / 900;
-      e.setFloat2('dir', horizontal ? k / w : 0, horizontal ? 0 : k / h);
-      e.setFloat('strength', tiltShift ? strength : 0);
-      e.setFloat('grade', horizontal ? 0 : 1);
-    };
-    return pp;
-  };
-  // The tilt-shift blur is off by default; only the grade and vignette run.
-  return tiltShift ? [pass('Lens blur H', true), pass('Lens blur V + grade', false)] : [pass('Grade', false)];
+/** Adds the finishing pass to the camera; returns it for disposal. */
+export function finish(camera: Camera, sharpen = 1) {
+  const pp = new PostProcess('Finish', 'gymFinish', {
+    camera,
+    uniforms: ['texel', 'amount'],
+    samplingMode: Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
+    shaderLanguage: camera.getEngine().isWebGPU ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
+  });
+  pp.onApply = (e) => { e.setFloat2('texel', 1 / (pp.width || 1), 1 / (pp.height || 1)); e.setFloat('amount', sharpen); };
+  return [pp];
 }

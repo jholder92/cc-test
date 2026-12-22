@@ -113,13 +113,15 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
         if (settingsRef.current.autosave) saveGame(s, 'auto');
       },
     });
-    view.init(canvasRef.current!, sim, settings.renderer, settings.quality).then(() => {
+    view.init(canvasRef.current!, sim, settings.renderer, settings.quality).then(async () => {
       if (disposed) { view.dispose(); return; }
       view.cam.edgeScroll = settings.edgeScroll;
       // with a finger, tools that work by tapping leave dragging free to move the view
       view.cam.leftDragPans = () => toolRef.current.kind === 'select' || (view.cam.touch && ['partition', 'expand', 'remove'].includes(toolRef.current.kind));
       view.cam.scroll = settings.scroll ?? 'auto';
       view.cam.blockInput = () => document.activeElement instanceof HTMLInputElement;
+      await view.warm();
+      if (disposed) { view.dispose(); return; }
       let last = performance.now();
       let audioT = 0;
       view.onFrame = () => updateLabels(view, sim);
@@ -127,7 +129,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad }: {
         const now = performance.now();
         const dt = Math.min(0.1, (now - last) / 1000); last = now;
         try { sim.update(dt); } catch (e) { console.error(e); }
-        view.frame(dt);
+        view.frame(dt); view.adapt(dt);
         audioT += dt;
         if (audioT > 0.5) { audioT = 0; audio.paused = sim.paused; audio.setOccupancy(sim.occupancyNow); }
       });
