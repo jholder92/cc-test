@@ -106,7 +106,7 @@ def freeze():
     hair(M, K, line=1.04, side=1.58, temple=.06); return meta
 
 # ---- the three climbers who come and give talks
-def bristles(M, fine, shades, n, ln=.0085, low=-.236, cheek=-.066, lip=-.127, wide=.056, thin=.0017, dense=1.):
+def bristles(M, fine, shades, n, ln=.0085, low=-.214, cheek=-.066, lip=-.127, wide=.056, thin=.0017, dense=1.):
     """a short beard, hair by hair: over the jaw, round the mouth and up to the ears"""
     r = np.linspace(.26, .02, 170)
     for i in range(n):

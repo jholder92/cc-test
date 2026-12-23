@@ -488,7 +488,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   }
   if (ap.facialHair === 'beard') put('beard', { tint: () => shade(hair, 0.92) });
   if (ap.facialHair === 'moustache') for (const d of [-1, 1]) { const m = shade(hair, 0.8); oval(B.head, head(d * 0.028, -0.098, 0.186), 0.018, 0.038, 0.017, m, 12, d * 1.25); oval(B.head, head(d * 0.068, -0.094, 0.172), 0.0105, 0.022, 0.01, m, 10, d * 2.15); }
-  if (ap.glasses) {
+  if (star?.parts.glasses) put(star.parts.glasses, { onHead: true });
+  else if (ap.glasses) {
     const wire = ap.frames === 'wire', bold = ap.frames === 'bold', boxy = bold || (wire && !!ap.exact), rx = boxy ? 0.056 : wire ? 0.056 : 0.053, ry = bold ? 0.044 : boxy ? 0.037 : wire ? 0.052 : 0.047, th = wire ? 0.0036 : bold ? 0.0082 : 0.0068, gy = boxy ? 0.0 : -0.013;
     const rim: RGB = wire ? [0.06, 0.055, 0.055] : bold ? [0.022, 0.018, 0.016] : ap.seed % 3 ? [0.03, 0.028, 0.03] : [0.3, 0.17, 0.07];
     for (const d of [-1, 1]) {
@@ -511,7 +512,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   // ---------------- hair and headwear
   const hw = ap.exact ? ap.headwear : ap.headwear !== 'none' ? ap.headwear : ap.seed % 11 === 0 ? 'cap' : ap.seed % 13 === 0 ? 'beanie' : ap.seed % 9 === 0 ? 'helmet' : 'none';
   const covered = hw === 'beanie' || hw === 'cap' || hw === 'helmet', style = ap.hairStyle, h2 = shade(hair, 1.14);
-  if (star) put(star.parts.hair, { onHead: true });
+  if (star) { if (star.parts.hair) put(star.parts.hair, { onHead: true }); }
   else if (style !== 'bald') put(`hair_${style}`, {
     trim: accent, tint: style === 'buzz' ? () => mix(hair, skin, 0.18) : undefined,
     // a hat presses the hair down

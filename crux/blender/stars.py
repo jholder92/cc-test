@@ -25,7 +25,9 @@ def pack(name, p, n, tri, cls, rgb, W, tone):
 def face(skin, wide=1., jaw=.098, jawy=-.15, chin=.04, chiny=-.212, chinz=.112, cheek=1., cheeky=-.045, brow=.0, fore=1., nose=1., nosew=1., bridge=1., tipz=0., tipy=0., long=0., ear=1., flare=0., eye=(.0585, -.012, .1425, .0305), blush=.0, shadow=None, tan=0., stubble=0., stubc=0x2a1c14, lines=0., cleft=0., browc=0x2a1c14, browp=((.026, .034), (.06, .046), (.1, .036)), browt=.008, contour=0., nostril=1.):
     """One head. `eye` is where the eyeball sits (x, y, z, radius); the eyes themselves are drawn by the game, so they can blink and look about."""
     ex, ey, ez, er = eye; reset(); w = wide
-    big = [Blob((0, .048, -.02), (.153 * w, .188, .182), SKIN), Blob((0, .078 * fore, .055), (.122 * w, .092, .102), SKIN), Blob((0, -.05, .035), (.127 * w, .13, .12), SKIN), Blob((0, -.118 - long * .5, .06), (jaw * .92 * w, .092 + long * .5, .1), SKIN), Blob((0, -.1, -.032), (.084 * w, .12, .082), SKIN)]
+    # the same small, tucked-in chin as everybody else in the gym: each face keeps its own shape, at half strength
+    chiny, long, chinz, jaw, jawy, chin = -.186 + (chiny + .21) * .5, long * .35, .084 + (chinz - .112), .092 + (jaw - .1) * .7, -.13 + (jawy + .15) * .6, chin * .92
+    big = [Blob((0, .048, -.02), (.153 * w, .188, .182), SKIN), Blob((0, .078 * fore, .055), (.122 * w, .092, .102), SKIN), Blob((0, -.05, .035), (.127 * w, .13, .12), SKIN), Blob((0, -.118 - long * .5, .06), (jaw * .92 * w, .083 + long * .5, .094), SKIN), Blob((0, -.1, -.032), (.084 * w, .12, .082), SKIN)]
     big += [Blob((s * .083 * w, cheeky, .098), (.044, .036, .046 * cheek), SKIN) for s in S2] + [Blob((s * (jaw - .022) * w, jawy - long * .6, .012), (.034, .042, .06), SKIN) for s in S2] + [Blob((s * chin * .42, chiny - long, chinz), (chin * .8, .03, .036), SKIN) for s in S2] + [limb((s * chin * .8, chiny - long + .006, chinz - .012), (s * (jaw - .012) * w, jawy - long * .7, .03), .026, .03, SKIN) for s in S2]
     big += [Blob((0, -.125 - long * .3, .112), (.062, .046, .056), SKIN)] + [limb((s * .016, .03, .150 + brow), (s * .098 * w, .034, .114 + brow), .023, .021, SKIN) for s in S2]
     big += [Blob((s * .079 * w, cheeky - .056, .078), (.034, .056, .042), SKIN) for s in S2]
@@ -42,7 +44,7 @@ def face(skin, wide=1., jaw=.098, jawy=-.15, chin=.04, chiny=-.212, chinz=.112, 
     split = [limb((0, chiny - long - .012, chinz + .044), (0, chiny - long + .012, chinz + .044), .006 * cleft, .004 * cleft, 0)] if cleft else []
     hi = sculpt(fine + e, .0042, .0048, cup + nos + balls + crease + split); ob = lighter(hi, 5200); bpy.data.objects.remove(hi)
     p = verts(ob); q = sides(p); base = np.tile(hexc(skin), (len(p), 1)); red = np.array([.83, .33, .27])
-    warm = .13 * near(q, (0, -.066 + tipy, .2), (.03, .026, .03)) + .13 * near(q, (.158, -.03, -.01), (.03, .06, .05)) + (.05 + blush * .55) * near(q, (.086, -.05, .13), (.05, .034, .07)) + .05 * near(q, (0, -.215, .14), (.04, .03, .04)); c = mixc(base, red, np.clip(warm, 0, .6))
+    warm = .13 * near(q, (0, -.066 + tipy, .2), (.03, .026, .03)) + .13 * near(q, (.158, -.03, -.01), (.03, .06, .05)) + (.05 + blush * .55) * near(q, (.086, -.05, .13), (.05, .034, .07)) + .05 * near(q, (0, chiny, .125), (.04, .03, .04)); c = mixc(base, red, np.clip(warm, 0, .6))
     c = mixc(c, np.array(hexc(skin)) * (.62, .5, .47), .32 * near(q, (ex, ey - er * .95, ez + .02), (.03, .01, .03)) * (.6 + lines))
     if contour: c = mixc(c, np.array(hexc(skin)) * (.62, .44, .36), np.clip(contour * .5 * (near(q, (.108, -.09, .07), (.04, .026, .07)) + .7 * near(q, (.12, .09, .08), (.03, .06, .05))), 0, .7))
     if shadow: c = mixc(c, hexc(shadow[0]), np.clip(shadow[1] * near(q, (ex + .008, ey + er * .72, ez + .015), (er * 1.1, er * .5, .04)), 0, .9))
