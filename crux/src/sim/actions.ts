@@ -426,6 +426,12 @@ export function bookEvent(sim: Sim, type: string, daysAhead: number, hour: numbe
   return { ok: true };
 }
 
+/** Fix a tilting board at one angle, or leave it to whoever's climbing. */
+export function setAngle(sim: Sim, id: number, angle?: number) {
+  const w = sim.wall(id), t = w && WALL_BY_ID[w.type].tilts; if (!w || !t) return;
+  w.lockAngle = angle; if (angle !== undefined) w.toAngle = Math.max(t[0], Math.min(t[1], angle));
+}
+
 /** Choose whose range goes on a shelf. What's already on it is sent back. */
 export function setBrand(sim: Sim, id: number, brand: string) {
   const o = sim.st.objects.find((x) => x.id === id), sells = o && OBJ_BY_ID[o.type].sells; if (!o || !sells || (o.brand ?? '') === brand) return;

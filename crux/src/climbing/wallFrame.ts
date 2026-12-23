@@ -16,7 +16,12 @@ export interface WallFrame {
   maxZ: number; minZ: number;
   matH: number;           // floor padding height in front of the wall
   key: string;
+  /** the same, whatever angle a tilting board is at */
+  spot: string;
 }
+
+/** How far a tilting board is leaning. */
+export const leanOf = (w: ClimbWall) => w.angle ?? WALL_BY_ID[w.type].profile[1].angle;
 
 const cache = new Map<number, WallFrame>();
 
@@ -26,28 +31,29 @@ export function matHeightFor(def: WallTypeDef) {
 
 export function wallFootprint(typeId: string, width: number) {
   const def = WALL_BY_ID[typeId];
-  const ext = profileExtents(def.profile);
+  // a board that tilts keeps enough floor clear for its steepest
+  const ext = profileExtents(def.tilts ? [def.profile[0], { ...def.profile[1], angle: def.tilts[1] }] : def.profile);
   const baseZ = Math.max(0.6, Math.ceil((-ext.minZ + 0.45) * 2) / 2);
   const d = Math.ceil(baseZ + Math.max(0, ext.maxZ) + def.fallZone);
   return { w: width, d, baseZ, ext };
 }
 
 export function wallFrame(w: ClimbWall): WallFrame {
-  const key = `${w.type}|${w.x}|${w.z}|${w.rot}|${w.width}`;
+  const tilts = WALL_BY_ID[w.type].tilts, spot = `${w.type}|${w.x}|${w.z}|${w.rot}|${w.width}`, key = tilts ? `${spot}|${leanOf(w).toFixed(2)}` : spot;
   const c = cache.get(w.id);
   if (c && c.key === key) return c;
   const def = WALL_BY_ID[w.type];
-  const fp = wallFootprint(w.type, w.width);
+  const fp = wallFootprint(w.type, w.width), profile = tilts ? [def.profile[0], { ...def.profile[1], angle: leanOf(w) }] : def.profile, ext = tilts ? profileExtents(profile) : fp.ext;
   const f: WallFrame = {
     def,
-    shape: { profile: def.profile, fold: def.fold ?? 0, width: w.width, relief: def.relief && makeRelief(w.width, def.relief.tile, def.relief.rows, def.relief.h) },
+    shape: { profile, fold: def.fold ?? 0, width: w.width, relief: def.relief && makeRelief(w.width, def.relief.tile, def.relief.rows, def.relief.h) },
     pl: { x: w.x, z: w.z, rot: w.rot, w: w.width, d: fp.d },
     baseZ: fp.baseZ,
     length: profileLength(def.profile),
-    height: fp.ext.height,
-    maxZ: fp.ext.maxZ, minZ: fp.ext.minZ,
+    height: ext.height,
+    maxZ: ext.maxZ, minZ: ext.minZ,
     matH: matHeightFor(def),
-    key,
+    key, spot,
   };
   cache.set(w.id, f);
   return f;

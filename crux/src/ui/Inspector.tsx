@@ -1,3 +1,4 @@
+import { leanOf } from '../climbing/wallFrame';
 import { FRIENDS } from '../sim/friends';
 import { NameBox } from './NameBox';
 import { BRANDS, OWN_LABEL } from '../content/brands';
@@ -176,6 +177,13 @@ function WallInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         <span>{w.width} m</span>
         <button className="btn small" onClick={() => res(A.resizeWall(sim, id, w.width + 1))} disabled={w.width >= def.maxW}>+</button>
       </div>
+      {def.tilts && <div className="col" style={{ gap: 5 }}>
+        <div className="row"><span>Angle now <b>{Math.round(leanOf(w))}°</b>{w.toAngle !== undefined && <span className="dim">, tilting to {w.toAngle}°</span>}</span></div>
+        <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+          <button className={`btn small ${w.lockAngle === undefined ? 'primary' : ''}`} onClick={() => { A.setAngle(sim, id); audio.play('click'); }}>Climbers choose</button>
+          {Array.from({ length: (def.tilts[1] - def.tilts[0]) / 5 + 1 }, (_, i) => def.tilts![0] + i * 5).map((n) => <button key={n} className={`btn small ${w.lockAngle === n ? 'primary' : ''}`} onClick={() => { A.setAngle(sim, id, n); audio.play('click'); }}>{n}°</button>)}
+        </div>
+      </div>}
       <div className="row" style={{ gap: 4 }}>{WALL_PALETTES.map((p) => <button key={p.id} title={p.name} onClick={() => A.setWallColor(sim, id, p.color)} style={{ width: 18, height: 18, borderRadius: 5, background: p.color, border: w.color === p.color ? '2px solid var(--accent)' : '1px solid var(--line-2)', cursor: 'pointer' }} />)}</div>
       <table style={{ fontSize: 12 }}>
         <thead><tr><th>Route</th><th>Grade</th><th>Feels</th><th>Sends</th><th>Rating</th><th>Age</th></tr></thead>

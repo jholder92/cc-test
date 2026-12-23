@@ -35,6 +35,8 @@ export interface ClimbWall {
   condition: number;                   // panels + mats
   safety: number;                      // inspections (ropes, auto-belays, padding)
   routes: Route[];
+  /** boards on a motor: how far it leans now, where it's heading, and the angle you've fixed it at (climbers choose if you haven't) */
+  angle?: number; toAngle?: number; lockAngle?: number;
   builtDay: number;
   closedUntil?: number;                // absolute minutes while resetting
   usesToday: number;

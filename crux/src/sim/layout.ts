@@ -90,7 +90,7 @@ export function buildOccupancy(st: GameState, ignoreId = -1) {
   return occ;
 }
 
-const wallTop = (type: string) => profileExtents(WALL_BY_ID[type].profile).height;
+const wallTop = (type: string) => { const d = WALL_BY_ID[type]; return profileExtents(d.tilts ? [d.profile[0], { ...d.profile[1], angle: d.tilts[0] }] : d.profile).height; };
 
 export interface PlaceCheck { ok: boolean; reason?: string }
 

@@ -20,6 +20,8 @@ export interface WallTypeDef {
   unlock?: string;          // what has to be earned first (content/growth)
   stars?: number;             // reputation stars needed
   minAbility?: number;        // training boards: how strong you need to be to enjoy it
+  /** a motor changes how steep it is, between these two angles */
+  tilts?: [number, number];
   style: 'free' | 'board' | 'rungs' | 'spray' | 'crack' | 'ice';
   desc: string;
   autoBelay?: boolean;
@@ -212,21 +214,21 @@ export const WALL_TYPES: WallTypeDef[] = [
     desc: 'Densely covered 40° wall where climbers invent their own problems. Loved by strong regulars.',
   },
   {
-    id: 't_board', name: 'Moon-Style System Board', discipline: 'training', group: 'Training',
+    id: 't_board', name: 'System Board', discipline: 'training', group: 'Training',
     profile: [v(0.35, 0), v(3.2, 40)], minW: 2.5, maxW: 4, defW: 2.5, fallZone: 2.5, costPerM: 4800, upkeepPerM: 2, laneWidth: 2.5,
-    appeal: 1.2, minAbility: 3.6, gradeRange: [3, 16], unlock: 'r_boards', style: 'board',
+    appeal: 1.2, minAbility: 2.8, gradeRange: [3, 16], unlock: 'r_boards', style: 'board',
     desc: 'Standardised grid of holds on a 40° board. Climbers worldwide share problems — big appeal to elites.',
   },
   {
     id: 't_kilter', name: 'Adjustable LED Board', discipline: 'training', group: 'Training',
     profile: [v(0.35, 0), v(3.6, 35)], minW: 3, maxW: 4, defW: 3.5, fallZone: 2.5, costPerM: 7200, upkeepPerM: 3, laneWidth: 3.5,
-    appeal: 1.45, minAbility: 1, gradeRange: [0, 16], unlock: 'r_ledboard', style: 'board',
-    desc: 'App-connected angle-adjustable board with LED-lit problems for every level.',
+    appeal: 1.45, minAbility: 1, gradeRange: [0, 16], unlock: 'r_ledboard', style: 'board', tilts: [20, 50],
+    desc: 'Pick a problem on your phone, choose how steep you want it, and the whole board tilts to suit. The holds light up to show the way. Something for every level.',
   },
   {
     id: 't_campus', name: 'Campus Board', discipline: 'training', group: 'Training',
     profile: [v(1.72, 0), v(2.48, 15)], minW: 1.5, maxW: 4, defW: 2, fallZone: 2, costPerM: 1600, upkeepPerM: 0.8, laneWidth: 1.5,
-    appeal: 0.8, minAbility: 4, gradeRange: [4, 15], unlock: 'r_campus', style: 'rungs',
+    appeal: 0.95, minAbility: 2.6, gradeRange: [3, 15], unlock: 'r_campus', style: 'rungs',
     desc: 'Ten numbered wooden rungs on a slight overhang, climbed hand over hand with the feet off. Strong regulars use it for power.',
   },
 ];

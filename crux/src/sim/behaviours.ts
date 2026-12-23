@@ -22,7 +22,7 @@ import { CHAIRS, isOwned, spotEntry, spotWorld, entrancePoints, zoneAt, type Spo
 import { mingle, pizza } from './social';
 import { afterVisit, beforeScore, crave, dayPassFor, faceDid, greet, menuWorth, partyDid, rule, served, uncrave, town } from './town';
 import { restock, shop } from './shop';
-import { wallFrame, wallBase, wallLocalToWorld, wallPoint, wallNormal } from '../climbing/wallFrame';
+import { leanOf, wallFrame, wallBase, wallLocalToWorld, wallPoint, wallNormal } from '../climbing/wallFrame';
 import { moveSuccessChance, routeFreshness, contactsAt, routeU, stripOf, type Route } from '../climbing/routes';
 import { perceivedGrade, pickProblem, setWall, wallLanes } from './setting';
 import { clamp, angleDiff } from '../util/math';
@@ -659,7 +659,7 @@ function chooseActivity(sim: Sim, a: Agent, p: Person, v: Visit) {
   add('toilet', v.bladder > 0.55 ? v.bladder * 2 : 0);
   if (p.age > 12) {
     // regulars come in with a plan; newcomers have one go because it looks fun
-    const did = Object.keys((v as any).trainedOn ?? {}).length, w = p.ability > 2 ? 0.45 + p.prefTrain * 2.1 : 0.5;
+    const did = Object.keys((v as any).trainedOn ?? {}).length, w = p.ability > 2 ? 1 + p.prefTrain * 2.4 : 0.7;
     if (!(p.ability <= 2 && did) && trainingChoices(sim, a, p, v).length) add('train', w / (1 + did * 0.45));
   }
   if (sim.hasService('coffee') && v.hunger > 0.3) add('cafe', v.hunger * p.spend * 1.6);
@@ -844,6 +844,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
       if (!ready) { bi.climbDone = true; sim.routeUse.delete(stripOf(r)); return false; }
     }
   }
+  if (def.tilts && !opts.noRitual) yield* setTheBoard(sim, a, p, w, laneU);
   // ---------- the climb itself
   if (def.discipline === 'training') pickProblem(w, r, p.ability, sim.rng);
   const tempo = opts.tempo ?? (def.speed ? 0.65 : 1);
@@ -887,6 +888,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   let sent = false;
   let falls = 0;
   r.stats.attempts++;
+  if (def.discipline === 'training') (w as any)._lastOn = sim.absMinute();
   r.stats.climbsToday++; r.stats.climbsWeek++; r.stats.lastClimbedDay = sim.st.day;
   w.usesToday++;
   if (!v.climbed.size) partyDid(sim, v, 'climb'); // everybody counts once, whether or not they get to the top
@@ -1246,6 +1248,23 @@ function* toilet(sim: Sim, a: Agent, v: Visit): G {
 }
 
 /** Somewhere to train that this person would enjoy, with how much they'd fancy it. */
+/** On a board that tilts: step back, pick an angle on the phone, and watch it move. */
+function* setTheBoard(sim: Sim, a: Agent, p: Person, w: ClimbWall, u: number): G {
+  const [lo, hi] = WALL_BY_ID[w.type].tilts!, now = leanOf(w);
+  // stronger climbers want it steeper
+  const want = w.lockAngle ?? clamp(Math.round((lo + 4 + p.ability * 2.9 + sim.rng.gauss(0, 5)) / 5) * 5, lo, hi);
+  if (Math.abs(want - now) < 4 && w.toAngle === undefined) return;
+  const ai = a.ai as AgentAI, f = wallFrame(w), q = wallBase(f, clamp(u + (a.id % 2 ? 0.5 : -0.5), 0.3, w.width - 0.3), new V3(), 3.3);
+  if (!(yield* walkTo(sim, a, q.x, q.z, 20))) return;
+  const foot = wallBase(f, u); faceTo(a, foot.x, foot.z);
+  const held = a.carry; a.carry = 'phone';
+  yield* act(sim, a, 'phone', 2.6, { task: `Setting the board to ${want}°` });
+  a.carry = held; w.toAngle = want; ai.task = `Watching the board tilt to ${want}°`;
+  setAnim(a, 'idle', a.id % 4);
+  yield* waitUntil(sim, () => { a.look = wallPoint(wallFrame(w), u, 2.9); return w.toAngle === undefined || !sim.st.walls.includes(w); }, 14);
+  a.look = null;
+  const b = standBase(wallFrame(w), u); yield* walkTo(sim, a, b.x, b.z, 20);
+}
 function trainingChoices(sim: Sim, a: Agent, p: Person, v: Visit) {
   const done = ((v as any).trainedOn ??= {}) as Record<string, number>;
   const out: { k: string; w: number; go: () => G }[] = [];
@@ -1266,7 +1285,9 @@ function trainingChoices(sim: Sim, a: Agent, p: Person, v: Visit) {
     const d = WALL_BY_ID[w.type];
     if (d.discipline !== 'training' || p.ability < (d.minAbility ?? 0) || !sim.wallOpen(w) || sim.heldForEvent(w.id, v.event)) continue;
     const r = w.routes.find((x) => !sim.routeUse.has(stripOf(x))); if (!r) continue;
-    add(w.type, d.appeal * 1.7, () => climbRoute(sim, a, p, v, w, r) as unknown as G);
+    // an empty board is an invitation, and a strong climber can't walk past one
+    const last = (w as any)._lastOn as number | undefined, idle = last === undefined || sim.absMinute() - last > 18;
+    add(w.type, d.appeal * (d.style === 'rungs' ? 1.5 + clamp((p.ability - 2.5) * 0.35, 0, 1.4) : 2.2) * (idle ? 2.4 : 1), () => climbRoute(sim, a, p, v, w, r) as unknown as G);
   }
   return out;
 }

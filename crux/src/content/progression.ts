@@ -241,7 +241,7 @@ export const SCENARIOS: ScenarioDef[] = [
   {
     id: 'sandbox', name: 'Full Sandbox', subtitle: 'Free build', style: 'industrial', sandbox: true, grade: 1, unlocks: [],
     desc: 'A finished gym with one of everything, up and running. Rearrange it, add to it or just watch.',
-    lot: { w: 80, h: 56, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3], [6, 3]], plotCost: 10000, rent: 0.27 },
+    lot: { w: 80, h: 56, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [7, 1], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 3]], plotCost: 10000, rent: 0.27 },
     money: 500000, rep: 2, members: 40, difficulty: 1, preset: 'grand',
     objectives: [],
     catchment: 1000, marketDemand: 1.2, priceTolerance: 1.1, abilityMix: 1,

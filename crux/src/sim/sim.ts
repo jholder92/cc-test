@@ -15,6 +15,7 @@ import { makePerson } from './create';
 import { PUT_DOWN, type Gold, type Pigeon, type Pop } from './play';
 import { newVisit, startDay, endDay, minuteTick, type Arrival } from './daily';
 import { keepStageClear, stepEvent } from './events';
+import { stepBoards } from './tilting';
 import type { Route } from '../climbing/routes';
 import type { Huddle } from './social';
 import type { EventRT } from './events';
@@ -375,6 +376,7 @@ export class Sim {
       }
     }
     for (const e of [...this.events]) stepEvent(this, e, dt);
+    stepBoards(this, dt);
     this.move(dt);
     this.serveDesks(dt);
     this.occupancyNow = this.agents.filter((a) => a.kind === 'customer').length;

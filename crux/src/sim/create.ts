@@ -327,7 +327,11 @@ const PRESETS: Record<string, Preset> = {
   // 48 x 24 hall fitted out with one of everything, for free building
   grand: {
     entrance: { x: 24, z: 23, side: 2 },
-    zones: [], parts: [], walls: [], objs: [{ t: 'tree', x: 47, z: 0, r: 0 }, { t: 'planter', x: 16, z: 17, r: 0 }, { t: 'planter', x: 30, z: 17, r: 0 }, { t: 'tree', x: 19, z: 23, r: 0 }, { t: 'tree', x: 29, z: 23, r: 0 }, { t: 'kiosk', x: 24, z: 17, r: 0 }, { t: 'kiosk', x: 26, z: 17, r: 0 }],
+    // the training hall takes the last bay: two big boards at the back, power down the side
+    zones: [], parts: [], walls: [
+      { t: 't_spray', x: 48, z: 0, r: 0, w: 4, c: '#c8a57a', age: 4 }, { t: 't_kilter', x: 52, z: 0, r: 0, w: 4, c: '#c8a57a', age: 2 },
+      { t: 't_board', x: 50, z: 8, r: 1, w: 3, c: '#c8a57a', age: 3 }, { t: 't_campus', x: 52, z: 12, r: 1, w: 3, c: '#c8a57a', age: 5 },
+    ], objs: [{ t: 'bench', x: 50, z: 17, r: 0 }, { t: 'plant', x: 55, z: 17, r: 0 }, { t: 'fountain', x: 55, z: 19, r: 1 }, { t: 'sofa', x: 51, z: 21, r: 0 }, { t: 'tree', x: 47, z: 0, r: 0 }, { t: 'planter', x: 16, z: 17, r: 0 }, { t: 'planter', x: 30, z: 17, r: 0 }, { t: 'tree', x: 19, z: 23, r: 0 }, { t: 'tree', x: 29, z: 23, r: 0 }, { t: 'kiosk', x: 24, z: 17, r: 0 }, { t: 'kiosk', x: 26, z: 17, r: 0 }],
     rooms: [
       ['bp_ropes', 0, 0, 0], ['bp_auto', 14, 0, 0], ['bp_boulder', 22, 0, 0], ['bp_cave', 35, 0, 0],
       ['bp_toilets', 0, 9, 3], ['bp_changing', 0, 16, 3], ['bp_shop', 8, 10, 0], ['bp_den', 9, 19, 0],

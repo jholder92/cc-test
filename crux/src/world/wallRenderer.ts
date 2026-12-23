@@ -13,7 +13,7 @@ import { V3, RNG, easeOutBack } from '../util/math';
 import { matCut, sharedMat, wallWorldRect } from '../sim/layout';
 import { HOLD_COLORS, HOLD_SHAPES, type HoldShape } from '../content/walls';
 import type { ClimbWall } from '../sim/types';
-import { wallFrame, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
+import { leanOf, wallDirToWorld, wallFrame, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
 import { rotYaw, surfaceLocal } from '../climbing/wallGeometry';
 import type { MatLib } from '../engine/materials';
 import { dyed, gearMetal, mould, sculpted } from './models';
@@ -28,7 +28,7 @@ import { buildHoldMesh, type Extra } from './holdMeshes';
 import { boardLayout, RUNGS, rungS } from '../climbing/boards';
 import { computeNormals, flipWinding } from '../character/humanMesh';
 
-interface WallVis { root: TransformNode; key: string; pick: Mesh }
+interface WallVis { root: TransformNode; key: string; pick: Mesh; lean?: number; shown?: number; bend?: { m: Mesh; p: Float32Array; n: Float32Array; P: Float32Array; N: Float32Array }[] }
 
 const holdColorCache = HOLD_COLORS.map(c => Color3.FromHexString(c.hex).toLinearSpace());
 const volumeColors = ['#2f6fa8', '#e8e2d3', '#c98a4a', '#3a4049', '#2f7d74', '#d7b98c', '#c9553a'].map(c => Color3.FromHexString(c).toLinearSpace());
@@ -139,11 +139,11 @@ export class WallRenderer {
     for (const w of walls) {
       seen.add(w.id);
       const f = wallFrame(w);
-      const key = layout + f.key + '|' + w.color + '|' + w.routes.map(r=>r.id).join(',') + '|' + (this.brandFor?.(w.id)?.id ?? '');
+      const key = layout + f.spot + '|' + w.color + '|' + w.routes.map(r=>r.id).join(',') + '|' + (this.brandFor?.(w.id)?.id ?? '');
       const v = this.vis.get(w.id);
       if (v && v.key === key) continue;
       if (v) v.root.dispose();
-      const made = this.build(w, f, key);
+      const made = this.build(w, f, key); made.lean = made.shown = f.def.tilts ? leanOf(w) : undefined;
       this.vis.set(w.id, made);
       this.holdsDirty = true;
       // brand-new walls go up from the floor; the holds follow once the panels are in
@@ -163,6 +163,7 @@ export class WallRenderer {
   reset() { this.first = true; }
   /** raise new walls; true when the holds need adding */
   step(dt: number) {
+    this.tilt();
     this.syncLights();
     let done = false;
     for (const [id, r] of this.rising) {
@@ -175,6 +176,42 @@ export class WallRenderer {
     if (done) { this.holdsDirty = true; this.sync(this.all); }
   }
 
+  /** A board on its motor. The panel, its sides and the frame behind are bent over from the shape they were built in, and the holds go with them. */
+  private tilt() {
+    for (const w of this.all) {
+      const v = this.vis.get(w.id); if (!v || v.lean === undefined || this.rising.has(w.id)) continue;
+      const to = leanOf(w); if (Math.abs(to - v.shown!) < 1e-3) continue;
+      v.shown = to; const f = wallFrame(w), D = Math.PI / 180, a0 = v.lean * D, a1 = to * D, hinge = f.shape.profile[0].len, back = Math.min(f.minZ - 0.25, -f.baseZ + 0.02), O = wallLocalToWorld(f, 0, 0, 0), Z = wallDirToWorld(f, new V3(0, 0, 1)), X = wallDirToWorld(f, new V3(1, 0, 0));
+      v.bend ??= (v.root.getChildMeshes(true).filter((m) => m instanceof Mesh && m.getTotalVertices() && m.position.lengthSquared() < 1e-9 && m.rotation.lengthSquared() < 1e-9) as Mesh[]).map((m) => {
+        const p = new Float32Array(m.getVerticesData('position')!), n = new Float32Array(m.getVerticesData('normal')!); const P = p.slice(), N = n.slice(); m.setVerticesData('position', P, true); m.setVerticesData('normal', N, true); return { m, p, n, P, N };
+      });
+      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1), cd = Math.cos(a1 - a0), sd = Math.sin(a1 - a0);
+      for (const { m, p, n, P, N } of v.bend) {
+        let moved = false;
+        for (let i = 0; i < p.length; i += 3) {
+          const dx = p[i] - O.x, dz = p[i + 2] - O.z, y = p[i + 1] - hinge, z = dx * Z.x + dz * Z.z; if (y <= 0.002) continue;
+          const s = y / c0, z0 = s * s0, k = (z - back) / (z0 - back), nz = z > z0 - 0.03 ? s * s1 + (z - z0) : back + k * (s * s1 - back), q = nz - z;
+          P[i] = p[i] + Z.x * q; P[i + 2] = p[i + 2] + Z.z * q; P[i + 1] = hinge + s * c1; moved = true;
+          if (z > z0 - 0.03) { const a = n[i] * Z.x + n[i + 2] * Z.z, b = n[i + 1], x = n[i] * X.x + n[i + 2] * X.z, A = a * cd + b * sd, B = b * cd - a * sd; N[i] = X.x * x + Z.x * A; N[i + 1] = B; N[i + 2] = X.z * x + Z.z * A; }
+        }
+        if (moved) { m.updateVerticesData('position', P); m.updateVerticesData('normal', N); m.refreshBoundingInfo(); }
+      }
+      // the holds are shared by every wall, so turn just this wall's share of them about the hinge
+      const H = wallLocalToWorld(f, 0, hinge, 0), r = Quaternion.RotationAxis(new Vector3(X.x, X.y, X.z), 0), R = new Matrix(), M = new Matrix(), I = new Matrix();
+      for (const { shape, from, count, base, lean } of this.share.get(w.id) ?? []) {
+        const turn = (to - lean) * D * (V3.cross(X, new V3(0, 1, 0)).dot(Z) > 0 ? 1 : -1); Quaternion.RotationAxisToRef(new Vector3(X.x, X.y, X.z), turn, r); Matrix.FromQuaternionToRef(r, R);
+        const T = Matrix.Translation(-H.x, -H.y, -H.z).multiply(R).multiply(Matrix.Translation(H.x, H.y, H.z)), buf = this.holdBuf.get(shape)!;
+        for (let i = 0; i < count; i++) { if (base[i * 16 + 13] <= hinge) continue; Matrix.FromArrayToRef(base, i * 16, I); I.multiplyToRef(T, M); M.copyToArray(buf, (from + i) * 16); }
+        const moving = this.loose.has(shape); this.loose.add(shape); // the first time, move them somewhere that can be rewritten
+        for (const m of this.holdSrc.get(shape)!) if (m.thinInstanceCount) { if (moving) m.thinInstanceBufferUpdated('matrix'); else m.thinInstanceSetBuffer('matrix', buf, 16, false); }
+      }
+    }
+  }
+  /** which of the shared holds belong to a tilting board, and where they were put */
+  private share = new Map<number, { shape: HoldShape | Extra; from: number; count: number; base: Float32Array; lean: number }[]>();
+  private loose = new Set<HoldShape | Extra>();
+  private holdBuf = new Map<HoldShape | Extra, Float32Array>();
+
   pickMesh(id: number) { return this.vis.get(id)?.pick; }
 
 
@@ -186,7 +223,7 @@ export class WallRenderer {
     const segU = Math.max(2, Math.round(W / 0.25));
     const sBreaks: number[] = [];
     let acc = 0;
-    const prof = f.def.profile;
+    const prof = f.shape.profile;
     for (const seg of prof) {
       const n = Math.max(1, Math.round(seg.len / 0.25));
       for (let i = 0; i < n; i++) sBreaks.push(acc + (seg.len * i) / n);
@@ -508,7 +545,7 @@ export class WallRenderer {
   /** the lights under the holds of whatever problem is up on each board */
   syncLights() {
     let key = '';
-    for (const w of this.all) if (wallFrame(w).def.style === 'board') for (const r of w.routes) key += `${r.id}.${r.rev ?? 0}@${w.x},${w.z},${w.rot};`;
+    for (const w of this.all) if (wallFrame(w).def.style === 'board') for (const r of w.routes) key += `${r.id}.${r.rev ?? 0}@${w.x},${w.z},${w.rot},${w.angle ?? ''};`;
     if (key === this.ledKey) return;
     this.ledKey = key;
     if (!this.ledSrc) {
@@ -563,6 +600,7 @@ export class WallRenderer {
     const mtx = new Matrix(), q = new Quaternion(), sc = new Vector3(), tr = new Vector3();
     const rot = Matrix.Identity();
     const n = new V3(), up = new V3(), p = new V3();
+    this.share.clear(); this.loose.clear();
     for (const w of walls) {
       const f = wallFrame(w);
       // Only the extra, decorative volumes can move. Keep every hand and
@@ -576,6 +614,7 @@ export class WallRenderer {
       for (const seg of f.shape.profile)folds.push(height+=seg.len);
       if (isSpecial(f.def)) continue;
       if (f.def.style !== 'free') {
+        const was = new Map([...buckets].map(([s, b]) => [s, b.m.length]));
         const put = (shape: HoldShape, u: number, t: number, a: number, x: number, y: number, z: number, col: Color3) => {
           wallPoint(f, u, t, p); wallNormal(f, u, t, n); wallUp(f, u, t, up);
           const c = Math.cos(a), sn = Math.sin(a), right = V3.cross(up, n).normalize();
@@ -598,6 +637,7 @@ export class WallRenderer {
             for (const k of [0.62, 0.95]) put('rung', c, k, 0, 1.6, 1.3, 1.1, wood);
           }
         } else for (const h of boardLayout(f.def, w.width, w.id)) put(h.shape, h.u, h.s, h.rot, h.size, h.size, h.size, h.tone >= 10 ? holdColorCache[SPRAY[h.tone - 10]] : BOARD_TONES[h.tone]);
+        if (f.def.tilts) this.share.set(w.id, [...buckets].filter(([s, b]) => b.m.length > (was.get(s) ?? 0)).map(([shape, b]) => { const from = (was.get(shape) ?? 0) / 16; return { shape, from, count: b.m.length / 16 - from, base: new Float32Array(b.m.slice(from * 16)), lean: leanOf(w) }; }));
         continue;
       }
       for (const r of w.routes) {
@@ -678,7 +718,7 @@ export class WallRenderer {
       }
     }
     for (const [s, b] of buckets) {
-      const all = this.holdSrc.get(s)!, m = new Float32Array(b.m), c = new Float32Array(b.c);
+      const all = this.holdSrc.get(s)!, m = new Float32Array(b.m), c = new Float32Array(b.c); this.holdBuf.set(s, m);
       for (const mesh of all) {
         if (!m.length) { mesh.thinInstanceCount = 0; continue; }
         mesh.thinInstanceSetBuffer('matrix', m, 16, true);
