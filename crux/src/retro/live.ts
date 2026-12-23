@@ -16,7 +16,8 @@ export class Live {
     this.R = R; this.X = X; this.Y = Y;
     if (W !== this.W || H !== this.H) { this.W = this.canvas.width = W; this.H = this.canvas.height = H; this.img = new ImageData(W, H); this.c = new Uint32Array(this.img.data.buffer); this.d = new Float32Array(W * H).fill(-1e9); this.tw = Math.ceil(W / T); this.dirty = new Uint8Array(this.tw * Math.ceil(H / T)); this.was = new Uint8Array(this.dirty.length); }
     const { tw, was, dirty } = this; was.set(dirty); dirty.fill(0);
-    for (let t = 0; t < was.length; t++) if (was[t]) { const x0 = (t % tw) * T, y0 = Math.floor(t / tw) * T, x1 = Math.min(W, x0 + T), y1 = Math.min(H, y0 + T); for (let y = y0; y < y1; y++) { this.c.fill(0, y * W + x0, y * W + x1); this.d.fill(-1e9, y * W + x0, y * W + x1); } }
+    // wiped a run of tiles at a time
+    for (let r = 0, t = 0; t < was.length; r++, t += tw) for (let i = 0; i < tw; i++) { if (!was[t + i]) continue; let n = 1; while (i + n < tw && was[t + i + n]) n++; const x0 = i * T, x1 = Math.min(W, (i + n) * T), y1 = Math.min(H, (r + 1) * T); for (let y = r * T; y < y1; y++) { this.c.fill(0, y * W + x0, y * W + x1); this.d.fill(-1e9, y * W + x0, y * W + x1); } i += n; }
   }
   end(g: CanvasRenderingContext2D) {
     const { tw, was, dirty, W, H } = this;

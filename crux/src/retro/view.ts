@@ -45,7 +45,7 @@ export class RetroView {
   cam!: RetroCam; sim!: Sim; quality: 'low' | 'medium' | 'high' = 'high'; rig = true; views = new Map<number, Puppet>();
   selection: Selection = null; hover: Selection = null; ghost: Ghost | null = null; plan: Plan | null = null; rectPreview: { x0: number; z0: number; x1: number; z1: number; ok: boolean; h?: number } | null = null; overlayMode: 'none' | 'zones' | 'plots' = 'none'; map: MapKind | null = null; onFrame: (() => void) | null = null;
   private canvas!: HTMLCanvasElement; private g!: CanvasRenderingContext2D; private room = new Room(); private seen = ''; private time = 0; private raf = 0; private dead = false; private W = 0; private H = 0; private X = 0; private Y = 0;
-  private live = new Live(); private lines = new Lines(); private bits = new Bits(); private moving = new Moving(); private show = new Show(); private sky = new Sky(); private cat: PixelCat | null = null; private bird: PixelBird | null = null; private lamb: PixelLamb | null = null; private near = new Map<number, Puppet>(); private step = 0; private beat = 0; private clock = 0; private turned = true; private home = { x0: 0, x1: 20, z0: 0, z1: 16 }; private traffic = [{ k: 0, s: 0, v: 5.2, w: 3 }, { k: 2, s: 31, v: 4.4, w: 7 }];
+  private live = new Live(); private owed = 0; private stood = ''; private half = TICK / 2; private lines = new Lines(); private bits = new Bits(); private moving = new Moving(); private show = new Show(); private sky = new Sky(); private cat: PixelCat | null = null; private bird: PixelBird | null = null; private lamb: PixelLamb | null = null; private near = new Map<number, Puppet>(); private step = 0; private beat = 0; private clock = 0; private turned = true; private home = { x0: 0, x1: 20, z0: 0, z1: 16 }; private traffic = [{ k: 0, s: 0, v: 5.2, w: 3 }, { k: 2, s: 31, v: 4.4, w: 7 }];
   engine = { runRenderLoop: (fn: () => void) => { const go = () => { if (this.dead) return; this.raf = requestAnimationFrame(go); fn(); }; this.raf = requestAnimationFrame(go); } };
   toys = { poke: (sim: Sim, sx: number, sy: number, _s: unknown, touch: boolean) => { const near = (p: { x: number; y: number; z: number } | null, r: number) => { if (!p) return false; const q = this.screenPos(p.x, p.y, p.z); return Math.hypot(q.x - sx, q.y - sy) < r * (touch ? 1.5 : 1); }; if (sim.pigeon && !sim.pigeon.go && near(sim.pigeon, 26)) { shoo(sim); return true; } if (near(sim.gold, 20)) { findGold(sim); return true; } if (this.cat && near(this.cat.pos, 24)) { const c = this.cat.pos; this.cat.purr(); petCat(sim, c.x, c.z); this.bits.heart(c.x, c.y + 0.4, c.z); return true; } return false; } };
 
@@ -93,7 +93,10 @@ export class RetroView {
     const cw = this.canvas.clientWidth || 1, ch = this.canvas.clientHeight || 1, W = Math.ceil(cw / cam.zoom), H = Math.ceil(ch / cam.zoom); if (W !== this.W || H !== this.H) { this.W = this.canvas.width = W; this.H = this.canvas.height = H; this.canvas.style.width = `${W * cam.zoom}px`; this.canvas.style.height = `${H * cam.zoom}px`; }
     const o = cam.toScreen(0, 0, 0), R = this.room; this.X = R.ox - Math.round(o.x / cam.zoom); this.Y = R.oy - Math.round(o.y / cam.zoom);
     g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.fillStyle = '#16202e'; g.fillRect(0, 0, W, H); g.drawImage(R.canvas, -this.X, -this.Y);
-    this.floorMarks(); this.people(dt); this.marks(); this.building(); this.evening(st.minute); this.sky.light(g, W, H); this.onFrame?.();
+    this.floorMarks();
+    // what moves is drawn thirty times a second: between those nobody has gone further than a pixel. If the view itself is moving, every frame
+    this.owed += dt; const here = `${this.X}|${this.Y}|${W}|${H}`; if (this.turned || here !== this.stood || this.owed >= 1 / 36) { this.people(this.owed); this.owed = 0; this.stood = here; } else g.drawImage(this.live.canvas, 0, 0);
+    this.marks(); this.building(); this.evening(st.minute); this.sky.light(g, W, H); this.onFrame?.();
   }
   /** a floor area as a path on the picture */
   private area(x0: number, z0: number, x1: number, z1: number, y = 0) { const g = this.g; g.beginPath(); ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const).forEach(([x, z], i) => { const p = this.room.px(x, y, z); if (i) g.lineTo(p.x - this.X, p.y - this.Y); else g.moveTo(p.x - this.X, p.y - this.Y); }); g.closePath(); }
@@ -110,19 +113,20 @@ export class RetroView {
     const { sim, live: L } = this, R = this.room, flow = sim.paused ? 0 : sim.speed; L.begin(R, this.X, this.Y, this.W, this.H);
     for (const id of this.views.keys()) if (!sim.byId.has(id)) this.views.delete(id);
     // ---------- everybody moves in small even steps
-    this.step += dt; let go = 0; if (this.step >= TICK) { go = Math.min(this.step, 0.12); this.step %= TICK; this.beat++; this.clock += go * flow; }
+    // climbers and belayers go with the ropes on one beat, everybody else half way to the next, so no frame has it all to do
+    let go = 0, off = 0; this.step += dt; this.half += dt; this.clock += Math.min(dt, 0.12) * flow; if (this.step >= TICK) { go = Math.min(this.step, 0.12); this.step %= TICK; this.beat++; } if (this.half >= TICK) { off = Math.min(this.half, 0.12); this.half %= TICK; }
     const world: CharacterWorld = { wall: (id) => sim.wall(id), agent: (id) => sim.byId.get(id), hips: (id) => this.views.get(id)?.pelvisWorld(new V3()) ?? null, time: this.clock, floor: (x, z) => sim.nav.heightAt(x, z), layout: sim.layoutVersion, solid: (id) => solidsOf(sim.st, id, (x, z) => isOwned(sim.st, x, z)) };
     const beat = dt * flow; this.sky.step(Math.min(dt, 0.05), sim); this.sky.floor(L, R, dt, sim.footfall, this.map); this.sky.leak(L, R, sim); this.moving.step(Math.min(beat, 0.25), sim, this.views, this.bits); this.moving.under(L, R); this.moving.belts(L, R, sim);
-    if (go) this.near.clear();
+    this.near.clear();
     for (const a of sim.agents) {
       let v = this.views.get(a.id); if (v && (v.swim !== !!a.swim || v.outdoors !== outdoors(a))) v = undefined;
       if (!v) { v = new Puppet(looksOf(sim, a), a.id); v.swim = !!a.swim; v.outdoors = outdoors(a); const g = playerOf(a.guest)?.axe, w = (a.ai as { person?: Person }).person; if (g) v.axe = axeKey(g); if (w) v.ability = Math.min(1, w.ability / 12); this.views.set(a.id, v); }
       v.on = a.visible && !a.curtain; if (!v.on) { if (v.spr) { v.away(); v.spr = null; } continue; }
       // people out of sight are only worked out now and then
-      const p = R.px(a.x, a.y, a.z), seen = p.x > this.X - 90 && p.x < this.X + this.W + 90 && p.y > this.Y - 90 && p.y - 260 < this.Y + this.H, idle = v.spr && !seen;
-      if (!v.spr || (go && (!idle || (this.beat + a.id) % 6 === 0))) { v.tick(v.spr ? go * flow * (idle ? 6 : 1) : 0, a, world); if (seen || !v.spr) v.paint(R.turn, a); } else if (this.turned && seen) v.paint(R.turn, a);
-      if (seen && go) this.near.set(a.id, v); if (!seen) continue;
-      const k = flow ? Math.min(1, this.step / TICK) : 1, x = v.was.x + (v.pin.x - v.was.x) * k, y = v.was.y + (v.pin.y - v.was.y) * k, z = v.was.z + (v.pin.z - v.was.z) * k, q = R.px(x, y, z);
+      const p = R.px(a.x, a.y, a.z), seen = p.x > this.X - 90 && p.x < this.X + this.W + 90 && p.y > this.Y - 90 && p.y - 260 < this.Y + this.H, idle = v.spr && !seen, roped = !!a.climb || a.anim === 'belay', now = roped ? go : off, at = roped ? this.step : this.half;
+      if (!v.spr || (now && (!idle || (this.beat + a.id) % 6 === 0))) { v.tick(v.spr ? now * flow * (idle ? 6 : 1) : 0, a, world); if (seen || !v.spr) v.paint(R.turn, a); } else if (this.turned && seen) v.paint(R.turn, a);
+      if (!seen) continue; this.near.set(a.id, v);
+      const k = flow ? Math.min(1, at / TICK) : 1, x = v.was.x + (v.pin.x - v.was.x) * k, y = v.was.y + (v.pin.y - v.was.y) * k, z = v.was.z + (v.pin.z - v.was.z) * k, q = R.px(x, y, z);
       const low = a.y < 0.6 && !(a.climb && !GROUND_PHASES.has(a.climb.phase)); if (low) L.under(R.px(x, a.y + 0.02, z), 8);
       L.put(v.spr!, Math.round(q.x), Math.round(q.y), q.d);
     }

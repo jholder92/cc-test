@@ -9,6 +9,8 @@ import { sampleProfile, frontDir, surfaceNormalLocal } from '../climbing/wallGeo
 import { wallDirToWorld, wallFrame, wallLocalToWorld, wallNormal, wallPoint } from '../climbing/wallFrame';
 import { bagSpots } from '../sim/layout';
 import { clearStretches, standing } from '../sim/dressing';
+import { wallBrands } from '../sim/sponsors';
+import type { Brand } from '../content/brands';
 import { autoAnchor, boltAt, ropeAnchor } from '../climbing/anchors';
 import { stripNo } from '../climbing/routes';
 import { ROOM as ICE, iceBump } from '../climbing/special';
@@ -63,7 +65,7 @@ export class Room {
     const s0 = Math.min(...cs.map(([a, b]) => a - b)), s1 = Math.max(...cs.map(([a, b]) => a - b)), t0 = Math.min(...cs.map(([a, b]) => a + b)), t1 = Math.max(...cs.map(([a, b]) => a + b));
     const w = Math.ceil((s1 - s0) * HX) + 2, h = Math.ceil((t1 - t0) * HY) + HEAD + 18; this.ox = Math.round(-s0 * HX) + 1; this.oy = Math.round(-t0 * HY) + HEAD; this.A0 = s0; this.B0 = t0;
     if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.c = new Uint32Array(w * h); this.d = new Float32Array(w * h); this.id = new Int32Array(w * h); this.canvas.width = w; this.canvas.height = h; this.img = new ImageData(new Uint8ClampedArray(this.c.buffer), w, h); this.land.key = ''; }
-    this.id.fill(0); this.fronts.clear();
+    this.id.fill(0); this.fronts.clear(); this.brands = wallBrands(st);
     const key = `${sky}|${turn}|${st.lot.owned.map(Number).join('')}|${st.zones.join('')}`;
     if (key !== this.land.key) { this.ground(st, road, ep); this.season(st, sky); this.land = { key, c: this.c.slice() }; } else this.c.set(this.land.c);
     for (let y = 0, i = 0; y < h; y++) { const z = KD * ((y - this.oy) / HY) - 0.02; for (let x = 0; x < w; x++, i++) this.d[i] = this.c[i] ? z : -1e9; }
@@ -208,8 +210,23 @@ export class Room {
   }
 
   // ---------- climbing walls
+  /** the adjustable board: a thin panel between steel plates, pushed over by a ram from each of two masts */
+  private arms(at: (u: number, y: number, z: number) => V, prof: { y: number; z: number }[], W: number, id: number, seen: boolean, base: number) {
+    const st = I('#5b6780'), hi = I('#9aa8c4'), dk = I('#2b3244'), hinge = prof[1], top = prof[prof.length - 1], t = 0.07, on = (k: number) => ({ y: hinge.y + (top.y - hinge.y) * k, z: hinge.z + (top.z - hinge.z) * k }), bar = (a: V, b: V, r: number, c: number) => { const p = this.px(...a), q = this.px(...b), n = Math.max(1, Math.ceil(Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)))); for (let i = 0; i <= n; i++) for (let k = -r; k <= r; k++) this.dot(p.x + ((q.x - p.x) * i) / n + k, p.y + ((q.y - p.y) * i) / n, p.d + ((q.d - p.d) * i) / n + 0.02, k === -r ? dim(c, 1.35) : k === r ? dim(c, 0.55) : c, id); };
+    if (!seen) { this.quad(at(0, hinge.y, hinge.z - t), at(W, hinge.y, hinge.z - t), at(W, top.y, top.z - t), at(0, top.y, top.z - t), (u, v, _i, x, y) => ((x + y * 2) & 3 && !(v > 0.97 || u < 0.03 || u > 0.97) ? 0 : mod(v * 5, 1) < 0.12 ? dk : dim(base, 0.6)), id); this.quad(at(0, 0, -0.03), at(W, 0, -0.03), at(W, hinge.y, -0.03), at(0, hinge.y, -0.03), dim(base, 0.55), id); }
+    for (const u of [0.34, W - 0.34]) { this.block(at, u - 0.06, u + 0.06, -0.42, -0.3, 0, 2, st, id); this.block(at, u - 0.09, u + 0.09, -0.44, 0.02, 0, 0.07, dk, id); const h = on(0.42); bar(at(u, 1.2, -0.34), at(u, (1.2 + h.y) / 2, (-0.34 + h.z - t) / 2), 2, dk); bar(at(u, (1.2 + h.y) / 2, (-0.34 + h.z - t) / 2), at(u, h.y, h.z - t), 1, hi); }
+    for (const u of [0, W]) for (let j = 0; j < prof.length - 1; j++) this.quad(at(u, prof[j].y, prof[j].z + 0.02), at(u, prof[j].y, prof[j].z - t), at(u, prof[j + 1].y, prof[j + 1].z - t), at(u, prof[j + 1].y, prof[j + 1].z + 0.02), st, id, 0.02); this.quad(at(0, top.y, top.z + 0.02), at(W, top.y, top.z + 0.02), at(W, top.y, top.z - t), at(0, top.y, top.z - t), hi, id, 0.02);
+  }
+  /** who's paying for this wall: their name on a board along the top */
+  private sponsor(w: ClimbWall, at: (u: number, y: number, z: number) => V, top: { y: number; z: number }, _len: number, id: number, seen: boolean) {
+    const b = this.brands.get(w.id); if (!b) return; const W = Math.min(w.width - 0.24, 9), u0 = (w.width - W) / 2, y0 = top.y + 0.06, y1 = y0 + 0.72, z = top.z - 0.03, bg = I(b.bg), fg = I(b.ink), post = I('#6f4a26'); for (let i = 0; i <= 2; i++) { const u = u0 + 0.15 + ((W - 0.3) * i) / 2; this.block(at, u - 0.035, u + 0.035, z - 0.12, z - 0.04, top.y - 0.2, y1 - 0.1, post, id); }
+    if (!seen) { this.quad(at(u0, y0, z), at(u0 + W, y0, z), at(u0 + W, y1, z), at(u0, y1, z), I('#c08a50'), id, 0.02); return; } this.quad(at(u0, y0, z), at(u0 + W, y0, z), at(u0 + W, y1, z), at(u0, y1, z), (_u, v) => (v < 0.06 || v > 0.94 ? dim(bg, 0.6) : bg), id, 0.04);
+    const p = this.px(...at(u0, (y0 + y1) / 2, z)), q = this.px(...at(u0 + W, (y0 + y1) / 2, z)), l = p.x < q.x ? p : q, r = p.x < q.x ? q : p, k = (r.y - l.y) / (r.x - l.x), names = [b.name, b.short], long = r.x - l.x - 8; const t = names.map(words).find((n) => n.w <= long) ?? words(b.short), n = Math.max(1, Math.floor(long / (t.w + 22))), gap = (r.x - l.x) / n;
+    for (let i = 0; i < n; i++) { const x0 = Math.round(l.x + gap * (i + 0.5) - t.w / 2); for (const [x, y] of t.at) { const X = x0 + x; if (X > l.x + 2 && X < r.x - 2) this.dot(X, Math.round(l.y + (X - l.x) * k) + y, l.d + ((r.d - l.d) * (X - l.x)) / (r.x - l.x) + 0.1, fg, id); } }
+  }
+  private brands = new Map<number, Brand>();
   private climbing(w: ClimbWall) {
-    const f = wallFrame(w), def = f.def, id = -w.id - 2, fd = frontDir(w.rot), fa = turnA(this.turn, fd.x, fd.z), fb = turnB(this.turn, fd.x, fd.z), seen = fa + fb > 0, base = ink(...vivid(hex(w.color), def.style === 'ice' ? 1 : 1.5)), D = f.pl.d - f.baseZ, Wd = w.width, o = new V3();
+    const f = wallFrame(w), def = f.def, id = -w.id - 2, fd = frontDir(w.rot), fa = turnA(this.turn, fd.x, fd.z), fb = turnB(this.turn, fd.x, fd.z), seen = fa + fb > 0, tips = !!def.tilts, base = tips && /^#(c8a57a|c9b08c|d9b98a|e3c79a)$/i.test(w.color) ? I('#aeb4c4') : ink(...vivid(hex(w.color), def.style === 'ice' ? 1 : 1.5)), D = f.pl.d - f.baseZ, Wd = w.width, o = new V3();
     this.fronts.set(w.id, seen); const at = (u: number, y: number, z: number): V => { wallLocalToWorld(f, u, y, z, o); return [o.x, o.y, o.z]; };
     // ---- what you land on
     if (def.landing) {
@@ -232,6 +249,7 @@ export class Room {
         this.quad(pt(u0, s0), pt(u1, s0), pt(u1, s1), pt(u0, s1), (a, b, _i, x, y) => {
           const u = u0 + a * wide, q = s0 + b * (s1 - s0);
           if (ice) return noise(Math.floor(u * 7), Math.floor(q * 3)) > 0.72 ? I('#ffffff') : noise(Math.floor(u * 9), Math.floor(q * 2) + 7) > 0.7 ? I('#a8dcf4') : I('#cdeefb');
+          if (tips && s0 > 0) return mod(q - s0, 1.2) < 0.035 || Math.abs(u - Wd / 2) < 0.02 ? line : mod(u, 0.2) < 0.034 && mod(q, 0.2) < 0.034 ? nut : C;
           if (mod(u, 1.2) < 0.045 || mod(q, 1.2) < 0.04) return line; return mod(u, 0.4) < 0.05 && mod(q, 0.4) < 0.045 ? nut : def.game && noise(x, y) > 0.97 ? I('#ffffff') : C;
         }, id);
       }
@@ -240,8 +258,9 @@ export class Room {
     }
     // ---- its sides, top and back. From behind, every other pixel is left out so you can still see who's climbing
     const prof = stops.map((q) => sampleProfile(f.shape.profile, q)), hole = (y: number, x: number, Y: number) => dith && y > 1 && ((x + Y * 2) & 3);
-    for (const u of [0, Wd]) for (let j = 0; j < prof.length - 1; j++) { const a = prof[j], b = prof[j + 1]; this.quad(at(u, a.y, a.z), at(u, a.y, back), at(u, b.y, back), at(u, b.y, b.z), (t, v, _i, x, y) => { const h = a.y + (b.y - a.y) * v; return hole(h, x, y) ? 0 : t < 0.1 ? dim(base, 0.8) : t > 0.9 || mod(h, 1.2) < 0.09 ? dark : beam; }, id, -0.02); }
-    const last = prof[prof.length - 1]; for (let i = 0; i < us; i++) this.quad(pt(i * wide, f.length), pt((i + 1) * wide, f.length), at((i + 1) * wide, last.y, back), at(i * wide, last.y, back), (_u, v) => (v < 0.12 ? dim(base, 1.12) : v > 0.88 ? dark : ply), id);
+    if (tips) this.arms(at, prof, Wd, id, seen, base); else for (const u of [0, Wd]) for (let j = 0; j < prof.length - 1; j++) { const a = prof[j], b = prof[j + 1]; this.quad(at(u, a.y, a.z), at(u, a.y, back), at(u, b.y, back), at(u, b.y, b.z), (t, v, _i, x, y) => { const h = a.y + (b.y - a.y) * v; return hole(h, x, y) ? 0 : t < 0.1 ? dim(base, 0.8) : t > 0.9 || mod(h, 1.2) < 0.09 ? dark : beam; }, id, -0.02); }
+    const last = prof[prof.length - 1]; if (!tips) for (let i = 0; i < us; i++) this.quad(pt(i * wide, f.length), pt((i + 1) * wide, f.length), at((i + 1) * wide, last.y, back), at(i * wide, last.y, back), (_u, v) => (v < 0.12 ? dim(base, 1.12) : v > 0.88 ? dark : ply), id);
+    this.sponsor(w, at, last, f.length, id, seen); if (tips && !seen) return;
     if (!seen) {
       this.quad(at(0, 0, back), at(Wd, 0, back), at(Wd, last.y, back), at(0, last.y, back), (u, v, _i, x, y) => { const h = v * last.y; return hole(h, x, y) ? 0 : mod(u * Wd, 1.2) < 0.1 || mod(h, 1.2) < 0.09 ? beam : ply; }, id);
       if (last.z > 0.2) for (let j = 0; j < prof.length - 1; j++) this.quad(at(0, prof[j].y, prof[j].z), at(Wd, prof[j].y, prof[j].z), at(Wd, prof[j + 1].y, prof[j + 1].z), at(0, prof[j + 1].y, prof[j + 1].z), (_u, _v, _i, x, y) => ((x + y * 2 + 2) & 7 ? 0 : dim(base, 0.7)), id);
@@ -291,3 +310,9 @@ export class Room {
 const s4 = (z: number) => Math.sin(z * 4) * 0.6;
 const ALPHA: Record<string, string> = { F: '###|#..|##.|#..|#..', R: '##.|#.#|##.|#.#|#.#', E: '###|#..|##.|#..|###', Z: '###|..#|.#.|#..|###' };
 const letters = (s: string) => [...s].flatMap((c, n) => (ALPHA[c] ?? '').split('|').flatMap((r, y) => [...r].flatMap((q, x) => (q === '#' ? [[n * 4 + x, y] as [number, number]] : []))));
+/** a name as pixels, in the game's own pixel type */
+const said = new Map<string, { w: number; at: [number, number][] }>();
+function words(s: string) {
+  const ready = document.fonts?.check?.("15px 'Jersey 15'") ?? true, key = s + ready, had = said.get(key); if (had) return had; const c = document.createElement('canvas'); c.width = 320; c.height = 24; const g = c.getContext('2d')!; g.font = "15px 'Jersey 15', monospace"; g.textBaseline = 'middle'; g.fillText(s.toUpperCase(), 2, 12);
+  const d = g.getImageData(0, 0, 320, 24).data, at: [number, number][] = []; let w = 0; for (let y = 0; y < 24; y++) for (let x = 0; x < 320; x++) if (d[4 * (y * 320 + x) + 3] > 120) { at.push([x - 2, y - 12]); w = Math.max(w, x - 1); } const out = { w, at }; said.set(key, out); return out;
+}
