@@ -172,6 +172,13 @@ function hireRole(role: StaffRole) {
 // ---------------------------------------------------------------- playing to the goals
 const ROPED = ['toprope', 'lead', 'autobelay'];
 const FOR_DISC: Record<string, string[]> = { boulder: ['b_vertical', 'b_overhang', 'b_slab'], toprope: ['r_vertical'], autobelay: ['r_auto'], lead: ['l_lead'], kids: ['k_kids'], training: ['t_spray', 't_campus'] };
+/** no floor left for what the goal needs: the cheapest plot next door, or save for it */
+function buyRoom() {
+  const price = A.nextPlot(sim); if (price === null) return;
+  if (st.money < price + 4000) { earmark = price; return; }
+  const pw = plotsW(st), byPrice = st.lot.plotCost.map((c, i) => [c, i]).filter(([, i]) => !st.lot.owned[i] && !st.lot.locked[i]).sort((a, b) => a[0] - b[0]);
+  for (const [, i] of byPrice) if (A.buyPlot(sim, i % pw, Math.floor(i / pw)).ok) { log(`bought plot ${i % pw},${Math.floor(i / pw)} (goal)`); lastWallFail = -99; return; }
+}
 function buildFor(types: string[]) {
   for (const t of types) {
     if (tooTall(st, t)) { const r = nextRoof(st); if (r) { earmark = r.cost; if (st.money > r.cost + 3000 && raiseRoof(sim).ok) { log(`roof ${r.to} (goal)`); lastWallFail = -99; earmark = 0; } return true; } continue; }
@@ -186,7 +193,7 @@ function buildFor(types: string[]) {
     const d = WALL_BY_ID[t], width = t === 'l_comp' ? d.minW : Math.min(d.maxW, Math.max(d.minW, d.defW)), cost = A.wallCost(t, width);
     if (st.money < cost + 2500) { earmark = cost; return true; }
     const p = findWallSpot(t, width) ?? (d.minW < width ? findWallSpot(t, d.minW) : null);
-    if (!p) { const n = A.nextPlot(sim); if (n !== null) { const pw = plotsW(st); if (st.money > st.lot.plotCost[n] + 4000) A.buyPlot(sim, n % pw, Math.floor(n / pw)); else earmark = st.lot.plotCost[n]; } continue; }
+    if (!p) { buyRoom(); if (earmark) return true; continue; }
     if (A.buildWall(sim, t, p.x, p.z, p.rot, width, '#8b9096').ok) { log(`built wall ${t} (goal)`); return true; }
   }
   return false;

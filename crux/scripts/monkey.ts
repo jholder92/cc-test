@@ -36,7 +36,7 @@ const ACTS: Record<string, () => unknown> = {
   undo: () => { if (canUndo(sim)) return undo(sim); },
   zone: () => { const [x, z] = cell(); return A.paintZone(sim, rng.pick(['none', 'cafe', 'toilets', 'changing', 'kids', 'retail', 'staff', 'lobby', 'reception', 'spa'] as never[]), x, z, x + rng.int(0, 5), z + rng.int(0, 5)); },
   partition: () => { const [x, z] = cell(); return A.cyclePartition(sim, x, z, rng.int(0, 1) as 0 | 1, rng.pick(['wall', 'door', 'window', 'remove'] as const)); },
-  plot: () => { const n = A.nextPlot(sim); if (n !== null) { const pw = Math.floor(sim.st.lot.w / sim.st.lot.plotSize); return A.buyPlot(sim, n % pw, Math.floor(n / pw)); } },
+  plot: () => { const L = sim.st.lot, pw = Math.floor(L.w / L.plotSize), n = rng.int(0, L.owned.length - 1); return A.buyPlot(sim, n % pw, Math.floor(n / pw)); },
   hire: () => { if (sim.st.staff.length < 22) return A.hire(sim, applicants(sim.st, rng.pick(['reception', 'setter', 'cleaner', 'maintenance', 'instructor', 'cafe', 'retail', 'coach', 'manager'] as const), 1, rng.int(0, 1e6))[0]); },
   fire: () => { if (sim.st.staff.length > 2) return A.fire(sim, rng.pick(sim.st.staff).id); },
   salary: () => { if (sim.st.staff.length) return A.setSalary(sim, rng.pick(sim.st.staff).id, rng.range(40, 300)); },

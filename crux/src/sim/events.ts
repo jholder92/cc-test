@@ -18,7 +18,7 @@ import { wallBase, wallFrame, wallPoint } from '../climbing/wallFrame';
 import { routeFreshness, routeU, stripOf, type Route } from '../climbing/routes';
 import { activeMembers } from './progress';
 import { V3, clamp } from '../util/math';
-import { act, chooseRoute, climbRoute, faceTo, gymCapacity, joinMembership, leave, marketPotential, rest, setAnim, wait, waitUntil, walkTo, warmUp, type G } from './behaviours';
+import { act, chooseRoute, climbRoute, elbowRoom, faceTo, gymCapacity, joinMembership, leave, marketPotential, rest, roomAt, setAnim, wait, waitUntil, walkTo, warmUp, type G } from './behaviours';
 import { filmGuest } from './visitors';
 import { mingle, pizza, LAUGH, LISTEN, SPEAK } from './social';
 import { shop } from './shop';
@@ -84,7 +84,7 @@ function crowdSeats(sim: Sim, v: Venue, n: number) {
     for (let i = 0; i < m && out.length < n; i++) {
       const k = (i % 2 ? 1 : -1) * Math.ceil(i / 2), a = yaw + (k * 0.78 + (row % 2) * 0.39) / r;
       const x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r;
-      if (!isOwned(sim.st, x, z) || !sim.nav.walkableW(x, z) || sim.nav.heightAt(x, z) > 0.1) continue;
+      if (!isOwned(sim.st, x, z) || !sim.nav.walkableW(x, z) || sim.nav.heightAt(x, z) > 0.1 || !elbowRoom(sim, x, z, 0.55)) continue;
       if (!sim.nav.walkableW(x + 0.3, z) || !sim.nav.walkableW(x - 0.3, z)) continue;
       out.push({ x: x + sim.rng.range(-0.1, 0.1), z: z + sim.rng.range(-0.1, 0.1) });
     }
@@ -338,7 +338,9 @@ function* watch(sim: Sim, a: Agent, e: EventRT, i: number, over: () => boolean):
       return;
     }
   }
-  const s = e.seats.length ? e.seats[i % e.seats.length] : v ? { x: v.x + v.nx * 4 + sim.rng.range(-3, 3), z: v.z + v.nz * 4 + sim.rng.range(-3, 3) } : { x: a.x, z: a.z };
+  // a room wall may have gone up next to somebody's place since the doors opened
+  const own = e.seats[i % e.seats.length], fine = (q: { x: number; z: number }) => elbowRoom(sim, q.x, q.z, 0.55);
+  const s = own ? (fine(own) ? own : e.seats.find((q) => fine(q) && roomAt(sim, a, q.x, q.z, 0.6)) ?? own) : v ? { x: v.x + v.nx * 4 + sim.rng.range(-3, 3), z: v.z + v.nz * 4 + sim.rng.range(-3, 3) } : { x: a.x, z: a.z };
   const go = () => walkTo(sim, a, s.x, s.z, 45);
   yield* go();
   const offs = sim.rng.range(0, 0.7), talker = a.id % 3;
