@@ -11,8 +11,10 @@ The game has two looks, and players can switch at any time in Settings: **3D** (
 | How people move, stand, climb and hold things | `src/character/mover.ts` | `characterView.ts` | `src/retro/people.ts` |
 | Heads, hair, hats, glasses and portraits | `src/character/appearance.ts` | the modelled heads, `game/studio.ts` | `src/retro/head.ts` (drawn by hand, one character per pixel, for five directions), `bust.ts`; a new hairstyle or hat needs all five drawings. `node scripts/facing.mjs` checks that nobody's head is on back to front |
 | Ropes: sag, sway, clips, drops | `src/world/ropePhysics.ts` | `world/ropes.ts` | `retro/lines.ts` |
-| Building, walls, holds, mats, garden, street, snow on the ground | `src/climbing` | `world/building.ts`, `wallRenderer.ts`, `street.ts` … | `retro/room.ts` |
-| Furniture and cars | `world/props.ts` (the models) | drawn directly | baked to `retro/sprites.*` |
+| Where the outer walls, windows, street, houses and shops are | `src/sim/site.ts` (numbers only) | `world/building.ts`, `street.ts` | `retro/shell.ts` (the building), `retro/town.ts` (street, garden, snow, puddles, parked cars) |
+| Climbing walls, holds, mats, frames, freezer room, pools | `src/climbing` (`wallGeometry.ts`, `wallExtras.ts`) | `wallRenderer.ts`, `featureWalls.ts` … | `retro/walls.ts`, painted from the same measurements. Look at every new wall from the front **and** from behind |
+| Floors, room partitions, furniture in place | `sim/layout.ts` | `world/building.ts` | `retro/room.ts` (puts the picture together), `retro/paint.ts` (the brushes), `retro/mini.ts` (tiny letters) |
+| Furniture and cars | `world/props.ts` (the models) | drawn directly | baked to `retro/sprites.*`; signs, screens and anything with writing are drawn by hand in `scripts/skins.ts` |
 | Freezer, drop landings, game wall, treadwall, doors | | `featureWalls.ts`, `dropZones.ts`, `extraProps.ts` | `retro/moving.ts` |
 | Events, gigs, podium, bunting, mirrorball | `sim/events.ts` | `eventDressing.ts`, `toys.ts` | `retro/show.ts` |
 | Cat, pigeon, lamb, penguin | | `toys.ts`, `occasions.ts`, `penguin.ts` | `retro/pets.ts` |
