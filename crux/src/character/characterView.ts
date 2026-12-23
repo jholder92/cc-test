@@ -13,6 +13,7 @@ import { Rig } from './rig';
 import * as H from './handwork';
 import * as P from './poses';
 import * as F from './funPoses';
+import * as K from './stagePoses';
 import * as R from './rituals';
 import { Follow, Inertia } from './motion';
 import { gear, disposeGear, BAGS, KIT } from './gear';
@@ -52,7 +53,7 @@ const GRIP: Record<string, [number, number]> = {
   idle: [0.34, 0.34], walk: [0.42, 0.42], sit: [0.3, 0.3], talk: [0.22, 0.22], phone: [0.3, 0.62], wait: [0.3, 0.62], drink: [0.34, 0.66],
   belay: [0.86, 0.95], hang: [0.62, 0.62], pullup: [0.95, 0.95], clean: [0.95, 0.95], instruct: [0.12, 0.12], cheer: [0.5, 0.5], barista: [0.55, 0.55], strength: [0.95, 0.95],
   setting: [0.4, 0.9], inspect: [0.7, 0.55], eat: [0.4, 0.6], mime: [0.4, 0.4], selfie: [0.25, 0.7], present: [0.12, 0.92], wave: [0.3, 0.02],
-  podium: [0.9, 0.9], highfive: [0.3, 0], restock: [0.4, 0.55], chant: [0.95, 0.95], film: [0.55, 0.75], boom: [0.95, 0.95], sign: [0.7, 0.8], pizza: [0.35, 0.35], shoes: [0.6, 0.6], harness: [0.75, 0.75],
+  podium: [0.9, 0.9], highfive: [0.3, 0], restock: [0.4, 0.55], chant: [0.95, 0.95], sing: [0.2, 0.92], guitar: [0.72, 0.7], drums: [0.9, 0.9], routine: [0.15, 0.15], dance: [0.35, 0.35], bigsuit: [0.12, 0.12], bow: [0.4, 0.4], film: [0.55, 0.75], boom: [0.95, 0.95], sign: [0.7, 0.8], pizza: [0.35, 0.35], shoes: [0.6, 0.6], harness: [0.75, 0.75],
 };
 
 /** standing about: if they're on the move, their legs should be too */
@@ -64,6 +65,8 @@ export class CharacterView {
   rig: Rig;
   root: TransformNode;
   ap: Appearance;
+  /** which guitar is theirs, if they brought one */
+  axe = '';
   climb = new ClimbAnimator();
   private contact: Mesh;
   private skin: Mesh;
@@ -233,7 +236,7 @@ export class CharacterView {
     const ctx: P.PoseCtx = {
       t: a.animT, time: world.time, seed: this.seed, look: null, speed: this.v, phase: this.phase,
       seatH: a.seatH, variant: a.animVar, carry: a.carry, ability: this.ability,
-      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turn, stepping: smooth(this.turning / 0.3), partnerSide: a.id % 2 ? 1 : -1, jolt: 0, snug: a.snug ?? 0, feed: 0, feeding: 0, belay: 'pay', lock: 0, lean: 0,
+      k: sess ? clamp(sess.t / Math.max(0.05, sess.dur), 0, 1) : 0, turn: this.turn, stepping: smooth(this.turning / 0.3), partnerSide: a.id % 2 ? 1 : -1, jolt: 0, beat: (world.time * (a.tempo ?? 112)) / 60, snug: a.snug ?? 0, feed: 0, feeding: 0, belay: 'pay', lock: 0, lean: 0,
     };
     let strolling = false, brisk = false;
     let rx = this.pos.p.x, ry = this.pos.p.y, rz = this.pos.p.z, yaw = this.yaw;
@@ -335,6 +338,13 @@ export class CharacterView {
         case 'plunge': F.posePlunge(rig, ctx); break;
         case 'instruct': P.poseInstruct(rig, ctx); break;
         case 'chant': case 'film': case 'boom': P.poseKit(rig, ctx); break;
+        case 'sing': K.poseSing(rig, ctx); break;
+        case 'guitar': K.poseGuitar(rig, ctx); break;
+        case 'drums': K.poseDrums(rig, ctx); break;
+        case 'routine': K.poseRoutine(rig, ctx); break;
+        case 'dance': K.poseDance(rig, ctx); break;
+        case 'bigsuit': K.poseBigSuit(rig, ctx); break;
+        case 'bow': K.poseBow(rig, ctx); break;
         case 'cheer': case 'spectate': P.poseCheer(rig, ctx); break;
         case 'hang': T.poseHangboard(rig, ctx); break;
         case 'pullup': T.posePullUp(rig, ctx); break;
@@ -514,6 +524,13 @@ export class CharacterView {
     for (const g of ['placard', 'placardT' + sg]) { const q = this.wear(hold === 'placard', g, g, B.handR, new V3(0, 0, 0)); if (q) q.rot.setEuler(0, 0, tilt); }
     this.wear(hold === 'camera', 'camera', 'camera', B.chest, new V3(0.165 * s, 0.235 * s, 0.03 * s));
     { const q = this.wear(hold === 'boom', 'boom', 'boom', B.handR, new V3(0, 0, 0)); if (q) q.rot.setEuler(a.anim === 'walk' ? -1.2 : 0.06, 0, 0); }
+    // a guitar hangs across the front to play, and round on the back to walk about
+    if (this.axe) {
+      const q = this.wear(hold === 'guitar', 'axe', this.axe, B.chest, new V3(), new V3(), s), back = !!q && (a.anim === 'walk' || a.anim === 'idle' || a.anim === 'selfie' || a.anim === 'highfive' || a.anim === 'sign' || a.anim === 'wave');
+      if (q) { q.pos.copy(back ? K.SLUNG.back : K.SLUNG.pos).scale(s); if (this.ap.coat && !back) q.pos.z += 0.03 * s; q.rot.copy(back ? K.SLUNG.backRot : K.SLUNG.rot); }
+      this.wear(!!q && !back, 'strap', 'strap', B.chest, new V3(), new V3(), s);
+    }
+    for (const [k, h] of [['stickL', B.handL], ['stickR', B.handR]] as const) this.wear(hold === 'sticks', k, 'stick', h, new V3((h === B.handL ? 0.022 : -0.022) * s, -0.085 * s, 0.01), new V3(Math.PI - 0.75, 0, 0));
     this.wear(hold === 'trophy', 'trophy', 'trophy', B.handR, new V3(-0.06 * s, -0.12 * s, 0.0), new V3(Math.PI, 0, 0));
     this.wear(hold === 'box', 'box', 'box', B.chest, new V3(0, -0.16 * s, 0.3 * s));
     this.wear(hold === 'bag', 'bag', 'bag', B.handL, new V3(0.02 * s, -0.09 * s, 0));

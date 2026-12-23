@@ -10,6 +10,7 @@ import { BANDS, bandOf } from '../../climbing/grades';
 import { routeFreshness } from '../../climbing/routes';
 import { applicants } from '../../sim/create';
 import { venueChoices } from '../../sim/events';
+import { POP_ACTS } from '../../content/acts';
 import { activeMembers } from '../../sim/progress';
 import { marketPotential } from '../../sim/behaviours';
 import { settingCost, wallLanes } from '../../sim/setting';
@@ -192,9 +193,10 @@ export function RoutesPanel({ ctx }: { ctx: Ctx }) {
 // ------------------------------------------------------------------ programme
 /** Small emblem for an event card. */
 function EventBadge({ e }: { e: EventDef }) {
-  const kind = e.format ?? 'party', bg = kind === 'guest' ? '#1f5a66' : kind === 'speed' ? '#b84a2c' : kind === 'comp' ? '#c98a2e' : '#4b6a57';
+  const kind = e.format ?? 'party', bg = kind === 'pop' ? '#a8447a' : kind === 'guest' ? '#1f5a66' : kind === 'speed' ? '#b84a2c' : kind === 'comp' ? '#c98a2e' : '#4b6a57';
   return <svg className="badge" width="44" height="44" viewBox="0 0 44 44"><rect width="44" height="44" rx="10" fill={bg} />
-    {kind === 'guest' ? <><path d="M4 36l11-17 6 8 5-6 14 15z" fill="#f0a35a" opacity=".85" /><circle cx="22" cy="14" r="5.2" fill="#f6ead2" /><path d="M13.500 31c0-6 3.500-10 8.500-10s8.500 4 8.500 10z" fill="#f6ead2" /></>
+    {kind === 'pop' ? <><path d="M18 9l15-3v19" stroke="#fff1e2" strokeWidth="3" fill="none" strokeLinejoin="round" /><path d="M18 9v21" stroke="#fff1e2" strokeWidth="3" /><ellipse cx="14" cy="31" rx="5.500" ry="4.500" fill="#ffd27a" /><ellipse cx="29" cy="26" rx="5.500" ry="4.500" fill="#ffd27a" /></>
+      : kind === 'guest' ? <><path d="M4 36l11-17 6 8 5-6 14 15z" fill="#f0a35a" opacity=".85" /><circle cx="22" cy="14" r="5.2" fill="#f6ead2" /><path d="M13.500 31c0-6 3.500-10 8.500-10s8.500 4 8.500 10z" fill="#f6ead2" /></>
       : kind === 'speed' ? <path d="M25 6L12 25h8l-3 13 15-20h-9z" fill="#ffe2a8" />
       : kind === 'comp' ? <><path d="M13 9h18v8a9 9 0 01-18 0z" fill="#fff3dc" /><path d="M13 11H8c0 6 2 9 6 9M31 11h5c0 6-2 9-6 9" stroke="#fff3dc" strokeWidth="2.400" fill="none" /><path d="M20 25h4v6h-4zM14 31h16v4H14z" fill="#fff3dc" /></>
       : <><path d="M6 12q16 9 32 0" stroke="#f6ead2" strokeWidth="1.500" fill="none" />{[10, 17, 24, 31].map((x, i) => <path key={x} d={`M${x - 3} ${14 + (i === 1 || i === 2 ? 1.800 : 0.500)}h6l-3 7z`} fill={['#f0a35a', '#f6ead2', '#8fd0d4', '#ffd27a'][i]} />)}<circle cx="16" cy="31" r="4" fill="#f6ead2" /><circle cx="28" cy="31" r="4" fill="#f0a35a" /></>}
@@ -241,7 +243,7 @@ export function ProgrammePanel({ ctx }: { ctx: Ctx }) {
       <span className="dim">{st.stats.classesRun} classes run so far.</span>
     </>}
     {tab === 'events' && <>
-      {([['Special guests', (e: EventDef) => e.format === 'guest'], ['Competitions', (e: EventDef) => e.format === 'comp' || e.format === 'speed'], ['Community', (e: EventDef) => !e.format]] as [string, (e: EventDef) => boolean][]).map(([label, test]) => <div key={label} className="col">
+      {([['Special guests', (e: EventDef) => e.format === 'guest' || e.format === 'pop'], ['Competitions', (e: EventDef) => e.format === 'comp' || e.format === 'speed'], ['Community', (e: EventDef) => !e.format]] as [string, (e: EventDef) => boolean][]).map(([label, test]) => <div key={label} className="col">
         <h4>{label}</h4>
         {EVENT_TYPES.filter(test).map((e) => {
           const req = A.eventRequirements(sim, e.id), g = e.guest ? GUESTS[e.guest] : null, ran = st.events.filter((x) => x.type === e.id && x.result);
@@ -249,6 +251,7 @@ export function ProgrammePanel({ ctx }: { ctx: Ctx }) {
             <EventBadge e={e} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="row"><span className="name">{e.name}</span><span className="spacer" />{A.eventCost(sim, e.id) < e.cost && <span className="tag good">sponsor pays half</span>}<span className="price">{money(A.eventCost(sim, e.id))}</span></div>
+              {e.format === 'pop' && <div className="dim" style={{ fontSize: 11.5 }}>Could be {POP_ACTS.map((q, i) => (i ? (i === POP_ACTS.length - 1 ? ' or ' : ', ') : '') + q.name)}</div>}
               {g && <div className="dim" style={{ fontSize: 11.5 }}>{g.title}{g.sponsor ? `, sponsored by ${BRAND_BY_ID[g.sponsor].name}` : ''}</div>}
               <div className="desc">{e.desc}</div>
               <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}><span className="tag">~{e.attendance} people</span>{e.ticket > 0 && <span className="tag">£{e.ticket} tickets</span>}<span className="tag">+{e.rep}★</span>{ran.length > 0 && <span className="tag good">best {Math.round(Math.max(...ran.map((x) => x.result!.rating)) * 100)}%</span>}{req.missing.map((m) => <span key={m} className="tag bad">{m}</span>)}</div>

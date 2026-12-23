@@ -25,6 +25,7 @@ export interface PoseCtx {
   feed: number; feeding: number; belay: 'pay' | 'take' | 'lower'; lock: number; lean: number;
   snug: number;         // arms held in to squeeze past something
   jolt: number;         // 0..1 belayer being pulled up by a fall
+  beat: number;         // how many beats into the music we are
 }
 
 const qa = new Q(), qb = new Q();

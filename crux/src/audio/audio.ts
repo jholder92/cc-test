@@ -1,6 +1,9 @@
 // Procedural audio: generative ambient music, gym ambience (crowd murmur,
 // distant hold clacks, chalk taps) and UI / world sound effects. Everything
 // is synthesised with WebAudio, so the game ships no audio files.
+import { LiveSet } from './liveSet';
+import type { Tune } from '../content/acts';
+
 export class AudioEngine {
   ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -81,8 +84,18 @@ export class AudioEngine {
   // Generative lo-fi: a 4-chord loop with soft pads, a plucked melody and a
   // brushed beat. New voicings each cycle keep it from repeating exactly.
   private progression = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 65]];
+  private live: LiveSet | null = null;
+  private stageBus: GainNode | null = null;
+  /** A band is playing in the gym: the background music stops for them. */
+  setLive(on: { tune: Tune; tempo: number; title: string } | null) {
+    if (!this.ctx) return;
+    if (on && this.live?.title === on.title) return;
+    if (this.live) { this.live.stop(); this.live = null; this.nextBar = Math.max(this.nextBar, this.ctx.currentTime + 1.5); }
+    if (on && !this.paused) { this.stageBus ??= (() => { const g = this.ctx!.createGain(); g.gain.value = 0.62; g.connect(this.music); return g; })(); this.live = new LiveSet(this.ctx, this.stageBus, this.noise, on.tune, on.tempo, on.title); }
+  }
   private schedule() {
     const ctx = this.ctx!;
+    if (this.live) { this.live.schedule(); this.nextBar = Math.max(this.nextBar, ctx.currentTime + 0.5); return; }
     const beat = 60 / 78;
     while (this.nextBar < ctx.currentTime + 1.2) {
       const t0 = this.nextBar;

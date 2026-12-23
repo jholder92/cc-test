@@ -29,7 +29,8 @@ const STD = computeJoints({ height: 1.75, female: false, build: 0.3, muscle: 0.4
 const OTHER: Record<number, number> = { 10: 6, 11: 7, 12: 8, 13: 9, 17: 14, 18: 15, 19: 16, 22: 20, 23: 21, 25: 24 };
 export const otherSide = (b: number) => OTHER[b] ?? b;
 /** Moves a point of the standard figure to where it sits on this body. */
-export function fitter(J: V3[], s: number, o: { breadth: number; build: number; muscle: number; fem: number }) {
+export function fitter(J: V3[], s: number, o: { breadth: number; build: number; muscle: number; fem: number; /** a suit several sizes too big: how much more jacket there is out to the sides, front to back, and round the legs */ vast?: { x: number; z: number; leg: number } }) {
+  const V = o.vast;
   const home = (b: number) => (b < 20 ? b : b < 22 || b === 24 ? B.handL : B.handR), stretch = (a: number, b: number) => (J[a].y - J[b].y) / (STD[a].y - STD[b].y);
   const trunk = (J[B.neck].y - J[B.pelvis].y) / (STD[B.neck].y - STD[B.pelvis].y), scale: [number, number][] = [];
   for (let b = 0; b < 20; b++) {
@@ -43,6 +44,10 @@ export function fitter(J: V3[], s: number, o: { breadth: number; build: number; 
     for (let k = 0; k < 4; k++) {
       const v = w[at + k]; if (!v) continue;
       const b = home(mirror ? otherSide(bones[at + k]) : bones[at + k]), c = STD[b], j = J[b], [g, l] = scale[b], t = b <= B.chest;
+      if (V) { // the middle stays put, so the lapels and buttons keep their shape
+        const leg = b >= B.thighL && b <= B.footR ? V.leg : 1, X = t ? x + Math.sign(x) * Math.max(0, Math.abs(x) - 0.1) * V.x : c.x + (x - c.x) * leg;
+        out.x += v * (j.x + (X - c.x) * g); out.y += v * (j.y + (y - c.y) * l); out.z += v * (j.z + (z - c.z) * g * (t ? V.z : leg)); continue;
+      }
       out.x += v * (j.x + (x - c.x) * g * (t ? wx : 1)); out.y += v * (j.y + (y - c.y) * l); out.z += v * (j.z + (z - c.z) * g * (t ? wz : 1));
     }
     return out;

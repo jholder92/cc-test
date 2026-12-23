@@ -2,7 +2,9 @@
 // feather flags with the event's name, bunting, speakers, and a podium for the finish.
 import { BRAND_BY_ID, type Brand } from '../content/brands';
 import { EVENT_BY_ID, GUESTS } from '../content/progression';
+import { ACT_BY_ID } from '../content/acts';
 import { drawLogo } from './logos';
+import { dyed } from './models';
 import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type ShadowGenerator } from '@babylonjs/core';
 import type { MatLib } from '../engine/materials';
 import { stageKit, type EventRT } from '../sim/events';
@@ -26,17 +28,19 @@ export class EventDressing {
       if (!sim.events.includes(e)) { s.root.dispose(); s.mats.forEach((m) => m.dispose()); this.sets.delete(e); continue; }
       s.t += dt;
       s.stands.forEach((n, i) => { const k = clamp((s.t - i * 0.12) / 0.6, 0, 1); n.scaling.setAll(Math.max(0.001, easeOutBack(k))); });
-      const v = e.venue!, live = ['welcome', 'talk', 'demo', 'final', 'race', 'podium'].includes(e.phase);
+      const v = e.venue!, live = ['welcome', 'talk', 'demo', 'final', 'race', 'podium', 'songs'].includes(e.phase), gig = e.act ? (sim.time * ACT_BY_ID[e.act].tempo) / 60 : 0;
       const star = live ? starAt(e.star) : null;
       for (const b of s.beams) {
+        const roam = e.playing && Math.abs(b.side) > 1; // half the lights stay on the singer, the rest sweep the crowd
+        if (roam) { const a = gig * 0.4 * Math.sign(b.side), v0 = v; b.at.x += (v0.x + v0.nx * (3 + Math.sin(a) * 2.5) + v0.nz * Math.sin(a * 0.7) * 3 - b.at.x) * (1 - Math.exp(-dt * 6)); b.at.z += (v0.z + v0.nz * (3 + Math.sin(a) * 2.5) - v0.nx * Math.sin(a * 0.7) * 3 - b.at.z) * (1 - Math.exp(-dt * 6)); b.at.y = 0.5; }
         const w = sim.time * 0.5 + b.side * 1.7;
         const tx = star ? star.x : v.x - v.nx * 1.5 + Math.sin(w) * v.w * 0.35 * Math.abs(v.nz), tz = star ? star.z : v.z - v.nz * 1.5 + Math.sin(w) * v.w * 0.35 * Math.abs(v.nx), ty = star ? star.y : 2 + Math.cos(w * 0.7);
-        const p = b.pivot.getAbsolutePosition(), k = 1 - Math.exp(-dt * 4);
+        const p = b.pivot.getAbsolutePosition(), k = roam ? 0 : 1 - Math.exp(-dt * 4);
         b.at.x += (tx - b.at.x) * k; b.at.y += (ty - b.at.y) * k; b.at.z += (tz - b.at.z) * k;
         const dx = b.at.x - p.x, dy = b.at.y - p.y, dz = b.at.z - p.z, l = Math.hypot(dx, dy, dz) || 1;
         b.pivot.rotation.y = Math.atan2(dx, dz); b.pivot.rotation.x = Math.acos(clamp(dy / l, -1, 1));
         b.pivot.getChildMeshes(true).forEach((m) => { if (m.name === 'beam') m.scaling.y = l * 1.02; });
-        b.mat.alpha = (live ? 0.05 : 0.028) * (0.9 + 0.1 * Math.sin(sim.time * 2 + b.side));
+        b.mat.alpha = (live ? 0.05 : 0.028) * (e.playing ? 0.8 + 0.7 * Math.pow(0.5 + 0.5 * Math.cos(gig * Math.PI), 3) : 0.9 + 0.1 * Math.sin(sim.time * 2 + b.side));
       }
       const up = e.phase === 'podium';
       s.podT = clamp(s.podT + (up ? dt / 0.7 : -dt / 0.4), 0, 1);
@@ -53,8 +57,7 @@ export class EventDressing {
     // stage axes: r along the wall, n out into the room
     const r = { x: v.nz, z: -v.nx }, yaw = Math.atan2(v.nx, v.nz);
     const at = (a: number, out: number) => ({ x: v.x + r.x * a + v.nx * out, z: v.z + r.z * a + v.nz * out });
-    const kit = stageKit(sim, v);
-    
+    const kit = stageKit(sim, v), act = e.act ? ACT_BY_ID[e.act] : undefined;
     const beams: Beam[] = [], stands: TransformNode[] = [], tips: Vector3[] = [];
 
     // ---------- lighting stands
@@ -68,7 +71,7 @@ export class EventDressing {
       for (const o of [-0.42, 0.42]) {
         const pivot = new TransformNode('head', sc); pivot.parent = g; pivot.position.set(r.x * o, H - 0.2, r.z * o);
         const can = MeshBuilder.CreateCylinder('can', { height: 0.3, diameterTop: 0.25, diameterBottom: 0.17, tessellation: 14 }, sc); can.position.y = 0.05; this.paint(can, 'steel', pivot);
-        const warm = (s > 0) === (o > 0), c = warm ? new Color3(1, 0.72, 0.38) : new Color3(0.45, 0.85, 0.95);
+        const warm = (s > 0) === (o > 0), c = act && !warm ? Color3.Lerp(Color3.FromInts((act.color >> 16) & 255, (act.color >> 8) & 255, act.color & 255), Color3.White(), 0.25) : warm ? new Color3(1, 0.72, 0.38) : new Color3(0.45, 0.85, 0.95);
         const lens = MeshBuilder.CreateDisc('lens', { radius: 0.112, tessellation: 16, sideOrientation: Mesh.DOUBLESIDE }, sc); lens.rotation.x = Math.PI / 2; lens.position.y = 0.205; lens.parent = pivot; lens.isPickable = false;
         const lm = new StandardMaterial('lens', sc); lm.disableLighting = true; lm.emissiveColor = c; lens.material = lm; own.push(lm);
         // cone of light, brightest at the lamp
@@ -87,6 +90,24 @@ export class EventDressing {
       const topBox = MeshBuilder.CreateBox('top', { width: 0.42, height: 0.72, depth: 0.38 }, sc); topBox.position.y = 1.55; this.paint(topBox, 'webbing', t);
       const st = MeshBuilder.CreateCylinder('st', { height: 0.6, diameter: 0.05 }, sc); st.position.y = 0.92; this.paint(st, 'steel', t);
       for (const [y, d, z] of [[0.31, 0.42, 0.252], [1.42, 0.3, 0.192], [1.74, 0.14, 0.192]]) { const c = MeshBuilder.CreateCylinder('cone', { height: 0.012, diameter: d, tessellation: 20 }, sc); c.rotation.x = Math.PI / 2; c.position.set(0, y, z); this.paint(c, 'steel', t); }
+    }
+
+    // ---------- a live act: drums, amplifiers, a stand for the microphone, and somebody's living-room rug
+    if (act && e.stage) {
+      const dark = [0.299, 0.587, 0.114].reduce((q, k, i) => q + k * ((act.color >> (16 - 8 * i)) & 255), 0) < 60, main = dark ? 0xb8b2a6 : act.color;
+      const put = (name: 'drumkit' | 'amp' | 'micstand', x: number, z: number, y: number, turn: number, a: number, b: number) => { const g = new TransformNode(name, sc), m = dyed(sc, name, a, b); g.parent = root; g.position.set(x, y, z); g.rotation.y = yaw + turn; this.paint(m, 'joinery', g); stands.push(g); };
+      const free = (x: number, z: number) => isOwned(sim.st, x, z) && sim.nav.walkableW(x, z) && sim.nav.heightAt(x, z) < 0.05 && !e.stage!.some((q) => q && Math.hypot(q.x - x, q.z - z) < (q.part === 'drums' ? 1.15 : 0.62));
+      e.stage.forEach((q, i) => {
+        if (!q) return; const side = Math.sign((q.x - v.x) * r.x + (q.z - v.z) * r.z) || 1;
+        if (q.part === 'drums') put('drumkit', q.x, q.z, q.y, 0, main, 0x2c2e33);
+        if (q.part === 'stand' || q.part === 'bigsuit') { const o = q.part === 'stand' ? 0.4 : 0.62, sd = q.part === 'stand' ? 0 : 0.5; put('micstand', q.x + v.nx * o + r.x * sd, q.z + v.nz * o + r.z * sd, q.y, 0, 0, 0); }
+        if (q.part === 'guitar' || q.part === 'bass') for (const [a, o] of [[side * 0.35, -0.95], [side * 0.95, -0.55], [side * 1.05, 0]]) { const x = q.x + r.x * a + v.nx * o, z = q.z + r.z * a + v.nz * o; if (free(x, z)) { put('amp', x, z, 0, 0, 0, i % 2 ? 0x8f8a7e : 0x4d4a45); break; } }
+      });
+      const flat = [-1, 1].every((a) => [-1, 1].every((o) => sim.nav.heightAt(v.x + r.x * a + v.nx * (o * 0.7 - 0.1), v.z + r.z * a + v.nz * (o * 0.7 - 0.1)) < 0.05));
+      if (flat) {
+        const t = this.rug(act.color), m = new PBRMaterial('rug', sc); m.albedoTexture = t; m.roughness = 0.95; m.metallic = 0; own.push(t, m);
+        const p = MeshBuilder.CreateBox('rug', { width: 2.5, height: 0.014, depth: 1.8 }, sc), g = new TransformNode('rug', sc); g.parent = root; g.position.set(v.x - v.nx * 0.12, 0.007, v.z - v.nz * 0.12); g.rotation.y = yaw; p.parent = g; p.material = m; p.isPickable = false; p.receiveShadows = true; stands.push(g);
+      }
     }
 
     // ---------- feather flags with the event name
@@ -139,9 +160,20 @@ export class EventDressing {
     m.material = mat; m.parent = root; m.isPickable = false;
   }
 
+  private rug(color: number) {
+    const t = new DynamicTexture('rugTex', { width: 640, height: 460 }, this.scene, true), x = t.getContext() as CanvasRenderingContext2D, W = 640, H = 460, main = '#' + color.toString(16).padStart(6, '0');
+    x.fillStyle = '#6d2420'; x.fillRect(0, 0, W, H); x.fillStyle = '#e4cfa4'; x.fillRect(22, 22, W - 44, H - 44); x.fillStyle = '#22384a'; x.fillRect(30, 30, W - 60, H - 60); x.fillStyle = '#8c2f28'; x.fillRect(74, 74, W - 148, H - 148);
+    const dia = (cx: number, cy: number, a: number, b: number, c: string) => { x.fillStyle = c; x.beginPath(); x.moveTo(cx, cy - b); x.lineTo(cx + a, cy); x.lineTo(cx, cy + b); x.lineTo(cx - a, cy); x.fill(); };
+    for (let i = 0; i < 13; i++) for (const y of [52, H - 52]) { dia(52 + i * 44.7, y, 17, 14, i % 2 ? '#d9a552' : '#c2503c'); dia(52 + i * 44.7, y, 7, 6, '#efe0bd'); }
+    for (let i = 1; i < 8; i++) for (const y of [52, W - 52]) { dia(y, 52 + i * 44.5, 14, 17, i % 2 ? '#c2503c' : '#d9a552'); dia(y, 52 + i * 44.5, 6, 7, '#efe0bd'); }
+    dia(W / 2, H / 2, 190, 128, '#e4cfa4'); dia(W / 2, H / 2, 176, 118, '#22384a'); dia(W / 2, H / 2, 112, 76, main); dia(W / 2, H / 2, 56, 38, '#efe0bd'); dia(W / 2, H / 2, 32, 22, '#8c2f28');
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { dia(W / 2 + a * 190, H / 2 + b * 108, 40, 32, '#d9a552'); dia(W / 2 + a * 190, H / 2 + b * 108, 22, 17, '#22384a'); }
+    x.globalAlpha = 0.06; for (let i = 0; i < H; i += 3) { x.fillStyle = i % 2 ? '#000' : '#fff'; x.fillRect(0, i, W, 1); } x.globalAlpha = 1; t.update(); t.anisotropicFilteringLevel = 8; return t;
+  }
+
   private flagTexture(name: string, format: string, by?: Brand) {
     const t = new DynamicTexture('flagTex', { width: 256, height: 1024 }, this.scene, true), x = t.getContext() as CanvasRenderingContext2D;
-    const [bg, fg, hi] = format === 'guest' ? ['#1f4a56', '#f6ead2', '#e8a13a'] : format === 'speed' ? ['#c9502f', '#fff3dc', '#ffd27a'] : format === 'comp' ? ['#e0a03a', '#26323c', '#c9502f'] : ['#2f7f86', '#f6ead2', '#f0a35a'];
+    const [bg, fg, hi] = format === 'pop' ? ['#7d2f5c', '#fff1e2', '#f2b24a'] : format === 'guest' ? ['#1f4a56', '#f6ead2', '#e8a13a'] : format === 'speed' ? ['#c9502f', '#fff3dc', '#ffd27a'] : format === 'comp' ? ['#e0a03a', '#26323c', '#c9502f'] : ['#2f7f86', '#f6ead2', '#f0a35a'];
     x.fillStyle = bg; x.fillRect(0, 0, 256, 1024);
     x.fillStyle = hi; for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(0, 860 + i * 34); x.lineTo(256, 780 + i * 34); x.lineTo(256, 796 + i * 34); x.lineTo(0, 876 + i * 34); x.fill(); }
     // whoever is paying, or some peaks

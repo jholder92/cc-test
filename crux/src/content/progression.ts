@@ -40,22 +40,22 @@ export const CLASS_TYPES: ClassDef[] = [
 ];
 export const CLASS_BY_ID: Record<string, ClassDef> = Object.fromEntries(CLASS_TYPES.map((c) => [c.id, c]));
 
-export interface EventDef { id: string; name: string; cost: number; ticket: number; duration: number; needs: string[]; unlock?: string; stars?: number; rep: number; attendance: number; desc: string; format?: 'guest' | 'comp' | 'speed'; guest?: string }
-/** Visiting climbers. Stylised cameos of public figures, kept in one place so names
- *  and looks are easy to change. They never speak in quotes attributed to them. */
-export interface GuestDef { id: string; name: string; title: string; ability: number; style: 'solo' | 'power' | 'bigwall' | 'fun'; look: 'honnold' | 'midtbo' | 'caldwell' | 'carpenter'; sponsor?: string }
+export interface EventDef { id: string; name: string; cost: number; ticket: number; duration: number; needs: string[]; unlock?: string; stars?: number; rep: number; attendance: number; desc: string; format?: 'guest' | 'comp' | 'speed' | 'pop'; guest?: string }
+/** Visiting climbers: affectionate parodies, kept in one place so names and looks are easy to change. */
+export interface GuestDef { id: string; name: string; title: string; ability: number; style: 'solo' | 'power' | 'bigwall'; look: 'honnyoung' | 'topbo' | 'caldbad'; sponsor?: string }
 export const GUESTS: Record<string, GuestDef> = {
-  honnold: { id: 'honnold', name: 'Alex Honnold', title: 'Big-wall free soloist', ability: 15, style: 'solo', look: 'honnold', sponsor: 'southface' },
-  midtbo: { id: 'midtbo', name: 'Magnus Midtbø', title: 'Former competition climber and film-maker', ability: 15.5, style: 'power', look: 'midtbo' },
-  caldwell: { id: 'caldwell', name: 'Tommy Caldwell', title: 'Yosemite free climber', ability: 15, style: 'bigwall', look: 'caldwell', sponsor: 'pantagonia' },
-  carpenter: { id: 'carpenter', name: 'Sabrina Carpenter', title: 'Pop star, trying something new', ability: 4.5, style: 'fun', look: 'carpenter' },
+  honnyoung: { id: 'honnyoung', name: 'Alex Honnyoung', title: 'Climbs very big things without a rope', ability: 15, style: 'solo', look: 'honnyoung', sponsor: 'southface' },
+  topbo: { id: 'topbo', name: 'Minimus Topbø', title: 'Extremely strong, films everything', ability: 15.5, style: 'power', look: 'topbo' },
+  caldbad: { id: 'caldbad', name: 'Tommy Caldbad', title: 'Lives halfway up a cliff', ability: 15, style: 'bigwall', look: 'caldbad', sponsor: 'pantagonia' },
 };
+/** Bookings in older saves, and what they are called now. */
+export const EVENT_WAS: Record<string, string> = { guest_honnold: 'guest_honnyoung', guest_midtbo: 'guest_topbo', guest_caldwell: 'guest_caldbad', guest_carpenter: 'pop_act' };
 
 export const EVENT_TYPES: EventDef[] = [
-  { id: 'guest_honnold', name: 'An Evening with Alex Honnold', format: 'guest', guest: 'honnold', cost: 6500, ticket: 24, duration: 200, needs: ['roped:1'], unlock: 'r_events', stars: 2, rep: 0.35, attendance: 95, desc: 'A talk, then laps on your tallest roped wall with the crowd watching, and a queue for photos.' },
-  { id: 'guest_midtbo', name: 'Magnus Midtbø Strength Night', format: 'guest', guest: 'midtbo', cost: 5200, ticket: 20, duration: 200, needs: ['boulder:1'], unlock: 'r_events', stars: 1.5, rep: 0.3, attendance: 85, desc: 'Power demos on your hardest boulder problems, then members try to keep up.' },
-  { id: 'guest_caldwell', name: 'Tommy Caldwell Big Wall Night', format: 'guest', guest: 'caldwell', cost: 5800, ticket: 22, duration: 200, needs: ['lead:1'], unlock: 'r_events', stars: 2.2, rep: 0.34, attendance: 90, desc: 'Stories from the big walls and a lead climbing demo with a lucky member on belay.' },
-  { id: 'guest_carpenter', name: 'Sabrina Carpenter Climbs', format: 'guest', guest: 'carpenter', cost: 7500, ticket: 26, duration: 200, needs: ['boulder:1'], unlock: 'r_events', stars: 1, rep: 0.35, attendance: 110, desc: 'The pop star swaps the stage for climbing shoes. A big hello, a few boulder problems with the whole gym cheering, then photos. Expect a long queue.' },
+  { id: 'guest_honnyoung', name: 'An Evening with Alex Honnyoung', format: 'guest', guest: 'honnyoung', cost: 6500, ticket: 24, duration: 200, needs: ['roped:1'], unlock: 'r_events', stars: 2, rep: 0.35, attendance: 95, desc: 'A talk, then laps on your tallest roped wall with the crowd watching, and a queue for photos.' },
+  { id: 'guest_topbo', name: 'Minimus Topbø Strength Night', format: 'guest', guest: 'topbo', cost: 5200, ticket: 20, duration: 200, needs: ['boulder:1'], unlock: 'r_events', stars: 1.5, rep: 0.3, attendance: 85, desc: 'Power demos on your hardest boulder problems, then members try to keep up.' },
+  { id: 'guest_caldbad', name: 'Tommy Caldbad Big Wall Night', format: 'guest', guest: 'caldbad', cost: 5800, ticket: 22, duration: 200, needs: ['lead:1'], unlock: 'r_events', stars: 2.2, rep: 0.34, attendance: 90, desc: 'Stories from the big walls and a lead climbing demo with a lucky member on belay.' },
+  { id: 'pop_act', name: 'Pop Act', format: 'pop', cost: 7500, ticket: 26, duration: 230, needs: [], unlock: 'r_events', stars: 1, rep: 0.35, attendance: 110, desc: 'Somebody famous plays four songs on your gym floor, then stays for photos. The agency won’t say who until the doors open. Wants plenty of clear floor for dancing.' },
   { id: 'drop_night', name: 'The Big Drop', format: 'comp', cost: 2600, ticket: 20, duration: 240, needs: ['drop:1'], unlock: 'r_events', stars: 1.5, rep: 0.24, attendance: 80, desc: 'A highball comp above your pit, airbag or pool. The best climber wins; the best fall gets the biggest cheer.' },
   { id: 'bloc_local', name: 'Local Bouldering Comp', format: 'comp', cost: 2500, ticket: 18, duration: 260, needs: ['boulder:1', 'setter'], unlock: 'r_events', rep: 0.18, attendance: 70, desc: 'Qualifying for everyone, then the top four climb one at a time in a final in front of the crowd. Podium and trophies.' },
   { id: 'lead_open', name: 'Lead Climbing Open', format: 'comp', cost: 3200, ticket: 18, duration: 280, needs: ['lead:1', 'setter'], unlock: 'r_events', stars: 1.5, rep: 0.22, attendance: 65, desc: 'Highest point wins. Qualifiers all afternoon and a tense final on the sharp end.' },

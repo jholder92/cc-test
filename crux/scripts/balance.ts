@@ -344,7 +344,7 @@ function decide() {
   // events
   const booked = st.events.filter((e) => e.status === 'booked').length;
   if (!booked) {
-    for (const t of ['lead_national', 'bloc_regional', 'guest_midtbo', 'bloc_local', 'social']) {
+    for (const t of ['lead_national', 'bloc_regional', 'guest_topbo', 'bloc_local', 'social']) {
       if (bigOne && t !== 'lead_national') continue;
       if (!A.eventRequirements(sim, t).ok) continue;
       const lastT = [...st.events].reverse().find((e) => e.type === t);

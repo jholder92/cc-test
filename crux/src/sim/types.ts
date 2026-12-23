@@ -163,6 +163,8 @@ export interface ClassSlot {
 export interface EventBooking {
   id: number;
   type: string;
+  /** a particular pop act, when it isn't left to chance */
+  act?: string;
   day: number;          // absolute day
   hour: number;
   status: 'booked' | 'running' | 'done' | 'cancelled';

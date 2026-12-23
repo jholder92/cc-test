@@ -87,6 +87,7 @@ export function CashBar({ ctx }: { ctx: Ctx }) {
 
 const STEPS: Record<string, [string, string][]> = {
   guest: [['doors', 'Doors'], ['welcome', 'Welcome'], ['talk', 'Talk'], ['demo', 'Demo'], ['photos', 'Photos'], ['open', 'Climb']],
+  pop: [['doors', 'Doors'], ['welcome', 'Arrives'], ['songs', 'Songs'], ['photos', 'Photos'], ['open', 'After']],
   comp: [['doors', 'Warm-up'], ['qualifying', 'Qualifying'], ['final', 'Final'], ['podium', 'Podium']],
   speed: [['doors', 'Warm-up'], ['race', 'Knockout'], ['podium', 'Podium']],
   party: [['open', 'Party']],

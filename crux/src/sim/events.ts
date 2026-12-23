@@ -24,10 +24,12 @@ import { filmGuest } from './visitors';
 import { mingle, pizza, LAUGH, LISTEN, SPEAK } from './social';
 import { shop } from './shop';
 import { newVisit } from './daily';
+import { ACT_BY_ID, POP_ACTS, type Part, type PopAct } from '../content/acts';
 
-export interface Venue { wallId: number; x: number; z: number; nx: number; nz: number; w: number }
+export interface Venue { wallId: number; x: number; z: number; nx: number; nz: number; w: number; /** set further out from the wall, with a band behind */ deep?: boolean }
+export interface StageSpot { part: Part; x: number; z: number; y: number }
 export interface EventRT {
-  bookingId: number; type: string; name: string; format: 'guest' | 'comp' | 'speed' | 'party';
+  bookingId: number; type: string; name: string; format: 'guest' | 'comp' | 'speed' | 'pop' | 'party';
   startMin: number; endMin: number;
   competitors: number[]; spectators: number[]; scores: Map<number, number>;
   phase: string; label: string; until: number;
@@ -41,6 +43,8 @@ export interface EventRT {
   /** bumped for each confetti burst */
   confetti: number;
   photo: number;                 // agent having their picture taken
+  /** a live act: who, where each of them plays, and whether a song is on right now */
+  act?: string; stage?: StageSpot[]; song?: string; playing?: boolean;
   revenue: number; attendance: number;
   gen: Gen | null; done: boolean;
   seats: { x: number; z: number }[];
@@ -72,9 +76,33 @@ export function sightline(sim: Sim) {
 }
 type Sees = ReturnType<typeof sightline>;
 
+/** Where everybody in the band goes: the singer at the front, players either side, drums behind if there's floor for them. */
+export function bandSpots(sim: Sim, v: Venue, parts: Part[]): StageSpot[] {
+  const out: StageSpot[] = [], at = (a: number, o: number) => ({ x: v.x + v.nz * a + v.nx * o, z: v.z - v.nx * a + v.nz * o });
+  const TRY: Record<'side' | 'drums', [number, number][]> = {
+    side: [[-1.55, -0.45], [1.55, -0.45], [-1.5, 0.05], [1.5, 0.05], [-1.2, -1], [1.2, -1], [-2.3, -0.2], [2.3, -0.2], [-1.15, 0.2], [1.15, 0.2], [0, -1.2]],
+    drums: [[0, -2.1], [0, -1.8], [0.5, -1.9], [-0.5, -1.9], [2.6, -0.9], [-2.6, -0.9], [2.6, -0.2], [-2.6, -0.2], [3, 0.3], [-3, 0.3]],
+  };
+  for (const flat of [true, false]) parts.forEach((part, i) => { // on the mats only if there's nowhere else
+    if (out[i]) return;
+    const drums = part === 'drums', list = i === 0 ? [[0, 0]] as [number, number][] : TRY[drums ? 'drums' : 'side'], gap = drums ? 1.25 : 1.05, need = drums ? 0.8 : 0.42;
+    for (const [a, o] of list) {
+      const q = at(a, o), h = sim.nav.heightAt(q.x, q.z);
+      if ((flat && h > 0.05) || !isOwned(sim.st, q.x, q.z) || (i > 0 && (!sim.nav.walkableW(q.x, q.z) || !elbowRoom(sim, q.x, q.z, need)))) continue;
+      if (out.some((b) => b && Math.hypot(b.x - q.x, b.z - q.z) < (b.part === 'drums' ? 1.25 : gap))) continue;
+      out[i] = { part, ...q, y: h }; return;
+    }
+  });
+  return out.map((s, i) => s && { ...s, part: parts[i] });
+}
+const BAND: Part[] = ['sing', 'guitar', 'bass', 'drums'];
+/** Playing the drums means sitting behind them. */
+const drumSeat = (v: Venue, s: StageSpot) => ({ x: s.x - v.nx * 0.72, z: s.z - v.nz * 0.72 });
+
 /** Lights, speakers and flags either side of the stage, pulled in where something is in the way. */
 export function stageKit(sim: Sim, v: Venue) {
-  const half = v.w / 2 + 0.7, clear = (x: number, z: number) => sim.nav.walkableW(x, z) && sim.nav.heightAt(x, z) < 0.1 && isOwned(sim.st, x, z) && elbowRoom(sim, x, z, 0.4);
+  const band = v.deep ? bandSpots(sim, v, BAND).filter(Boolean) : [];
+  const half = v.w / 2 + 0.7, clear = (x: number, z: number) => !band.some((q) => Math.hypot(q.x - x, q.z - z) < (q.part === 'drums' ? 1.5 : 1)) && sim.nav.walkableW(x, z) && sim.nav.heightAt(x, z) < 0.1 && isOwned(sim.st, x, z) && elbowRoom(sim, x, z, 0.4);
   const fit = (a: number, out: number) => {
     for (let k = 0; k < 14; k++) { const b = a * 0.93 ** k, x = v.x + v.nz * b + v.nx * out, z = v.z - v.nx * b + v.nz * out; if (Math.abs(b) > 1.2 && clear(x, z)) return { x, z }; }
     return null;
@@ -86,6 +114,7 @@ export function stageKit(sim: Sim, v: Venue) {
 export function standingRoom(sim: Sim, v: Venue, n: number, sees: Sees = sightline(sim)) {
   const out: { x: number; z: number }[] = [], yaw = Math.atan2(v.nx, v.nz);
   const kit = stageKit(sim, v).flatMap((k) => [k.light, k.speaker, k.flag]).filter((q) => q !== null);
+  const band = v.deep ? bandSpots(sim, v, BAND).filter(Boolean) : [];
   for (let row = 0; row < 11 && out.length < n; row++) {
     const r = 2.5 + row * 0.85, m = Math.floor((r * 2.5) / 0.78);
     for (let i = 0; i < m && out.length < n; i++) {
@@ -93,6 +122,7 @@ export function standingRoom(sim: Sim, v: Venue, n: number, sees: Sees = sightli
       const x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r;
       if (!isOwned(sim.st, x, z) || !sim.nav.walkableW(x, z) || sim.nav.heightAt(x, z) > 0.1 || !elbowRoom(sim, x, z, 0.55)) continue;
       if (!sim.nav.walkableW(x + 0.3, z) || !sim.nav.walkableW(x - 0.3, z)) continue;
+      if (band.some((q) => Math.hypot(q.x - x, q.z - z) < 1.35)) continue;
       if (kit.some((q) => Math.hypot(q.x - x, q.z - z) < 0.6) || !sees(x, z, v.x, v.z)) continue;
       // people shuffle about, so half a pace either way has to be fine too
       const c = Math.cos(a) * 0.45, d = Math.sin(a) * 0.45; if (!sees(x + c, z - d, v.x, v.z) || !sees(x - c, z + d, v.x, v.z)) continue;
@@ -106,7 +136,7 @@ export function standingRoom(sim: Sim, v: Venue, n: number, sees: Sees = sightli
 export function keepStageClear(sim: Sim, e: EventRT) {
   const v = e.venue, nav = sim.nav; if (!v || e.format === 'party') return;
   e.kept = { version: nav.version, cells: [] };
-  for (const [q, r] of [[{ x: v.x + v.nx * 0.3, z: v.z + v.nz * 0.3 }, 1.1], ...stageKit(sim, v).flatMap((k) => [k.light, k.speaker, k.flag]).filter((k) => k !== null).map((k) => [k, 0.45])] as [{ x: number; z: number }, number][])
+  for (const [q, r] of [[{ x: v.x + v.nx * 0.3, z: v.z + v.nz * 0.3 }, 1.1], ...(e.stage ?? []).filter(Boolean).map((k) => [k, k.part === 'drums' ? 1.15 : 0.7]), ...stageKit(sim, v).flatMap((k) => [k.light, k.speaker, k.flag]).filter((k) => k !== null).map((k) => [k, 0.45])] as [{ x: number; z: number }, number][])
     for (let z = Math.floor((q.z - r) * 2); z <= (q.z + r) * 2; z++) for (let x = Math.floor((q.x - r) * 2); x <= (q.x + r) * 2; x++)
       if (nav.inside(x, z) && Math.hypot(x / 2 + 0.25 - q.x, z / 2 + 0.25 - q.z) < r + 0.1) { const i = z * nav.w + x; e.kept.cells.push([i, nav.cost[i]]); nav.cost[i] = Math.max(nav.cost[i], 4); }
 }
@@ -122,7 +152,8 @@ export function venueChoices(sim: Sim, type: string): VenueChoice[] {
     if (def.format === 'speed') s += d.speed ? 140 : disc === 'autobelay' ? 100 : 0;
     else if (def.id.startsWith('lead')) s += disc === 'lead' ? 100 : 0;
     else if (def.id.startsWith('bloc')) s += disc === 'boulder' ? 100 : 0;
-    else if (guest?.style === 'power' || guest?.style === 'fun') s += disc === 'boulder' ? 50 : disc === 'training' ? 5 : 0;
+    else if (def.format === 'pop') s += (disc === 'boulder' ? 12 : 0) + wallFrame(w).height * 0.3; // a good backdrop; it's the floor that counts
+    else if (guest?.style === 'power') s += disc === 'boulder' ? 50 : disc === 'training' ? 5 : 0;
     else if (guest) s += (disc === 'lead' ? 40 : disc === 'toprope' ? 25 : disc === 'autobelay' ? 18 : 0) + wallFrame(w).height * 0.6;
     if (def.id.startsWith('drop')) s += d.landing ? 200 : 0;
     else if (d.landing) s -= 40; // nobody can stand in front of a swimming pool
@@ -135,18 +166,19 @@ export function venueChoices(sim: Sim, type: string): VenueChoice[] {
     if (def.format === 'speed') return !!d.speed || disc === 'autobelay';
     if (def.id.startsWith('drop')) return !!d.landing;
     if (d.landing || d.room || disc === 'kids') return false;
-    return def.id.startsWith('lead') ? disc === 'lead' : def.id.startsWith('bloc') ? disc === 'boulder' : guest?.style === 'power' || guest?.style === 'fun' ? disc === 'boulder' || disc === 'training' : true;
+    return def.id.startsWith('lead') ? disc === 'lead' : def.id.startsWith('bloc') ? disc === 'boulder' : guest?.style === 'power' ? disc === 'boulder' || disc === 'training' : true;
   };
   return sim.st.walls.filter((q) => q.routes.length && sim.wallOpen(q)).map((w) => {
     const f = wallFrame(w), base = suits(w); let best: VenueChoice | null = null;
     // usually the middle of the wall, or towards one end if that's where the floor is
-    for (const k of w.width > 5 ? [0.5, 0.35, 0.65, 0.22, 0.78] : [0.5]) {
-      const u = w.width * k, p = wallBase(f, u, new V3(), f.pl.d - f.baseZ + 0.9), q = wallBase(f, u, new V3(), 0), l = Math.hypot(p.x - q.x, p.z - q.z) || 1;
-      const venue: Venue = { wallId: w.id, x: p.x, z: p.z, nx: (p.x - q.x) / l, nz: (p.z - q.z) / l, w: 2 * Math.min(u, w.width - u) };
+    const pop = def.format === 'pop';
+    for (const k of w.width > 5 ? [0.5, 0.35, 0.65, 0.22, 0.78] : [0.5]) for (const out of pop ? [3.1, 2.2, 0.9] : [0.9]) {
+      const u = w.width * k, p = wallBase(f, u, new V3(), f.pl.d - f.baseZ + out), q = wallBase(f, u, new V3(), 0), l = Math.hypot(p.x - q.x, p.z - q.z) || 1;
+      const venue: Venue = { wallId: w.id, x: p.x, z: p.z, nx: (p.x - q.x) / l, nz: (p.z - q.z) / l, w: pop ? Math.max(5, 2 * Math.min(u, w.width - u)) : 2 * Math.min(u, w.width - u), ...(pop ? { deep: true } : {}) };
       const ok = isOwned(sim.st, p.x, p.z) && sim.nav.walkableW(p.x, p.z) && elbowRoom(sim, p.x, p.z, 0.5), room = ok ? standingRoom(sim, venue, want, sees).length : 0;
-      const score = base + 70 * Math.min(1, room / want) - (room < 12 ? 60 : 0) - Math.abs(k - 0.5) * 12;
+      const score = base + 70 * Math.min(1, room / want) - (room < 12 ? 60 : 0) - Math.abs(k - 0.5) * 12 + (pop && ok ? bandSpots(sim, venue, BAND).filter((b) => b && b.y < 0.05).length * 14 : 0);
       if (!best || score > best.score) best = { wall: w, venue, room, score, fits: fits(w) };
-      if (k === 0.5 && room >= want) break;
+      if (k === 0.5 && room >= want && !pop) break;
     }
     return best!;
   }).sort((a, b) => b.score - a.score);
@@ -158,14 +190,15 @@ export function launchEvent(sim: Sim, id: number) {
   const ev = st.events.find((x) => x.id === id)!;
   const def = EVENT_BY_ID[ev.type];
   ev.status = 'running';
-  const guest = def.guest ? GUESTS[def.guest] : undefined;
+  const guest = def.guest ? GUESTS[def.guest] : undefined, act = def.format === 'pop' ? whoTurnsUp(sim, ev.act) : undefined;
   const startMin = Math.max(st.minute, ev.hour * 60);
   const choices = venueChoices(sim, ev.type), pick = choices.find((c) => c.wall.id === ev.wallId) ?? choices[0];
   const e: EventRT = {
-    bookingId: id, type: ev.type, name: def.name, format: def.format ?? 'party', startMin, endMin: startMin + def.duration, competitors: [], spectators: [], scores: new Map(),
+    bookingId: id, type: ev.type, name: act ? act.name : def.name, act: act?.id, format: def.format ?? 'party', startMin, endMin: startMin + def.duration, competitors: [], spectators: [], scores: new Map(),
     phase: 'doors', label: 'Doors open', until: startMin, venue: pick?.venue ?? null, guest: -1, guestId: def.guest, finalists: [], podium: [], star: -1, now: '',
     cheerUntil: 0, laughUntil: 0, confetti: 0, photo: -1, revenue: 0, attendance: 0, gen: null, done: false, seats: [],
   };
+  if (act && e.venue) e.stage = bandSpots(sim, e.venue, act.players.map((q) => q.part));
   const att = Math.round(def.attendance * clamp(0.45 + st.reputation * 0.15, 0.3, 1.2) * sim.rng.range(0.85, 1.1));
   // the people we can see; the rest are in the queue, on the stream or at the bar
   const room = Math.max(8, 172 - sim.agents.length);
@@ -180,7 +213,7 @@ export function launchEvent(sim: Sim, id: number) {
     if (e.seats.length < visible * 0.65) tight = ` There’s only room for ${e.seats.length} to watch at the ${WALL_BY_ID[pick.wall.type].name}, so a bit more clear floor in front of it would help next time.`;
     visible = Math.max(Math.min(8, visible), Math.min(visible, e.seats.length));
   }
-  e.gen = e.format === 'guest' ? guestNight(sim, e, guest!, visible) : e.format === 'comp' ? competition(sim, e, def, visible) : e.format === 'speed' ? speedNight(sim, e, visible) : party(sim, e, visible);
+  e.gen = e.format === 'guest' ? guestNight(sim, e, guest!, visible) : e.format === 'comp' ? competition(sim, e, def, visible) : e.format === 'speed' ? speedNight(sim, e, visible) : act ? popNight(sim, e, act, visible) : party(sim, e, visible);
   sim.events.push(e); keepStageClear(sim, e);
   sim.notify('good', `${def.name} is about to start`, `${att} people have tickets. Doors are open!${tight}`, e.venue ? { x: e.venue.x, z: e.venue.z } : undefined);
   void (ev as EventBooking);
@@ -236,7 +269,7 @@ function* guestNight(sim: Sim, e: EventRT, g: GuestDef, crowd: number): Gen {
     if (foe && sponsoredBy(sim.st, foe)) sim.notify('info', `${BRAND_BY_ID[foe].name} have noticed the guest list`, `Their rep has turned up in dark glasses and is standing behind a plant, counting ${b.short} jackets.`);
   }
   yield* waitUntil(sim, () => (a.ai as any).onStage || !sim.byId.has(a.id), 45);
-  setPhase(sim, e, 'talk', g.style === 'fun' ? 'Saying hello' : 'Stories from the wall', 30);
+  setPhase(sim, e, 'talk', 'Stories from the wall', 30);
   while (!phaseOver(sim, e)) {
     if (sim.rng.chance(0.006)) e.laughUntil = sim.time + 2.6;
     if (sim.rng.chance(0.004)) e.cheerUntil = sim.time + 2.5;
@@ -259,6 +292,96 @@ function* guestNight(sim: Sim, e: EventRT, g: GuestDef, crowd: number): Gen {
   e.photo = -1;
   setPhase(sim, e, 'open', 'Climb with the crowd', 40);
   while (!phaseOver(sim, e) && sim.st.minute < DAY_CLOSE - 25) yield;
+}
+
+/** Which act the agency sends. Nobody comes back until everybody else has had a turn. */
+function whoTurnsUp(sim: Sim, asked?: string): PopAct {
+  if (asked && ACT_BY_ID[asked]) return ACT_BY_ID[asked];
+  const f = sim.st.flags; let been = f.actsSeen ?? 0, left = POP_ACTS.filter((_, i) => !(been & (1 << i)));
+  if (!left.length) { const last = f.lastAct ?? -1; been = 0; left = POP_ACTS.filter((_, i) => i !== last); }
+  const act = sim.rng.pick(left), i = POP_ACTS.indexOf(act); f.actsSeen = been | (1 << i); f.lastAct = i;
+  return act;
+}
+/** Doors, four songs with the crowd dancing, then photos. No climbing required. */
+function* popNight(sim: Sim, e: EventRT, act: PopAct, crowd: number): Gen {
+  setPhase(sim, e, 'doors', 'Doors open', 40);
+  sim.notify('good', `Tonight: ${act.name}`, act.arrives);
+  post(sim, { who: sim.st.gymName, text: `It’s ${act.name}! Four songs, one gym floor. Trainers are fine.`, tone: 1, likes: 700 });
+  yield* fillCrowd(sim, e, crowd);
+  while (!phaseOver(sim, e) && sim.st.minute < e.startMin + 12) yield;
+  const band: Agent[] = [];
+  for (let i = 0; i < act.players.length; i++) {
+    const pl = act.players[i], spot = e.stage?.[i]; if (i && !spot) continue; // no floor for them: they mind the van
+    const a = spawn(sim, e, 'pro', 2, (b) => bandLife(sim, b, e, act, i), false), p = (a.ai as AgentAI).person!;
+    p.name = pl.name; (a.ai as AgentAI).vip = true; a.guest = `act:${act.id}:${i}`; a.maxSpeed = 1.3; a.shoes = 'street'; a.tempo = act.tempo;
+    a.carry = pl.axe ? 'guitar' : pl.part === 'drums' ? 'sticks' : 'none';
+    if (!i) { e.guest = a.id; e.star = a.id; }
+    band.push(a); yield* wait(sim, 1.1);
+  }
+  const lead = band[0], here = () => sim.byId.has(lead.id);
+  setPhase(sim, e, 'welcome', `${act.name} arrive${act.players.length > 3 && act.id === 'squirrels' ? '' : 's'}`, 45);
+  e.cheerUntil = sim.time + 14;
+  filmGuest(sim, e);
+  yield* waitUntil(sim, () => band.every((a) => (a.ai as any).onStage || !sim.byId.has(a.id)), 50);
+  yield* wait(sim, 2);
+  // ---------- the songs: a pause for breath and a lot of noise between each
+  for (let k = 0; k < act.songs.length && here(); k++) {
+    e.song = act.songs[k]; setPhase(sim, e, 'songs', `“${e.song}”`, 24); e.now = `♪ ${e.song} (${k + 1} of ${act.songs.length})`; e.playing = true;
+    if (!k || k === act.songs.length - 1) e.confetti++;
+    while (!phaseOver(sim, e) && here()) yield;
+    e.playing = false; e.now = k < act.songs.length - 1 ? 'Getting their breath back' : 'That’s all, thank you!'; e.cheerUntil = sim.time + (k < act.songs.length - 1 ? 4.5 : 9);
+    sim.sound('crowd', lead.x, lead.z); yield* wait(sim, k < act.songs.length - 1 ? 5 : 9);
+  }
+  e.song = undefined; e.confetti++;
+  setPhase(sim, e, 'photos', 'Photos and signing', 55);
+  for (const id of e.spectators.filter((q) => sim.byId.has(q)).slice(0, 12)) {
+    if (phaseOver(sim, e) || !here()) break;
+    if (!sim.byId.has(id)) continue;
+    e.photo = id; yield* waitUntil(sim, () => e.photo !== id || !sim.byId.has(id), 16);
+  }
+  e.photo = -1;
+  setPhase(sim, e, 'open', 'Hanging about after the show', 30);
+  while (!phaseOver(sim, e) && sim.st.minute < DAY_CLOSE - 25) yield;
+}
+function* bandLife(sim: Sim, a: Agent, e: EventRT, who: PopAct, i: number): Gen {
+  const ai = a.ai as AgentAI, v = ai.visit!, pl = who.players[i], n = e.venue!, s = e.stage?.[i] ?? { part: pl.part, x: n.x, z: n.z, y: 0 }, front = Math.atan2(n.nx, n.nz), drums = pl.part === 'drums', kit = a.carry;
+  ai.task = 'Making an entrance';
+  const spot = drums ? drumSeat(n, s) : s, place = () => { a.x = spot.x; a.z = spot.z; a.yaw = front; if (drums) { a.seatH = 0.52 + s.y; ai.lockY = s.y; } };
+  yield* walkTo(sim, a, spot.x, spot.z, 70);
+  if (Math.hypot(a.x - spot.x, a.z - spot.z) < 2.5) place();
+  a.yaw = front; (ai as any).onStage = true;
+  if (!i) { e.cheerUntil = sim.time + 6; yield* act(sim, a, 'wave', 4); if (pl.part === 'sing') a.carry = 'mic'; }
+  const look = () => ({ x: n.x + n.nx * 4 + Math.sin(sim.time * 0.5 + i) * 2.5, y: 1.5, z: n.z + n.nz * 4 });
+  while ((e.phase === 'welcome' || e.phase === 'songs') && !e.done) {
+    a.yaw = front; ai.task = e.song ? `Playing “${e.song}”` : 'On stage'; a.look = null;
+    if (e.playing) {
+      if (pl.part === 'sing') { setAnim(a, 'sing'); a.look = look(); }
+      else if (pl.part === 'bigsuit') setAnim(a, 'bigsuit');
+      else if (pl.part === 'dancer') setAnim(a, 'routine');
+      else if (drums) setAnim(a, 'drums');
+      else setAnim(a, 'guitar', (pl.part === 'bass' ? 1 : 0) + (pl.part === 'stand' ? 2 : 0));
+    } else if (drums) setAnim(a, 'sit', 0);
+    else if (e.phase === 'songs') setAnim(a, 'bow');
+    else setAnim(a, 'idle');
+    yield;
+  }
+  a.look = null; a.carry = i && kit === 'guitar' ? 'guitar' : 'none'; if (drums) { ai.lockY = null; a.carry = 'none'; }
+  ai.task = 'Meeting everyone';
+  while (e.phase === 'photos' && !e.done && !ai.leaving) {
+    const f = sim.byId.get(e.photo); a.yaw = front;
+    if (i) { if ((sim.time + i * 3) % 9 < 5) setAnim(a, 'idle'); else setAnim(a, 'wave'); }
+    else if (f && f.anim === 'selfie') setAnim(a, 'selfie', 1);
+    else if (f && f.anim === 'highfive') { faceTo(a, f.x, f.z); setAnim(a, 'highfive'); }
+    else setAnim(a, 'sign');
+    yield;
+  }
+  a.carry = 'none'; ai.task = 'Having a look round';
+  while (!e.done && !ai.leaving) { if (sim.rng.chance(0.5) && sim.hasService('pizza')) { v.hunger = 1; yield* pizza(sim, a, ai.person!, v); } else yield* mingle(sim, a, v); }
+  yield* act(sim, a, 'wave', 3);
+  const ep = entrancePoints(sim.st);
+  yield* walkTo(sim, a, ep.inside.x, ep.inside.z, 60, 1);
+  yield* walkTo(sim, a, ep.outside.x, ep.outside.z, 30);
+  sim.persons.delete(ai.person!.id);
 }
 
 function* competition(sim: Sim, e: EventRT, def: EventDef, visible: number): Gen {
@@ -387,7 +510,7 @@ function* party(sim: Sim, e: EventRT, visible: number): Gen {
 }
 
 // ------------------------------------------------------------------ people
-const CROWD = new Set(['doors', 'welcome', 'talk', 'demo', 'qualifying', 'final', 'race', 'podium', 'photos']);
+const CROWD = new Set(['doors', 'welcome', 'talk', 'demo', 'qualifying', 'final', 'race', 'podium', 'photos', 'songs']);
 
 /** Watch the show from a place in the crowd until `over`. Can be pulled away to belay. */
 function* watch(sim: Sim, a: Agent, e: EventRT, i: number, over: () => boolean): G {
@@ -419,7 +542,7 @@ function* watch(sim: Sim, a: Agent, e: EventRT, i: number, over: () => boolean):
   const go = function* (): G { for (let k = 0; k < 2 && !there() && !over(); k++) yield* walkTo(sim, a, s.x, s.z, 45); };
   yield* go();
   if (!there()) { if (!over()) yield* mingle(sim, a, ai.visit!); return; }
-  const offs = sim.rng.range(0, 0.7), talker = a.id % 3;
+  const offs = sim.rng.range(0, 0.7), talker = a.id % 3, tempo = e.act ? ACT_BY_ID[e.act].tempo : undefined, keen = a.id % 9 > 0;
   (ai as any).interruptible = true;
   while (!over() && !ai.leaving) {
     if (ai.resumed) { ai.resumed = false; (ai as any).interruptible = false; yield* go(); if (!there()) return; (ai as any).interruptible = true; }
@@ -427,6 +550,7 @@ function* watch(sim: Sim, a: Agent, e: EventRT, i: number, over: () => boolean):
     const t = sim.time;
     const busy = e.phase === 'doors' || e.phase === 'photos' || (e.phase === 'qualifying' && !e.now);
     if (e.cheerUntil > t + offs) { setAnim(a, 'cheer', 1); a.look = starPos(sim, e); }
+    else if (e.playing) { a.tempo = tempo; if (keen) setAnim(a, 'dance'); else setAnim(a, 'spectate', a.id % 4); a.look = starPos(sim, e); }
     else if (e.laughUntil > t + offs * 0.4) setAnim(a, 'talk', LAUGH);
     else if (busy) {
       // chat with whoever is standing next to you
@@ -437,7 +561,7 @@ function* watch(sim: Sim, a: Agent, e: EventRT, i: number, over: () => boolean):
     yield;
   }
   (ai as any).interruptible = false;
-  a.look = null;
+  a.look = null; a.tempo = undefined;
 }
 function nearest(sim: Sim, a: Agent) {
   let b: Agent | null = null, d = 1.6;
@@ -514,7 +638,7 @@ function* guestLife(sim: Sim, a: Agent, e: EventRT, g: GuestDef): Gen {
   (ai as any).onStage = true;
   e.cheerUntil = sim.time + 6;
   yield* act(sim, a, 'wave', 5);
-  ai.task = g.style === 'fun' ? 'Saying hello' : 'Telling stories';
+  ai.task = 'Telling stories';
   a.carry = 'mic';
   while (e.phase === 'welcome' || e.phase === 'talk') { setAnim(a, 'present'); a.look = { x: n.x + n.nx * 4 + Math.sin(sim.time * 0.5) * 2.5, y: 1.5, z: n.z + n.nz * 4 }; yield; }
   a.carry = 'none'; a.look = null;
@@ -523,7 +647,7 @@ function* guestLife(sim: Sim, a: Agent, e: EventRT, g: GuestDef): Gen {
   const w = sim.wall(n.wallId);
   if (w) {
     const disc = WALL_BY_ID[w.type].discipline;
-    const routes = [...w.routes].sort(g.style === 'fun' ? (x, y) => Math.abs(x.grade - p.ability) - Math.abs(y.grade - p.ability) : (x, y) => y.grade - x.grade);
+    const routes = [...w.routes].sort((x, y) => y.grade - x.grade);
     const laps = disc === 'boulder' ? 3 : 1;
     if (disc === 'toprope' || disc === 'lead') {
       const fan = e.spectators.map((id) => sim.byId.get(id)).find((b) => b && !b.climb && (b.ai as any).interruptible);
@@ -535,7 +659,7 @@ function* guestLife(sim: Sim, a: Agent, e: EventRT, g: GuestDef): Gen {
       ai.task = `Demo: ${r.name}`;
       v.energy = 1;
       const ok = yield* climbRoute(sim, a, p, v, w, r, { sure: true, maxAttempts: 1, tempo: g.style === 'power' ? 0.75 : 0.58 });
-      if (ok) { if (g.style === 'fun') sim.sound('cheer', a.x, a.z); e.cheerUntil = sim.time + 5; e.confetti += k === laps - 1 ? 0 : 1; }
+      if (ok) { e.cheerUntil = sim.time + 5; e.confetti += k === laps - 1 ? 0 : 1; }
     }
     yield* walkTo(sim, a, n.x, n.z, 25);
     a.yaw = Math.atan2(n.nx, n.nz);
@@ -647,7 +771,7 @@ export function finishEvent(sim: Sim, e: EventRT) {
   const ev = st.events.find((x) => x.id === e.bookingId);
   if (!ev || ev.status !== 'running') return;
   const def = EVENT_BY_ID[e.type];
-  const big = e.format !== 'party', comp = e.format === 'comp' || e.format === 'speed';
+  const big = e.format !== 'party', what = e.act ? ACT_BY_ID[e.act].name : def.name, comp = e.format === 'comp' || e.format === 'speed';
   const routes = st.walls.flatMap((w) => w.routes);
   const q = routes.length ? routes.reduce((s, r) => s + r.quality * (0.5 + routeFreshness(r, st.day) * 0.5), 0) / routes.length : 0.3;
   const seats = st.objects.filter((o) => OBJ_BY_ID[o.type].provides.includes('spectate')).reduce((s, o) => s + (OBJ_BY_ID[o.type].capacity ?? 0), 0);
@@ -669,7 +793,7 @@ export function finishEvent(sim: Sim, e: EventRT) {
   let extra = '';
   if (big) {
     // word gets round, and some of the crowd sign up on the way out
-    st.modifiers.push({ id: 'buzz' + e.bookingId, label: `Buzz from ${def.name}`, until: st.day + 6, demand: 1 + 0.28 * rating * novelty });
+    st.modifiers.push({ id: 'buzz' + e.bookingId, label: `Buzz from ${what}`, until: st.day + 6, demand: 1 + 0.28 * rating * novelty });
     const room = clamp(1 - activeMembers(st) / marketPotential(sim), 0, 1);
     let joined = 0;
     for (const id of e.spectators) { const p = sim.byId.get(id) && (sim.byId.get(id)!.ai as AgentAI).person; if (p && p.membership === 'none' && sim.rng.next() < 0.2 * rating * room * novelty) { joinMembership(sim, p); joined++; } }
@@ -678,6 +802,6 @@ export function finishEvent(sim: Sim, e: EventRT) {
   const winner = e.podium[0] ? ` Winner: ${e.podium[0].name}.` : '';
   const fall = def.id.startsWith('drop') ? sim.agents.filter((a) => a.kind === 'customer' && a.ai.person && a.ai.person.id > 0) : [];
   const fell = fall.length ? ` Best fall: ${sim.rng.pick(fall).ai.person!.name}, for ${sim.rng.pick(['a full turn, a scream and a wave to their mum', 'apologising on the way down', 'keeping hold of the hold', 'landing exactly like a dropped lasagne', 'finishing their sentence in mid-air'])}.` : '';
-  sim.notify(rating > 0.5 ? 'good' : 'warn', `${def.name}: ${Math.round(rating * 100)}% rating`, `${e.attendance} people came. Reputation ${rep >= 0 ? '+' : ''}${rep.toFixed(2)}★.${winner}${fell}${extra}`);
+  sim.notify(rating > 0.5 ? 'good' : 'warn', `${what}: ${Math.round(rating * 100)}% rating`, `${e.attendance} people came. Reputation ${rep >= 0 ? '+' : ''}${rep.toFixed(2)}★.${winner}${fell}${extra}${e.act ? ' ' + ACT_BY_ID[e.act].after : ''}`);
   void gymCapacity;
 }

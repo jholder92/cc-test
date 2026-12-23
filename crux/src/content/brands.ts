@@ -20,7 +20,7 @@ export const BRANDS: Brand[] = [
   {
     id: 'southface', name: 'The South Face', short: 'South Face', lines: ['THE', 'SOUTH', 'FACE'], bg: '#b3282d', ink: '#fff7ea', mark: 'south', font: 'heavy', slogan: 'Never Stop Napping', makes: 'Enormous jackets for the sunny side of the mountain',
     stocks: { clothes: { name: 'Mildly Chilly Puffer', cost: 1.35, want: 1.3, note: 'Rated to minus forty. Mostly worn to brunch.' } },
-    sponsor: { pay: 120, signing: 1500, stars: 2.2, days: 28, wants: { text: 'Host one event during the deal', kind: 'events', target: 1 }, perk: 'More visitors, and Alex Honnold’s fee is halved', demand: 1.08, rival: 'pantagonia', quirk: 'They have sent forty puffer jackets for the staff. It is 24 degrees in here.', posts: ['Proud to support the sunny side of indoor climbing.', 'Our jackets were tested at this gym. It was much too warm. They passed.'] },
+    sponsor: { pay: 120, signing: 1500, stars: 2.2, days: 28, wants: { text: 'Host one event during the deal', kind: 'events', target: 1 }, perk: 'More visitors, and Alex Honnyoung’s fee is halved', demand: 1.08, rival: 'pantagonia', quirk: 'They have sent forty puffer jackets for the staff. It is 24 degrees in here.', posts: ['Proud to support the sunny side of indoor climbing.', 'Our jackets were tested at this gym. It was much too warm. They passed.'] },
   },
   {
     id: 'pantagonia', name: 'Pantagonia', short: 'Pantagonia', bg: '#1f3f5c', ink: '#f3e6c8', mark: 'pants', font: 'slab', slogan: 'Please Don’t Buy These Trousers', makes: 'Trousers with a conscience',

@@ -1,5 +1,6 @@
 // The in-game screen: owns the Sim + GameView, the render loop, input tools,
 // HUD overlays and management panels.
+import { ACT_BY_ID } from '../content/acts';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { GameMessage, GameState, Settings, ZoneType } from '../sim/types';
 import { Sim } from '../sim/sim';
@@ -162,7 +163,8 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
         for (const q of sim.pops) q.t += dt; if (sim.pops.length && sim.pops[0].t > 1.9) sim.pops = sim.pops.filter((q) => q.t <= 1.9);
         const s = sim.shot; if (s && s.n !== shotN) { if (shotN < 0) shotN = s.n; else if ((shotT += dt) > 1.1) { shotN = s.n; shotT = 0; try { addPhoto({ src: view.photo(s), title: s.title, gym: sim.st.gymName, day: sim.st.day }); audio.play('shutter'); } catch (e) { console.warn('photo', e); } } }
         audioT += dt;
-        if (audioT > 0.5) { audioT = 0; audio.paused = sim.paused; audio.setOccupancy(sim.occupancyNow); const w = WEATHER[town(sim.st).weather[0]]; audio.setRain(w.id === 'snow' ? 0 : w.wet); }
+        if (audioT > 0.5) { audioT = 0; audio.paused = sim.paused; audio.setOccupancy(sim.occupancyNow); const w = WEATHER[town(sim.st).weather[0]]; audio.setRain(w.id === 'snow' ? 0 : w.wet);
+          const gig = sim.events.find((q) => q.act && q.playing), act = gig && ACT_BY_ID[gig.act!]; audio.setLive(act && !sim.paused && sim.speed <= 3 ? { tune: act.tune, tempo: act.tempo, title: gig.song! } : null); }
       });
       setReady(true);
       if (note) { toast('info', 'Graphics turned down a step', note); onNoted(); }

@@ -271,15 +271,16 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   const puffer = ap.coat === 'puffer';
   const sleeveless = ap.top === 'tank' || ap.top === 'sportsbra';
   const accentTrim = !ap.exact && ap.top === 'tee' && Math.abs(ap.seed >> 3) % 3 === 0; // some tees have contrasting edges
-  const fit = fitter(J, s, { breadth, build: body.build, muscle: mus, fem }), spot = new V3();
+  const suit = ap.coat === 'suit', girthOf = { breadth, build: body.build, muscle: mus, fem };
+  const fit = fitter(J, s, girthOf), roomy = suit ? fitter(J, s, { ...girthOf, vast: { x: 1.1, z: 1.22, leg: 1.42 } }) : fit, spot = new V3();
   const paint = (m: number): RGB => m === M.skin ? skin : m === M.top ? shirt : m === M.legs ? pants : m === M.hair ? hair : m === M.dark ? rubber : m === M.pale ? pale : accent;
   /** Add a sculpted piece. `keep` leaves out what other clothes would hide. */
-  function put(name: Piece, o: { mirror?: boolean; trim?: RGB; tint?: (x: number, y: number, z: number, m: number) => RGB | null; keep?: (y: number) => boolean; shape?: (p: V3) => void } = {}) {
+  function put(name: Piece, o: { mirror?: boolean; trim?: RGB; tint?: (x: number, y: number, z: number, m: number) => RGB | null; keep?: (y: number) => boolean; shape?: (p: V3) => void; roomy?: boolean } = {}) {
     const g = part(name), start = bd.count, inHead = !g.b || name.startsWith('hair'), q = new V3(), sx = o.mirror ? -1 : 1, used = o.keep ? new Int32Array(g.n).fill(-1) : null;
     const add = (i: number) => {
       const x = g.p[3 * i], y = g.p[3 * i + 1], z = g.p[3 * i + 2], m = g.cls[i];
       if (inHead) { spot.set(x, y, z); o.shape?.(spot); q.set(face.x + spot.x * HEAD * s, face.y + spot.y * HEAD * s, face.z + spot.z * HEAD * s); }
-      else fit(x * sx, y, z, g.b!, g.w!, 4 * i, !!o.mirror, q);
+      else (o.roomy ? roomy : fit)(x * sx, y, z, g.b!, g.w!, 4 * i, !!o.mirror, q);
       const c = o.tint?.(x, y, z, m) ?? (m === M.trim ? o.trim ?? accent : paint(m)), k = bd.v(q, shade(c, g.tone[i]), B.head);
       if (g.b) for (let j = 0; j < 4; j++) { const b = g.b[4 * i + j]; bd.bi[4 * k + j] = o.mirror ? otherSide(b) : b; bd.bw[4 * k + j] = g.w![4 * i + j]; }
       bd.nrm[3 * k] = g.m[3 * i] * sx; bd.nrm[3 * k + 1] = g.m[3 * i + 1]; bd.nrm[3 * k + 2] = g.m[3 * i + 2]; bd.cls[k] = m; return k;
@@ -304,6 +305,33 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     const garment = ap.swim && !vest ? 'bare' : ap.swim || ap.top === 'tank' ? 'tank' : ap.top === 'sportsbra' ? 'bra' : ap.top === 'hoodie' ? 'hoodie' : ap.top === 'longsleeve' ? 'long' : 'tee';
     const g0 = put(garment, { trim: edges }), g1 = bd.count;
     if (ap.dress) fringe(g0, g1);
+    if (ap.sequins) pebbles(g0, g1, ap.sequins.map(lin));
+    const nk = (k: number) => at(J[B.neck], J[B.head], k);
+    if (ap.rollneck) lathe(B.neck, nk(-0.6), nk(1.15), shade(shirt, 1.12), [[0, 0.112, 0.106], [0.2, 0.1, 0.097], [0.4, 0.0915, 0.092], [0.62, 0.0885, 0.09], [0.86, 0.087, 0.089], [0.96, 0.084, 0.086], [1, 0.074, 0.076]], 30, 0.0012);
+    // a spotted shirt under the jumper: the collar stands up round the neck, with two points at the front
+    if (ap.collar) {
+      const c = lin(ap.collar), dot: RGB = [0.94, 0.88, 0.84];
+      lathe(B.neck, nk(-0.62), nk(0.42), c, [[0, 0.115, 0.109], [0.35, 0.106, 0.103], [0.7, 0.095, 0.096], [0.92, 0.0925, 0.0945], [1, 0.082, 0.084]], 30);
+      for (const s0 of [-1, 1]) { const q = off(nk(-0.5), s0 * 0.046, -0.02, 0.124); lathe(B.chest, off(q, s0 * -0.022, 0.034, -0.012), off(q, s0 * 0.02, -0.056, 0.012), c, [[0, 0.03, 0.008], [0.4, 0.03, 0.008], [0.8, 0.012, 0.007], [1, 0.004, 0.004]], 10); for (let k = 0; k < 3; k++) oval(B.chest, off(q, s0 * (-0.012 + k * 0.012), 0.018 - k * 0.024, 0.0065 + k * 0.004), 0.006, 0.006, 0.004, dot, 6); }
+      for (let k = -4; k <= 4; k++) { const a = k * 0.3, y = k % 2 ? 0.0 : 0.28; oval(B.neck, off(nk(y), Math.sin(a) * girth(B.neck) / s * 0.095, 0, Math.cos(a) * girth(B.neck) / s * 0.095), 0.006, 0.006, 0.006, dot, 6); }
+    }
+  }
+  /** Overlapping discs, like flat stones off a beach, all over the cloth. */
+  function pebbles(g0: number, g1: number, tones: RGB[]) {
+    const rnd = (k: number) => { const q = Math.sin(k * 91.7 + 47.3) * 43758.5453; return q - Math.floor(q); }, placed: V3[] = [];
+    for (let k = g0; k < g1; k++) {
+      if (bd.cls[k] !== M.top) continue;
+      const p = new V3(bd.pos[3 * k], bd.pos[3 * k + 1], bd.pos[3 * k + 2]), size = (0.0105 + rnd(k) * 0.006) * s; if (placed.some((q) => q.distTo(p) < 0.0195 * s)) continue;
+      placed.push(p); const n = new V3(bd.nrm[3 * k], bd.nrm[3 * k + 1], bd.nrm[3 * k + 2]).normalize(), tx = V3.cross(new V3(0, 1, 0), n).normalize(), ty = V3.cross(n, tx), c = tones[Math.floor(rnd(k + 5) * tones.length)], ids: number[] = [], w = 4 * k;
+      bd.begin();
+      for (let i = 0; i <= 8; i++) {
+        const a = (i / 8) * Math.PI * 2, r = i === 8 ? 0 : size, h = (i === 8 ? 0.0066 : 0.0016) * s;
+        const id = bd.v(spot.set(p.x + (tx.x * Math.cos(a) + ty.x * Math.sin(a)) * r + n.x * h, p.y + (tx.y * Math.cos(a) + ty.y * Math.sin(a)) * r * 0.86 + n.y * h, p.z + (tx.z * Math.cos(a) + ty.z * Math.sin(a)) * r + n.z * h), i === 8 ? shade(c, 1.35) : c, B.chest);
+        ids.push(id); for (let j = 0; j < 4; j++) { bd.bi[4 * id + j] = bd.bi[w + j]; bd.bw[4 * id + j] = bd.bw[w + j]; }
+      }
+      for (let i = 0; i < 8; i++) bd.tri(ids[8], ids[(i + 1) % 8], ids[i]);
+      bd.end(); coats.push([ids[0], ids[8] + 1, 0.9]); for (const i of ids) bd.cls[i] = M.lace;
+    }
   }
   /** Rows of fringe and lines of beading over the bodice, then a skirt in ragged tiers. */
   function fringe(g0: number, g1: number) {
@@ -342,8 +370,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   }
   if (ap.coat) {
     const inner = lin(ap.topAccent), brass: RGB = [0.42, 0.36, 0.26], c0 = bd.count;
-    put(ap.coat, { tint: (_x, _y, _z, m) => (m === M.trim ? shade(shirt, puffer ? 0.72 : 0.42) : m === M.collar ? inner : m === M.toe ? shade(inner, 1.7) : m === M.lace ? shade(shirt, 1.2) : m === M.pale ? (puffer ? [0.4, 0.42, 0.45] : brass) : m === M.dark ? shade(shirt, 0.35) : null) });
-    coats.push([c0, bd.count, puffer ? 0.82 : 0.6]);
+    put(ap.coat, { roomy: true, tint: (_x, _y, _z, m) => (m === M.trim ? shade(shirt, puffer ? 0.72 : 0.42) : m === M.collar ? inner : m === M.toe ? shade(inner, 1.7) : m === M.lace ? shade(shirt, 1.2) : m === M.pale ? (suit ? [0.62, 0.62, 0.6] : puffer ? [0.4, 0.42, 0.45] : brass) : m === M.dark ? shade(shirt, 0.35) : null) });
+    if (!suit && !ap.cloth) coats.push([c0, bd.count, puffer ? 0.82 : 0.6]);
   }
   for (const sign of [-1, 1]) {
     const arm = sign < 0 ? B.armL : B.armR,
@@ -372,7 +400,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
       legs = shorts ? skin : pants;
     oval(hip, off(thigh, 0, -0.012, 0), 0.094, 0.09, 0.108, pants, 10);
     if (shorts) put('leg', { mirror: sign < 0 }); // under trousers there is only the sock, so nothing can poke through
-    if (sign > 0) put(shorts ? 'shorts' : ap.bottom === 'leggings' ? 'leggings' : ap.bottom === 'joggers' ? 'joggers' : 'trousers', { trim: ap.bottom === 'climbpants' || ap.bottom === 'trousers' ? mix(pants, pale, 0.17) : shade(pants, 0.82) });
+    if (sign > 0) put(shorts ? 'shorts' : ap.bottom === 'leggings' ? 'leggings' : ap.bottom === 'joggers' ? 'joggers' : 'trousers', { roomy: true, trim: ap.bottom === 'climbpants' || ap.bottom === 'trousers' ? mix(pants, pale, 0.17) : shade(pants, 0.82) });
     if (ap.swim) { put('barefoot', { mirror: sign < 0 }); continue; }
     // socks run right down into the shoe; below leggings they sit just inside the hem
     if (ap.bottom === 'leggings') lathe(shin, at(knee, ankle, 0.84), at(knee, ankle, 1.05), pale, [[0, 0.035, 0.039], [0.1, 0.0385, 0.0425], [0.5, 0.0395, 0.0435], [0.68, 0.036, 0.039], [1, 0.022, 0.024]], 16, 0.0008);
@@ -390,7 +418,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   extra[X.eyes - 20] = { parent: B.head, pos: head(0, -0.014, 0.1475) };
   extra[X.mouth - 20] = { parent: B.head, pos: head(0, -0.127, 0.172) };
   extra[X.brows - 20] = { parent: B.head, pos: head(0, 0.056, 0.17) };
-  const eyeC = lin(mix(ap.eye, [0.42, 0.27, 0.14], 0.25)), white: RGB = [0.86, 0.845, 0.81], browC = ap.brow ? lin(ap.brow) : shade(mix(hair, ink, 0.25), fem ? 0.85 : 0.8), bk = ap.glam ? 0.52 : ap.brow ? 0.78 : 1;
+  const eyeC = lin(mix(ap.eye, [0.42, 0.27, 0.14], 0.25)), white: RGB = [0.86, 0.845, 0.81], browC = ap.brow ? lin(ap.brow) : shade(mix(hair, ink, 0.25), fem ? 0.85 : 0.8), bk = ap.brows ?? (ap.glam ? 0.52 : ap.brow ? 0.78 : 1);
   for (const d of [-1, 1]) {
     // a round eye in its socket: iris and pupil turn with the gaze, and the upper lid rolls down over it
     const c = head(d * 0.067, -0.014, 0.1475), g = d < 0 ? X.gazeL : X.gazeR, r = 0.0325;
@@ -461,6 +489,12 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     lathe(B.head, head(-0.022, gy + 0.013, bold ? 0.212 : 0.207), head(0.022, gy + 0.013, bold ? 0.212 : 0.207), rim, [[0, th * 0.95], [1, th * 0.95]], 5);
   }
   if (ap.necklace) { const c = lin(ap.necklace); for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2; oval(B.chest, head(Math.sin(a) * 0.1, -0.243 - 0.012 * Math.cos(a), 0.0 + Math.cos(a) * 0.095), 0.0085, 0.0085, 0.0085, c, 6); } }
+  // a bunch of flowers, heads down, sticking out of a back pocket
+  if (ap.posy) for (let i = 0; i < 5; i++) {
+    const a = off(waist, 0.085 + (i - 2) * 0.008, 0.0, -0.128), b = off(waist, 0.1 + (i - 2) * 0.045, 0.3 + (i % 2) * 0.05, -0.21 - (i % 3) * 0.03), c: RGB = i % 2 ? [0.86, 0.2, 0.34] : [0.93, 0.8, 0.72];
+    lathe(B.pelvis, a, b, [0.1, 0.27, 0.07], [[0, 0.004], [1, 0.0035]], 5);
+    for (let k = 0; k < 6; k++) { const p = at(a, b, 0.46 + k * 0.11), q = k * 2.4 + i; oval(B.pelvis, off(p, Math.cos(q) * 0.016, 0, Math.sin(q) * 0.016), 0.021 - k * 0.0016, 0.017, 0.021 - k * 0.0016, shade(c, 1 - k * 0.05), 8); }
+  }
   // ---------------- hair and headwear
   const hw = ap.exact ? ap.headwear : ap.headwear !== 'none' ? ap.headwear : ap.seed % 11 === 0 ? 'cap' : ap.seed % 13 === 0 ? 'beanie' : ap.seed % 9 === 0 ? 'helmet' : 'none';
   const covered = hw === 'beanie' || hw === 'cap' || hw === 'helmet', style = ap.hairStyle, h2 = shade(hair, 1.14);

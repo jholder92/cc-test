@@ -7,6 +7,7 @@ export type AnimKind =
   | 'browse' | 'wait' | 'setting' | 'inspect' | 'eat' | 'toilet' | 'recover' | 'yoga'
   | 'mime' | 'mirror' | 'pizza' | 'selfie' | 'present' | 'wave' | 'podium' | 'highfive' | 'restock' | 'sign' | 'take' | 'wait_order'
   | 'chant' | 'film' | 'boom' | 'wash' | 'fill' | 'arcade' | 'foosball'
+  | 'sing' | 'guitar' | 'drums' | 'routine' | 'dance' | 'bigsuit' | 'bow'
   | 'dangle' | 'slack' | 'slide' | 'ladder' | 'tread' | 'ring' | 'plunge';
 
 export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land'
@@ -74,7 +75,7 @@ export interface Agent {
   seatH: number;
   look: { x: number; y: number; z: number } | null;
   climb: ClimbSession | null;
-  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard' | 'pizza' | 'box' | 'shoes' | 'harness' | 'chalk' | 'trophy' | 'mic' | 'brush' | 'placard' | 'camera' | 'boom';
+  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard' | 'pizza' | 'box' | 'shoes' | 'harness' | 'chalk' | 'trophy' | 'mic' | 'brush' | 'placard' | 'camera' | 'boom' | 'guitar' | 'sticks';
   shoes: 'street' | 'climb';
   harness: boolean;
   chalk: boolean;
@@ -91,7 +92,8 @@ export interface Agent {
   wantT?: number;
   visible: boolean;
   belaying?: number;     // agent id of the climber on this agent's rope
-  guest?: string;        // visiting climber id
+  guest?: string;        // visiting star: a climber's id, or which act they're in
+  tempo?: number;        // beats a minute, when they're playing or dancing to something
   star?: number;         // podium place 1..3
   ladder?: number;       // height of the step the agent is standing on
   selected?: boolean;

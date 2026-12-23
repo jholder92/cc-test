@@ -31,7 +31,7 @@ import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
 import { PropRenderer, clutter } from '../world/props';
 import { CharacterView } from '../character/characterView';
-import { dressUp, hiVis, friendAppearance, generateAppearance, guestAppearance, swimwear } from '../character/appearance';
+import { dressUp, hiVis, friendAppearance, generateAppearance, swimwear } from '../character/appearance';
 import type { Sim } from '../sim/sim';
 import { GROUND_PHASES, type Agent } from '../sim/agentTypes';
 import type { ClimbSession } from '../sim/agentTypes';
@@ -46,7 +46,8 @@ import { bagSpots, canPlaceObject, canPlaceWall, isOwned, objWorldRect, wallWorl
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
 import { lampsOf, glossOf, voxelise } from '../world/lightScene';
-import { GUESTS, ROLE_BY_ID } from '../content/progression';
+import { axeKey, playerOf, starAppearance } from '../content/acts';
+import { ROLE_BY_ID } from '../content/progression';
 
 export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: number } | { kind: 'wall'; id: number } | null;
 
@@ -361,7 +362,8 @@ export class GameView {
     const sim = this.sim;
     const ai = a.ai as any;
     let ap;
-    if (a.guest && GUESTS[a.guest]) ap = guestAppearance(GUESTS[a.guest].look);
+    const famous = a.guest ? starAppearance(a.guest) : null;
+    if (famous) ap = famous;
     else if (ai.staff) ap = ai.staff.appearance ?? generateAppearance(ai.staff.id * 13 + 5, { staffColor: ROLE_BY_ID[ai.staff.role].color });
     else {
       const p = ai.person;
@@ -372,6 +374,7 @@ export class GameView {
     if (ai.visit?.trip && (ai.person?.age ?? 99) < 13) ap = hiVis(ap);
     if (a.swim) ap = swimwear(ap);
     const v = new CharacterView(this.rig.scene, ap, a.id, this.rig.shadow);
+    { const axe = playerOf(a.guest)?.axe; if (axe) v.axe = axeKey(axe); }
     v.swim = !!a.swim; v.outdoors = outdoors(a);
     v.ability = ai.person ? Math.min(1, ai.person.ability / 12) : 0.6;
     void sim;

@@ -10,6 +10,7 @@ import { RNG } from '../util/math';
 import { rethink } from '../climbing/routes';
 import { wallFrame } from '../climbing/wallFrame';
 import { WALL_BY_ID } from '../content/walls';
+import { EVENT_WAS } from '../content/progression';
 
 const PREFIX = 'crux.save.';
 export interface SaveMeta { slot: string; gymName: string; scenarioId: string; day: number; money: number; reputation: number; savedAt: number; members: number }
@@ -27,6 +28,9 @@ export function migrate(st: any): GameState {
   for (const o of (st.objects ?? []).filter((o: any) => o.type === 'mezzanine')) { st.objects.splice(st.objects.indexOf(o), 1); st.money += 4800; }
   // so were the DJ and podcast booths
   for (const [t, back] of [['dj_booth', 3200], ['podcast', 3900]] as const) for (const o of (st.objects ?? []).filter((o: any) => o.type === t)) { st.objects.splice(st.objects.indexOf(o), 1); st.money += back; }
+  // some visitors go by other names now, and bookings go with them
+  for (const e of st.events ?? []) e.type = EVENT_WAS[e.type] ?? e.type;
+  for (const [was, now] of Object.entries(EVENT_WAS)) { const k = 'lastEv:' + was; if (st.flags?.[k] !== undefined) { st.flags['lastEv:' + now] = st.flags[k]; delete st.flags[k]; } }
   // older saves made almost nobody a lead climber: re-roll once with the current odds
   if (!st.flags.leadOdds2) {
     for (const p of st.people ?? []) {

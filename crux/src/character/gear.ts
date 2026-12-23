@@ -4,6 +4,8 @@ import { dyed, gearMetal } from '../world/models';
 import { withFar } from '../world/thin';
 import { Color3, Color4, DynamicTexture, Matrix, Mesh, MeshBuilder, PBRMaterial, Vector3, VertexBuffer, type Scene } from '@babylonjs/core';
 
+import { AXES, axeKey } from '../content/acts';
+
 type C = [number, number, number];
 const lin = (h: number): C => [16, 8, 0].map((s) => (((h >> s) & 255) / 255) ** 2.2) as C;
 /** harness colourways and chalk-bag colours: main, accent */
@@ -80,6 +82,9 @@ export function gear(scene: Scene): Record<string, Mesh> {
   make('dough', [col(ball(0.3, 0.022, 0.3, 10), 0xf1dfbd)]);
   make('peel', [col(cyl(0.95, 0.024, 0.024, 8), 0x9a6c3d, 0, 0, -0.42, Math.PI / 2), col(box(0.3, 0.012, 0.3), 0xc08d52, 0, 0, 0.18), ...pizzaParts(0.012, false, 0.18)]);
   // ---------- stage and shop
+  for (const [model, main, second] of AXES) own(axeKey([model, main, second]), dyed(scene, model, main, second));
+  make('strap', [col(tube([[-0.2, -0.12, 0.17], [-0.165, 0.02, 0.165], [-0.12, 0.12, 0.13], [-0.095, 0.185, 0.06], [-0.085, 0.195, -0.02], [-0.06, 0.14, -0.1], [0.02, 0.02, -0.14], [0.12, -0.12, -0.13], [0.2, -0.22, -0.05], [0.235, -0.26, 0.06], [0.22, -0.265, 0.165]], 0.012), 0x2a211b)]);
+  make('stick', [col(cyl(0.4, 0.009, 0.015, 8), 0xd9b27a, 0, 0.12, 0), col(ball(0.014, 0.022, 0.014, 8), 0xe6c48e, 0, 0.325, 0)]);
   make('mic', [col(cyl(0.15, 0.034, 0.024, 12), 0x202327), col(ball(0.052, 0.056, 0.052), 0x8f959b, 0, 0.09, 0), col(cyl(0.012, 0.042), 0xd0683a, 0, 0.064, 0)]);
   // ---------- placards, and a film crew's kit
   make('placard', [col(box(0.03, 1.25, 0.022), 0xc9a06a, 0, 0.22, 0), col(box(0.66, 0.47, 0.014), 0xefe6d2, 0, 0.98, 0.012)]);
