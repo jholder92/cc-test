@@ -469,3 +469,20 @@ button.polaroid:hover { translate: 0 -3px; }
 .item.locked:has(.wallsteps) { opacity: 1; }
 .item.locked:has(.wallsteps) :is(.ic, .name, .price, .desc, .tag) { opacity: .5; }
 .wallsteps .btn { flex: none; }
+/* everything that floats keeps out from under everything else */
+.daybanner, .mapkey { pointer-events: none; }
+.game:not(.compact) .mapkey { margin-right: 46px; border-radius: 9px; }
+.game:not(.compact) .daybanner { top: 122px; }
+.game:not(.compact) :has(> .toolhint) > .tannoy { bottom: 128px; }
+.game:not(.compact) :has(> .panel) { --side: 576px; } .game:not(.compact) :has(> .panel.wide) { --side: 776px; }
+.game:not(.compact) :has(> .panel) > :is(.wants, .tannoy, .daybanner, .toolhint) { left: calc((100% - var(--side)) / 2); max-width: calc(100% - var(--side) - 12px); overflow: hidden; }
+.game:not(.compact) :has(> .panel) > .toasts { right: calc(var(--side) + 12px); width: min(340px, calc(100% - var(--side) - 24px)); bottom: 146px !important; }
+.game:not(.compact) :has(> .panel) > .toasts .toast:not(:nth-last-child(-n+2)) { display: none; }
+.game:not(.compact) :has(> .panel) > .tannoy { left: 146px; transform: none; animation: none; max-width: calc(100% - var(--side) - 158px); }
+.modal, .toast { background: #223141 !important; }
+.toast .t { color: #f2f6f9; } .toast.good .t { color: #8fe3a6; } .toast.warn .t { color: #ffcf7a; } .toast.bad .t { color: #ff9d8f; } .toast.milestone .t { color: #ffd772; } .toast .b { color: #c4d0da; }
+.game .toast .t .dim { color: inherit; opacity: .85; }
+.game:not(.compact) :has(> .panel) > .wants .wl { display: none; }
+.compact:has(:is(.mplace, .msheet)) .tannoy { display: none; }
+.game:not(.compact) :has(> .panel) > .wants button:nth-of-type(n+3) { display: none; }
+.maps { pointer-events: none !important; } .maps .mapbar { pointer-events: auto; }

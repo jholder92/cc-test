@@ -24,7 +24,7 @@ function useMedia(q: string) {
   return on;
 }
 /** phone-sized in either direction */
-export const useCompact = () => useMedia('(max-width: 760px), (max-height: 480px)');
+export const useCompact = () => useMedia('(max-width: 960px), (max-height: 480px)');
 export const useCoarse = () => useMedia('(pointer: coarse)');
 
 const tap = (fn: () => void) => () => { audio.play('click'); fn(); };

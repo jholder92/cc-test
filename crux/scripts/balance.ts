@@ -44,7 +44,7 @@ const WALL_PLAN: Record<string, string[]> = {
   local: ['b_vertical', 'b_slab', 'b_overhang', 'r_vertical', 'k_kids', 'r_auto', 'b_arete', 'b_steep', 'r_slab', 'b_dihedral'],
   urban: ['b_overhang', 'b_slab', 'b_vertical', 'b_arete', 'b_steep', 'b_dihedral', 'b_roof', 'l_lead', 'r_auto', 'k_kids', 't_spray'],
   mega: ['b_vertical', 'b_slab', 'r_vertical', 'b_overhang', 'k_kids', 'r_slab', 'b_arete', 'l_lead', 'b_steep', 'r_auto', 'b_dihedral', 't_spray', 'r_vertical', 'b_roof', 'l_lead', 't_campus'],
-  comp: ['b_steep', 'b_overhang', 'b_comp', 'b_roof', 'l_lead', 't_board', 'b_arete', 'b_dihedral', 'l_comp', 't_campus'],
+  comp: ['b_steep', 'b_overhang', 'b_comp', 'b_roof', 'l_lead', 't_board', 'l_comp', 'b_arete', 'b_dihedral', 't_campus'],
   community: ['b_slab', 'b_vertical', 'k_kids', 'b_vertical', 'r_slab', 'b_overhang', 'k_kids'],
   sandbox: ['b_vertical', 'b_slab', 'b_overhang', 'r_vertical'],
 };
@@ -183,7 +183,7 @@ function buildFor(types: string[]) {
       const who = candidates(st, go)[0]; if (!courseBlock(sim, go) && who && st.money > courseCost(sim, go) + 2000 && sendOnCourse(sim, go.id, who.id).ok) log(`course ${go.id} (goal)`);
       return true;
     }
-    const d = WALL_BY_ID[t], width = Math.min(d.maxW, Math.max(d.minW, d.defW)), cost = A.wallCost(t, width);
+    const d = WALL_BY_ID[t], width = t === 'l_comp' ? d.minW : Math.min(d.maxW, Math.max(d.minW, d.defW)), cost = A.wallCost(t, width);
     if (st.money < cost + 2500) { earmark = cost; return true; }
     const p = findWallSpot(t, width) ?? (d.minW < width ? findWallSpot(t, d.minW) : null);
     if (!p) { const n = A.nextPlot(sim); if (n !== null) { const pw = plotsW(st); if (st.money > st.lot.plotCost[n] + 4000) A.buyPlot(sim, n % pw, Math.floor(n / pw)); else earmark = st.lot.plotCost[n]; } continue; }

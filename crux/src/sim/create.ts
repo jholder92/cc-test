@@ -445,6 +445,9 @@ export function newGame(scenarioId: string, opts: { seed?: number; gymName?: str
   }
   st.floors = []; startSteps(st);
   st.stats.maxMembers = sc.members;
+  // enough hire shoes for the size of the place, with room to want a few more
+  const PAIRS: Record<string, number> = { local: 14, hackney: 24, urban: 24, comp: 30, community: 12, sandbox: 60 };
+  for (const o of st.objects) if (o.type === 'shoe_rack' && PAIRS[sc.id]) o.stock = PAIRS[sc.id];
   st.messages.push({ id: st.nextId++, day: 0, minute: st.minute, kind: 'info', title: `Welcome to ${st.gymName}`, body: sc.desc, read: false });
   return { st, warnings };
 }
