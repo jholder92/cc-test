@@ -3,6 +3,7 @@
 // loads them once per scene, assigns their high-resolution textures, and
 // extracts the rest pose in character space so the procedural rig can be
 // built with the avatar's real proportions and retargeted onto it.
+import { pack } from './plain';
 import {
   AssetContainer, LoadAssetContainerAsync, PBRMaterial, Scene, Texture, type TransformNode, Constants,
 } from '@babylonjs/core';
@@ -204,7 +205,8 @@ class Library {
     };
     const one = async (def: AvatarDef) => {
       const dir = base + def.id + '/';
-      const c = await LoadAssetContainerAsync(dir + 'model.json', scene, { pluginExtension: '.gltf' });
+      const r = await fetch(dir + 'model.json'); if (!r.ok) throw new Error(`${def.id}: ${r.status}`);
+      const c = await LoadAssetContainerAsync(pack(await r.json()), scene, { pluginExtension: '.glb' });
       if (this.scene !== scene) { c.dispose(); return; }
       for (const m of c.materials) {
         const mat = m as PBRMaterial;

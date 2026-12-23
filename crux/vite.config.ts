@@ -12,6 +12,10 @@ export default defineConfig({
         manualChunks(id) {
           if (id.includes('@babylonjs')) return 'babylon';
           if (id.includes('react')) return 'react';
+          // the Blender models, in a few files rather than one huge one
+          if (/src\/models\/(food|facilities)\.json/.test(id)) return 'kit-food';
+          if (/src\/models\/(faces|hair|hats)\/|src\/models\/(tops|coats|limbs)\.json/.test(id)) return 'kit-people';
+          if (/src\/models\/[a-z]+\.json/.test(id)) return 'kit-gym';
         },
       },
     },
