@@ -213,7 +213,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   const girth = (b: number) => s * (b === B.head || b >= X.eyes ? HEAD : b >= B.clavL ? LIMB : TORSO);
   // the washed-out colours people really wear: ochre, sage, brick, denim, ecru, navy, sky, olive, charcoal, dusty rose, plum, heather grey, rust, forest
   const palette: RGB[] = [[0.8, 0.62, 0.3], [0.5, 0.6, 0.5], [0.64, 0.31, 0.26], [0.36, 0.47, 0.6], [0.89, 0.86, 0.8], [0.19, 0.27, 0.38], [0.52, 0.64, 0.72], [0.42, 0.44, 0.29], [0.25, 0.26, 0.28], [0.76, 0.56, 0.54], [0.42, 0.29, 0.38], [0.63, 0.64, 0.65], [0.74, 0.42, 0.25], [0.2, 0.36, 0.32]];
-  const skin = shade(lin(ap.skin), 1.17 - 0.14 * clamp((ap.skin[1] - 0.68) / 0.16, 0, 1)),
+  const skin = shade(lin(ap.skin), 1.17 - 0.27 * clamp((ap.skin[1] - 0.68) / 0.17, 0, 1)),
     hair = lin(ap.hair);
   const shirt = lin(ap.top === 'staff' || ap.exact ? ap.topColor : palette[Math.abs(ap.seed) % palette.length]);
   const pants = lin(ap.exact ? ap.bottomColor : mix(ap.bottomColor, ap.seed % 3 === 1 ? [0.5, 0.43, 0.33] : [0.26, 0.28, 0.31], 0.62));

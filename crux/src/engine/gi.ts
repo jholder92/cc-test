@@ -404,7 +404,7 @@ float gymStrand = 0.5; vec3 gymComb = vec3(0.0, 1.0, 0.0);
   float fold = gymNoise(fQ + 3.7) * 0.65 + gymNoise(fQ * 2.1 + 9.2) * 0.35;
   float fKnit = 1.0 - smoothstep(0.0012, 0.003, fPix);
   float knit = sin((vRest.x + vRest.z) * 1250.0) * sin(vRest.y * 1000.0);
-  float fH = fCloth * (fold * 0.011 + knit * 0.00022 * fKnit);
+  float fH = fCloth * (fold * 0.015 + knit * 0.00022 * fKnit);
   surfaceAlbedo *= 1.0 + fCloth * ((fold - 0.5) * 0.2 + knit * 0.05 * fKnit);
   // hair falls in locks from the crown
   vec2 fD = normalize(vRest.xz + vec2(1e-4, 0.012));
@@ -420,6 +420,9 @@ float gymStrand = 0.5; vec3 gymComb = vec3(0.0, 1.0, 0.0);
     surfaceAlbedo *= 0.62 + gymStrand * 0.8;
     vec3 fAlong = dFdy(vPositionW) * dFdx(vRest.x) - dFdx(vPositionW) * dFdy(vRest.x);
     gymComb = length(fAlong) > 1e-12 ? normalize(fAlong) : vec3(0.0, 1.0, 0.0);
+    // from further off the shine follows the rounded shape instead, so no single face catches it
+    vec3 fDown = normalize(vec3(0.0, 1.0, 0.0) - normalW * normalW.y + 1e-4);
+    gymComb = normalize(mix(gymComb * (dot(gymComb, fDown) < 0.0 ? -1.0 : 1.0), fDown, smoothstep(0.0012, 0.0045, fFar)) + 1e-5);
   } else {
     fH += fHair * gymStrand * 0.007;
     surfaceAlbedo *= 1.0 + fHair * vKind.w * (gymStrand - 0.5) * 0.75;
@@ -546,7 +549,8 @@ float gymStrand = 0.5; vec3 gymComb = vec3(0.0, 1.0, 0.0);
 #ifdef GYMFOLK
   // light soaks into skin and glows at its edges, catches the nap of cloth, and runs in a band round hair
   float fEdge = pow(1.0 - giNV, 3.0), fCl = clamp(1.0 - vKind.x - vKind.y - vKind.z, 0.0, 1.0);
-  finalDiffuse += giE * surfaceAlbedo * (vKind.x * (vec3(0.2, 0.07, 0.035) + fEdge * vec3(0.75, 0.42, 0.32)) + fCl * fEdge * 0.6);
+  finalDiffuse += giE * surfaceAlbedo * (vKind.x * (vec3(0.15, 0.075, 0.055) + fEdge * vec3(0.68, 0.48, 0.42)) + fCl * fEdge * 0.85)
+    + giE * fEdge * fEdge * vec3(0.05, 0.058, 0.07);
   vec3 fT = normalize(vec3(0.0, 1.0, 0.0) - giN * giN.y + giN * (gymStrand - 0.5) * 0.45 + 1e-4);
   float fS = dot(fT, normalize(giV + normalize(vec3(0.3, 1.0, 0.2))));
   if (vKind.y > 0.5 && vKind.w < 0.75) {

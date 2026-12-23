@@ -295,7 +295,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
         const day: [number, number, number] = [k * (1 + 0.05 * golden - 0.05 * grey), k * (1 - 0.03 * golden), k * (1 - 0.1 * golden + 0.05 * grey)];
         gi.setTint([day[0] + (0.1 - day[0]) * night, day[1] + (0.125 - day[1]) * night, day[2] + (0.19 - day[2]) * night]);
         const lamp = 0.34 + Math.max(0.18 * golden, 0.24 * grey * (1 - night)) + 0.36 * night;
-        gi.setLamps([lamp, lamp * 0.83, lamp * 0.6]);
+        gi.setLamps([lamp, lamp * (0.88 - 0.05 * night), lamp * (0.71 - 0.1 * night)]);
         room.lamps = Math.min(1, lamp / 0.68); room.wet = ground.wet * (1 - ground.snow);
         const up = L(new Color3(0.72, 0.77, 0.86), new Color3(0.58, 0.58, 0.66), new Color3(0.17, 0.205, 0.32));
         const down = L(new Color3(0.36, 0.36, 0.36), new Color3(0.36, 0.31, 0.27), new Color3(0.09, 0.09, 0.11));

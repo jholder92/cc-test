@@ -128,7 +128,7 @@ export function generateAppearance(seed: number, opts: AppearanceOpts = {}): App
   };
   const skin = r.pick(SKIN_TONES);
   const darkSkin = skin[0] < 0.65;
-  let hair = darkSkin ? r.weighted(HAIR_COLORS, [5, 4, 3, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.05, 0.05, 3]) : r.pick(HAIR_COLORS);
+  let hair = darkSkin ? r.weighted(HAIR_COLORS, [5, 4, 3, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.05, 0.05, 3]) : r.weighted(HAIR_COLORS, [3, 4, 5, 5, 4, 3, 2.5, 2, 1.5, 0.5, 0.5, 2]);
   if (age > 50 && r.chance(0.7)) hair = r.pick(GREY_HAIR);
   const fStyles: HairStyle[] = ['long', 'ponytail', 'bun', 'bob', 'braid', 'curly', 'crop', 'short'];
   const mStyles: HairStyle[] = ['short', 'crop', 'buzz', 'curly', 'long', 'bun', 'bald'];
