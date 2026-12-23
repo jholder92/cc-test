@@ -10,7 +10,7 @@ import { WALL_BY_ID } from '../../content/walls';
 import { audio } from '../../audio/audio';
 import { BarPair, Breakdown } from '../charts';
 import { money, sumVals } from '../common';
-import { Glyph, Pic, type PicKind } from './art';
+import { Icon, Pic, type PicKind } from './art';
 import { Seg, Step, tap } from './bits';
 
 type P = { k: keyof Prices; name: string; per?: string; min: number; max: number; step: number; pic: [PicKind, string]; on?: (ctx: Ctx) => boolean };
@@ -40,13 +40,13 @@ export function Money({ ctx, tab }: { ctx: Ctx; tab?: string }) {
       return <div key={p.k}><Pic kind={p.pic[0]} id={p.pic[1]} /><span><b>{p.name}</b><small className={cls}>{word}</small></span><Step label={p.name} value={p.k === 'retailMarkup' ? `×${v.toFixed(2)}` : `£${v % 1 ? v.toFixed(2) : v}`} noDown={v <= p.min} noUp={v >= p.max} down={() => set(-p.step)} up={() => set(p.step)} /></div>; })}</div></section>; })}
       <p className="muted">Steeper prices earn more from each visit, but fewer people join and more of them grumble.</p></>}
     {view === 'more' && <>
-      <div className="card col"><h4><Glyph n="megaphone" />Adverts</h4><div className="row"><span>Spend each day</span><span className="spacer" /><Step label="adverts" value={money(st.marketing.budget)} noDown={st.marketing.budget <= 0} noUp={st.marketing.budget >= 1500} down={() => A.setMarketing(sim, Math.max(0, st.marketing.budget - 20))} up={() => A.setMarketing(sim, Math.min(1500, st.marketing.budget + 20))} /></div><span className="muted">More people hear about you. It’s most useful once there’s room for them.</span>
+      <div className="card col"><h4><Icon n="megaphone" />Adverts</h4><div className="row"><span>Spend each day</span><span className="spacer" /><Step label="adverts" value={money(st.marketing.budget)} noDown={st.marketing.budget <= 0} noUp={st.marketing.budget >= 1500} down={() => A.setMarketing(sim, Math.max(0, st.marketing.budget - 20))} up={() => A.setMarketing(sim, Math.min(1500, st.marketing.budget + 20))} /></div><span className="muted">More people hear about you. It’s most useful once there’s room for them.</span>
         <div className="row wrap"><span style={{ flex: 1, minWidth: 150 }}><b>Big social media push</b><br /><span className="muted">A busier ten days</span></span>{camp ? <span className="tag good">{camp} days left</span> : <button className="btn primary" onClick={() => say(A.runCampaign(sim), 'Your campaign is live')}>Launch, £3,000</button>}</div></div>
-      <div className="card col"><h4><Glyph n="bank" />The bank</h4><div className="row"><span>You owe</span><span className="spacer" /><b>{money(st.loan)}</b></div><span className="muted">They’ll lend you up to {money(lim)}. A better reputation raises that. Interest is about 1% a month.</span>
+      <div className="card col"><h4><Icon n="bank" />The bank</h4><div className="row"><span>You owe</span><span className="spacer" /><b>{money(st.loan)}</b></div><span className="muted">They’ll lend you up to {money(lim)}. A better reputation raises that. Interest is about 1% a month.</span>
         <div className="row wrap">{[5000, 10000, 25000].map((v) => <button key={v} className="btn" disabled={st.loan + v > lim} onClick={() => say(A.takeLoan(sim, v))}>Borrow {money(v)}</button>)}</div>
         {st.loan > 0 && <div className="row wrap"><button className="btn" onClick={() => say(A.repayLoan(sim, Math.min(5000, st.loan)))}>Pay back {money(Math.min(5000, st.loan))}</button><button className="btn" onClick={() => say(A.repayLoan(sim, st.loan))}>Pay it all back</button></div>}</div>
-      <button className="f-row" onClick={tap(() => ctx.openPanel('town', 'sponsors'))}><Glyph n="deal" /><span><b>Sponsors</b><small>Brands pay you to hang their name on a wall</small></span></button>
-      <button className="f-row" onClick={tap(() => ctx.openPanel('contracts'))}><Glyph n="flag" /><span><b>Contracts</b><small>Schools and companies with a job for you</small></span></button>
+      <button className="f-row" onClick={tap(() => ctx.openPanel('town', 'sponsors'))}><Icon n="sponsors" /><span><b>Sponsors</b><small>Brands pay you to hang their name on a wall</small></span></button>
+      <button className="f-row" onClick={tap(() => ctx.openPanel('contracts'))}><Icon n="contracts" /><span><b>Contracts</b><small>Schools and companies with a job for you</small></span></button>
     </>}
   </>;
 }

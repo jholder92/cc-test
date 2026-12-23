@@ -1,4 +1,5 @@
 import { leanOf } from '../climbing/wallFrame';
+import { Portrait } from './Portrait';
 import { FRIENDS } from '../sim/friends';
 import { NameBox } from './NameBox';
 import { Feelings } from './Feelings';
@@ -51,7 +52,7 @@ function AgentInspector({ ctx, id }: { ctx: Ctx; id: number }) {
     const role = ROLE_BY_ID[sf.role];
     return <>
       <div className="ihead">
-        <div className="avatar" style={{ background: rgbCss(role.color) }}>{initials(sf.name)}</div>
+        <Portrait view={ctx.view} looks={sf.appearance} mood={sf.morale} color={rgbCss(role.color)} size={64} />
         <div className="col" style={{ gap: 2 }}><h3>{sf.name}</h3><span className="muted">{role.name} · Level {sf.level}</span></div>
       </div>
       <div className="ibody">
@@ -77,7 +78,7 @@ function AgentInspector({ ctx, id }: { ctx: Ctx; id: number }) {
   const route = climb ? sim.routeById(climb.routeId) : null, face = faceOf(sim, p.id);
   return <>
     <div className="ihead">
-      <div className="avatar" style={{ background: p.membership !== 'none' ? 'var(--s1)' : 'var(--s3)' }}>{initials(p.name)}</div>
+      <Portrait view={ctx.view} tag={`p${p.id}.${p.appearanceSeed}`} looks={() => ctx.view.looksOfPerson(p)} mood={mood} color={p.membership !== 'none' ? 'var(--s1)' : 'var(--s3)'} size={64} />
       <div className="col" style={{ gap: 2 }}>
         {p.friend ? <><NameBox key={p.id} id={p.friend} st={sim.st} /><span className="muted">Your friend · {MEMBERSHIP[p.membership]}</span></> : <><h3>{p.name}</h3>
         <span className="muted">{p.age} · {KIND[p.kind] ?? p.kind} · {MEMBERSHIP[p.membership]}</span></>}

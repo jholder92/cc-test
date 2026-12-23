@@ -58,9 +58,8 @@ export function mould(scene: Scene, name: keyof typeof holds): Mesh {
   for (let i = 0; i < n; i++) { const t = (r.c[4 * i] / 255) * (r.c[4 * i + 3] / 255) * 1.1; col[4 * i] = col[4 * i + 1] = col[4 * i + 2] = t; col[4 * i + 3] = 1; }
   v.positions = r.p.slice(); v.normals = r.n.slice(); v.colors = col; v.indices = r.i.slice(); v.applyToMesh(mesh); return mesh;
 }
-let shiny: PBRMaterial | null = null;
 /** Painted metal and webbing: the colours come from the model. */
 export function gearMetal(scene: Scene) {
-  if (shiny && shiny.getScene() === scene) return shiny;
-  shiny = new PBRMaterial('gear metalwork', scene); shiny.albedoColor = Color3.White(); shiny.roughness = 0.36; shiny.metallic = 0.35; return shiny;
+  const had = scene.getMaterialByName('gear metalwork') as PBRMaterial | null; if (had) return had;
+  const shiny = new PBRMaterial('gear metalwork', scene); shiny.albedoColor = Color3.White(); shiny.roughness = 0.36; shiny.metallic = 0.35; return shiny;
 }

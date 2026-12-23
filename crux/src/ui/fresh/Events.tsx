@@ -11,7 +11,7 @@ import { DAYS } from '../../sim/types';
 import * as A from '../../sim/actions';
 import { audio } from '../../audio/audio';
 import { money } from '../common';
-import { Glyph, Pic, type PicKind } from './art';
+import { Glyph, Icon, Pic, type PicKind } from './art';
 import { Seg, tap } from './bits';
 
 const LOOK: Record<string, { bg: string; pics: [PicKind, string][] }> = {
@@ -35,7 +35,7 @@ export function Events({ ctx, tab }: { ctx: Ctx; tab?: string }) {
     {view === 'classes' ? <Classes ctx={ctx} /> : <>
       <Fortnight ctx={ctx} />
       {sets.map(([name, f]) => { const l = EVENT_TYPES.filter(f); return <section key={name} className="f-sec"><h4>{name}</h4><div className="f-posters">{[...l.filter((e) => A.eventRequirements(sim, e.id).ok), ...l.filter((e) => !A.eventRequirements(sim, e.id).ok)].map(poster)}</div></section>; })}
-      {past.length > 0 && <section className="f-sec"><h4>How the last ones went</h4>{past.map((e) => <div key={e.id} className="f-row flat"><Glyph n="star" /><span><b>{EVENT_BY_ID[e.type].name}</b><small>{e.result!.attendance} people came, {money(e.result!.revenue)} taken</small></span><i>{Math.round(e.result!.rating * 100)}%</i></div>)}</section>}
+      {past.length > 0 && <section className="f-sec"><h4>How the last ones went</h4>{past.map((e) => <div key={e.id} className="f-row flat"><Icon n="star" /><span><b>{EVENT_BY_ID[e.type].name}</b><small>{e.result!.attendance} people came, {money(e.result!.revenue)} taken</small></span><i>{Math.round(e.result!.rating * 100)}%</i></div>)}</section>}
     </>}
   </>;
 }
@@ -69,9 +69,9 @@ function Plan({ ctx, e, back }: { ctx: Ctx; e: EventDef; back: () => void }) {
     <div className={`f-poster wide n${l?.pics.length ?? 0}`} style={{ background: l?.bg }}><span className="pics">{l?.pics.map(([k, i]) => <Pic key={i} kind={k} id={i} />)}</span><span className="ttl"><b>{e.name}</b><small>{e.format === 'pop' ? `Could be ${POP_ACTS.slice(0, 3).map((q) => q.name).join(', ')} or somebody else` : g ? `${g.title}${g.sponsor ? `. Sponsored by ${BRAND_BY_ID[g.sponsor].name}` : ''}` : ''}</small></span>{done && <span className="stamp">Booked</span>}</div>
     {done ? <div className="f-done"><h3>It’s in the diary</h3><p>{done}. You’ll see it at the top of the screen on the day, with a button to go and watch.</p><button className="btn primary" onClick={tap(back)}>Back to events</button></div> : <>
       <p className="f-lead">{e.desc}</p>
-      <div className="f-facts"><span><Glyph n="team" /><b>{e.attendance}</b><small>people, if it’s full</small></span><span><Glyph n="money" /><b>{full ? money(full) : 'Free'}</b><small>{e.ticket ? `at the door, £${e.ticket} each` : full ? 'flat fee, paid to you' : 'entry'}</small></span><span><Glyph n="star" /><b>+{e.rep}</b><small>reputation, if it goes well</small></span></div>
+      <div className="f-facts"><span><Icon n="team" /><b>{e.attendance}</b><small>people, if it’s full</small></span><span><Icon n="money" /><b>{full ? money(full) : 'Free'}</b><small>{e.ticket ? `at the door, £${e.ticket} each` : full ? 'flat fee, paid to you' : 'entry'}</small></span><span><Icon n="star" /><b>+{e.rep}</b><small>reputation, if it goes well</small></span></div>
       {!r.ok ? <section className="f-sec"><h4>Before you can book it</h4>{r.missing.map((m) => { const x = fixes(ctx, m); return <div key={m} className="f-todo"><i /><span>{m}</span><button className="btn small primary" onClick={tap(x.go)}>{x.label}</button></div>; })}</section> : <>
-        <section className="f-sec"><h4>When</h4><Fortnight ctx={ctx} on={ahead} set={setAhead} /><div className="f-hours">{HOURS.map((h) => <button key={h} aria-pressed={hour === h} className={`${sky(h)} ${hour === h ? 'on' : ''}`} onClick={tap(() => setHour(h))}><Glyph n={sky(h)} />{h}:00</button>)}</div></section>
+        <section className="f-sec"><h4>When</h4><Fortnight ctx={ctx} on={ahead} set={setAhead} /><div className="f-hours">{HOURS.map((h) => <button key={h} aria-pressed={hour === h} className={`${sky(h)} ${hour === h ? 'on' : ''}`} onClick={tap(() => setHour(h))}><Icon n={sky(h)} />{h}:00</button>)}</div></section>
         {e.format && <section className="f-sec"><h4>Where <span>Tap one and the camera goes there</span></h4>{places.length ? <div className="f-places">{places.map((c, i) => { const want = Math.min(58, e.attendance), k = c.room / want; return <button key={c.wall.id} aria-pressed={at === c} className={at === c ? 'on' : ''} onClick={tap(() => look(c))}><Pic kind="walls" id={c.wall.type} />{i === 0 && <i className="best">Best spot</i>}<b>{WALL_BY_ID[c.wall.type].name}, {c.wall.width} m</b><small className={k > 0.65 ? 'g' : k > 0.35 ? 'm' : 'b'}>Room for {c.room}</small></button>; })}</div> : <p className="muted">There isn’t a wall ready for this yet.</p>}
           {at && at.room < Math.min(40, e.attendance * 0.65) && <p className="f-tip">Only {at.room} people could stand where they’d see it. Clear some floor in front of the wall and more will fit.</p>}</section>}
         <div className="f-bookbar"><span><small>{ahead === 1 ? 'Tomorrow' : DAYS[(st.day + ahead) % 7]}, {hour}:00</small><b>{money(cost)}{cost < e.cost && <em>sponsor pays half</em>}</b></span><button className="f-big main" disabled={poor || !free.length} onClick={book}>{poor ? 'Not enough money' : 'Book it'}</button></div>

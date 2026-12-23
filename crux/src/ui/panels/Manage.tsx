@@ -1,4 +1,5 @@
 import { BRAND_BY_ID } from '../../content/brands';
+import { Portrait } from '../Portrait';
 import { useMemo, useState } from 'react';
 import type { Ctx } from '../GameScreen';
 import type { StaffRole, Staff } from '../../sim/types';
@@ -51,7 +52,7 @@ export function StaffPanel({ ctx }: { ctx: Ctx }) {
           const done = hired.includes(s.id);
           return (
             <div key={s.id} className="card col" style={{ opacity: done ? 0.5 : 1 }}>
-              <div className="row"><div className="avatar" style={{ background: rgbCss(ROLE_BY_ID[s.role].color), width: 32, height: 32, fontSize: 12 }}>{initials(s.name)}</div><div className="col" style={{ gap: 0 }}><b>{s.name}</b><span className="dim">Level {s.level}</span></div><span className="spacer" /><b>{money(s.salary)}/day</b></div>
+              <div className="row"><Portrait view={ctx.view} looks={s.appearance} color={rgbCss(ROLE_BY_ID[s.role].color)} size={44} /><div className="col" style={{ gap: 0 }}><b>{s.name}</b><span className="dim">Level {s.level}</span></div><span className="spacer" /><b>{money(s.salary)}/day</b></div>
               <div className="statline"><span className="muted">Skill</span><Bar v={s.skill} /><span>{pct(s.skill)}</span></div>
               <div className="statline"><span className="muted">Speed</span><Bar v={s.speed} /><span>{pct(s.speed)}</span></div>
               <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{s.traits.map((t) => { const d = STAFF_TRAITS.find((x) => x.id === t); return <span key={t} className="tag" title={d?.desc}>{d?.name}</span>; })}</div>
@@ -133,7 +134,7 @@ export function PeoplePanel({ ctx }: { ctx: Ctx }) {
         const p = sim.persons.get(a.personId); const v = a.ai.visit;
         const sat = v ? Object.values(v.sat as Record<string, number>).reduce((x, y) => x + y, 0) : 0;
         return <tr key={a.id} className="clickable" onClick={() => { ctx.select({ kind: 'agent', id: a.id }); ctx.view.followAgent(a.id); }}>
-          <td><b>{p?.name}</b></td><td className="muted">{p?.membership !== 'none' ? p?.membership : 'day pass'}</td><td className="muted">{a.ai.task}</td><td style={{ width: 80 }}><Bar v={Math.max(0, Math.min(1, 0.6 + sat * 0.5))} /></td>
+          <td><span className="who">{p && <Portrait view={ctx.view} tag={`p${p.id}.${p.appearanceSeed}`} looks={() => ctx.view.looksOfPerson(p)} color={p.membership !== 'none' ? 'var(--s1)' : 'var(--s3)'} size={36} />}<b>{p?.name}</b></span></td><td className="muted">{p?.membership !== 'none' ? p?.membership : 'day pass'}</td><td className="muted">{a.ai.task}</td><td style={{ width: 80 }}><Bar v={Math.max(0, Math.min(1, 0.6 + sat * 0.5))} /></td>
         </tr>;
       })}</tbody>
     </table>}

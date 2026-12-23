@@ -611,6 +611,13 @@ export class CharacterView {
     bones[X.laugh].setScale(open ? ts.set(speaking ? 0.62 + o * 0.12 : 0.72 + o * 0.28, 0.16 + 0.84 * o, 1) : ts.setAll(0.001));
     bones[X.brows].setPosition(tp.set(this.brow().x, this.brow().y + (speaking ? noise1(time * 1.3, this.seed + 9) * 0.004 : laugh ? 0.004 : 0), this.brow().z));
   }
+  /** Hold a face for a portrait: 1 delighted, 0.5 pleasant enough, 0 fed up. */
+  express(mood: number) {
+    const b = this.skeleton.bones, br = this.brow(), S = ts;
+    b[X.eyes].setRotationQuaternion(Quaternion.RotationAxisToRef(Axis.X, mood < 0.42 ? 0.3 : this.droop, _lid)); _lid.set(0, 0, 0, 1); b[X.gazeL].setRotationQuaternion(_lid); b[X.gazeR].setRotationQuaternion(_lid);
+    if (mood > 0.72) { b[X.mouth].setScale(S.setAll(0.001)); b[X.laugh].setScale(S.set(0.86, 0.6, 1)); b[X.brows].setPosition(tp.set(br.x, br.y + 0.006, br.z)); }
+    else { b[X.laugh].setScale(S.setAll(0.001)); b[X.mouth].setScale(mood < 0.42 ? S.set(0.8, -0.5, 1) : S.set(1, 1, 1)); b[X.brows].setPosition(tp.set(br.x, br.y - (mood < 0.42 ? 0.007 : 0), br.z)); }
+  }
   private _brow: V3 | null = null;
   private brow() { return (this._brow ??= V3.sub(this.geo.extra[X.brows - 20].pos, this.geo.layout.joints[B.head], new V3())); }
 

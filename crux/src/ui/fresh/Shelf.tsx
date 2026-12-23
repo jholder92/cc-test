@@ -19,7 +19,7 @@ import { audio } from '../../audio/audio';
 import { WallSteps } from '../BuildDrawer';
 import { WantIcon } from '../wants';
 import { money } from '../common';
-import { Glyph, Pic, hasPic } from './art';
+import { Glyph, Icon, Pic, hasPic } from './art';
 import { tap } from './bits';
 import { CATS, CAT_BY_ID, catOfWalls, objectsIn, recents, used, wallsIn, type Pick } from './shelf-data';
 
@@ -63,7 +63,7 @@ export function Shelf({ ctx, cat, setCat }: { ctx: Ctx; cat: string; setCat: (c:
   const zone = (z: ZoneType) => {
     const d = z === 'none' ? null : ZONE_BY_ID[z as keyof typeof ZONE_BY_ID], lock = d?.unlock && !sim.has(d.unlock) ? howToGet(d.unlock) : '', n = d ? countZoneCells(st, z) : 0;
     return <button key={z} className={`f-paint ${t.kind === 'zone' && t.zone === z ? 'on' : ''} ${lock ? 'locked' : ''}`} onClick={tap(() => (lock ? ctx.toast('info', `${d!.name} isn’t available yet`, lock) : ctx.setTool({ kind: 'zone', zone: z })))}>
-      <i style={{ background: d?.color ?? 'repeating-linear-gradient(45deg,#cfd8df 0 6px,#fff 6px 12px)' }}><Glyph n={lock ? 'lock' : d ? 'brush' : 'rubber'} /></i><span><b>{d?.name ?? 'Back to open floor'}</b><small>{lock || (d ? `£12 a square${n ? `, ${n} m² now` : ''}` : 'Rubs out any room')}</small></span>
+      <i style={{ background: d?.color ?? 'repeating-linear-gradient(45deg,#7f8db8 0 6px,#a5b1d6 6px 12px)' }}><Glyph n={lock ? 'lock' : d ? 'brush' : 'rubber'} /></i><span><b>{d?.name ?? 'Back to open floor'}</b><small>{lock || (d ? `£12 a square${n ? `, ${n} m² now` : ''}` : 'Rubs out any room')}</small></span>
     </button>;
   };
   const why = stuck && (() => {
@@ -82,12 +82,12 @@ export function Shelf({ ctx, cat, setCat }: { ctx: Ctx; cat: string; setCat: (c:
       {wants.length > 0 && <section><h4>People are asking for</h4>{wants.map((w) => { const d = CRAVING_BY_ID[w], picks: Pick[] = [...(d.build ?? []).filter((id) => A.unlockedObject(sim, id).ok).map((id) => ({ k: 'object', id }) as Pick), ...(d.walls ? WALL_TYPES.filter((x) => x.group === d.walls && A.unlockedWall(sim, x.id).ok).slice(0, 3).map((x) => ({ k: 'wall', id: x.id }) as Pick) : [])].slice(0, 3);
         return <div key={w} className="f-want"><div className="hd"><WantIcon id={w} /><b>{d.name}</b></div>{picks.length ? <div className="f-tiles">{picks.map(byPick)}</div> : d.panel && <button className="btn" onClick={tap(() => ctx.openPanel(d.panel!))}>{d.panel === 'staff' ? 'Open your team' : 'Open your routes'}</button>}</div>; })}</section>}
       {missing.length > 0 && <section><h4>Your gym doesn’t have these yet</h4><div className="f-basics">{missing.slice(0, 4).map(([id, s]) => <button key={id} onClick={() => place({ k: 'object', id })}><Pic kind="objects" id={id} /><span><b>{OBJ_BY_ID[id].name}</b><small>{s}</small></span><i>{money(OBJ_BY_ID[id].cost)}</i></button>)}</div></section>}
-      {step && <section><h4>Next step</h4><button className="f-next" onClick={tap(() => showStep(ctx, step.id))}><Glyph n="flag" /><span><b>{step.label}</b><small>{step.tip}</small></span><i>+£{step.pay}</i></button></section>}
+      {step && <section><h4>Next step</h4><button className="f-next" onClick={tap(() => showStep(ctx, step.id))}><Icon n="goals" /><span><b>{step.label}</b><small>{step.tip}</small></span><i>+£{step.pay}</i></button></section>}
       {section('You used these last', rec.map(byPick).filter(Boolean) as ReactNode[])}
       {!wants.length && !missing.length && section('Good to have', ['tree', 'sofa', 'mural', 'neon', 'slide', 'fingerboard'].map((id) => obj(OBJ_BY_ID[id])))}
     </>;
   } else if (cat === 'frame') {
-    const act = (icon: string, name: string, note: string, on: boolean, go: () => void) => <button key={name} className={`f-act ${on ? 'on' : ''}`} onClick={tap(go)}><Glyph n={icon} /><b>{name}</b><small>{note}</small></button>;
+    const act = (icon: string, name: string, note: string, on: boolean, go: () => void) => <button key={name} className={`f-act ${on ? 'on' : ''}`} onClick={tap(go)}><Icon n={icon} /><b>{name}</b><small>{note}</small></button>;
     const part = (m: 'wall' | 'door' | 'window' | 'remove', icon: string, name: string, note: string) => act(icon, name, note, t.kind === 'partition' && t.mode === m, () => ctx.setTool({ kind: 'partition', mode: m }));
     const roof = nextRoof(st);
     body = <>

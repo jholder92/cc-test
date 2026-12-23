@@ -7,7 +7,7 @@ import { blueprintPrice, wallPrice } from '../../sim/planning';
 import { countZoneCells } from '../../sim/layout';
 import { canUndo } from '../../sim/undo';
 import { money } from '../common';
-import { Glyph, Pic, hasPic } from './art';
+import { Glyph, Icon, Pic, hasPic } from './art';
 import { paint } from './Shelf';
 import { tap } from './bits';
 
@@ -21,14 +21,14 @@ export function Place({ ctx, touch, hintRef, ready, rotate, confirm, done }: { c
   const def = t.kind === 'wall' ? WALL_BY_ID[t.type] : null, o = t.kind === 'object' ? OBJ_BY_ID[t.type] : null;
   if (o) { pic = <Pic kind="objects" id={o.id} />; name = o.name; price = money(o.cost); how = touch ? 'Drag it into place' : 'Click to place. Drag for a row'; }
   else if (def && t.kind === 'wall') { pic = <Pic kind="walls" id={def.id} />; name = def.name; price = money(wallPrice(st, def.id, t.width)); how = touch ? 'Tap to place, or drag for a longer one' : 'Click to place, or drag for a longer one'; }
-  else if (t.kind === 'blueprint') { pic = hasPic('rooms', t.bp.id) ? <Pic kind="rooms" id={t.bp.id} /> : <Glyph n="copy" />; name = t.bp.name; price = money(blueprintPrice(st, t.bp)); how = touch ? 'Drag it into place' : 'Click to place the whole room'; }
+  else if (t.kind === 'blueprint') { pic = hasPic('rooms', t.bp.id) ? <Pic kind="rooms" id={t.bp.id} /> : <Icon n="copy" />; name = t.bp.name; price = money(blueprintPrice(st, t.bp)); how = touch ? 'Drag it into place' : 'Click to place the whole room'; }
   else if (t.kind === 'move') { pic = <Pic kind={t.isWall ? 'walls' : 'objects'} id={t.type} />; name = `Move ${(t.isWall ? WALL_BY_ID : OBJ_BY_ID)[t.type].name}`; how = touch ? 'Drag it to its new spot' : 'Click its new spot'; }
   else if (t.kind === 'zone') { const z = t.zone === 'none' ? null : ZONE_BY_ID[t.zone as keyof typeof ZONE_BY_ID]; pic = <i className="sw" style={{ background: z?.color ?? '#cfd8df' }}><Glyph n={z ? 'brush' : 'rubber'} /></i>; name = z ? `${z.name} floor` : 'Open floor'; price = z ? '£12 a square' : ''; how = 'Drag over the floor to paint it'; }
-  else if (t.kind === 'partition') { pic = <Glyph n={{ wall: 'part', door: 'door', window: 'window', remove: 'rubber' }[t.mode]} />; name = { wall: 'Inside wall', door: 'Doorway', window: 'Window', remove: 'Rub out' }[t.mode]; price = { wall: '£90', door: '£220', window: '£160', remove: 'Free' }[t.mode]; how = touch ? 'Tap the edge of a square' : 'Click the edge of a square'; }
-  else if (t.kind === 'expand') { pic = <Glyph n="land" />; name = 'Buy land'; how = touch ? 'Tap a plot next to your building' : 'Click a plot next to your building'; }
-  else if (t.kind === 'remove') { pic = <Glyph n="bin" />; name = 'Remove things'; how = touch ? 'Tap something, then Remove' : 'Click something to remove it'; }
-  else if (t.kind === 'capture') { pic = <Glyph n="copy" />; name = 'Save a room'; how = 'Drag a box round the part you want to copy'; }
-  else { pic = <Glyph n="team" />; name = 'Carrying somebody'; how = 'Pick where to put them down'; }
+  else if (t.kind === 'partition') { pic = <Icon n={{ wall: 'part', door: 'door', window: 'window', remove: 'rubber' }[t.mode]} />; name = { wall: 'Inside wall', door: 'Doorway', window: 'Window', remove: 'Rub out' }[t.mode]; price = { wall: '£90', door: '£220', window: '£160', remove: 'Free' }[t.mode]; how = touch ? 'Tap the edge of a square' : 'Click the edge of a square'; }
+  else if (t.kind === 'expand') { pic = <Icon n="land" />; name = 'Buy land'; how = touch ? 'Tap a plot next to your building' : 'Click a plot next to your building'; }
+  else if (t.kind === 'remove') { pic = <Icon n="bin" />; name = 'Remove things'; how = touch ? 'Tap something, then Remove' : 'Click something to remove it'; }
+  else if (t.kind === 'capture') { pic = <Icon n="copy" />; name = 'Save a room'; how = 'Drag a box round the part you want to copy'; }
+  else { pic = <Icon n="team" />; name = 'Carrying somebody'; how = 'Pick where to put them down'; }
   const need = o?.zone?.length && !o.zone.some((z) => countZoneCells(st, z)) ? ZONE_BY_ID[o.zone[0] as keyof typeof ZONE_BY_ID] : null, undo = canUndo(ctx.sim);
   return <div className={`f-place k-${t.kind}`}>
     <div className="who"><span className="art">{pic}</span><div className="tx"><div className="nm"><b>{name}</b>{price && <span>{price}</span>}</div>{touch && <div ref={hintRef} className="hint">{' '}</div>}<small>{how}</small></div></div>

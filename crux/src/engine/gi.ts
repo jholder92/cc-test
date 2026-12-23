@@ -318,9 +318,11 @@ class GIPlugin extends MaterialPluginBase {
   }
   override isCompatible(l: ShaderLanguage) { return l === ShaderLanguage.GLSL; }
   override getClassName() { return 'GIPlugin'; }
-  override prepareDefines(defines: any) { defines.GYMGI = true; defines.GYMFOLK = !!finishes.get(this._material)?.folk; }
+  override prepareDefines(defines: any) { defines.GYMGI = !this.studio; defines.GYMFOLK = !!finishes.get(this._material)?.folk; }
   override getAttributes(a: string[]) { if (finishes.get(this._material)?.folk) a.push('gymRest', 'gymKind'); }
-  override isReadyForSubMesh() { return volume.enabled; }
+  /** the portrait studio has its own lamps */
+  private get studio() { return !!this._material.getScene().metadata?.studio; }
+  override isReadyForSubMesh() { return this.studio || volume.enabled; }
   override getSamplers(s: string[]) { s.push('giR', 'giG', 'giB', 'giL', 'giCube'); }
   override getUniforms() {
     return {
@@ -342,7 +344,7 @@ class GIPlugin extends MaterialPluginBase {
     };
   }
   override bindForSubMesh(ubo: UniformBuffer, _s: Scene, _e: AbstractEngine, _m: SubMesh) {
-    if (!volume.enabled) return;
+    if (!volume.enabled || this.studio) return;
     const v4 = (n: string, a: number[], w = 0) => ubo.updateFloat4(n, a[0], a[1], a[2], w);
     const f = finishes.get(this._material) ?? {};
     v4('giMin', volume.min); v4('giInv', volume.inv); v4('giSize', volume.size);
@@ -383,12 +385,14 @@ uniform highp sampler3D giL;
 uniform highp samplerCube giCube;
 float gymTone = 0.0;
 float gymWet = 0.0;
+#endif
+#if defined(GYMGI) || defined(GYMFOLK)
 ${NOISE}
+#endif
 #ifdef GYMFOLK
 varying vec3 vRest;
 varying vec4 vKind;
 float gymStrand = 0.5;
-#endif
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
 #ifdef GYMFOLK

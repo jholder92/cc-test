@@ -30,9 +30,11 @@ import { theme } from '../sim/play';
 import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
 import { PropRenderer, clutter } from '../world/props';
+import { Studio } from './studio';
 import { CharacterView } from '../character/characterView';
 import { dressUp, hiVis, friendAppearance, generateAppearance, swimwear } from '../character/appearance';
 import type { Sim } from '../sim/sim';
+import type { Person } from '../sim/types';
 import { GROUND_PHASES, type Agent } from '../sim/agentTypes';
 import type { ClimbSession } from '../sim/agentTypes';
 import { OBJ_BY_ID } from '../content/objects';
@@ -109,7 +111,7 @@ export class GameView {
 
   async init(canvas: HTMLCanvasElement, sim: Sim, prefer: 'auto' | 'webgl', quality: 'low' | 'medium' | 'high') {
     const { engine, kind } = await createEngine(canvas, prefer);
-    this.engine = engine; this.kind = kind;
+    this.engine = engine; this.kind = kind; this.studio = new Studio(engine);
     this.rig = setupScene(engine);
     const scene = this.rig.scene;
     this.cam = new CameraController(scene, canvas);
@@ -257,7 +259,7 @@ export class GameView {
     this.updateSelection();
     this.updateRect();
     this.onFrame?.();
-    if (!this.dry) this.rig.scene.render();
+    if (!this.dry) { this.studio.step(); this.rig.scene.render(); }
     this.fps = this.engine.getFps();
   }
 
@@ -359,26 +361,27 @@ export class GameView {
   }
 
   private makeView(a: Agent) {
-    const sim = this.sim;
     const ai = a.ai as any;
+    const ap = this.looksOf(a), v = new CharacterView(this.rig.scene, ap, a.id, this.rig.shadow);
+    { const axe = playerOf(a.guest)?.axe; if (axe) v.axe = axeKey(axe); }
+    v.swim = !!a.swim; v.outdoors = outdoors(a);
+    v.ability = ai.person ? Math.min(1, ai.person.ability / 12) : 0.6;
+    return v;
+  }
+  looksOfPerson(p: Person, out = false) { return p.friend ? friendAppearance(p.friend, out) : generateAppearance(p.appearanceSeed, { female: p.female, age: p.age }); }
+  /** What somebody in the gym looks like today. */
+  looksOf(a: Agent) {
+    const sim = this.sim, ai = a.ai as any;
     let ap;
     const famous = a.guest ? starAppearance(a.guest) : null;
     if (famous) ap = famous;
     else if (ai.staff) ap = ai.staff.appearance ?? generateAppearance(ai.staff.id * 13 + 5, { staffColor: ROLE_BY_ID[ai.staff.role].color });
-    else {
-      const p = ai.person;
-      ap = p.friend ? friendAppearance(p.friend, outdoors(a)) : generateAppearance(p.appearanceSeed, { female: p.female, age: p.age });
-    }
+    else ap = this.looksOfPerson(ai.person, outdoors(a));
     const day = a.kind === 'customer' && !a.guest && !ai.person?.friend ? theme(sim.st) : undefined;
     if (day) ap = dressUp(ap, day, ai.person?.age ?? 30);
     if (ai.visit?.trip && (ai.person?.age ?? 99) < 13) ap = hiVis(ap);
     if (a.swim) ap = swimwear(ap);
-    const v = new CharacterView(this.rig.scene, ap, a.id, this.rig.shadow);
-    { const axe = playerOf(a.guest)?.axe; if (axe) v.axe = axeKey(axe); }
-    v.swim = !!a.swim; v.outdoors = outdoors(a);
-    v.ability = ai.person ? Math.min(1, ai.person.ability / 12) : 0.6;
-    void sim;
-    return v;
+    return ap;
   }
 
   /** kit left lying at the front corners of each mat */
@@ -586,7 +589,9 @@ export class GameView {
     this.cam.radius = Math.min(this.cam.radius, 9);
   }
 
-  dispose() { this.engine.stopRenderLoop(); forgetLight(); forgetGloss(); this.rig.scene.dispose(); this.engine.dispose(); }
+  /** portraits for the menus */
+  studio!: Studio;
+  dispose() { this.engine.stopRenderLoop(); this.studio.dispose(); forgetLight(); forgetGloss(); this.rig.scene.dispose(); this.engine.dispose(); }
 }
 
 export { PBRMaterial };
