@@ -1,22 +1,16 @@
 // Everything that stays put, painted once into one big picture: grass, street, floors, walls, climbing
 // walls with every route on them, and the furniture. Each pixel also remembers how near it is, so
 // people can walk behind things, and what it belongs to, so it can be clicked.
-import type { ClimbWall, GameState } from '../sim/types';
-import { HOLD_COLORS } from '../content/walls';
+import type { GameState } from '../sim/types';
 import { OBJ_BY_ID } from '../content/objects';
 import { entrancePoints, exteriorEdges, isOwned, objWorldRect, plotsW } from '../sim/layout';
-import { sampleProfile, frontDir, surfaceNormalLocal } from '../climbing/wallGeometry';
-import { wallDirToWorld, wallFrame, wallLocalToWorld, wallNormal, wallPoint } from '../climbing/wallFrame';
+import { frontDir } from '../climbing/wallGeometry';
 import { bagSpots } from '../sim/layout';
 import { clearStretches, standing } from '../sim/dressing';
 import { wallBrands } from '../sim/sponsors';
-import type { Brand } from '../content/brands';
-import { autoAnchor, boltAt, ropeAnchor } from '../climbing/anchors';
-import { stripNo } from '../climbing/routes';
-import { ROOM as ICE, iceBump } from '../climbing/special';
-import { V3 } from '../util/math';
-import { HX, HY, KD, KY, VY, backX, backZ, dim, hex, ink, turnA, turnB, vivid, type Spr } from './iso';
+import { HX, HY, KD, KY, VY, backX, backZ, dim, hex, ink, turnA, turnB, type Spr } from './iso';
 import { pic } from './pics';
+import { Walls } from './walls';
 
 const PAD = 11, HEAD = 480; // metres of street round the plot, and pixels of sky above it
 export const TALL = 3, LOW = 0.5, ROOM = 1.45;
@@ -47,7 +41,7 @@ export class Room {
   canvas = document.createElement('canvas'); private g = this.canvas.getContext('2d')!; private img: ImageData | null = null;
   private land = { key: '', c: new Uint32Array(0) }; turn = 0;
   /** which walls show their climbing side */
-  readonly fronts = new Map<number, boolean>();
+  readonly fronts = new Map<number, boolean>(); private walls = new Walls(this);
   private A0 = 0; private B0 = 0; plot = { x0: 0, x1: 0, z0: 0, z1: 0 };
   /** how far out into the street something is */
   private outTo(n: { x: number; z: number }, x: number, z: number) { const p = this.plot; return n.x > 0 ? x - p.x1 : n.x < 0 ? p.x0 - x : n.z > 0 ? z - p.z1 : p.z0 - z; }
@@ -65,14 +59,14 @@ export class Room {
     const s0 = Math.min(...cs.map(([a, b]) => a - b)), s1 = Math.max(...cs.map(([a, b]) => a - b)), t0 = Math.min(...cs.map(([a, b]) => a + b)), t1 = Math.max(...cs.map(([a, b]) => a + b));
     const w = Math.ceil((s1 - s0) * HX) + 2, h = Math.ceil((t1 - t0) * HY) + HEAD + 18; this.ox = Math.round(-s0 * HX) + 1; this.oy = Math.round(-t0 * HY) + HEAD; this.A0 = s0; this.B0 = t0;
     if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.c = new Uint32Array(w * h); this.d = new Float32Array(w * h); this.id = new Int32Array(w * h); this.canvas.width = w; this.canvas.height = h; this.img = new ImageData(new Uint8ClampedArray(this.c.buffer), w, h); this.land.key = ''; }
-    this.id.fill(0); this.fronts.clear(); this.brands = wallBrands(st);
+    this.id.fill(0); this.fronts.clear(); 
     const key = `${sky}|${turn}|${st.lot.owned.map(Number).join('')}|${st.zones.join('')}`;
     if (key !== this.land.key) { this.ground(st, road, ep); this.season(st, sky); this.land = { key, c: this.c.slice() }; } else this.c.set(this.land.c);
     for (let y = 0, i = 0; y < h; y++) { const z = KD * ((y - this.oy) / HY) - 0.02; for (let x = 0; x < w; x++, i++) this.d[i] = this.c[i] ? z : -1e9; }
     this.shell(st, ep); this.rooms(st);
     for (const o of st.objects) this.object(o.type, o.x, o.z, o.rot, o.id, dirty(o.id));
     for (const b of bagSpots(st)) { const p = this.px(b.x, b.y, b.z); this.stamp(pic(['bagA', 'bagB', 'bagC'][b.k % 3], b.k & 3), p.x, p.y, p.d, 0); }
-    for (const q of st.walls) { this.climbing(q); if (q.type && wallFrame(q).def.room) this.freezer(q); }
+    this.walls.draw(st, wallBrands(st));
     this.fittings(st);
     this.garden(road, st, n, ep);
     this.g.putImageData(this.img!, 0, 0);
@@ -89,12 +83,12 @@ export class Room {
     if (s) this.stamp(s, p.x, p.y, p.d, id); else this.box(r.x0 + 0.1, 0, r.z0 + 0.1, r.x1 - 0.1, 0.9, r.z1 - 0.1, [204, 119, 68], id);
     if (dirt > 0.6) for (let i = 0; i < 9; i++) { const q = this.px(r.x0 + noise(id, i) * (r.x1 - r.x0), 0.02, r.z0 + noise(i, id) * (r.z1 - r.z0)); this.dot(q.x, q.y, q.d + 0.4, I('#8a7a4a'), id); }
   }
-  private dot(x: number, y: number, z: number, col: number, id = -1) { const X = Math.round(x), Y = Math.round(y); if (X < 0 || Y < 0 || X >= this.w || Y >= this.h) return; const i = Y * this.w + X; if (z < this.d[i]) return; this.d[i] = z; this.c[i] = col; if (id !== -1) this.id[i] = id; }
+  dot(x: number, y: number, z: number, col: number, id = -1) { const X = Math.round(x), Y = Math.round(y); if (X < 0 || Y < 0 || X >= this.w || Y >= this.h) return; const i = Y * this.w + X; if (z < this.d[i]) return; this.d[i] = z; this.c[i] = col; if (id !== -1) this.id[i] = id; }
   private shade(x0: number, z0: number, x1: number, z1: number, k: number) { this.quad([x0, 0.004, z0], [x1, 0.004, z0], [x1, 0.004, z1], [x0, 0.004, z1], (_u, _v, i) => dim(this.c[i], k), 0); }
 
   /** A flat patch between four corners. The painter gets how far across and along it is, 0 to 1; painting 0 leaves a hole. */
   quad(p: V, q: V, r: V, s: V, paint: number | ((u: number, v: number, at: number, x: number, y: number) => number), id = 0, push = 0) { this.tri(p, q, r, [0, 0], [1, 0], [1, 1], paint, id, push); this.tri(p, r, s, [0, 0], [1, 1], [0, 1], paint, id, push); }
-  private tri(p: V, q: V, r: V, tp: number[], tq: number[], tr: number[], paint: number | ((u: number, v: number, at: number, x: number, y: number) => number), id: number, push: number) {
+  tri(p: V, q: V, r: V, tp: number[], tq: number[], tr: number[], paint: number | ((u: number, v: number, at: number, x: number, y: number) => number), id: number, push: number) {
     const A = this.px(...p), B = this.px(...q), C = this.px(...r), ar = (B.x - A.x) * (C.y - A.y) - (C.x - A.x) * (B.y - A.y); if (Math.abs(ar) < 1e-6) return;
     const x0 = Math.max(0, Math.floor(Math.min(A.x, B.x, C.x))), x1 = Math.min(this.w - 1, Math.ceil(Math.max(A.x, B.x, C.x))), y0 = Math.max(0, Math.floor(Math.min(A.y, B.y, C.y))), y1 = Math.min(this.h - 1, Math.ceil(Math.max(A.y, B.y, C.y))), e = -1e-4;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -154,22 +148,6 @@ export class Room {
     }
   }
 
-  /** The freezer: insulated panels to the waist, a frame for the glass, a sign, snow underfoot and icicles. The glass itself, the curtain and the fans are drawn live. */
-  private freezer(w: ClimbWall) {
-    const f = wallFrame(w), id = -w.id - 2, D = f.pl.d - f.baseZ, W = w.width, T = ICE.wall, o = new V3(), at = (u: number, y: number, z: number): V => { wallLocalToWorld(f, u, y, z, o); return [o.x, o.y, o.z]; }, P = I('#eef6fb'), F = I('#3a4a5e'), H = 2.36, S = [I('#ffffff'), I('#e8f4fd'), I('#cfe6f6')], seen = this.fronts.get(w.id);
-    this.quad(at(T, 0.09, 0.02), at(W - T, 0.09, 0.02), at(W - T, 0.09, D - T), at(T, 0.09, D - T), (u, v, _i, x, y) => { const q = Math.sin(u * W * 2.2 + Math.sin(v * D * 1.7) * 1.6) + Math.sin(v * D * 2.6); return S[noise(x, y) > 0.93 ? 0 : q > 0.8 ? 0 : q < -0.9 ? 2 : 1]; }, id, 0.12);
-    const wall = (u0: number, u1: number, z0: number, z1: number, y0: number, y1: number, c: number) => this.block(at, u0, u1, z0, z1, y0, y1, c, id);
-    for (const u of [0, W - T]) { wall(u, u + T, 0.1, D, 0, 0.62, P); for (let z = 0.35; z < D; z += 1.4) wall(u + 0.03, u + T - 0.03, z - 0.04, z + 0.04, 0.62, H, F); wall(u + 0.03, u + T - 0.03, 0.1, D, H - 0.07, H, F); }
-    const d1 = T + ICE.door; wall(d1, W, D - T, D, 0, 0.62, P); for (let u = d1; u <= W; u += Math.max(0.9, (W - d1) / Math.max(1, Math.round((W - d1) / 1.35)))) wall(Math.min(u, W - 0.08), Math.min(u, W - 0.08) + 0.08, D - T, D, 0.62, H, F); wall(0, W, D - T, D, H - 0.07, H, F); wall(0, 0.08, D - T, D, 0, H, F);
-    // the sign over the door
-    if (seen) { const a = I('#0e4a78'), b = I('#d6f4ff'); this.quad(at(d1 + 0.5, H, D), at(-0.1, H, D), at(-0.1, H + 0.44, D), at(d1 + 0.5, H + 0.44, D), (u, v) => (u < 0.03 || u > 0.97 || v < 0.09 || v > 0.91 ? b : a), id, 0.05); const m = this.px(...at(d1 + 0.42, H + 0.32, D)), n = this.px(...at(0, H + 0.32, D)), k = (n.y - m.y) / (n.x - m.x || 1), left = Math.min(m.x, n.x); letters('FREEZER').forEach(([x, y]) => this.dot(left + 1 + x, (m.x < n.x ? m.y : n.y) + y + x * k, m.d + 0.3, b, id)); }
-    if (!seen) return;
-    // icicles along the top and wherever water has run, and two chillers up above
-    const ic = (u: number, s: number, h: number, z = 0) => { const p = wallPoint(f, u, s), q = this.px(p.x, p.y, p.z); for (let y = 0; y < h; y++) { const r = Math.floor(((h - y) / h) * 2.4); for (let x = -r; x <= r; x++) this.dot(q.x + x, q.y + y, q.d + 0.16 + z, x < 0 ? I('#ffffff') : x === r && r ? I('#7fc0e4') : I('#c4e8fa'), id); } };
-    for (let i = 0; i < W * 5; i++) ic(0.15 + noise(i, w.id) * (W - 0.3), f.length - 0.02, 7 + noise(i, 9) * 20); for (let i = 0; i < W * 3; i++) ic(0.2 + noise(i, 31) * (W - 0.4), 2.2 + noise(i, 32) * (f.length - 3), 5 + noise(i, 33) * 9);
-    const top = wallPoint(f, W / 2, f.length).y; for (const k of [0.3, 0.7]) { wall(W * k - 0.42, W * k + 0.42, -0.25, 0.3, top + 0.02, top + 0.74, I('#dbe6ee')); const c = this.px(...at(W * k, top + 0.38, 0.32)); this.disc(c.x, c.y, c.d + 0.1, 7.5, [58, 74, 94], id); this.disc(c.x, c.y, c.d + 0.11, 6, [96, 118, 142], id); }
-  }
-
   // ---------- the building: tall walls at the back, low ones in front so you can see in
   private shell(st: GameState, ep: ReturnType<typeof entrancePoints>) {
     const tile = I('#f3f5f2'), tile2 = I('#e4e9e8'), grout = I('#cdd6d6'), dado = I('#2f9e8f'), dado2 = I('#237a70'), skirt = I('#4a5568'), frame = I('#1f8a4c'), glass = I('#9fdcf5'), glint = I('#d6f3ff'), brick = I('#c4694a'), brick2 = I('#b35a3e'), mortar = I('#dcb9a0'), cap = I('#f7f1df');
@@ -209,79 +187,10 @@ export class Room {
     }
   }
 
-  // ---------- climbing walls
-  /** the adjustable board: a thin panel between steel plates, pushed over by a ram from each of two masts */
-  private arms(at: (u: number, y: number, z: number) => V, prof: { y: number; z: number }[], W: number, id: number, seen: boolean, base: number) {
-    const st = I('#5b6780'), hi = I('#9aa8c4'), dk = I('#2b3244'), hinge = prof[1], top = prof[prof.length - 1], t = 0.07, on = (k: number) => ({ y: hinge.y + (top.y - hinge.y) * k, z: hinge.z + (top.z - hinge.z) * k }), bar = (a: V, b: V, r: number, c: number) => { const p = this.px(...a), q = this.px(...b), n = Math.max(1, Math.ceil(Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)))); for (let i = 0; i <= n; i++) for (let k = -r; k <= r; k++) this.dot(p.x + ((q.x - p.x) * i) / n + k, p.y + ((q.y - p.y) * i) / n, p.d + ((q.d - p.d) * i) / n + 0.02, k === -r ? dim(c, 1.35) : k === r ? dim(c, 0.55) : c, id); };
-    if (!seen) { this.quad(at(0, hinge.y, hinge.z - t), at(W, hinge.y, hinge.z - t), at(W, top.y, top.z - t), at(0, top.y, top.z - t), (u, v, _i, x, y) => ((x + y * 2) & 3 && !(v > 0.97 || u < 0.03 || u > 0.97) ? 0 : mod(v * 5, 1) < 0.12 ? dk : dim(base, 0.6)), id); this.quad(at(0, 0, -0.03), at(W, 0, -0.03), at(W, hinge.y, -0.03), at(0, hinge.y, -0.03), dim(base, 0.55), id); }
-    for (const u of [0.34, W - 0.34]) { this.block(at, u - 0.06, u + 0.06, -0.42, -0.3, 0, 2, st, id); this.block(at, u - 0.09, u + 0.09, -0.44, 0.02, 0, 0.07, dk, id); const h = on(0.42); bar(at(u, 1.2, -0.34), at(u, (1.2 + h.y) / 2, (-0.34 + h.z - t) / 2), 2, dk); bar(at(u, (1.2 + h.y) / 2, (-0.34 + h.z - t) / 2), at(u, h.y, h.z - t), 1, hi); }
-    for (const u of [0, W]) for (let j = 0; j < prof.length - 1; j++) this.quad(at(u, prof[j].y, prof[j].z + 0.02), at(u, prof[j].y, prof[j].z - t), at(u, prof[j + 1].y, prof[j + 1].z - t), at(u, prof[j + 1].y, prof[j + 1].z + 0.02), st, id, 0.02); this.quad(at(0, top.y, top.z + 0.02), at(W, top.y, top.z + 0.02), at(W, top.y, top.z - t), at(0, top.y, top.z - t), hi, id, 0.02);
-  }
-  /** who's paying for this wall: their name on a board along the top */
-  private sponsor(w: ClimbWall, at: (u: number, y: number, z: number) => V, top: { y: number; z: number }, _len: number, id: number, seen: boolean) {
-    const b = this.brands.get(w.id); if (!b) return; const W = Math.min(w.width - 0.24, 9), u0 = (w.width - W) / 2, y0 = top.y + 0.06, y1 = y0 + 0.72, z = top.z - 0.03, bg = I(b.bg), fg = I(b.ink), post = I('#6f4a26'); for (let i = 0; i <= 2; i++) { const u = u0 + 0.15 + ((W - 0.3) * i) / 2; this.block(at, u - 0.035, u + 0.035, z - 0.12, z - 0.04, top.y - 0.2, y1 - 0.1, post, id); }
-    if (!seen) { this.quad(at(u0, y0, z), at(u0 + W, y0, z), at(u0 + W, y1, z), at(u0, y1, z), I('#c08a50'), id, 0.02); return; } this.quad(at(u0, y0, z), at(u0 + W, y0, z), at(u0 + W, y1, z), at(u0, y1, z), (_u, v) => (v < 0.06 || v > 0.94 ? dim(bg, 0.6) : bg), id, 0.04);
-    const p = this.px(...at(u0, (y0 + y1) / 2, z)), q = this.px(...at(u0 + W, (y0 + y1) / 2, z)), l = p.x < q.x ? p : q, r = p.x < q.x ? q : p, k = (r.y - l.y) / (r.x - l.x), names = [b.name, b.short], long = r.x - l.x - 8; const t = names.map(words).find((n) => n.w <= long) ?? words(b.short), n = Math.max(1, Math.floor(long / (t.w + 22))), gap = (r.x - l.x) / n;
-    for (let i = 0; i < n; i++) { const x0 = Math.round(l.x + gap * (i + 0.5) - t.w / 2); for (const [x, y] of t.at) { const X = x0 + x; if (X > l.x + 2 && X < r.x - 2) this.dot(X, Math.round(l.y + (X - l.x) * k) + y, l.d + ((r.d - l.d) * (X - l.x)) / (r.x - l.x) + 0.1, fg, id); } }
-  }
-  private brands = new Map<number, Brand>();
-  private climbing(w: ClimbWall) {
-    const f = wallFrame(w), def = f.def, id = -w.id - 2, fd = frontDir(w.rot), fa = turnA(this.turn, fd.x, fd.z), fb = turnB(this.turn, fd.x, fd.z), seen = fa + fb > 0, tips = !!def.tilts, base = tips && /^#(c8a57a|c9b08c|d9b98a|e3c79a)$/i.test(w.color) ? I('#aeb4c4') : ink(...vivid(hex(w.color), def.style === 'ice' ? 1 : 1.5)), D = f.pl.d - f.baseZ, Wd = w.width, o = new V3();
-    this.fronts.set(w.id, seen); const at = (u: number, y: number, z: number): V => { wallLocalToWorld(f, u, y, z, o); return [o.x, o.y, o.z]; };
-    // ---- what you land on
-    if (def.landing) {
-      const deck = 1.5, pool = def.landing === 'pool', bag = def.landing === 'bag', top = pool ? 0.5 : bag ? 1.05 : 0.6, wat = [I('#2fc4e8'), I('#58d8f4'), I('#1ea6d0')], foam = ['#ff6a3c', '#ffd23c', '#37b6ff', '#63d65a', '#ff5fa8'].map(I);
-      this.block(at, 0, Wd, 0, deck, 0, 0.34, I('#3f7fe0'), id); this.block(at, 0, Wd, deck, D, 0, top, pool ? I('#e9eef2') : bag ? I('#ff8a2a') : I('#3a5fc8'), id);
-      this.quad(at(0.25, top + 0.01, deck + 0.25), at(Wd - 0.25, top + 0.01, deck + 0.25), at(Wd - 0.25, top + 0.01, D - 0.25), at(0.25, top + 0.01, D - 0.25), (u, v) => { const x = u * Wd, z = v * D; return pool ? wat[noise(Math.floor(x * 5 + s4(z)), Math.floor(z * 9)) > 0.8 ? 1 : noise(Math.floor(x * 3), Math.floor(z * 6)) > 0.8 ? 2 : 0] : bag ? (mod(x, 2) < 0.08 || mod(z, 2) < 0.08 ? I('#c65f12') : I('#ff9d45')) : dim(foam[Math.floor(noise(Math.floor(x * 3.2), Math.floor(z * 3.2)) * 5)], 0.86 + noise(Math.floor(z * 3.2), Math.floor(x * 3.2) + 9) * 0.2); }, id, 0.01);
-    } else {
-      const mat = def.discipline === 'kids' ? '#38b558' : def.discipline === 'autobelay' ? '#5a6270' : def.discipline === 'training' ? '#3e4763' : def.discipline === 'boulder' ? '#2f6fe0' : '#7a4fc0', M = I(mat), M2 = dim(M, 0.9), seam = dim(M, 0.68), rim = dim(M, 1.22), H = Math.max(0.05, f.matH);
-      this.block(at, 0, Wd, Math.min(0, f.minZ), D, 0, H, M, id);
-      this.quad(at(0, H, Math.min(0, f.minZ)), at(Wd, H, Math.min(0, f.minZ)), at(Wd, H, D), at(0, H, D), (u, v) => { const x = u * Wd, z = v * (D - Math.min(0, f.minZ)); return x < 0.07 || x > Wd - 0.07 || z > D - Math.min(0, f.minZ) - 0.07 ? rim : mod(x, 2) < 0.06 || mod(z, 2) < 0.06 ? seam : (Math.floor(x / 2) + Math.floor(z / 2)) & 1 ? M : M2; }, id, 0.005);
-    }
-    // ---- the climbing face, plank by plank up its own slope
-    const N = new V3(), NW = new V3(), P = new V3(), us = Math.max(1, Math.round(Wd / (f.shape.relief ? 0.95 : Wd))), stops: number[] = [0]; let s = 0; for (const g of f.shape.profile) { const n = f.shape.relief ? Math.max(1, Math.round(g.len / 0.9)) : 1; for (let i = 1; i <= n; i++) stops.push(s + (g.len * i) / n); s += g.len; }
-    const pt = (u: number, q: number): V => { wallPoint(f, u, q, P); return [P.x, P.y, P.z]; }, back = f.minZ - 0.3, dith = !seen;
-    const ply = I('#d9a866'), beam = I('#9c6b38'), dark = I('#6f4a26'), ice = def.style === 'ice', wide = Wd / us;
-    if (seen) {
-      for (let j = 0; j < stops.length - 1; j++) for (let i = 0; i < us; i++) {
-        const u0 = i * wide, u1 = u0 + wide, s0 = stops[j], s1 = stops[j + 1]; surfaceNormalLocal(f.shape, (u0 + u1) / 2, (s0 + s1) / 2, N); wallDirToWorld(f, N, NW);
-        const na = turnA(this.turn, NW.x, NW.z), nb = turnB(this.turn, NW.x, NW.z), li = 0.66 + 0.42 * Math.max(0, na * 0.12 + NW.y * 0.8 + nb * 0.58), C = dim(base, Math.min(1.16, li)), line = dim(C, 0.82), nut = dim(C, 0.72);
-        this.quad(pt(u0, s0), pt(u1, s0), pt(u1, s1), pt(u0, s1), (a, b, _i, x, y) => {
-          const u = u0 + a * wide, q = s0 + b * (s1 - s0);
-          if (ice) return noise(Math.floor(u * 7), Math.floor(q * 3)) > 0.72 ? I('#ffffff') : noise(Math.floor(u * 9), Math.floor(q * 2) + 7) > 0.7 ? I('#a8dcf4') : I('#cdeefb');
-          if (tips && s0 > 0) return mod(q - s0, 1.2) < 0.035 || Math.abs(u - Wd / 2) < 0.02 ? line : mod(u, 0.2) < 0.034 && mod(q, 0.2) < 0.034 ? nut : C;
-          if (mod(u, 1.2) < 0.045 || mod(q, 1.2) < 0.04) return line; return mod(u, 0.4) < 0.05 && mod(q, 0.4) < 0.045 ? nut : def.game && noise(x, y) > 0.97 ? I('#ffffff') : C;
-        }, id);
-      }
-      // the crack down the middle of each line
-      if (def.style === 'crack') for (const r of w.routes) for (const h of r.holds) { const p = wallPoint(f, h.u, h.s), q = this.px(p.x, p.y, p.z); for (let k = -5; k < 5; k++) { this.dot(q.x, q.y + k, q.d + 0.1, I('#22262e'), id); this.dot(q.x + 1, q.y + k, q.d + 0.1, I('#22262e'), id); } }
-    }
-    // ---- its sides, top and back. From behind, every other pixel is left out so you can still see who's climbing
-    const prof = stops.map((q) => sampleProfile(f.shape.profile, q)), hole = (y: number, x: number, Y: number) => dith && y > 1 && ((x + Y * 2) & 3);
-    if (tips) this.arms(at, prof, Wd, id, seen, base); else for (const u of [0, Wd]) for (let j = 0; j < prof.length - 1; j++) { const a = prof[j], b = prof[j + 1]; this.quad(at(u, a.y, a.z), at(u, a.y, back), at(u, b.y, back), at(u, b.y, b.z), (t, v, _i, x, y) => { const h = a.y + (b.y - a.y) * v; return hole(h, x, y) ? 0 : t < 0.1 ? dim(base, 0.8) : t > 0.9 || mod(h, 1.2) < 0.09 ? dark : beam; }, id, -0.02); }
-    const last = prof[prof.length - 1]; if (!tips) for (let i = 0; i < us; i++) this.quad(pt(i * wide, f.length), pt((i + 1) * wide, f.length), at((i + 1) * wide, last.y, back), at(i * wide, last.y, back), (_u, v) => (v < 0.12 ? dim(base, 1.12) : v > 0.88 ? dark : ply), id);
-    this.sponsor(w, at, last, f.length, id, seen); if (tips && !seen) return;
-    if (!seen) {
-      this.quad(at(0, 0, back), at(Wd, 0, back), at(Wd, last.y, back), at(0, last.y, back), (u, v, _i, x, y) => { const h = v * last.y; return hole(h, x, y) ? 0 : mod(u * Wd, 1.2) < 0.1 || mod(h, 1.2) < 0.09 ? beam : ply; }, id);
-      if (last.z > 0.2) for (let j = 0; j < prof.length - 1; j++) this.quad(at(0, prof[j].y, prof[j].z), at(Wd, prof[j].y, prof[j].z), at(Wd, prof[j + 1].y, prof[j + 1].z), at(0, prof[j + 1].y, prof[j + 1].z), (_u, _v, _i, x, y) => ((x + y * 2 + 2) & 7 ? 0 : dim(base, 0.7)), id);
-      return;
-    }
-    // ---- what the ropes hang from, the clips on a lead line, then the holds: one colour for each route
-    if (def.discipline === 'toprope' || def.discipline === 'autobelay' || def.discipline === 'lead') for (const r of w.routes.filter((q, i) => w.routes.findIndex((o) => o.lane[0] === q.lane[0]) === i)) {
-      const u = (r.lane[0] + r.lane[1]) / 2, auto = def.discipline === 'autobelay', t = auto ? autoAnchor(f, u) : ropeAnchor(f, u), q = this.px(t.x, t.y, t.z), b = wallPoint(f, u, f.length - 0.1), e = this.px(b.x, b.y, b.z);
-      for (let k = 0; k <= 8; k++) for (const o of [0, 1]) this.dot(e.x + ((q.x - e.x) * k) / 8, e.y + ((q.y - e.y) * k) / 8 + o - 1, q.d + 0.05, o ? I('#3b4254') : I('#aab4c6'), id);
-      if (auto) { for (let y = -7; y <= 4; y++) for (let x = -4; x <= 4; x++) { const rim = y === -7 || y === 4 || Math.abs(x) === 4; this.dot(q.x + x, q.y + y - 3, q.d + 0.12, rim ? I('#2c1410') : y < -3 ? I('#ff8a5c') : x > 1 ? I('#c43a22') : I('#f2552f'), id); } this.disc(q.x, q.y - 4, q.d + 0.13, 1.6, [255, 236, 170], id); }
-      else this.disc(q.x, q.y - 1, q.d + 0.1, 2, [206, 214, 228], id);
-      if (def.discipline === 'lead') for (const sq of w.routes.filter((o) => o.lane[0] === r.lane[0]).map((o) => o.quickdraws).sort((a, c) => c.length - a.length)[0]) { const k = boltAt(f, u + 0.18, sq), a = this.px(k.eye.x, k.eye.y, k.eye.z), c = this.px(k.rope.x, k.rope.y, k.rope.z), m = Math.max(2, Math.round(c.y - a.y)), tape = I(['#ff8a2c', '#4ab4ff', '#ffd23c', '#a67cff'][stripNo(r) % 4]); for (let i = -1; i <= m; i++) { const x = a.x + ((c.x - a.x) * i) / m, end = i < 1 || i > m - 2; this.dot(x, a.y + i, a.d + 0.08, end ? I('#e8edf6') : tape, id); this.dot(x + 1, a.y + i, a.d + 0.075, end ? I('#6b7488') : dim(tape, 0.6), id); } }
-    }
-    for (const r of w.routes) {
-      const col = vivid(hex(HOLD_COLORS[r.color]?.hex ?? '#ffffff'), 1.75);
-      for (const h of r.holds) { const p = wallPoint(f, h.u, h.s), n = wallNormal(f, h.u, h.s), e = 0.06 + (ice ? iceBump(h.u, h.s) : 0), q = this.px(p.x + n.x * e, p.y + n.y * e, p.z + n.z * e); if (def.style === 'crack' && !h.foot) continue; this.disc(q.x, q.y, q.d + 0.12, h.volume ? 7 : h.foot ? 1.6 : Math.max(2.2, Math.min(4.2, 1.9 + h.size * 1.05)), col, id, h.shape === 'crimp' || h.shape === 'edge' ? 0.62 : h.shape === 'pinch' ? 1.35 : 0.9); }
-    }
-  }
-  private block(at: (u: number, y: number, z: number) => V, u0: number, u1: number, z0: number, z1: number, y0: number, y1: number, C: number, id: number) { const a = at(u0, 0, z0), b = at(u1, 0, z1); this.box(Math.min(a[0], b[0]), y0, Math.min(a[2], b[2]), Math.max(a[0], b[0]), y1, Math.max(a[2], b[2]), [C & 255, (C >> 8) & 255, (C >> 16) & 255], id); }
+  // ---------- pieces the climbing walls are made of (see walls.ts)
+  block(at: (u: number, y: number, z: number) => V, u0: number, u1: number, z0: number, z1: number, y0: number, y1: number, C: number, id: number) { const a = at(u0, 0, z0), b = at(u1, 0, z1); this.box(Math.min(a[0], b[0]), y0, Math.min(a[2], b[2]), Math.max(a[0], b[0]), y1, Math.max(a[2], b[2]), [C & 255, (C >> 8) & 255, (C >> 16) & 255], id); }
   /** a round hold: dark rim, a bright spot at the top left */
-  private disc(x: number, y: number, z: number, r: number, col: ArrayLike<number>, id: number, sq = 1) {
+  disc(x: number, y: number, z: number, r: number, col: ArrayLike<number>, id: number, sq = 1) {
     const C = ink(col[0], col[1], col[2]), dk = dim(C, 0.36), sh = dim(C, 0.76), hi = ink(col[0] + 90, col[1] + 90, col[2] + 90), R = r + 0.9, X = Math.round(x), Y = Math.round(y);
     for (let j = -Math.ceil(R); j <= Math.ceil(R); j++) for (let i = -Math.ceil(R); i <= Math.ceil(R); i++) { const e = Math.hypot(i, j / sq); if (e > R) continue; this.dot(X + i, Y + j, z, e > r ? dk : r > 2 && i < 0 && j < 0 && e < r * 0.72 && e > r * 0.2 ? hi : i + j > r * 0.75 ? sh : C, id); }
   }
@@ -306,13 +215,4 @@ export class Room {
     for (let j = 0; j < 30 * k; j++) for (let i = -3; i <= 3; i++) this.dot(x + i, y - j, z + 0.05, Math.abs(i) === 3 ? I('#3a2412') : i < 0 ? I('#a06a38') : I('#7d4f28'));
     for (const [i, j, r] of [[-11, 40, 12], [11, 42, 12], [0, 34, 13], [-6, 56, 12], [8, 58, 11], [0, 68, 10]]) this.leaf(x + i * k, y - j * k, z + 0.1 + j * 0.006, r * k, seed + i);
   }
-}
-const s4 = (z: number) => Math.sin(z * 4) * 0.6;
-const ALPHA: Record<string, string> = { F: '###|#..|##.|#..|#..', R: '##.|#.#|##.|#.#|#.#', E: '###|#..|##.|#..|###', Z: '###|..#|.#.|#..|###' };
-const letters = (s: string) => [...s].flatMap((c, n) => (ALPHA[c] ?? '').split('|').flatMap((r, y) => [...r].flatMap((q, x) => (q === '#' ? [[n * 4 + x, y] as [number, number]] : []))));
-/** a name as pixels, in the game's own pixel type */
-const said = new Map<string, { w: number; at: [number, number][] }>();
-function words(s: string) {
-  const ready = document.fonts?.check?.("15px 'Jersey 15'") ?? true, key = s + ready, had = said.get(key); if (had) return had; const c = document.createElement('canvas'); c.width = 320; c.height = 24; const g = c.getContext('2d')!; g.font = "15px 'Jersey 15', monospace"; g.textBaseline = 'middle'; g.fillText(s.toUpperCase(), 2, 12);
-  const d = g.getImageData(0, 0, 320, 24).data, at: [number, number][] = []; let w = 0; for (let y = 0; y < 24; y++) for (let x = 0; x < 320; x++) if (d[4 * (y * 320 + x) + 3] > 120) { at.push([x - 2, y - 12]); w = Math.max(w, x - 1); } const out = { w, at }; said.set(key, out); return out;
 }

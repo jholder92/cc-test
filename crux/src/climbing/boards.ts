@@ -6,7 +6,10 @@ import { profileLength } from './wallGeometry';
 import type { Hold } from './routes';
 import type { HoldShape, WallTypeDef } from '../content/walls';
 
-/** tone: index into BOARD_TONES */
+/** the colours board holds come in; on a spray wall, which of the route colours */
+export const BOARD_TONES = ['#e2b52c', '#24262a', '#e9e6dc', '#c59a63', '#d8d6cf', '#4d5b69'];
+export const SPRAY = [0, 1, 2, 3, 4, 5, 6, 9];
+/** tone: index into BOARD_TONES, or 10 and up into SPRAY */
 export interface BoardHold extends Hold { tone: number }
 
 /** campus rungs: distance up the board of rung i, and how many there are */

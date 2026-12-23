@@ -34,6 +34,8 @@ export class Live {
     x -= this.X; y -= this.Y; if (x < 0 || y < 0 || x >= this.W || y >= this.H) return; const i = y * this.W + x; if (z < this.d[i]) return; const R = this.R, X = x + this.X, Y = y + this.Y; if (X < 0 || Y < 0 || X >= R.w || Y >= R.h) return; const j = Y * R.w + X; if (z < R.d[j]) return;
     this.c[i] = blend(this.c[i] || R.c[j] || 0xff2e2016, col, k); this.dirty[(y >> 5) * this.tw + (x >> 5)] = 1;
   }
+  /** the same, but only over something that's been drawn this frame */
+  tint(x: number, y: number, z: number, col: number, k: number) { const X = x - this.X, Y = y - this.Y; if (X < 0 || Y < 0 || X >= this.W || Y >= this.H) return; const i = Y * this.W + X; if (this.c[i] && z >= this.d[i]) this.c[i] = blend(this.c[i], col, k); }
   put(s: Spr, x: number, y: number, z: number, flip = false) { x -= s.ax; y -= s.ay; for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) { const k = j * s.w + (flip ? s.w - 1 - i : i), q = s.c[k]; if (q) this.dot(x + i, y + j, z + s.d[k], q); } }
   /** a line in the room, `wide` pixels across, with a darker edge underneath */
   line(a: P, b: P, col: number, edge = 0, push = 0) {

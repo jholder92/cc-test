@@ -10,7 +10,8 @@ import { Contact } from '../engine/contact';
 // instances, coloured per route).
 import { Color3, DynamicTexture, PBRMaterial, Matrix, Mesh, MeshBuilder, Quaternion, Scene, StandardMaterial, TransformNode, Vector3, Vector4, VertexData, type ShadowGenerator } from '@babylonjs/core';
 import { V3, RNG, easeOutBack } from '../util/math';
-import { matCut, sharedMat, wallWorldRect } from '../sim/layout';
+import { wallWorldRect } from '../sim/layout';
+import { VOLUME_HUES, VOLUME_KINDS, cornerReturn, gameHolds, matSpan, placeVolumes } from '../climbing/wallExtras';
 import { HOLD_COLORS, HOLD_SHAPES, type HoldShape } from '../content/walls';
 import type { ClimbWall } from '../sim/types';
 import { leanOf, wallDirToWorld, wallFrame, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
@@ -27,20 +28,19 @@ import type { ClimbSession } from '../sim/agentTypes';
 import { matField, belayDevice, ropeAnchor } from './padding';
 import { boltAt } from '../climbing/anchors';
 import { buildHoldMesh, type Extra } from './holdMeshes';
-import { boardLayout, RUNGS, rungS } from '../climbing/boards';
+import { BOARD_TONES as TONES, SPRAY, boardLayout, RUNGS, rungS } from '../climbing/boards';
 import { computeNormals, flipWinding } from '../character/humanMesh';
 
 interface WallVis { root: TransformNode; key: string; pick: Mesh; lean?: number; shown?: number; tilt?: TiltBoard }
 
 const holdColorCache = HOLD_COLORS.map(c => Color3.FromHexString(c.hex).toLinearSpace());
-const volumeColors = ['#2f6fa8', '#e8e2d3', '#c98a4a', '#3a4049', '#2f7d74', '#d7b98c', '#c9553a'].map(c => Color3.FromHexString(c).toLinearSpace());
+const volumeColors = VOLUME_HUES.map(c => Color3.FromHexString(c).toLinearSpace());
 
 /** fixed board holds: yellow, black, white, bare wood, then the two LED-board resins; 10 and up are ordinary hold colours */
-const BOARD_TONES = ['#e2b52c', '#24262a', '#e9e6dc', '#c59a63', '#d8d6cf', '#4d5b69'].map((c) => Color3.FromHexString(c).toLinearSpace());
-const SPRAY = [0, 1, 2, 3, 4, 5, 6, 9];
+const BOARD_TONES = TONES.map((c) => Color3.FromHexString(c).toLinearSpace());
 const LEDS = { start: new Color3(0.1, 1.6, 0.35), hand: new Color3(0.12, 0.5, 2.6), foot: new Color3(1.9, 0.75, 0.1), top: new Color3(2.4, 0.12, 0.1) };
 
-const EXTRAS: Extra[] = ['bean', 'volume_wedge', 'volume_dome'], VOLUMES = ['volume', 'volume_wedge', 'volume_dome'] as const;
+const EXTRAS: Extra[] = ['bean', 'volume_wedge', 'volume_dome'];
 const disciplineOf = (f: WallFrame) => f.def.discipline;
 
 /** Chalk as it really gets on a wall: finger drags, palm dabs and speckle, not a cloud. */
@@ -332,20 +332,7 @@ export class WallRenderer {
     // ---------- corner returns: carry the plywood on to a wall standing at right angles
     for (const end of [0, W]) {
       const sg = end ? 1 : -1;
-      const here = wallPoint(f, end, 0.2), dir = wallPoint(f, end, 0.2, new V3()), inner = wallPoint(f, W / 2, 0.2);
-      dir.sub(inner); dir.y = 0; dir.normalize();
-      let best = 5.2, top = 0;
-      for (const o of this.all) {
-        if (o === w || ((o.rot ^ w.rot) & 1) === 0 || wallFrame(o).def.tilts) continue;
-        const g = wallFrame(o), n = wallNormal(g, o.width / 2, 0.2);
-        const p0 = wallPoint(g, 0, 0.2), den = n.x * dir.x + n.z * dir.z;
-        if (den > -0.5) continue;
-        const t = ((p0.x - here.x) * n.x + (p0.z - here.z) * n.z) / den;
-        const p1 = wallPoint(g, o.width, 0.2), hx = here.x + dir.x * t, hz = here.z + dir.z * t;
-        const along = ((hx - p0.x) * (p1.x - p0.x) + (hz - p0.z) * (p1.z - p0.z)) / (o.width * o.width);
-        if (t > 0.05 && t < best && along > -0.1 && along < 1.1) { best = t; top = g.height; }
-      }
-      if (!top) continue;
+      const ret = cornerReturn(w, f, this.all, end); if (!ret) continue; const { dir, far: best } = ret;
       const fp: number[] = [], fi: number[] = [], fuv: number[] = [];
       const rows = [...new Set([0, ...f.def.profile.map((_, i, a) => a.slice(0, i + 1).reduce((q, x) => q + x.len, 0))])];
       const at = (s: number, t: number) => { const q = wallPoint(f, end, s); return new V3(q.x + dir.x * t, q.y, q.z + dir.z * t); };
@@ -471,19 +458,8 @@ export class WallRenderer {
     if (f.def.landing) {
       const z = new DropZone(scene, this.mats, f, root, this.shadow, this.brandFor?.(w.id) ?? null); z.onHit = (k, x, y, q, n) => this.onHit?.(k, x, y, q, n); this.drops.set(w.id, z);
     } else if (matH > 0.1) {
-      // chamfer only the corners that stand clear of a neighbouring mat
-      const free = (u: number) => {
-        const q = wallLocalToWorld(f, u, 0, padFront - 0.5, new V3());
-        return !this.all.some((o) => { if (o === w) return false; const r = wallWorldRect(o); return q.x > r.x0 - 0.1 && q.x < r.x1 + 0.1 && q.z > r.z0 - 0.1 && q.z < r.z1 + 0.1; });
-      };
-      // two walls meeting in a corner: one lays the whole corner, the other stops at its edge
-      const span: [number, number] = [0, W];
-      for (const o of this.all) {
-        const r = o === w ? null : sharedMat(w, o), mine = r && matCut(w, r); if (!r || !mine) continue;
-        if (matCut(o, r) && w.id < o.id) continue;
-        if (mine[0] <= 0) span[0] = Math.max(span[0], mine[1]); else span[1] = Math.min(span[1], mine[0]);
-      }
-      if (span[1] - span[0] > 0.2) matField(f, root, this.mats, this.shadow, free(W + 0.4) && span[1] === W, free(-0.4) && span[0] === 0, span);
+      const m = matSpan(w, f, this.all);
+      if (m.span[1] - m.span[0] > 0.2) matField(f, root, this.mats, this.shadow, m.high, m.low, m.span);
     } else if (!f.def.autoBelay) {
       const rub = MeshBuilder.CreateBox('rub' + w.id, { width: W, height: 0.03, depth: padFront }, scene);
       const c = wallLocalToWorld(f, W / 2, 0.015, padFront / 2, new V3());
@@ -611,15 +587,7 @@ export class WallRenderer {
     this.share.clear(); this.loose.clear();
     for (const w of walls) {
       const f = wallFrame(w);
-      // Only the extra, decorative volumes can move. Keep every hand and
-      // foot point exactly aligned to the setting and the IK targets.
-      const extras=w.routes.some(r=>r.holds.some(h=>h.volume));
-      const occupied=extras?w.routes.flatMap(r=>r.holds.filter(h=>!h.volume).map(h=>({
-        u:h.u,s:h.s,r:h.size*(h.foot?0.064:0.134)
-      }))):[];
-      const folds=[0,f.length];
-      let height=0;
-      for (const seg of f.shape.profile)folds.push(height+=seg.len);
+      const volumes = placeVolumes(w, f);
       if (isSpecial(f.def)) continue;
       if (f.def.style !== 'free') {
         const was = new Map([...buckets].map(([s, b]) => [s, b.m.length]));
@@ -651,27 +619,8 @@ export class WallRenderer {
       for (const r of w.routes) {
         const col = holdColorCache[r.color % holdColorCache.length];
         for (const h of r.holds) {
-          if (h.volume && f.def.discipline !== 'boulder') continue; // the folded panels do this job on rope walls
-          let u=h.u,t=h.s, k=h.shape==='rung'?1:h.size;
-          if(h.volume){
-            let best=-Infinity,room=0;
-            for(let j=0;j<38;j++){
-              const dx=0.145*Math.sqrt(j)*Math.sin(j*2.4),dy=0.145*Math.sqrt(j)*Math.cos(j*2.4);
-              const x=h.u+dx,y=h.s+dy;
-              let gap=Math.min(x,w.width-x,y-f.matH);
-              if(f.shape.fold)gap=Math.min(gap,Math.abs(x-w.width/2));
-              for(const z of folds)gap=Math.min(gap,Math.abs(y-z));
-              for(const a of occupied){
-                if(Math.abs(x-a.u)>1.3 || Math.abs(y-a.s)>1.3)continue;
-                gap=Math.min(gap,Math.hypot(x-a.u,y-a.s)-a.r);
-              }
-              const score=Math.min(0.34*k,gap)-0.002*j;
-              if(score>best){best=score;u=x;t=y;room=gap;}
-            }
-            if(room<0.17)continue;
-            k=Math.min(k,room/0.34);
-            occupied.push({u,s:t,r:0.34*k});
-          }
+          const v = volumes.get(h); if (h.volume && !v) continue;
+          const u = v?.u ?? h.u, t = v?.s ?? h.s, k = v?.k ?? (h.shape === 'rung' ? 1 : h.size);
           wallPoint(f,u,t,p); wallNormal(f,u,t,n); wallUp(f,u,t,up);
           // rotate up around the normal by hold.rot
           const c = Math.cos(h.rot), s = Math.sin(h.rot);
@@ -683,45 +632,23 @@ export class WallRenderer {
           sc.set(k, k, k);
           tr.set(p.x, p.y, p.z);
           Matrix.ComposeToRef(sc, q, tr, mtx);
-          const kind = r.id * 5 + r.holds.indexOf(h), b = buckets.get(h.volume ? VOLUMES[kind % 3] : h.shape)!;
+          const b = buckets.get(v ? VOLUME_KINDS[v.kind] : h.shape)!;
           for (let i = 0; i < 16; i++) b.m.push(mtx.m[i]);
           if (h.shape === 'rung') b.c.push(0.75, 0.55, 0.35, 1);
-          else if (h.volume) {
-            const v = volumeColors[(kind * 3 + w.id) % volumeColors.length];
-            b.c.push(v.r,v.g,v.b,1);
-          }
+          else if (v) { const q = volumeColors[v.hue]; b.c.push(q.r, q.g, q.b, 1); }
           else b.c.push(col.r, col.g, col.b, 1);
         }
       }
     }
-    // The projector wall has holds of every colour to slap. Everywhere else, every hold on
-    // the wall belongs to a route, so a colour always means something.
-    const mixed = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'teal'].map((id) => holdColorCache[HOLD_COLORS.findIndex((c) => c.id === id)]);
     for (const w of walls) {
-      const f = wallFrame(w), disc = f.def.discipline;
-      if (!f.def.game || !w.routes.length) continue;
-      const boulder = disc === 'boulder' || disc === 'kids';
-      const rng = new RNG(w.id * 977 + 11);
-      const taken = w.routes.flatMap((r) => r.holds.map((h) => ({ u: h.u, s: h.s, r: h.volume ? 0.42 : h.foot ? 0.08 : 0.15 * h.size, chip: h.foot && !h.volume })));
-      const tries = Math.round(w.width * f.length * (boulder ? 9 : 7));
-      for (let k = 0; k < tries; k++) {
-        const u = rng.range(0.25, w.width - 0.25), t = rng.range(f.matH + 0.35, f.length - 0.3);
-        const macro = boulder && k < tries * 0.45;
-        const size = macro ? rng.range(1.15, 1.95) : rng.range(0.75, 1.3);
-        const rad = 0.17 * size + (macro ? 0.07 : 0.2);
-        if (taken.some((o) => Math.hypot(o.u - u, o.s - t) < o.r + (o.chip ? rad - (macro ? 0.04 : 0.1) : rad))) continue;
-        taken.push({ u, s: t, r: 0.17 * size, chip: false });
-        const shape = macro ? 'bean' as const : rng.pick(['jug', 'edge', 'pocket', 'sloper', 'pinch', 'crimp'] as HoldShape[]);
-        wallPoint(f, u, t, p); wallNormal(f, u, t, n); wallUp(f, u, t, up);
-        const right = V3.cross(up, n).normalize();
-        const a = rng.range(-0.9, 0.9), c = Math.cos(a), sn = Math.sin(a);
+      const f = wallFrame(w);
+      for (const g of gameHolds(w, f)) {
+        wallPoint(f, g.u, g.s, p); wallNormal(f, g.u, g.s, n); wallUp(f, g.u, g.s, up);
+        const right = V3.cross(up, n).normalize(), c = Math.cos(g.rot), sn = Math.sin(g.rot);
         Matrix.FromValuesToRef(right.x * c - up.x * sn, right.y * c - up.y * sn, right.z * c - up.z * sn, 0, up.x * c + right.x * sn, up.y * c + right.y * sn, up.z * c + right.z * sn, 0, n.x, n.y, n.z, 0, 0, 0, 0, 1, rot);
-        rot.decompose(undefined, q);
-        sc.set(size, size, size); tr.set(p.x, p.y, p.z);
-        Matrix.ComposeToRef(sc, q, tr, mtx);
-        const b = buckets.get(shape)!;
+        rot.decompose(undefined, q); sc.set(g.size, g.size, g.size); tr.set(p.x, p.y, p.z); Matrix.ComposeToRef(sc, q, tr, mtx);
+        const b = buckets.get(g.shape)!, col = holdColorCache[g.color];
         for (let i = 0; i < 16; i++) b.m.push(mtx.m[i]);
-        const col = rng.pick(mixed);
         b.c.push(col.r, col.g, col.b, 1);
       }
     }

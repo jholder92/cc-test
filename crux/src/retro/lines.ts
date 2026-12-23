@@ -25,7 +25,7 @@ class Strands extends RopeWork {
   protected end() { /* drawn when the frame is */ }
 }
 /** One line up a wall: where it hangs from, how it hangs when nobody is on it, and its gate. */
-interface Lane { strip: number; wall: number; kind: string; f: WallFrame; u: number; c: number; top: V3; idle: V3[][]; low: number; high: number }
+interface Lane { strip: number; wall: number; kind: string; f: WallFrame; u: number; c: number; top: V3; idle: V3[][]; low: number; high: number; n: number }
 
 export class Lines {
   private strands = new Strands(); private lanes: Lane[] = []; private busy = new Set<number>(); private t = 0; private wind = new Map<number, number>();
@@ -42,9 +42,9 @@ export class Lines {
           const loc = (p: V3) => { const n0 = wallNormal(f, u, 0.3), o = wallPoint(f, u, 0), l = Math.hypot(n0.x, n0.z) || 1; return ((p.x - o.x) * n0.x + (p.z - o.z) * n0.z) / l; }, face: [number, number][] = []; for (let s = 0; s <= f.length; s += 0.1) { const p = wallPoint(f, u, s); face.push([p.y, loc(p)]); }
           const a = loc(top), foot = f.matH + 0.03; for (let i = 0; i <= n; i++) { const y = top.y + (foot - top.y) * (i / n), stand = Math.max(...face.filter(([q]) => Math.abs(q - y) < 0.35).map(([, o]) => o), -9) + 0.05; out = Math.max(a, stand); const k = i / n; line.push(wallLocalToWorld(f, u + side * (0.03 + k * 0.1), y, out + k * 0.06)); }
           // the tail lies along the mat
-          line.push(wallLocalToWorld(f, u + side * 0.34, foot, out + 0.3)); line.push(wallLocalToWorld(f, u + side * 0.2, foot, out + 0.62)); idle.push(line);
+          for (let i = 1; i <= 16; i++) { const a = i * 0.52, r = 0.2 - i * 0.004; line.push(wallLocalToWorld(f, u + side * (0.13 + r * (1 - Math.cos(a)) * 0.9), foot + i * 0.002, out + 0.1 + r * Math.sin(a) + i * 0.012)); } idle.push(line);
         }
-        this.lanes.push({ strip, wall: w.id, kind, f, u, c: kind === 'autobelay' ? TAPE : ropeTint(r) ? RED : BLUE, top, idle, low: was?.low ?? GATE.up, high: was?.high ?? GATE.up }); void stripNo;
+        this.lanes.push({ strip, wall: w.id, kind, f, u, c: kind === 'autobelay' ? TAPE : ropeTint(r) ? RED : BLUE, top, idle, low: was?.low ?? GATE.up, high: was?.high ?? GATE.up, n: stripNo(r) });
       }
     }
   }
@@ -74,7 +74,7 @@ export class Lines {
   }
   /** the padded triangle at the foot of an auto belay, up or folded flat */
   private gate(L: Live, R: Room, l: Lane) {
-    const g = gateProfile({ low: l.low, high: l.high } as GatePose), h = GATE.half, at = (u: number, y: number, z: number) => { const p = wallLocalToWorld(l.f, l.u + u, y, z); return R.px(p.x, p.y, p.z); }, C1 = ink(255, 196, 40), C2 = ink(238, 170, 24), INK = ink(60, 40, 14);
+    const g = gateProfile({ low: l.low, high: l.high } as GatePose), h = GATE.half, at = (u: number, y: number, z: number) => { const p = wallLocalToWorld(l.f, l.u + u, y, z); return R.px(p.x, p.y, p.z); }, gold = l.n % 2, C1 = gold ? ink(255, 196, 40) : ink(255, 118, 58), C2 = gold ? ink(238, 170, 24) : ink(232, 90, 38), INK = ink(60, 40, 14);
     const tz = g.cz + Math.cos(l.high) * GATE.high, ty = Math.max(0.03, g.cy + Math.sin(l.high) * GATE.high), low = [at(-h, g.y0, GATE.z), at(h, g.y0, GATE.z), at(h * 0.62, g.cy, g.cz), at(-h * 0.62, g.cy, g.cz)], up = [at(-h * 0.62, g.cy, g.cz), at(h * 0.62, g.cy, g.cz), at(h * 0.22, ty, tz), at(-h * 0.22, ty, tz)];
     L.poly(low, C1, 0.05); L.poly(up, C2, 0.055); for (const q of [low, up]) for (let i = 0; i < 4; i++) L.line(q[i], q[(i + 1) % 4], INK, 0, 0.07);
     // a figure on a rope, the warning everybody knows
