@@ -37,7 +37,7 @@ export function boardLayout(def: WallTypeDef, width: number, seed: number): Boar
       if (kilter) {
         // big moulded grips on the grid, small ones staggered between
         const main = (i + j) % 2 === 0;
-        put(u, s, main ? rng.pick(['jug', 'pinch', 'sloper', 'jug', 'edge'] as HoldShape[]) : rng.pick(['edge', 'crimp', 'foot'] as HoldShape[]), main ? rng.range(0.6, 0.78) : rng.range(0.5, 0.7), rng.range(-0.5, 0.5), main ? 4 : 5);
+        put(u, s, main ? rng.pick(['jug', 'pinch', 'sloper', 'jug', 'edge'] as HoldShape[]) : rng.pick(['edge', 'crimp', 'foot'] as HoldShape[]), main ? rng.range(0.6, 0.78) : rng.range(0.5, 0.7), rng.range(-0.5, 0.5), main && (i * 7 + j * 5) % 3 ? 4 : 5);
       } else {
         if (rng.chance(0.14)) continue;
         const tone = rng.weighted([0, 1, 2, 3], [4, 3, 2.4, 1.4]);

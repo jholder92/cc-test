@@ -19,6 +19,7 @@ import type { MatLib } from '../engine/materials';
 import { dyed, gearMetal, mould, sculpted } from './models';
 import { beam } from './timber';
 import { dressTop } from './wallTops';
+import { tiltBoard, type TiltBoard } from './tiltBoard';
 import { CELLS, farFor, lighterCopies, withFar } from './thin';
 import { GATE, gatePose, onGate } from '../climbing/belayGate';
 import type { ClimbSession } from '../sim/agentTypes';
@@ -28,13 +29,13 @@ import { buildHoldMesh, type Extra } from './holdMeshes';
 import { boardLayout, RUNGS, rungS } from '../climbing/boards';
 import { computeNormals, flipWinding } from '../character/humanMesh';
 
-interface WallVis { root: TransformNode; key: string; pick: Mesh; lean?: number; shown?: number; bend?: { m: Mesh; p: Float32Array; n: Float32Array; P: Float32Array; N: Float32Array }[] }
+interface WallVis { root: TransformNode; key: string; pick: Mesh; lean?: number; shown?: number; tilt?: TiltBoard }
 
 const holdColorCache = HOLD_COLORS.map(c => Color3.FromHexString(c.hex).toLinearSpace());
 const volumeColors = ['#2f6fa8', '#e8e2d3', '#c98a4a', '#3a4049', '#2f7d74', '#d7b98c', '#c9553a'].map(c => Color3.FromHexString(c).toLinearSpace());
 
 /** fixed board holds: yellow, black, white, bare wood, then the two LED-board resins; 10 and up are ordinary hold colours */
-const BOARD_TONES = ['#e2b52c', '#24262a', '#e9e6dc', '#c59a63', '#e8e3d2', '#d4593a'].map((c) => Color3.FromHexString(c).toLinearSpace());
+const BOARD_TONES = ['#e2b52c', '#24262a', '#e9e6dc', '#c59a63', '#d8d6cf', '#4d5b69'].map((c) => Color3.FromHexString(c).toLinearSpace());
 const SPRAY = [0, 1, 2, 3, 4, 5, 6, 9];
 const LEDS = { start: new Color3(0.1, 1.6, 0.35), hand: new Color3(0.12, 0.5, 2.6), foot: new Color3(1.9, 0.75, 0.1), top: new Color3(2.4, 0.12, 0.1) };
 
@@ -176,26 +177,13 @@ export class WallRenderer {
     if (done) { this.holdsDirty = true; this.sync(this.all); }
   }
 
-  /** A board on its motor. The panel, its sides and the frame behind are bent over from the shape they were built in, and the holds go with them. */
+  /** A board on its rams: it swings about its hinge, and the holds go with it. */
   private tilt() {
     for (const w of this.all) {
       const v = this.vis.get(w.id); if (!v || v.lean === undefined || this.rising.has(w.id)) continue;
       const to = leanOf(w); if (Math.abs(to - v.shown!) < 1e-3) continue;
-      v.shown = to; const f = wallFrame(w), D = Math.PI / 180, a0 = v.lean * D, a1 = to * D, hinge = f.shape.profile[0].len, back = Math.min(f.minZ - 0.25, -f.baseZ + 0.02), O = wallLocalToWorld(f, 0, 0, 0), Z = wallDirToWorld(f, new V3(0, 0, 1)), X = wallDirToWorld(f, new V3(1, 0, 0));
-      v.bend ??= (v.root.getChildMeshes(true).filter((m) => m instanceof Mesh && m.getTotalVertices() && m.position.lengthSquared() < 1e-9 && m.rotation.lengthSquared() < 1e-9) as Mesh[]).map((m) => {
-        const p = new Float32Array(m.getVerticesData('position')!), n = new Float32Array(m.getVerticesData('normal')!); const P = p.slice(), N = n.slice(); m.setVerticesData('position', P, true); m.setVerticesData('normal', N, true); return { m, p, n, P, N };
-      });
-      const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1), cd = Math.cos(a1 - a0), sd = Math.sin(a1 - a0);
-      for (const { m, p, n, P, N } of v.bend) {
-        let moved = false;
-        for (let i = 0; i < p.length; i += 3) {
-          const dx = p[i] - O.x, dz = p[i + 2] - O.z, y = p[i + 1] - hinge, z = dx * Z.x + dz * Z.z; if (y <= 0.002) continue;
-          const s = y / c0, z0 = s * s0, k = (z - back) / (z0 - back), nz = z > z0 - 0.03 ? s * s1 + (z - z0) : back + k * (s * s1 - back), q = nz - z;
-          P[i] = p[i] + Z.x * q; P[i + 2] = p[i + 2] + Z.z * q; P[i + 1] = hinge + s * c1; moved = true;
-          if (z > z0 - 0.03) { const a = n[i] * Z.x + n[i + 2] * Z.z, b = n[i + 1], x = n[i] * X.x + n[i + 2] * X.z, A = a * cd + b * sd, B = b * cd - a * sd; N[i] = X.x * x + Z.x * A; N[i + 1] = B; N[i + 2] = X.z * x + Z.z * A; }
-        }
-        if (moved) { m.updateVerticesData('position', P); m.updateVerticesData('normal', N); m.refreshBoundingInfo(); }
-      }
+      v.shown = to; v.tilt?.lean(to);
+      const f = wallFrame(w), D = Math.PI / 180, hinge = f.shape.profile[0].len, Z = wallDirToWorld(f, new V3(0, 0, 1)), X = wallDirToWorld(f, new V3(1, 0, 0));
       // the holds are shared by every wall, so turn just this wall's share of them about the hinge
       const H = wallLocalToWorld(f, 0, hinge, 0), r = Quaternion.RotationAxis(new Vector3(X.x, X.y, X.z), 0), R = new Matrix(), M = new Matrix(), I = new Matrix();
       for (const { shape, from, count, base, lean } of this.share.get(w.id) ?? []) {
@@ -219,6 +207,12 @@ export class WallRenderer {
     const scene = this.scene;
     const root = new TransformNode('wall' + w.id, scene);
     const W = w.width, L = f.length;
+    if (f.def.tilts) {
+      const tilt = tiltBoard(scene, f, w, root, this.shadow); tilt.lean(leanOf(w)); this.pads(w, f, root);
+      const worn = new TransformNode('wear', scene); worn.parent = root; this.grime(w, f, worn, false); tilt.swing.computeWorldMatrix(true); worn.setParent(tilt.swing);
+      const by = this.brandFor?.(w.id); if (by) { const s = new TransformNode('banner', scene); s.parent = root; sponsorBoard(scene, this.mats, f, by, s, this.shadow); s.setParent(tilt.swing); }
+      return { root, key, pick: tilt.panel, tilt };
+    }
     // ---------- panel surface ----------
     const segU = Math.max(2, Math.round(W / 0.25));
     const sBreaks: number[] = [];
@@ -341,7 +335,7 @@ export class WallRenderer {
       dir.sub(inner); dir.y = 0; dir.normalize();
       let best = 5.2, top = 0;
       for (const o of this.all) {
-        if (o === w || ((o.rot ^ w.rot) & 1) === 0) continue;
+        if (o === w || ((o.rot ^ w.rot) & 1) === 0 || wallFrame(o).def.tilts) continue;
         const g = wallFrame(o), n = wallNormal(g, o.width / 2, 0.2);
         const p0 = wallPoint(g, 0, 0.2), den = n.x * dir.x + n.z * dir.z;
         if (den > -0.5) continue;
@@ -392,35 +386,8 @@ export class WallRenderer {
 
     const by = this.brandFor?.(w.id); if (by) sponsorBoard(scene, this.mats, f, by, root, this.shadow);
     // ---------- floor padding ----------
-    const matH = f.matH;
-    const padFront = f.pl.d - f.baseZ;
-    if (f.def.landing) {
-      const z = new DropZone(scene, this.mats, f, root, this.shadow, this.brandFor?.(w.id) ?? null); z.onHit = (k, x, y, q, n) => this.onHit?.(k, x, y, q, n); this.drops.set(w.id, z);
-    } else if (matH > 0.1) {
-      // chamfer only the corners that stand clear of a neighbouring mat
-      const free = (u: number) => {
-        const q = wallLocalToWorld(f, u, 0, padFront - 0.5, new V3());
-        return !this.all.some((o) => { if (o === w) return false; const r = wallWorldRect(o); return q.x > r.x0 - 0.1 && q.x < r.x1 + 0.1 && q.z > r.z0 - 0.1 && q.z < r.z1 + 0.1; });
-      };
-      // two walls meeting in a corner: one lays the whole corner, the other stops at its edge
-      const span: [number, number] = [0, W];
-      for (const o of this.all) {
-        const r = o === w ? null : sharedMat(w, o), mine = r && matCut(w, r); if (!r || !mine) continue;
-        if (matCut(o, r) && w.id < o.id) continue;
-        if (mine[0] <= 0) span[0] = Math.max(span[0], mine[1]); else span[1] = Math.min(span[1], mine[0]);
-      }
-      if (span[1] - span[0] > 0.2) matField(f, root, this.mats, this.shadow, free(W + 0.4) && span[1] === W, free(-0.4) && span[0] === 0, span);
-    } else if (!f.def.autoBelay) {
-      const rub = MeshBuilder.CreateBox('rub' + w.id, { width: W, height: 0.03, depth: padFront }, scene);
-      const c = wallLocalToWorld(f, W / 2, 0.015, padFront / 2, new V3());
-      rub.position.set(c.x, c.y, c.z);
-      rub.rotation.y = [0, -Math.PI / 2, Math.PI, Math.PI / 2][w.rot & 3];
-      rub.material = this.mats.get(f.def.autoBelay ? 'floor_concrete' : 'mat');
-      const uv=rub.getVerticesData('uv')!;
-      for(let i=0;i<uv.length;i+=2){uv[i]*=W/4.8;uv[i+1]*=padFront/4.8;}
-      rub.setVerticesData('uv',uv);
-      rub.receiveShadows = true; rub.parent = root; rub.isPickable = false;
-    }
+    this.pads(w, f, root);
+    const matH = f.matH, padFront = f.pl.d - f.baseZ;
     if (f.def.discipline === 'toprope' || f.def.discipline === 'lead') {
       const r = new RNG(w.id * 7 + 1);
       for (let k = 0; k < Math.max(1, Math.round(W / 5)); k++) {
@@ -490,10 +457,50 @@ export class WallRenderer {
     panel.metadata = { kind: 'wall', id: w.id };
     sides.isPickable = true;
     sides.metadata = { kind: 'wall', id: w.id };
+    this.grime(w, f, root);
+    return { root, key, pick: panel };
+  }
+
+  /** what goes on the floor in front */
+  private pads(w: ClimbWall, f: WallFrame, root: TransformNode) {
+    const scene = this.scene, W = w.width;
+    const matH = f.matH;
+    const padFront = f.pl.d - f.baseZ;
+    if (f.def.landing) {
+      const z = new DropZone(scene, this.mats, f, root, this.shadow, this.brandFor?.(w.id) ?? null); z.onHit = (k, x, y, q, n) => this.onHit?.(k, x, y, q, n); this.drops.set(w.id, z);
+    } else if (matH > 0.1) {
+      // chamfer only the corners that stand clear of a neighbouring mat
+      const free = (u: number) => {
+        const q = wallLocalToWorld(f, u, 0, padFront - 0.5, new V3());
+        return !this.all.some((o) => { if (o === w) return false; const r = wallWorldRect(o); return q.x > r.x0 - 0.1 && q.x < r.x1 + 0.1 && q.z > r.z0 - 0.1 && q.z < r.z1 + 0.1; });
+      };
+      // two walls meeting in a corner: one lays the whole corner, the other stops at its edge
+      const span: [number, number] = [0, W];
+      for (const o of this.all) {
+        const r = o === w ? null : sharedMat(w, o), mine = r && matCut(w, r); if (!r || !mine) continue;
+        if (matCut(o, r) && w.id < o.id) continue;
+        if (mine[0] <= 0) span[0] = Math.max(span[0], mine[1]); else span[1] = Math.min(span[1], mine[0]);
+      }
+      if (span[1] - span[0] > 0.2) matField(f, root, this.mats, this.shadow, free(W + 0.4) && span[1] === W, free(-0.4) && span[0] === 0, span);
+    } else if (!f.def.autoBelay) {
+      const rub = MeshBuilder.CreateBox('rub' + w.id, { width: W, height: 0.03, depth: padFront }, scene);
+      const c = wallLocalToWorld(f, W / 2, 0.015, padFront / 2, new V3());
+      rub.position.set(c.x, c.y, c.z);
+      rub.rotation.y = [0, -Math.PI / 2, Math.PI, Math.PI / 2][w.rot & 3];
+      rub.material = this.mats.get(f.def.autoBelay ? 'floor_concrete' : 'mat');
+      const uv=rub.getVerticesData('uv')!;
+      for(let i=0;i<uv.length;i+=2){uv[i]*=W/4.8;uv[i+1]*=padFront/4.8;}
+      rub.setVerticesData('uv',uv);
+      rub.receiveShadows = true; rub.parent = root; rub.isPickable = false;
+    }
+  }
+  /** shade under every hold, and chalk above some */
+  private grime(w: ClimbWall, f: WallFrame, root: TransformNode, low = true) {
+    const W = w.width, L = f.length;
     const dust=new Contact(), marks={pos:[] as number[],idx:[] as number[],uv:[] as number[],nor:[] as number[]};
     let count=0;
     for (const h of f.def.style === 'board' || f.def.style === 'spray' ? boardLayout(f.def, W, w.id) : isSpecial(f.def) ? [] : w.routes.flatMap((r) => r.holds)) {
-      if(h.volume || h.shape==='rung')continue;
+      if(h.volume || h.shape==='rung' || (!low && h.s < f.shape.profile[0].len))continue;
       const n=wallNormal(f,h.u,h.s),up=wallUp(f,h.u,h.s), right=V3.cross(up,n).normalize();
       const p=wallPoint(f,h.u,h.s).addScaled(n,0.004);
       const size=h.size*(h.shape==='foot'?0.069:0.152);
@@ -504,7 +511,6 @@ export class WallRenderer {
     }
     if(count)dust.build(root);
     if(marks.idx.length){ const m=new Mesh('chalk marks',this.scene),v=new VertexData(); v.positions=marks.pos; v.indices=marks.idx; v.uvs=marks.uv; v.normals=marks.nor; v.applyToMesh(m); m.material=chalkMarks(this.scene); m.isPickable=false; m.receiveShadows=true; m.parent=root; }
-    return { root, key, pick: panel };
   }
 
   /** a hand's worth of chalk on the panel above a hold, one of four, turned a little each time */

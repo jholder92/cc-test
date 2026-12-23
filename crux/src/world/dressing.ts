@@ -1,3 +1,4 @@
+import { WALL_BY_ID } from '../content/walls';
 // Draws what lives on and against the outer walls: kit on the floor, lamps, ducting,
 // framed prints, a painted mural, clocks and signs, and pendants under the trusses.
 // Wall-hung things are grouped by wall so they leave with it when it's cut away.
@@ -57,6 +58,7 @@ export class Dressing {
     // ---------- studwork on the backs of climbing walls that stand in the open
     const studs = new Joinery(), rects = st.walls.map((w) => wallWorldRect(w)), v3 = new V3();
     for (const w of st.walls) {
+      if (WALL_BY_ID[w.type].tilts) continue; // that one shows its own steelwork
       const f = wallFrame(w), back = Math.min(f.minZ + Math.min(0, f.shape.fold) - 0.25, -f.baseZ + 0.02);
       const P = (u: number, y: number, d: number): [number, number, number] => { const p = wallLocalToWorld(f, u, y, back - d, v3); return [p.x, p.y, p.z]; };
       const m = P(w.width / 2, 1, 0.6);
