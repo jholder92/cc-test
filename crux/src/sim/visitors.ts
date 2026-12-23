@@ -3,7 +3,7 @@
 // They're ordinary agents with their own short lives, so they walk in, stand about and leave.
 import type { Agent } from './agentTypes';
 import type { Sim, AgentAI, Gen } from './sim';
-import type { EventRT } from './events';
+import { sightline, type EventRT } from './events';
 import type { GameState } from './types';
 import { DAY_CLOSE } from './types';
 import { makePerson } from './create';
@@ -157,7 +157,10 @@ function startDocumentary(sim: Sim) {
 /** A famous guest brings the cameras with them, some of the time. */
 export function filmGuest(sim: Sim, e: EventRT) {
   const v = e.venue; if (!v || !sim.rng.chance(0.75)) return;
-  const spot = near(sim, v.x + v.nx * 1.6 + v.nz * 3, v.z + v.nz * 1.6 - v.nx * 3, 3) ?? near(sim, v.x + v.nx * 1.6 - v.nz * 3, v.z + v.nz * 1.6 + v.nx * 3, 3); if (!spot) return;
+  // off to one side, with a clear shot of the stage
+  const sees = sightline(sim); let spot: { x: number; z: number } | null = null;
+  for (const [a, out] of [[3, 1.6], [-3, 1.6], [2.3, 2.6], [-2.3, 2.6], [1.8, 1.8], [-1.8, 1.8], [0, 4]]) { const q = near(sim, v.x + v.nx * out + v.nz * a, v.z + v.nz * out - v.nx * a, 1.2); if (q && sees(q.x, q.z, v.x, v.z)) { spot = q; break; } }
+  if (!spot) return;
   const s: Shoot = { x: spot.x, z: spot.z, fx: v.x, fz: v.z, fy: 1.5, star: e.guest, over: false, talk: false };
   const follow = function* (): Gen { while (!e.done && e.gen && e.phase !== 'open' && sim.byId.has(e.guest)) yield; s.over = true; };
   bring(sim, 'regular', 'camera', (a) => crewLife(sim, a, s, 'camera', follow)); bring(sim, 'regular', 'boom', (a) => crewLife(sim, a, s, 'boom'));

@@ -413,7 +413,7 @@ export function eventCost(sim: Sim, type: string) {
   const d = EVENT_BY_ID[type], by = d.guest ? GUESTS[d.guest].sponsor : type === 'drop_night' ? 'tamebull' : undefined;
   return Math.round(d.cost * (by && sponsoredBy(sim.st, by) ? 0.5 : 1));
 }
-export function bookEvent(sim: Sim, type: string, daysAhead: number, hour: number): Result {
+export function bookEvent(sim: Sim, type: string, daysAhead: number, hour: number, wallId?: number): Result {
   const def = EVENT_BY_ID[type];
   const req = eventRequirements(sim, type);
   if (!req.ok) return fail('Missing: ' + req.missing.join(', '));
@@ -422,7 +422,7 @@ export function bookEvent(sim: Sim, type: string, daysAhead: number, hour: numbe
   if (st.events.some((e) => e.day === day && e.status === 'booked')) return fail('Another event is booked that day');
   const cost = eventCost(sim, type); if (!sim.canAfford(cost)) return fail('Not enough money');
   sim.expense('Events', cost);
-  st.events.push({ id: st.nextId++, type, day, hour, status: 'booked' });
+  st.events.push({ id: st.nextId++, type, day, hour, status: 'booked', wallId });
   return { ok: true };
 }
 

@@ -13,7 +13,8 @@ import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { EVENT_BY_ID, GUESTS, type EventDef, type GuestDef } from '../content/progression';
 import { makePerson } from './create';
-import { entrancePoints, isOwned, spotWorld } from './layout';
+import { entrancePoints, isOwned, objWorldRect, spotWorld } from './layout';
+import { solidsOf } from '../climbing/elbowRoom';
 import { wallBase, wallFrame, wallPoint } from '../climbing/wallFrame';
 import { routeFreshness, routeU, stripOf, type Route } from '../climbing/routes';
 import { activeMembers } from './progress';
@@ -43,6 +44,8 @@ export interface EventRT {
   revenue: number; attendance: number;
   gen: Gen | null; done: boolean;
   seats: { x: number; z: number }[];
+  /** floor walked round while the stage is up, with what it cost to cross before */
+  kept?: { version: number; cells: [number, number][] };
 }
 
 export function stepEvent(sim: Sim, e: EventRT, _dt: number) {
@@ -53,32 +56,36 @@ export function stepEvent(sim: Sim, e: EventRT, _dt: number) {
 }
 
 // ------------------------------------------------------------------ venue
-function pickVenue(sim: Sim, def: EventDef, guest?: GuestDef): Venue | null {
-  const score = (w: ClimbWall) => {
-    const d = WALL_BY_ID[w.type], disc = d.discipline;
-    let s = w.width * 0.2 + d.appeal;
-    if (def.format === 'speed') s += d.speed ? 70 : disc === 'autobelay' ? 50 : 0;
-    else if (def.id.startsWith('lead')) s += disc === 'lead' ? 50 : 0;
-    else if (def.id.startsWith('bloc')) s += disc === 'boulder' ? 50 : 0;
-    else if (guest?.style === 'power' || guest?.style === 'fun') s += disc === 'boulder' ? 50 : disc === 'training' ? 5 : 0;
-    else if (guest) s += (disc === 'lead' ? 40 : disc === 'toprope' ? 25 : disc === 'autobelay' ? 18 : 0) + wallFrame(w).height * 0.6;
-    if (def.id.startsWith('drop')) s += d.landing ? 200 : 0;
-    else if (d.landing) s -= 40; // nobody can stand in front of a swimming pool
-    if (d.comp) s += 8;
-    return s;
+/** Furniture nobody can see over. */
+const TALL = new Set(['lockers', 'shower', 'toilet', 'vending', 'bookshelf', 'tree', 'shop_shelf', 'shop_harness', 'shop_clothes', 'pizza_counter', 'fingerboard', 'recovery', 'sauna', 'softplay', 'old_boulder', 'slide', 'rope_store', 'reef', 'arcade', 'spa_change', 'taproom']);
+/** Could somebody standing at one place see somebody standing at the other? Not through a climbing wall, a room wall or a bank of lockers. */
+export function sightline(sim: Sim) {
+  const st = sim.st, solid = solidsOf(st, -1, (x, z) => isOwned(st, x, z)), tall = st.objects.filter((o) => TALL.has(o.type)).map((o) => objWorldRect(o, OBJ_BY_ID[o.type]));
+  return (ax: number, az: number, bx: number, bz: number) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.12));
+    for (let i = 1; i < n; i++) {
+      const x = ax + ((bx - ax) * i) / n, z = az + ((bz - az) * i) / n;
+      if (solid(x, 1.5, z) || tall.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1)) return false;
+    }
+    return true;
   };
-  const w = sim.st.walls.filter((q) => q.routes.length && sim.wallOpen(q)).sort((a, b) => score(b) - score(a))[0];
-  if (!w) return null;
-  const f = wallFrame(w);
-  const p = wallBase(f, w.width / 2, new V3(), f.pl.d - f.baseZ + 0.9), q = wallBase(f, w.width / 2, new V3(), 0);
-  const l = Math.hypot(p.x - q.x, p.z - q.z) || 1;
-  return { wallId: w.id, x: p.x, z: p.z, nx: (p.x - q.x) / l, nz: (p.z - q.z) / l, w: w.width };
+}
+type Sees = ReturnType<typeof sightline>;
+
+/** Lights, speakers and flags either side of the stage, pulled in where something is in the way. */
+export function stageKit(sim: Sim, v: Venue) {
+  const half = v.w / 2 + 0.7, clear = (x: number, z: number) => sim.nav.walkableW(x, z) && sim.nav.heightAt(x, z) < 0.1 && isOwned(sim.st, x, z) && elbowRoom(sim, x, z, 0.4);
+  const fit = (a: number, out: number) => {
+    for (let k = 0; k < 14; k++) { const b = a * 0.93 ** k, x = v.x + v.nz * b + v.nx * out, z = v.z - v.nx * b + v.nz * out; if (Math.abs(b) > 1.2 && clear(x, z)) return { x, z }; }
+    return null;
+  };
+  return [-1, 1].map((s) => ({ s, light: fit(s * half, 0.1), speaker: fit(s * (half - 0.75), 0.25), flag: fit(s * (half + 0.9), 1.1) }));
 }
 
-/** Standing room: arcs of the floor around the stage point, nearest first. */
-function crowdSeats(sim: Sim, v: Venue, n: number) {
-  const out: { x: number; z: number }[] = [];
-  const yaw = Math.atan2(v.nx, v.nz);
+/** Standing room with a clear view: arcs of the floor around the stage point, nearest first. */
+export function standingRoom(sim: Sim, v: Venue, n: number, sees: Sees = sightline(sim)) {
+  const out: { x: number; z: number }[] = [], yaw = Math.atan2(v.nx, v.nz);
+  const kit = stageKit(sim, v).flatMap((k) => [k.light, k.speaker, k.flag]).filter((q) => q !== null);
   for (let row = 0; row < 11 && out.length < n; row++) {
     const r = 2.5 + row * 0.85, m = Math.floor((r * 2.5) / 0.78);
     for (let i = 0; i < m && out.length < n; i++) {
@@ -86,10 +93,63 @@ function crowdSeats(sim: Sim, v: Venue, n: number) {
       const x = v.x + Math.sin(a) * r, z = v.z + Math.cos(a) * r;
       if (!isOwned(sim.st, x, z) || !sim.nav.walkableW(x, z) || sim.nav.heightAt(x, z) > 0.1 || !elbowRoom(sim, x, z, 0.55)) continue;
       if (!sim.nav.walkableW(x + 0.3, z) || !sim.nav.walkableW(x - 0.3, z)) continue;
-      out.push({ x: x + sim.rng.range(-0.1, 0.1), z: z + sim.rng.range(-0.1, 0.1) });
+      if (kit.some((q) => Math.hypot(q.x - x, q.z - z) < 0.6) || !sees(x, z, v.x, v.z)) continue;
+      // people shuffle about, so half a pace either way has to be fine too
+      const c = Math.cos(a) * 0.45, d = Math.sin(a) * 0.45; if (!sees(x + c, z - d, v.x, v.z) || !sees(x - c, z + d, v.x, v.z)) continue;
+      out.push({ x, z });
     }
   }
   return out;
+}
+
+/** People walk round the stage and its lights rather than through them. */
+export function keepStageClear(sim: Sim, e: EventRT) {
+  const v = e.venue, nav = sim.nav; if (!v || e.format === 'party') return;
+  e.kept = { version: nav.version, cells: [] };
+  for (const [q, r] of [[{ x: v.x + v.nx * 0.3, z: v.z + v.nz * 0.3 }, 1.1], ...stageKit(sim, v).flatMap((k) => [k.light, k.speaker, k.flag]).filter((k) => k !== null).map((k) => [k, 0.45])] as [{ x: number; z: number }, number][])
+    for (let z = Math.floor((q.z - r) * 2); z <= (q.z + r) * 2; z++) for (let x = Math.floor((q.x - r) * 2); x <= (q.x + r) * 2; x++)
+      if (nav.inside(x, z) && Math.hypot(x / 2 + 0.25 - q.x, z / 2 + 0.25 - q.z) < r + 0.1) { const i = z * nav.w + x; e.kept.cells.push([i, nav.cost[i]]); nav.cost[i] = Math.max(nav.cost[i], 4); }
+}
+
+const CROWD_MAX = 58;
+export interface VenueChoice { wall: ClimbWall; venue: Venue; room: number; score: number; /** the right kind of climbing for it */ fits: boolean }
+/** Every wall an event could use, best first: the right kind of climbing for whoever is coming, and floor in front for people to watch from. */
+export function venueChoices(sim: Sim, type: string): VenueChoice[] {
+  const def = EVENT_BY_ID[type], guest = def.guest ? GUESTS[def.guest] : undefined, sees = sightline(sim), want = Math.min(CROWD_MAX, def.attendance);
+  const suits = (w: ClimbWall) => {
+    const d = WALL_BY_ID[w.type], disc = d.discipline;
+    let s = w.width * 0.2 + d.appeal;
+    if (def.format === 'speed') s += d.speed ? 140 : disc === 'autobelay' ? 100 : 0;
+    else if (def.id.startsWith('lead')) s += disc === 'lead' ? 100 : 0;
+    else if (def.id.startsWith('bloc')) s += disc === 'boulder' ? 100 : 0;
+    else if (guest?.style === 'power' || guest?.style === 'fun') s += disc === 'boulder' ? 50 : disc === 'training' ? 5 : 0;
+    else if (guest) s += (disc === 'lead' ? 40 : disc === 'toprope' ? 25 : disc === 'autobelay' ? 18 : 0) + wallFrame(w).height * 0.6;
+    if (def.id.startsWith('drop')) s += d.landing ? 200 : 0;
+    else if (d.landing) s -= 40; // nobody can stand in front of a swimming pool
+    if (d.room || disc === 'kids') s -= 60;
+    if (d.comp) s += 8;
+    return s;
+  };
+  const fits = (w: ClimbWall) => {
+    const d = WALL_BY_ID[w.type], disc = d.discipline;
+    if (def.format === 'speed') return !!d.speed || disc === 'autobelay';
+    if (def.id.startsWith('drop')) return !!d.landing;
+    if (d.landing || d.room || disc === 'kids') return false;
+    return def.id.startsWith('lead') ? disc === 'lead' : def.id.startsWith('bloc') ? disc === 'boulder' : guest?.style === 'power' || guest?.style === 'fun' ? disc === 'boulder' || disc === 'training' : true;
+  };
+  return sim.st.walls.filter((q) => q.routes.length && sim.wallOpen(q)).map((w) => {
+    const f = wallFrame(w), base = suits(w); let best: VenueChoice | null = null;
+    // usually the middle of the wall, or towards one end if that's where the floor is
+    for (const k of w.width > 5 ? [0.5, 0.35, 0.65, 0.22, 0.78] : [0.5]) {
+      const u = w.width * k, p = wallBase(f, u, new V3(), f.pl.d - f.baseZ + 0.9), q = wallBase(f, u, new V3(), 0), l = Math.hypot(p.x - q.x, p.z - q.z) || 1;
+      const venue: Venue = { wallId: w.id, x: p.x, z: p.z, nx: (p.x - q.x) / l, nz: (p.z - q.z) / l, w: 2 * Math.min(u, w.width - u) };
+      const ok = isOwned(sim.st, p.x, p.z) && sim.nav.walkableW(p.x, p.z) && elbowRoom(sim, p.x, p.z, 0.5), room = ok ? standingRoom(sim, venue, want, sees).length : 0;
+      const score = base + 70 * Math.min(1, room / want) - (room < 12 ? 60 : 0) - Math.abs(k - 0.5) * 12;
+      if (!best || score > best.score) best = { wall: w, venue, room, score, fits: fits(w) };
+      if (k === 0.5 && room >= want) break;
+    }
+    return best!;
+  }).sort((a, b) => b.score - a.score);
 }
 
 // ------------------------------------------------------------------ launch
@@ -100,22 +160,29 @@ export function launchEvent(sim: Sim, id: number) {
   ev.status = 'running';
   const guest = def.guest ? GUESTS[def.guest] : undefined;
   const startMin = Math.max(st.minute, ev.hour * 60);
+  const choices = venueChoices(sim, ev.type), pick = choices.find((c) => c.wall.id === ev.wallId) ?? choices[0];
   const e: EventRT = {
     bookingId: id, type: ev.type, name: def.name, format: def.format ?? 'party', startMin, endMin: startMin + def.duration, competitors: [], spectators: [], scores: new Map(),
-    phase: 'doors', label: 'Doors open', until: startMin, venue: pickVenue(sim, def, guest), guest: -1, guestId: def.guest, finalists: [], podium: [], star: -1, now: '',
+    phase: 'doors', label: 'Doors open', until: startMin, venue: pick?.venue ?? null, guest: -1, guestId: def.guest, finalists: [], podium: [], star: -1, now: '',
     cheerUntil: 0, laughUntil: 0, confetti: 0, photo: -1, revenue: 0, attendance: 0, gen: null, done: false, seats: [],
   };
   const att = Math.round(def.attendance * clamp(0.45 + st.reputation * 0.15, 0.3, 1.2) * sim.rng.range(0.85, 1.1));
   // the people we can see; the rest are in the queue, on the stream or at the bar
   const room = Math.max(8, 172 - sim.agents.length);
-  const visible = Math.min(room, e.format === 'party' ? Math.min(40, att) : Math.min(58, att));
+  let visible = Math.min(room, e.format === 'party' ? Math.min(40, att) : Math.min(CROWD_MAX, att));
   e.attendance = att;
   e.revenue = att * def.ticket + (ev.type === 'corporate' ? 2800 : 0);
   sim.income('Events', e.revenue);
-  if (e.venue) e.seats = crowdSeats(sim, e.venue, visible);
+  let tight = '';
+  if (e.venue && e.format !== 'party') {
+    e.seats = standingRoom(sim, e.venue, visible).map((q) => ({ x: q.x + sim.rng.range(-0.1, 0.1), z: q.z + sim.rng.range(-0.1, 0.1) }));
+    // nobody is let in to stand behind a wall: if the floor is full, the rest watch on the big screen at the pub
+    if (e.seats.length < visible * 0.65) tight = ` There’s only room for ${e.seats.length} to watch at the ${WALL_BY_ID[pick.wall.type].name}, so a bit more clear floor in front of it would help next time.`;
+    visible = Math.max(Math.min(8, visible), Math.min(visible, e.seats.length));
+  }
   e.gen = e.format === 'guest' ? guestNight(sim, e, guest!, visible) : e.format === 'comp' ? competition(sim, e, def, visible) : e.format === 'speed' ? speedNight(sim, e, visible) : party(sim, e, visible);
-  sim.events.push(e);
-  sim.notify('good', `${def.name} is about to start`, `${att} people have tickets. Doors are open!`, e.venue ? { x: e.venue.x, z: e.venue.z } : undefined);
+  sim.events.push(e); keepStageClear(sim, e);
+  sim.notify('good', `${def.name} is about to start`, `${att} people have tickets. Doors are open!${tight}`, e.venue ? { x: e.venue.x, z: e.venue.z } : undefined);
   void (ev as EventBooking);
 }
 
@@ -326,7 +393,12 @@ const CROWD = new Set(['doors', 'welcome', 'talk', 'demo', 'qualifying', 'final'
 function* watch(sim: Sim, a: Agent, e: EventRT, i: number, over: () => boolean): G {
   const ai = a.ai as AgentAI;
   const v = e.venue;
-  const seat = i % 3 === 0 ? sim.findSpot('spectate', a, ['sit']) : null;
+  const sees = v ? sightline(sim) : null;
+  // seats count only if they're close, facing the right way and nothing is in between
+  const seat = i % 3 === 0 && v && sees ? sim.findSpot('spectate', a, ['sit'], (o, k) => {
+    const w = spotWorld(o, k), dx = v.x - w.x, dz = v.z - w.z, d = Math.hypot(dx, dz);
+    return d > 1.5 && d < 13 && dx * Math.sin(w.yaw) + dz * Math.cos(w.yaw) > d * 0.35 && -(dx * v.nx + dz * v.nz) > d * 0.3 && sees(w.x, w.z, v.x, v.z);
+  }) : null;
   if (seat) {
     const key = sim.spotKey(seat.o, seat.i);
     if (sim.reserve(key, a.id)) {
@@ -339,14 +411,18 @@ function* watch(sim: Sim, a: Agent, e: EventRT, i: number, over: () => boolean):
     }
   }
   // a room wall may have gone up next to somebody's place since the doors opened
-  const own = e.seats[i % e.seats.length], fine = (q: { x: number; z: number }) => elbowRoom(sim, q.x, q.z, 0.55);
-  const s = own ? (fine(own) ? own : e.seats.find((q) => fine(q) && roomAt(sim, a, q.x, q.z, 0.6)) ?? own) : v ? { x: v.x + v.nx * 4 + sim.rng.range(-3, 3), z: v.z + v.nz * 4 + sim.rng.range(-3, 3) } : { x: a.x, z: a.z };
-  const go = () => walkTo(sim, a, s.x, s.z, 45);
+  const own = e.seats[i % e.seats.length], fine = (q: { x: number; z: number }) => elbowRoom(sim, q.x, q.z, 0.55) && (!v || !sees || sees(q.x, q.z, v.x, v.z));
+  const s = i < e.seats.length && fine(own) ? own : e.seats.find((q) => fine(q) && roomAt(sim, a, q.x, q.z, 0.6));
+  if (!s) { yield* mingle(sim, a, ai.visit!); return; } // full up: they have a wander and try again
+  // (a long way round can take more than one go, and somewhere they can't get to is no use at all)
+  const there = () => Math.hypot(a.x - s.x, a.z - s.z) < 0.6;
+  const go = function* (): G { for (let k = 0; k < 2 && !there() && !over(); k++) yield* walkTo(sim, a, s.x, s.z, 45); };
   yield* go();
+  if (!there()) { if (!over()) yield* mingle(sim, a, ai.visit!); return; }
   const offs = sim.rng.range(0, 0.7), talker = a.id % 3;
   (ai as any).interruptible = true;
   while (!over() && !ai.leaving) {
-    if (ai.resumed) { ai.resumed = false; (ai as any).interruptible = false; yield* go(); (ai as any).interruptible = true; }
+    if (ai.resumed) { ai.resumed = false; (ai as any).interruptible = false; yield* go(); if (!there()) return; (ai as any).interruptible = true; }
     if (v) faceTo(a, v.x - v.nx, v.z - v.nz);
     const t = sim.time;
     const busy = e.phase === 'doors' || e.phase === 'photos' || (e.phase === 'qualifying' && !e.now);
@@ -491,7 +567,7 @@ const timeToQualify = (sim: Sim, e: EventRT) => e.phase === 'qualifying' && e.fo
 function* competitorLife(sim: Sim, a: Agent, e: EventRT): Gen {
   const ai = a.ai as AgentAI, p = ai.person!, v = ai.visit!;
   const ep = entrancePoints(sim.st);
-  const idx = 60 + e.competitors.length;
+  const idx = e.competitors.length;
   yield* walkTo(sim, a, ep.inside.x, ep.inside.z, 60, 1);
   a.shoes = 'climb';
   ai.task = 'Warming up';
@@ -556,7 +632,7 @@ function* competitorLife(sim: Sim, a: Agent, e: EventRT): Gen {
     }
     ai.task = 'Watching the others';
     yield; // never spin if the watch ends straight away
-    yield* watch(sim, a, e, idx % 7 + 1, () => e.done || !!(ai as any).race || ((ai as any).finalRun && !(ai as any).finalRun.done) || (e.phase === 'podium' && e.podium.some((q) => q.id === a.id)) || timeToQualify(sim, e));
+    yield* watch(sim, a, e, Math.max(0, e.seats.length - 1 - idx), () => e.done || !!(ai as any).race || ((ai as any).finalRun && !(ai as any).finalRun.done) || (e.phase === 'podium' && e.podium.some((q) => q.id === a.id)) || timeToQualify(sim, e));
   }
   yield* leave(sim, a, p, v);
 }
@@ -567,6 +643,7 @@ export function finishEvent(sim: Sim, e: EventRT) {
   e.done = true;
   const st = sim.st;
   sim.events = sim.events.filter((x) => x !== e);
+  if (e.kept && e.kept.version === sim.nav.version) for (const [i, c] of e.kept.cells.reverse()) sim.nav.cost[i] = c;
   const ev = st.events.find((x) => x.id === e.bookingId);
   if (!ev || ev.status !== 'running') return;
   const def = EVENT_BY_ID[e.type];

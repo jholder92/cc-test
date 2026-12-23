@@ -9,6 +9,7 @@ import { howToGet } from '../../content/growth';
 import { BANDS, bandOf } from '../../climbing/grades';
 import { routeFreshness } from '../../climbing/routes';
 import { applicants } from '../../sim/create';
+import { venueChoices } from '../../sim/events';
 import { activeMembers } from '../../sim/progress';
 import { marketPotential } from '../../sim/behaviours';
 import { settingCost, wallLanes } from '../../sim/setting';
@@ -208,7 +209,10 @@ export function ProgrammePanel({ ctx }: { ctx: Ctx }) {
   const [day, setDay] = useState(0);
   const [hour, setHour] = useState(18);
   const [evType, setEvType] = useState(EVENT_TYPES[0].id);
-  const [ahead, setAhead] = useState(3);
+  const [ahead, setAhead] = useState(3), [where, setWhere] = useState(-1);
+  // which walls suit it, and how many people could stand and watch at each
+  const places = useMemo(() => { if (tab !== 'events') return []; const all = venueChoices(sim, evType), good = all.filter((c) => c.fits); return good.length ? good : all; }, [tab, evType, sim.layoutVersion]);
+  const at = places.find((c) => c.wall.id === where) ?? places[0], same = (c: typeof places[0]) => places.filter((q) => q.wall.type === c.wall.type && q.wall.width === c.wall.width).length;
   const hours = Array.from({ length: 14 }, (_, i) => 8 + i);
   const instructors = st.staff.filter((s) => s.role === 'instructor' || s.role === 'coach').length;
   return <>
@@ -257,8 +261,14 @@ export function ProgrammePanel({ ctx }: { ctx: Ctx }) {
         <select value={ahead} onChange={(e) => setAhead(+e.target.value)}>{[1, 2, 3, 5, 7, 14].map((d) => <option key={d} value={d}>{d} day{d > 1 ? 's' : ''}</option>)}</select>
         <span className="muted">at</span>
         <select value={hour} onChange={(e) => setHour(+e.target.value)}>{[10, 12, 14, 17, 18, 19].map((h) => <option key={h} value={h}>{h}:00</option>)}</select>
+        {EVENT_BY_ID[evType].format && places.length > 0 && <>
+          <span className="muted">by the</span>
+          <select value={at?.wall.id} onChange={(e) => setWhere(+e.target.value)}>{places.map((c) => <option key={c.wall.id} value={c.wall.id}>{WALL_BY_ID[c.wall.type].name}, {c.wall.width} m{same(c) > 1 ? ` (no. ${places.filter((q) => q.wall.type === c.wall.type && q.wall.width === c.wall.width && q.wall.id <= c.wall.id).length})` : ''}: room for {c.room}</option>)}</select>
+          <button className="btn small" title="Look at this spot" onClick={() => at && ctx.view.cam.focus(at.venue.x, at.venue.z)}>Show me</button>
+        </>}
         <span className="spacer" />
-        <button className="btn primary small" onClick={() => res(ctx, A.bookEvent(sim, evType, ahead, hour), 'Event booked')}>Book</button>
+        <button className="btn primary small" onClick={() => res(ctx, A.bookEvent(sim, evType, ahead, hour, places.some((c) => c.wall.id === where) ? where : undefined), 'Event booked')}>Book</button>
+        {at && at.room < Math.min(40, EVENT_BY_ID[evType].attendance * 0.65) && <span className="dim" style={{ fontSize: 11.5, width: '100%' }}>Only {at.room} people can stand where they’d see the stage here. Clear some floor in front of the wall and more will fit.</span>}
       </div>
       <h4>Calendar</h4>
       {st.events.slice().reverse().slice(0, 12).map((e) => <div key={e.id} className="row card">

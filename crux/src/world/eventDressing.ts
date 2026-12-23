@@ -5,7 +5,7 @@ import { EVENT_BY_ID, GUESTS } from '../content/progression';
 import { drawLogo } from './logos';
 import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type ShadowGenerator } from '@babylonjs/core';
 import type { MatLib } from '../engine/materials';
-import type { EventRT } from '../sim/events';
+import { stageKit, type EventRT } from '../sim/events';
 import type { Sim } from '../sim/sim';
 import { wallFrame } from '../climbing/wallFrame';
 import { isOwned } from '../sim/layout';
@@ -53,14 +53,15 @@ export class EventDressing {
     // stage axes: r along the wall, n out into the room
     const r = { x: v.nz, z: -v.nx }, yaw = Math.atan2(v.nx, v.nz);
     const at = (a: number, out: number) => ({ x: v.x + r.x * a + v.nx * out, z: v.z + r.z * a + v.nz * out });
-    const fit = (a: number, out: number) => { let q = at(a, out); for (let i = 0; i < 12 && !(isOwned(sim.st, q.x, q.z) && isOwned(sim.st, q.x + 0.4 * Math.sign(q.x - v.x), q.z + 0.4 * Math.sign(q.z - v.z))); i++) { a *= 0.92; q = at(a, out); } return { ...q, a }; };
-    const half = v.w / 2 + 0.7;
+    const kit = stageKit(sim, v);
+    
     const beams: Beam[] = [], stands: TransformNode[] = [], tips: Vector3[] = [];
 
     // ---------- lighting stands
     const H = 3.7;
-    for (const s of [-1, 1]) {
-      const q = fit(s * half, 0.1), g = new TransformNode('stand', sc); g.parent = root; g.position.set(q.x, 0, q.z); stands.push(g);
+    for (const { s, light: q, speaker: sp } of kit) {
+      if (!q) continue;
+      const g = new TransformNode('stand', sc); g.parent = root; g.position.set(q.x, 0, q.z); stands.push(g);
       const pole = MeshBuilder.CreateCylinder('pole', { height: H, diameter: 0.055, tessellation: 10 }, sc); pole.position.y = H / 2; this.paint(pole, 'steel', g);
       for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + 0.5, l = MeshBuilder.CreateCylinder('leg', { height: 0.95, diameter: 0.035, tessellation: 8 }, sc); l.position.set(Math.sin(a) * 0.29, 0.36, Math.cos(a) * 0.29); l.rotation.set(Math.cos(a) * -0.72, 0, Math.sin(a) * 0.72); this.paint(l, 'steel', g); }
       const bar = MeshBuilder.CreateBox('tee', { width: 1.1, height: 0.05, depth: 0.05 }, sc); bar.position.y = H - 0.05; bar.rotation.y = yaw; this.paint(bar, 'steel', g);
@@ -80,7 +81,8 @@ export class EventDressing {
       }
       tips.push(new Vector3(q.x, H, q.z));
       // speaker on a pole just inside the lights
-      const sp = fit(s * (half - 0.75), 0.25), t = new TransformNode('pa', sc); t.parent = root; t.position.set(sp.x, 0, sp.z); t.rotation.y = yaw; stands.push(t);
+      if (!sp || Math.hypot(sp.x - q.x, sp.z - q.z) < 0.5) continue; // no room for both
+      const t = new TransformNode('pa', sc); t.parent = root; t.position.set(sp.x, 0, sp.z); t.rotation.y = yaw; stands.push(t);
       const sub = MeshBuilder.CreateBox('sub', { width: 0.55, height: 0.62, depth: 0.5 }, sc); sub.position.y = 0.31; this.paint(sub, 'webbing', t);
       const topBox = MeshBuilder.CreateBox('top', { width: 0.42, height: 0.72, depth: 0.38 }, sc); topBox.position.y = 1.55; this.paint(topBox, 'webbing', t);
       const st = MeshBuilder.CreateCylinder('st', { height: 0.6, diameter: 0.05 }, sc); st.position.y = 0.92; this.paint(st, 'steel', t);
@@ -90,8 +92,9 @@ export class EventDressing {
     // ---------- feather flags with the event name
     const tex = this.flagTexture(e.name, e.format, sponsorOf(e.type)); own.push(tex);
     const fm = new PBRMaterial('flag', sc); fm.albedoTexture = tex; fm.roughness = 0.85; fm.metallic = 0; fm.backFaceCulling = false; own.push(fm);
-    for (const s of [-1, 1]) {
-      const q = fit(s * (half + 0.9), 1.1), g = new TransformNode('flag', sc); g.parent = root; g.position.set(q.x, 0, q.z); g.rotation.y = yaw; stands.push(g);
+    for (const { s, flag: q } of kit) {
+      if (!q) continue;
+      const g = new TransformNode('flag', sc); g.parent = root; g.position.set(q.x, 0, q.z); g.rotation.y = yaw; stands.push(g);
       const N = 16, p: number[] = [], uv: number[] = [], ix: number[] = [];
       for (let i = 0; i <= N; i++) { const y = i / N, wd = 0.78 * (y < 0.8 ? 0.86 + y * 0.17 : Math.sqrt(Math.max(0, 1 - ((y - 0.8) / 0.2) ** 2))), z = 0.05 * Math.sin(y * 7); p.push(0, 0.35 + y * 2.85, z, s * wd, 0.35 + y * 2.85, z + 0.05 * Math.sin(y * 9 + 1)); uv.push(s > 0 ? 0 : 1, y, s > 0 ? wd / 0.78 : 1 - wd / 0.78, y); if (i) { const k = i * 2; ix.push(k - 2, k, k - 1, k - 1, k, k + 1); } }
       const m = new Mesh('feather', sc), d = new VertexData(); d.positions = p; d.uvs = uv; d.indices = ix; const nn: number[] = []; VertexData.ComputeNormals(p, ix, nn); d.normals = nn; d.applyToMesh(m);
@@ -102,9 +105,11 @@ export class EventDressing {
 
     // ---------- bunting: over the stage, and back up to the wall
     const w0 = wall ? at(-v.w / 2, -((wallFrame(wall).pl.d - wallFrame(wall).baseZ) + 0.7)) : at(-3, -3), w1 = wall ? at(v.w / 2, -((wallFrame(wall).pl.d - wallFrame(wall).baseZ) + 0.7)) : at(3, -3), wy = Math.min(h - 0.2, 5.2);
-    this.bunting(root, tips[0], tips[1], 0.75, own);
-    this.bunting(root, tips[0], new Vector3(w0.x, wy, w0.z), 0.4, own);
-    this.bunting(root, tips[1], new Vector3(w1.x, wy, w1.z), 0.4, own);
+    if (tips.length === 2) {
+      this.bunting(root, tips[0], tips[1], 0.75, own);
+      this.bunting(root, tips[0], new Vector3(w0.x, wy, w0.z), 0.4, own);
+      this.bunting(root, tips[1], new Vector3(w1.x, wy, w1.z), 0.4, own);
+    }
 
     // ---------- podium
     const podium = new TransformNode('podium', sc); podium.parent = root; podium.setEnabled(false);

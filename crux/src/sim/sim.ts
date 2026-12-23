@@ -14,7 +14,7 @@ import { keepBack } from './pace';
 import { makePerson } from './create';
 import { PUT_DOWN, type Gold, type Pigeon, type Pop } from './play';
 import { newVisit, startDay, endDay, minuteTick, type Arrival } from './daily';
-import { stepEvent } from './events';
+import { keepStageClear, stepEvent } from './events';
 import type { Route } from '../climbing/routes';
 import type { Huddle } from './social';
 import type { EventRT } from './events';
@@ -183,6 +183,7 @@ export class Sim {
       }
     }
     for (const id of [...this.desks.keys()]) if (!this.st.objects.some((o) => o.id === id)) this.desks.delete(id);
+    for (const e of this.events) keepStageClear(this, e);
     this.layoutVersion++;
     for (const l of this.listeners) l.layout?.();
   }
@@ -294,15 +295,14 @@ export class Sim {
   spotKey(o: PlacedObject, i: number) { return `o${o.id}:${i}`; }
 
   /** Nearest free use-spot providing `tag`. */
-  findSpot(tag: string, from: { x: number; z: number }, kinds: string[] = ['stand', 'sit', 'lie'], filter?: (o: PlacedObject) => boolean) {
+  findSpot(tag: string, from: { x: number; z: number }, kinds: string[] = ['stand', 'sit', 'lie'], filter?: (o: PlacedObject, i: number) => boolean) {
     let best: { o: PlacedObject; i: number; d: number } | null = null;
     for (const o of objectsProviding(this.st, tag)) {
-      if (filter && !filter(o)) continue;
       const def = OBJ_BY_ID[o.type];
       for (let i = 0; i < def.spots.length; i++) {
         if (!kinds.includes(def.spots[i].kind)) continue;
         const r = this.reservations.get(this.spotKey(o, i));
-        if ((r !== undefined && this.byId.has(r)) || this.spoken(this.spotKey(o, i))) continue;
+        if ((r !== undefined && this.byId.has(r)) || this.spoken(this.spotKey(o, i)) || (filter && !filter(o, i))) continue;
         const w = spotWorld(o, i);
         const d = Math.hypot(w.x - from.x, w.z - from.z) + o.dirt * 4 + (1 - o.condition) * 3;
         if (!best || d < best.d) best = { o, i, d };
