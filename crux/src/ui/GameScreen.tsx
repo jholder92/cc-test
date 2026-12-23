@@ -302,8 +302,9 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
       const o = originFor(g.x, g.z, w, d, t.rot);
       view.ghost = { kind: t.isWall ? 'wall' : 'object', type: t.type, x: o.x, z: o.z, rot: t.rot, width: t.width, moveId: t.id };
       const c = t.isWall ? canPlaceWall(st, t.type, o.x, o.z, t.rot, t.width!, t.id) : canPlaceObject(st, t.type, o.x, o.z, t.rot, t.id);
-      setArmed(c.ok);
-      showTip(sx, sy, c.ok ? (t.isWall ? `Move wall · ${money(Math.round(A.wallCost(t.type, t.width!) * 0.25))}` : 'Move (free)') : c.reason ?? 'Blocked', !c.ok);
+      const it = t.isWall ? sim.wall(t.id) : st.objects.find((q) => q.id === t.id), cost = it ? A.moveCost(sim, it) : 0, poor = cost > 0 && !sim.canAfford(cost);
+      setArmed(c.ok && !poor);
+      showTip(sx, sy, c.ok ? `Move here · ${cost ? money(cost) : 'free'}${poor ? ' (not enough money)' : ''}` : c.reason ?? 'Blocked', !c.ok || poor);
     } else if (t.kind === 'zone') {
       const cx = Math.floor(g.x), cz = Math.floor(g.z);
       const s = dragRef.current ?? { x: cx, z: cz };

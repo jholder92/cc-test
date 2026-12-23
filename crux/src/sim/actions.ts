@@ -42,7 +42,7 @@ export function buildObject(sim: Sim, type: string, x: number, z: number, rot: n
   const c = canPlaceObject(sim.st, type, x, z, rot); if (!c.ok) return c;
   if (!sim.canAfford(def.cost)) return fail('Not enough money');
   sim.expense('Construction', def.cost);
-  sim.st.objects.push({ ...newObject(sim.st, type, x, z, rot), bought: sim.st.day });
+  sim.st.objects.push({ ...newObject(sim.st, type, x, z, rot), bought: sim.st.day, placedAt: clockOf(sim.st) });
   sim.rebuildLayout();
   sim.sound('build', x, z);
   return { ok: true };
@@ -54,7 +54,7 @@ export function buildWall(sim: Sim, type: string, x: number, z: number, rot: num
   const cost = wallCost(type, width) + settingCost(sim.st, Math.max(1, Math.floor(width / WALL_BY_ID[type].laneWidth)));
   if (!sim.canAfford(cost)) return fail('Not enough money');
   sim.expense('Construction', cost);
-  const w = newWall(sim.st, type, x, z, rot, width, color); w.bought = sim.st.day;
+  const w = newWall(sim.st, type, x, z, rot, width, color); w.bought = sim.st.day; w.placedAt = clockOf(sim.st);
   sim.st.walls.push(w);
   const setter = sim.st.staff.find((s) => s.role === 'setter') ?? null;
   setWall(sim.st, w, setter, new RNG(sim.rng.int(1, 1e9)), sim.st.day);
@@ -102,14 +102,28 @@ function kickUsers(sim: Sim, objId: number) {
   for (const [k, v] of sim.reservations) if (k.startsWith(`o${objId}:`)) { sim.reservations.delete(k); const a = sim.byId.get(v); if (a) { (a.ai as any).lockY = null; } }
 }
 
-/** Moving is always free, for furniture and for walls. */
+export const clockOf = (st: GameState) => st.day * 1440 + st.minute;
+export const MOVE_SHARE = 0.15;
+/** Moving is free for a day after something is put down, then costs a small share of its price. Paying for a move starts a new free day, so it can be nudged into place. */
+export function moveCost(sim: Sim, t: PlacedObject | ClimbWall): number {
+  if (clockOf(sim.st) - (t.placedAt ?? t.builtDay * 1440) < 1440) return 0;
+  return Math.round(('routes' in t ? wallCost(t.type, t.width) : OBJ_BY_ID[t.type].cost) * MOVE_SHARE / 5) * 5;
+}
+/** Settle up for a move. Hands back what undoing it should do. */
+function payToMove(sim: Sim, t: PlacedObject | ClimbWall, cost: number) {
+  const was = t.placedAt; if (!cost) return () => {};
+  sim.expense('Construction', cost); t.placedAt = clockOf(sim.st);
+  return () => { sim.expense('Construction', -cost); t.placedAt = was; };
+}
 export function moveThing(sim: Sim, id: number, x: number, z: number, rot: number): Result {
   const st = sim.st;
   const o = st.objects.find((q) => q.id === id);
   if (o) {
     const c = canPlaceObject(st, o.type, x, z, rot, id); if (!c.ok) return c;
-    const was = { x: o.x, z: o.z, rot: o.rot };
-    remember(sim, `Moved ${OBJ_BY_ID[o.type].name}`, () => { Object.assign(o, was); kickUsers(sim, id); }, () => (st.objects.includes(o) ? canPlaceObject(st, o.type, was.x, was.z, was.rot, id) : fail('It’s been sold')));
+    const was = { x: o.x, z: o.z, rot: o.rot }; if (was.x === x && was.z === z && was.rot === rot) return { ok: true };
+    const cost = moveCost(sim, o); if (cost && !sim.canAfford(cost)) return fail('Not enough money');
+    const unpay = payToMove(sim, o, cost);
+    remember(sim, `Moved ${OBJ_BY_ID[o.type].name}`, () => { Object.assign(o, was); unpay(); kickUsers(sim, id); }, () => (st.objects.includes(o) ? canPlaceObject(st, o.type, was.x, was.z, was.rot, id) : fail('It’s been sold')));
     o.x = x; o.z = z; o.rot = rot;
     kickUsers(sim, id);
     sim.rebuildLayout();
@@ -118,8 +132,10 @@ export function moveThing(sim: Sim, id: number, x: number, z: number, rot: numbe
   const w = st.walls.find((q) => q.id === id);
   if (w) {
     const c = canPlaceWall(st, w.type, x, z, rot, w.width, id); if (!c.ok) return c;
-    const was = { x: w.x, z: w.z, rot: w.rot };
-    remember(sim, `Moved ${WALL_BY_ID[w.type].name}`, () => { Object.assign(w, was); sim.rebuildLayout(); sim.offWall(id); }, () => (st.walls.includes(w) ? canPlaceWall(st, w.type, was.x, was.z, was.rot, w.width, id) : fail('It’s been sold')));
+    const was = { x: w.x, z: w.z, rot: w.rot }; if (was.x === x && was.z === z && was.rot === rot) return { ok: true };
+    const cost = moveCost(sim, w); if (cost && !sim.canAfford(cost)) return fail('Not enough money');
+    const unpay = payToMove(sim, w, cost);
+    remember(sim, `Moved ${WALL_BY_ID[w.type].name}`, () => { Object.assign(w, was); unpay(); sim.rebuildLayout(); sim.offWall(id); }, () => (st.walls.includes(w) ? canPlaceWall(st, w.type, was.x, was.z, was.rot, w.width, id) : fail('It’s been sold')));
     w.x = x; w.z = z; w.rot = rot;
     sim.rebuildLayout(); sim.offWall(id);
     sim.routeVersion++;

@@ -12,7 +12,7 @@ const eased = (from: string, to: string) => `${from[0].toUpperCase() + from.slic
 /** Settings to open with: a step lighter if the game was too much for this phone last time. */
 const opened = (() => {
   const s = loadSettings(); if (!vanished || s.quality !== vanished) return { s, note: '' };
-  const next = { ...s, quality: lower(vanished) }; saveSettings(next); return { s: next, note: eased(vanished, next.quality) };
+  const next = { ...s, quality: lower(vanished), picked: true }; saveSettings(next); return { s: next, note: eased(vanished, next.quality) };
 })();
 
 function App() {
@@ -27,7 +27,7 @@ function App() {
   /** The graphics card gave up. Start the picture again from where the game was, lighter if that was the trouble. */
   const recover = (g: GameState, ease: boolean) => {
     const q = live.current.quality, to = ease ? lower(q) : q;
-    if (to !== q) { setSettings({ ...live.current, quality: to }); setNote(eased(q, to)); }
+    if (to !== q) { setSettings({ ...live.current, quality: to, picked: true }); setNote(eased(q, to)); }
     setSt(copyGame(g)); setGameKey((k) => k + 1);
   };
   return <GameScreen key={gameKey} initial={st} settings={settings} setSettings={setSettings} onExit={() => setSt(null)} onLoad={start} onLost={recover} note={note} onNoted={() => setNote('')} />;

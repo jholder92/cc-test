@@ -20,6 +20,7 @@ export interface PlacedObject {
   uses: number;
   usesToday: number;
   /** day the player paid for it */ bought?: number;
+  /** when it was put where it is, in minutes since the start: moving is free for a day after that */ placedAt?: number;
   revenue: number;
   stock?: number;                      // rental racks: pairs owned; shop fixtures: items on display
   brand?: string;                      // shop fixtures: whose range is on it (blank = plain)
@@ -38,6 +39,7 @@ export interface ClimbWall {
   closedUntil?: number;                // absolute minutes while resetting
   usesToday: number;
   /** day the player paid for it */ bought?: number;
+  /** as for furniture */ placedAt?: number;
   lastInspectDay: number;
 }
 
@@ -184,7 +186,7 @@ export interface Modifier { id: string; label: string; until: number; demand?: n
 export interface Objective { id: string; label: string; kind: string; target: number; param?: string; done?: boolean; star: number }
 
 export interface Settings {
-  music: number; sfx: number; ambience: number; quality: 'low' | 'medium' | 'high';
+  music: number; sfx: number; ambience: number; quality: 'low' | 'medium' | 'high'; /** the player (or a struggling phone) chose the graphics quality */ picked?: boolean;
   edgeScroll: boolean; scroll?: 'auto' | 'pan' | 'zoom'; autosave: boolean; showGrid: boolean; renderer: 'auto' | 'webgl';
 }
 

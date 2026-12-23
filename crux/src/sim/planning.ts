@@ -180,15 +180,15 @@ export function commitPlan(sim: Sim, p: Plan, label: string): Result {
   if (!p.items.length && !p.zones.length && !p.parts.length) return { ok: false, reason: 'Nothing to build' };
   if (!p.ok) return { ok: false, reason: p.reason };
   if (!sim.canAfford(p.cost)) return { ok: false, reason: 'Not enough money' };
-  const zones = [...st.zones], partitions = [...st.partitions], ids: number[] = [];
+  const zones = [...st.zones], partitions = [...st.partitions], ids: number[] = [], now = st.day * 1440 + st.minute;
   sim.expense('Construction', p.cost);
   for (const c of p.zones) st.zones[c.z * st.lot.w + c.x] = c.zone as any;
   for (const q of p.parts) if (!st.partitions.some((e) => e.x === q.x && e.z === q.z && e.dir === q.dir)) st.partitions.push(q);
   const setter = st.staff.find((s) => s.role === 'setter') ?? null;
   for (const i of p.items) {
-    if (i.kind === 'object') { const o = newObject(st, i.type, i.x, i.z, i.rot); st.objects.push(o); ids.push(o.id); }
+    if (i.kind === 'object') { const o = newObject(st, i.type, i.x, i.z, i.rot); o.bought = st.day; o.placedAt = now; st.objects.push(o); ids.push(o.id); }
     else {
-      const w = newWall(st, i.type, i.x, i.z, i.rot, i.width!, i.color ?? '#c8a57a');
+      const w = newWall(st, i.type, i.x, i.z, i.rot, i.width!, i.color ?? '#c8a57a'); w.bought = st.day; w.placedAt = now;
       st.walls.push(w); ids.push(w.id);
       setWall(st, w, setter, new RNG(sim.rng.int(1, 1e9)), st.day);
       st.stats.routesSet += w.routes.length; sim.count('routesSet', w.routes.length);

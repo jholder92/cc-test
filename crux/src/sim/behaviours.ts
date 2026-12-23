@@ -1,5 +1,6 @@
 // Behaviour coroutines for customers, staff, classes and events. Each agent
 // runs a generator; `yield` hands control back for one simulation step.
+import { LID_OPEN, LID_SHUT } from '../content/laptop';
 import { PUT_DOWN, buzzing, shoutPaid, stoke } from './play';
 import { panAt } from './friends';
 import { onJoin, onTop } from './pace';
@@ -1606,7 +1607,7 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
     s.fatigue = clamp(s.fatigue + worked * 0.0009 * (1.3 - s.speed * 0.5) * (s.traits.includes('laidback') ? 0.8 : 1), 0, 1);
     if (worked < 0.5) yield* act(sim, a, 'idle', 2);
   }
-  for (const d of sim.posts()) if (d.staff === a.id) d.staff = -1;
+  yield* leavePost(sim, a);
   ai.task = 'Going home';
   a.carry = 'none';
   yield* walkTo(sim, a, ep.inside.x, ep.inside.z, 60);
@@ -1628,7 +1629,7 @@ function deskNeeds(sim: Sim, a: Agent, fatigue: number) {
 function* staffBreak(sim: Sim, a: Agent): G {
   const ai = a.ai as AgentAI;
   const s = ai.staff!;
-  for (const d of sim.posts()) if (d.staff === a.id) d.staff = -1;
+  yield* leavePost(sim, a);
   const sp = sim.findSpot('staffrest', a, ['sit']);
   if (sp) {
     yield* useSpot(sim, a, sp.o, sp.i, 'sit', 25, { task: 'On a break', variant: sim.rng.chance(0.5) ? 1 : 0 });
@@ -1640,6 +1641,19 @@ function* staffBreak(sim: Sim, a: Agent): G {
   }
 }
 
+/** Lifting the laptop's lid (2) or pressing it shut (3). */
+function* lid(a: Agent, which: 2 | 3, sec: number): G {
+  a.look = null; setAnim(a, 'deskStaff', which); a.animT = 0;
+  while (a.animT < sec) yield;
+}
+/** Leave the counter free for somebody else, shutting the laptop first. */
+function* leavePost(sim: Sim, a: Agent): G {
+  for (const [id, d] of sim.desks) for (const p of d.b ? [d, d.b] : [d]) {
+    if (p.staff !== a.id) continue;
+    if (a.anim === 'deskStaff' && sim.st.objects.find((o) => o.id === id)?.type === 'desk') yield* lid(a, 3, LID_SHUT);
+    p.staff = -1;
+  }
+}
 function* counterShift(sim: Sim, a: Agent, tag: string, anim: AnimKind): G {
   const ai = a.ai as AgentAI;
   // pick a counter without staff (prefer the one I'm already on)
@@ -1664,7 +1678,8 @@ function* counterShift(sim: Sim, a: Agent, tag: string, anim: AnimKind): G {
   const def = OBJ_BY_ID[o.type];
   const si = def.spots.findIndex((sp, i) => sp.kind === 'staff' && i >= d.at);
   if (si < 0) return;
-  if (d.staff !== a.id) {
+  const fresh = d.staff !== a.id;
+  if (fresh) {
     d.staff = a.id;
     ai.task = 'Heading to the counter';
     const w = spotWorld(o, si);
@@ -1672,6 +1687,7 @@ function* counterShift(sim: Sim, a: Agent, tag: string, anim: AnimKind): G {
     if (!ok) { d.staff = -1; yield* act(sim, a, 'idle', 5); return; }
   }
   ai.arrived = true;
+  if (o.type === 'desk' && fresh) { ai.task = 'Opening up'; yield* lid(a, 2, LID_OPEN); }
   ai.task = tag === 'checkin' ? 'Running reception' : tag === 'coffee' ? 'Making coffee' : tag === 'pizza' ? 'Making pizza' : 'Running the shop';
   let t = 0;
   while (t < 30 && !ai.leaving) {

@@ -1,6 +1,7 @@
 // GameView: connects the simulation to the 3D scene. Owns the engine, camera,
 // world renderers, character views (with distance LOD), ropes, selection
 // highlights, build ghosts and input picking.
+import { lidOpening, lidShutting } from '../content/laptop';
 import { stripOf } from '../climbing/routes';
 import { forgetModels } from '../world/models';
 import { forgetGloss, setGloss } from '../engine/bounce';
@@ -128,6 +129,10 @@ export class GameView {
     this.occasions = new Occasions(scene, this.mats, this.rig.shadow, (x, y, z) => this.fx.puff(x, y, z, 3, 0.25, 0.7));
     this.walls.brandFor = (id) => wallBrands(this.sim.st).get(id) ?? null;
     this.walls.onHit = (kind, x, y, z, k) => { if (kind === 'pool') this.fx.splash(x, y, z, k); else if (kind === 'pit') this.fx.puff(x, y + 0.2, z, 10, 0.8, 0.4); };
+    this.props.lid = (id, side) => {
+      const d = this.sim.desks.get(id), a = this.sim.byId.get((side ? d?.b : d)?.staff ?? -1); if (a?.anim !== 'deskStaff') return 0;
+      return a.animVar === 2 ? lidOpening(a.animT) : a.animVar === 3 ? lidShutting(a.animT) : 1;
+    };
     this.props.busy = (id, spot = 0) => { const o = this.sim.st.objects.find((q) => q.id === id), who = o && this.sim.reservations.get(this.sim.spotKey(o, spot)), a = who !== undefined ? this.sim.byId.get(who) : undefined; return !!a && (a.anim === 'tread' || a.anim === 'ring' || !!a.curtain); };
     this.walls.onBuilt = (w) => { const r = wallWorldRect(w); for (let i = 0; i < 7; i++) this.fx.puff(r.x0 + ((i + 0.5) / 7) * (r.x1 - r.x0), 0.2, r.z0 + ((i * 3 % 7 + 0.5) / 7) * (r.z1 - r.z0), 12, 1, 0.5); };
     this.props.onBuilt = (x, z, w, d) => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.fx.puff(x + i * w * 0.45, 0.1, z + j * d * 0.45, 9, 0.5, 0.3); };

@@ -67,6 +67,35 @@ def label(k, x, y, z, w, h, c=PAPER, lines=2, ink=INKY):
     k.box(x - w / 2, y, z, x + w / 2, y + h, z + .0012, c, 0)
     for i in range(lines): q = w * (.36 - .1 * (i % 2)); k.box(x - q, y + h * (.72 - i * .3), z + .001, x + q, y + h * (.84 - i * .3), z + .0018, ink, 0)
 
+ALU, ALU2 = hexc(0xb9bdc2), hexc(0x9da2a8)
+def laptop():
+    """in two parts that meet at the hinge, which runs along x at the origin. The base lies towards -z, where the
+    typist is; the lid is drawn shut, so its screen side faces down"""
+    reset(); k = Fit(); W, D = .165, .235
+    k.outline(rounded(-W, -D, W, .006, (.012, .012, .01, .01), 5), .003, .0145, ALU, .0025, 3)
+    for x in (-.14, .14):
+        for z in (-D + .02, -.02): k.turned([(.001, 0), (.008, 0), (.008, .0035), (.001, .0035)], (x, 0, z), INKY, 12)
+    k.box(-.145, .0138, -.128, .145, .0149, -.022, INKY, .001)                                     # the well the keys sit in
+    for r in range(5):
+        for c in range(13):
+            if r == 0 and 3 <= c <= 8: continue
+            x = -.1415 + c * .0219; k.box(x, .0146, -.1255 + r * .0207, x + .0186, .0166, -.1255 + r * .0207 + .0174, dim(INKY, 1.5) if (c, r) not in ((0, 4), (12, 2)) else RUST, .0008, 1)
+    k.box(-.1415 + 3 * .0219, .0146, -.1255, -.1415 + 8 * .0219 + .0186, .0166, -.1081, dim(INKY, 1.5), .0008, 1)   # space bar
+    k.box(-.055, .0142, -D + .016, .055, .0149, -.138, ALU2, .0006)                               # trackpad
+    k.rod((-.12, .0125, .002), (.12, .0125, .002), .0055, INKY, n=14)
+    k.box(-W - .0004, .006, -.06, -W + .001, .0105, -.045, INKY, 0); k.box(-W - .0004, .006, -.085, -W + .001, .0105, -.07, INKY, 0)
+    k.finish('laptop_base', .04)
+    reset(); k = Fit()
+    k.outline(rounded(-W, -D, W, -.004, (.012, .012, .006, .006), 5), .0, .0065, ALU, .002, 3)
+    k.box(-W + .004, -.0008, -D + .004, W - .004, .0006, -.008, INKY, .0004, 1)                    # black surround
+    k.turned([(.001, 0), (.0022, 0), (.0022, .0004), (.001, .0004)], (0, -.0011, -D + .0085), hexc(0x4b5560), 10)   # camera
+    # a sticker or two on the back, as on every climber's laptop
+    k.outline([(.052 + math.cos(t) * .026, -.135 + math.sin(t) * .026) for t in np.linspace(0, 2 * math.pi, 25)[:-1]], .0064, .0069, TEAL, 0)
+    k.outline([(.034, -.121), (.046, -.147), (.052, -.137), (.058, -.152), (.07, -.121)], .0068, .0072, PAPER, 0)
+    k.outline(rounded(-.095, -.105, -.03, -.08, (.006,) * 4, 4), .0064, .0069, RUST, 0); k.box(-.086, .0068, -.096, -.04, .0072, -.089, PAPER, 0)
+    k.outline(rounded(-.12, -.2, -.085, -.165, (.005,) * 4, 4), .0064, .0069, MUSTARD, 0)
+    k.finish('laptop_lid', .04)
+
 def tablet(k, at, lean, yaw=0., screen=TEAL):
     """a tablet leaning on a little stand, screen towards +z"""
     n = len(k.parts); k.box(-.135, .02, -.008, .135, .21, 0, INKY, .005, 3); k.box(-.125, .03, -.001, .125, .2, .0008, screen, 0); k.box(-.11, .165, .0006, .04, .18, .0014, PAPER, 0)
@@ -100,12 +129,8 @@ def reception():
     # worktop with a wrap of pale stone, and the slimmer ledge customers lean on
     k.outline(rounded(.03, 1.0, W - .03, 1.93, (.36, .36, .03, .03), 10), 1.0, 1.05, hexc(0xe9e2d4), .012, 3); k.outline(rounded(.045, 1.02, W - .045, 1.9, (.34, .34, .03, .03), 10), .985, 1.002, INKY, .002)
     k.wood(1.86, 1.05, 1.68, 2.62, 1.1, 1.9, OAK, X, .008); k.wood(1.84, 1.1, 1.66, 2.64, 1.13, 1.92, OAK, X, .01, 3)
-    # the receptionist's side: screen, keyboard, mouse, phone
-    for ox in (0, .94):   # two places to work, each with its own
-        k.box(1.0 + ox, 1.235, 1.5, 1.62 + ox, 1.625, 1.525, INKY, .008, 3); k.box(1.12 + ox, 1.32, 1.524, 1.5 + ox, 1.54, 1.545, INKY, .012, 3); k.rod((1.31 + ox, 1.065, 1.56), (1.31 + ox, 1.4, 1.548), .013, CHROME, n=16); k.outline(rounded(1.19 + ox, 1.46, 1.43 + ox, 1.64, .03), 1.05, 1.062, CHROME, .003); k.box(1.27 + ox, 1.4, 1.5445, 1.35 + ox, 1.45, 1.547, RUST, .002)
-        k.box(1.08 + ox, 1.052, 1.22, 1.5 + ox, 1.068, 1.36, hexc(0xd8d9da), .004)
-        for r in range(4):
-            for c in range(13): k.box(1.092 + ox + c * .0312, 1.068, 1.23 + r * .031, 1.118 + ox + c * .0312, 1.075, 1.256 + r * .031, INKY if (c, r) not in ((0, 0), (12, 2)) else RUST, 0)
+    # the receptionist's side: two places to work, each with a laptop (see `laptop`), a mouse and its mat
+    for ox in (0, .94):
         k.sculpture([Blob((1.6 + ox, 1.06, 1.3), (.03, .02, .048), INKY)], .005, .004, 160); k.box(1.54 + ox, 1.05, 1.22, 1.68 + ox, 1.053, 1.38, TEAL, .001)
     # card reader on its stand, a sign-in tablet, a bell, pens, waivers on a board, hand gel and wristbands
     k.box(2.02, 1.13, 1.74, 2.12, 1.142, 1.84, STEEL, .003); terminal(k, (2.07, 1.142, 1.83), .75)
@@ -288,6 +313,6 @@ def oven():
     k.rod((1.5, .02, .8), (1.5, 1.5, .4), .014, OAK, n=12); k.grain.append((k.parts[-1][0], Y)); k.outline(rounded(-.15, -.17, .15, .17, (.07, .07, .14, .14), 7), 0, .012, OAK, .003, 2, Z); o = k.parts[-1][0]; v = verts(o); a = 1.275; v = np.stack([v[:, 0], v[:, 1] * math.cos(a) + v[:, 2] * -math.sin(a) * -1, -v[:, 1] * math.sin(a) + v[:, 2] * -math.cos(a)], 1) + (1.5, 1.62, .36); o.data.vertices.foreach_set('co', v[:, [0, 2, 1]].reshape(-1)); facing_out(o)
     k.finish('pizza_oven', .18)
 def build(only=None):
-    for n, f in dict(reception=reception, cafe=cafe, oven=oven, pizzas=pizzas).items():
+    for n, f in dict(reception=reception, laptop=laptop, cafe=cafe, oven=oven, pizzas=pizzas).items():
         if only in (None, n): f()
     save('food', only)

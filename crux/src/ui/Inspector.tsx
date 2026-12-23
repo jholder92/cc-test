@@ -146,7 +146,7 @@ function ObjectInspector({ ctx, id }: { ctx: Ctx; id: number }) {
       </>}
       <div className="row">
         <button className="btn small" title="Place another (C)" onClick={ctx.duplicate}>Copy</button>
-        <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: o.rot, isWall: false, type: o.type })}>Move</button>
+        <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: o.rot, isWall: false, type: o.type })}>Move ({A.moveCost(sim, o) ? money(A.moveCost(sim, o)) : 'free'})</button>
         <span className="spacer" />
         <button className="btn small danger" onClick={() => { A.removeThing(sim, id); ctx.select(null); audio.play('thud'); }}>Remove (+{money(A.refundOf(sim, o))})</button>
       </div>
@@ -199,7 +199,7 @@ function WallInspector({ ctx, id }: { ctx: Ctx; id: number }) {
       </table>
       <div className="row">
         <button className="btn small" title="Build another (C)" onClick={ctx.duplicate}>Copy</button>
-        <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: w.rot, isWall: true, type: w.type, width: w.width })}>Move ({money(A.wallCost(w.type, w.width) * 0.25)})</button>
+        <button className="btn small" onClick={() => ctx.setTool({ kind: 'move', id, rot: w.rot, isWall: true, type: w.type, width: w.width })}>Move ({A.moveCost(sim, w) ? money(A.moveCost(sim, w)) : 'free'})</button>
         <span className="spacer" />
         <button className="btn small danger" onClick={() => { A.removeThing(sim, id); ctx.select(null); audio.play('thud'); }}>Remove (+{money(A.refundOf(sim, w))})</button>
       </div>

@@ -272,7 +272,7 @@ export function ToolHint({ ctx }: { ctx: Ctx }) {
     case 'wall': body = <><b>Drag to draw a wall</b> as long as you like, or click for {t.width} m · {k('R')} turn · {k('[')}{k(']')} width · {k('Ctrl')}{k('Z')} undo · {k('Esc')} done</>; break;
     case 'blueprint': body = <>Click to build the whole {t.bp.group === 'Climbing' ? 'bay' : 'room'} · {k('R')} rotate · {k('Ctrl')}{k('Z')} undo · {k('Esc')} done</>; break;
     case 'capture': body = <>Drag a box round part of your gym to save it as a blueprint · {k('Esc')} cancel</>; break;
-    case 'move': body = <>Click to drop. Moving is free · {k('R')} rotate · {k('Esc')} cancel</>; break;
+    case 'move': body = <>Click to drop. Free for a day after you place something, then 15% of its price · {k('R')} rotate · {k('Esc')} cancel</>; break;
     case 'zone': body = <>Drag to paint <b>{t.zone === 'none' ? 'eraser' : t.zone}</b> · {k('Esc')} done</>; break;
     case 'partition': body = <>Click a grid edge to place a <b>{t.mode}</b> · {k('Esc')} done</>; break;
     case 'expand': body = <>Click a highlighted plot next to your building · {k('Esc')} done</>; break;

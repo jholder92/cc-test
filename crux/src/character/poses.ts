@@ -4,6 +4,7 @@
 import { V3, Q, clamp, lerp, smooth, noise1 } from '../util/math';
 import { B } from './skeletonDef';
 import type { Rig } from './rig';
+import { HINGE_AHEAD, HINGE_Y, LID_BACK, LID_LEN, LID_OPEN, LID_SHUT, lidOpening, lidShutting } from '../content/laptop';
 
 export interface PoseCtx {
   t: number;            // seconds in current activity
@@ -502,13 +503,21 @@ export function poseDesk(rig: Rig, c: PoseCtx, staff: boolean) {
   if (staff) {
     // the keyboard is 49 cm in front of them and the screen just behind it; furniture doesn't scale with height
     const n = c.seed, w = c.time * 0.22 + n, burst = smooth((noise1(w * 2.2, n) + 0.35) / 0.3), mouse = smooth((noise1(w * 1.3, n + 9) - 0.12) / 0.2);
+    // arriving or leaving: one hand on the front edge of the lid, the other holding the laptop still
+    const lid = c.variant === 2 || c.variant === 3, a = (c.variant === 2 ? lidOpening(c.t) : lidShutting(c.t)) * LID_BACK;
+    const hold = !lid ? 0 : c.variant === 2 ? 1 - smooth((c.t - (LID_OPEN - 0.35)) / 0.35) : smooth(c.t / 0.28) * (1 - 0.5 * smooth((c.t - (LID_SHUT - 0.25)) / 0.25));
     for (const side of [-1, 1]) {
       const beat = c.time * 8.5 + side * 1.7 + n, tap = Math.max(0, Math.sin(beat)) * 0.014 * burst, m = side > 0 ? mouse : 0;
       tv.set(side * 0.1 + 0.022 * Math.sin(beat * 0.31 + side) * burst + m * 0.2 + m * 0.02 * noise1(c.time * 1.4, n), 1.135 + tap - m * 0.012, 0.4 + m * 0.015 * noise1(c.time * 1.1, n + 4));
+      if (hold > 0) {
+        // the wrist stays behind and a little above the edge the fingers are on
+        if (side > 0) tv2.set(0.035, HINGE_Y + Math.sin(a) * LID_LEN + 0.045 - 0.05 * Math.sin(a), HINGE_AHEAD - Math.cos(a) * LID_LEN - 0.085); else tv2.set(-0.185, HINGE_Y + 0.045, HINGE_AHEAD - LID_LEN * 0.75);
+        tv.lerp(tv2, hold);
+      }
       rig.armIK(side, tv, new V3(side * 0.9, -0.8, -0.4), new V3(-side * 0.12 * (1 - m), -0.32, 1).normalize(), new V3(0, -1, -0.25).normalize());
     }
     // eyes on the screen, with a glance up at whoever is being served
-    const up = c.variant % 8 === 1 ? smooth((noise1(w * 1.7, n + 5) - 0.02) / 0.2) : 0;
+    const up = c.variant === 1 ? smooth((noise1(w * 1.7, n + 5) - 0.02) / 0.2) : 0;
     lookAt(rig, c, 0.9, new V3(0, -0.2, 1).lerp(new V3(-0.22, 0.02, 1), up));
   } else {
     tv.set(-0.14 * s, deskH + 0.03, 0.34 * s);

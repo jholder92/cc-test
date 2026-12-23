@@ -701,7 +701,7 @@ const GLOWS: Record<string, { x: number; y: number; z: number; w: number; h: num
     for (let i = 0; i < 4; i++) { const y = H * (0.02 + i * 0.235), q = c.createLinearGradient(0, y, 0, y + H * 0.1); q.addColorStop(0, '#ffffffcc'); q.addColorStop(1, '#ffffff00'); c.fillStyle = q; c.fillRect(0, y, W, H * 0.1); }
   } },
   // the check-in screen, facing whoever is behind the counter
-  desk: { x: 1.31, y: 1.43, z: 1.492, w: 0.58, h: 0.33, yaw: 0, also: 0.94, draw(c, W, H) {
+  desk: { x: 0, y: 0, z: 0, w: 0.312, h: 0.206, yaw: 0, draw(c, W, H) {
     const r = (x: number, y: number, w: number, h: number, k: string, q = 6) => { c.fillStyle = k; c.beginPath(); c.roundRect(x * W, y * H, w * W, h * H, q); c.fill(); };
     r(0, 0, 1, 1, '#f1eee6', 0); r(0, 0, 0.2, 1, '#1f4a52', 0); r(0.2, 0, 0.8, 0.15, '#ffffff', 0); r(0.24, 0.05, 0.3, 0.05, '#c9c3b6');
     for (let i = 0; i < 5; i++) r(0.03, 0.2 + i * 0.13, 0.14, 0.05, i === 1 ? '#f2994a' : '#4d7f86');
@@ -740,7 +740,7 @@ GLOWS.header = { x: 0.5, y: 1.74, z: 0.7715, w: 0.64, h: 0.24, draw(c, W, H) {
 } };
 /** where a brand's name goes on a shop fixture: x, y, z, width, height */
 const LABEL: Record<string, [number, number, number, number, number]> = { shop_shelf: [1, 1.94, 0.136, 1.7, 0.16], shop_harness: [1, 2.015, 0.356, 1.16, 0.22], shop_clothes: [1, 1.8, 0.17, 1.4, 0.3], shop_chalk: [1, 1.68, 0.3, 0.7, 0.26] };
-GLOWS.shop_counter = { ...GLOWS.desk, also: undefined, x: 0.63, y: 1.32, z: 1.221, w: 0.41, h: 0.25 };
+GLOWS.shop_counter = { ...GLOWS.desk, x: 0.63, y: 1.32, z: 1.221, w: 0.41, h: 0.25 };
 /** Props that aren't painted timber or plastic. */
 const CRATE: C[] = [[0.86, 0.36, 0.2], [0.2, 0.55, 0.6], [0.93, 0.72, 0.24], [0.42, 0.62, 0.36], [0.55, 0.38, 0.62], [0.9, 0.56, 0.62], [0.24, 0.4, 0.62], [0.92, 0.9, 0.84]];
 const SPECIAL: Record<string, { rough: number; metal: number }> = { gold_biner: { rough: 0.22, metal: 0.85 }, mirrorball: { rough: 0.16, metal: 0.8 } };
@@ -781,7 +781,9 @@ export class PropRenderer {
   /** called where something has just been built */
   onBuilt: ((x: number, z: number, w: number, d: number) => void) | null = null;
   /** is somebody on it right now? */
-  busy: (id: number, spot?: number) => boolean = () => false; private movers = new Map<number, Moving>();
+  busy: (id: number, spot?: number) => boolean = () => false;
+  /** how far open the laptop at each end of a reception desk is, 0 to 1 */
+  lid: (id: number, side: number) => number = () => 0; private movers = new Map<number, Moving>();
   constructor(private scene: Scene, private shadow: ShadowGenerator, private mats: MatLib) {
     this.mat = mats.get('joinery');
     const g = this.glowMat = new StandardMaterial('embers', scene);
@@ -891,8 +893,8 @@ export class PropRenderer {
         const sg = SIGNS[o.type];
         const lb = LABEL[o.type]; if (lb && o.brand) { const q = this.logo(o.brand, lb[3], lb[4]).createInstance('logo'); q.parent = m; q.position.set(lb[0], lb[1], lb[2]); q.rotation.y = Math.PI; q.isPickable = false; }
         else if (sg && sg[0]) { const q = this.sign(o.type).createInstance('sign'); q.parent = m; q.position.set(sg[1], sg[2], sg[3]); q.rotation.y = Math.PI; q.isPickable = false; }
-        for (const key of o.type === 'arcade' ? ['arcade', 'header'] : [o.type]) { const gl = GLOWS[key]; if (gl) for (const dx of gl.also ? [0, gl.also] : [0]) { const q = this.lit(key).createInstance('glow'); q.parent = m; q.position.set(gl.x + dx, gl.y, gl.z); q.rotation.set(gl.pitch ?? 0, gl.yaw ?? Math.PI, 0); q.isPickable = false; } }
-        const mv = extraParts(this.scene, this.mats, o.type, m, this.shadow); if (mv) this.movers.set(o.id, mv);
+        for (const key of o.type === 'arcade' ? ['arcade', 'header'] : [o.type]) { const gl = GLOWS[key]; if (gl && key !== 'desk') for (const dx of gl.also ? [0, gl.also] : [0]) { const q = this.lit(key).createInstance('glow'); q.parent = m; q.position.set(gl.x + dx, gl.y, gl.z); q.rotation.set(gl.pitch ?? 0, gl.yaw ?? Math.PI, 0); q.isPickable = false; } }
+        const mv = extraParts(this.scene, this.mats, o.type, m, this.shadow, () => this.lit('desk').createInstance('glow')); if (mv) this.movers.set(o.id, mv);
         if (o.type === 'shoe_rack') { const q = this.sized().createInstance('sizes'); q.parent = m; q.position.set(1, 1, 0.603); q.rotation.y = Math.PI; q.isPickable = false; }
         const gs = GLAZING[o.type]; if (gs) { const q = this.pane(o.type).createInstance('glazing'); q.parent = m; q.isPickable = false; }
         if (o.type === 'pizza_counter') {
@@ -927,7 +929,7 @@ export class PropRenderer {
   /** Things drop into place with a small bounce; the oven flickers. */
   step(dt: number) {
     this.time += dt;
-    if (dt > 0) for (const [id, m] of this.movers) m.step(dt, this.busy(id), (i) => this.busy(id, i));
+    if (dt > 0) for (const [id, m] of this.movers) m.step(dt, this.busy(id), (i) => this.busy(id, i), (k) => this.lid(id, k));
     if (this.glow.size) { const f = 0.82 + 0.1 * Math.sin(this.time * 9) + 0.08 * Math.sin(this.time * 23.7); (this.glowMat.emissiveTexture as DynamicTexture).level = f * 1.15; for (const g of this.glow.values()) g.scaling.y = 0.82 + 0.16 * Math.sin(this.time * 7.3); }
     for (const p of this.pops) {
       p.t += dt;

@@ -16,7 +16,7 @@ export function SettingsBody({ settings: s, setSettings, st }: { settings: Setti
       <div className="card col">
         <h4>Graphics</h4>
         <div className="row"><span className="muted">Quality</span><span className="spacer" />
-          <div className="tabs" style={{ width: 240 }}>{(['low', 'medium', 'high'] as const).map((q) => <button key={q} className={s.quality === q ? 'on' : ''} onClick={() => set({ quality: q })}>{q[0].toUpperCase() + q.slice(1)}</button>)}</div>
+          <div className="tabs" style={{ width: 240 }}>{(['low', 'medium', 'high'] as const).map((q) => <button key={q} className={s.quality === q ? 'on' : ''} onClick={() => set({ quality: q, picked: true })}>{q[0].toUpperCase() + q.slice(1)}</button>)}</div>
         </div>
       </div>
       <div className="card col">

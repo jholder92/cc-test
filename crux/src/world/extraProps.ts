@@ -6,6 +6,7 @@ import type { PB } from './props';
 import { SLIDE, TREAD, slideY } from '../content/extras';
 import { hash2 } from '../util/math';
 import { sculpted } from './models';
+import { HINGE_Y, HINGE_Z, LID_BACK } from '../content/laptop';
 
 type C = [number, number, number];
 const OAK: C = [0.8, 0.64, 0.46], OAK_D: C = [0.6, 0.45, 0.31], DARK: C = [0.17, 0.19, 0.22], STEEL: C = [0.44, 0.48, 0.52], PALE: C = [0.95, 0.93, 0.88], TEAL: C = [0.12, 0.42, 0.45], ORANGE: C = [0.89, 0.42, 0.2], GOLD: C = [0.93, 0.7, 0.24], CREAM: C = [0.94, 0.88, 0.76], BRASS: C = [0.82, 0.62, 0.26];
@@ -122,11 +123,25 @@ export function extraModel(pb: PB, id: string): boolean {
   return false;
 }
 
-export interface Moving { step(dt: number, busy: boolean, at?: (spot: number) => boolean): void }
+export interface Moving { step(dt: number, busy: boolean, at?: (spot: number) => boolean, lid?: (side: number) => number): void }
 /** Parts that move on their own: the belt, the bell, the records. */
-export function extraParts(scene: Scene, mats: MatLib, type: string, parent: AbstractMesh, shadow?: ShadowGenerator): Moving | null {
+export function extraParts(scene: Scene, mats: MatLib, type: string, parent: AbstractMesh, shadow?: ShadowGenerator, screen?: () => AbstractMesh): Moving | null {
   const node = new TransformNode('moving', scene); node.parent = parent;
   const put = (m: Mesh, mat: string) => { m.material = mats.get(mat); m.parent = node; m.isPickable = false; m.receiveShadows = true; shadow?.addShadowCaster(m); return m; };
+  if (type === 'desk') {
+    // a laptop at each place, shut until somebody sits down at it
+    const base = put(sculpted(scene, 'laptop_base'), 'joinery'), top = put(sculpted(scene, 'laptop_lid'), 'joinery'); shadow?.removeShadowCaster(base);
+    const lids = [0, 1].map((k) => {
+      const b = k ? put(base.clone('laptop_base'), 'joinery') : base, m = k ? put(top.clone('laptop_lid'), 'joinery') : top, s = screen?.();
+      b.position.set(1.31 + k * 0.94, 1.0505, HINGE_Z); m.position.set(1.31 + k * 0.94, HINGE_Y, HINGE_Z);
+      if (s) { s.parent = m; s.position.set(0, -0.0013, -0.1205); s.rotation.set(-Math.PI / 2, 0, 0); s.isPickable = false; s.setEnabled(false); }
+      return { m, s, k: 0 };
+    });
+    return { step(dt, _b, _at, lid) { lids.forEach((l, k) => {
+      const to = lid?.(k) ?? 0, q = l.k + Math.max(-dt * 2.6, Math.min(dt * 2.6, to - l.k)); if (q === l.k) return;
+      l.k = q; l.m.rotation.x = q * LID_BACK; l.s?.setEnabled(q > 0.12);
+    }); } };
+  }
   if (type === 'treadwall') {
     const run = TREAD.y1 - TREAD.y0, pitch = 0.42, n = Math.ceil(run / pitch) + 1, cols = [0.5, 0.88, 1.3, 1.7, 2.12, 2.5]; let off = 0, sp = 0;
     const slats = put(MeshBuilder.CreateBox('slat', { width: 2.58, height: pitch - 0.02, depth: 0.05 }, scene), 'laminate'), hold = put(MeshBuilder.CreateSphere('grip', { diameterX: 0.2, diameterY: 0.12, diameterZ: 0.15, segments: 8 }, scene), 'hold');
