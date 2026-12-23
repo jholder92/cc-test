@@ -16,7 +16,7 @@ import * as F from './funPoses';
 import * as K from './stagePoses';
 import * as R from './rituals';
 import { Follow, Inertia } from './motion';
-import { gear, disposeGear, BAGS, KIT } from './gear';
+import { dropStrap, gear, guitar, PINS, strapFor, disposeGear, BAGS, KIT } from './gear';
 import { CELLS, pieces, sparse, type Joined } from '../world/thin';
 /** how far the harness sits above the hip joint */
 const HIP = 0.008;
@@ -67,6 +67,9 @@ export class CharacterView {
   ap: Appearance;
   /** which guitar is theirs, if they brought one */
   axe = '';
+  private trunk: Uint8Array | null = null;
+  /** one of the visiting stars, still in ordinary clothes because their own model hasn't arrived yet */
+  plain = '';
   climb = new ClimbAnimator();
   private contact: Mesh;
   private skin: Mesh;
@@ -127,6 +130,7 @@ export class CharacterView {
     slim(mesh, VertexBuffer.MatricesIndicesKind, geo.boneIdx, 'whole'); slim(mesh, VertexBuffer.MatricesWeightsKind, geo.boneW, 'short');
     this.recolour = slim(mesh, VertexBuffer.ColorKind, geo.colors, 'short', true);
     mesh.setVerticesData('gymRest', geo.rest, false, 3); slim(mesh, 'gymKind', geo.kind, 'byte');
+    if (ap.exact) { const n = geo.positions.length / 3; this.trunk = new Uint8Array(n); for (let i = 0; i < n; i++) { let k = 0; for (let j = 1; j < 4; j++) if (geo.boneW[4 * i + j] > geo.boneW[4 * i + k]) k = j; const b = geo.boneIdx[4 * i + k]; this.trunk[i] = b >= B.pelvis && b <= B.chest ? 1 : 0; } }
     geo.boneIdx = geo.boneW = geo.kind = new Float32Array(0);
     this.joined = pieces(geo.positions, geo.indices, false); this.triangles(false);
     mesh.skeleton = skeleton;
@@ -182,6 +186,7 @@ export class CharacterView {
 
   dispose() {
     for (const p of this.gear.values()) { p.inst.dispose(); p.node.dispose(); }
+    dropStrap(this.scene, 'strap' + this.id);
     this.skeleton.dispose();
     this.root.dispose();
   }
@@ -525,10 +530,14 @@ export class CharacterView {
     this.wear(hold === 'camera', 'camera', 'camera', B.chest, new V3(0.165 * s, 0.235 * s, 0.03 * s));
     { const q = this.wear(hold === 'boom', 'boom', 'boom', B.handR, new V3(0, 0, 0)); if (q) q.rot.setEuler(a.anim === 'walk' ? -1.2 : 0.06, 0, 0); }
     // a guitar hangs across the front to play, and round on the back to walk about
-    if (this.axe) {
+    if (this.axe && guitar(this.scene, this.axe)) {
       const q = this.wear(hold === 'guitar', 'axe', this.axe, B.chest, new V3(), new V3(), s), back = !!q && (a.anim === 'walk' || a.anim === 'idle' || a.anim === 'selfie' || a.anim === 'highfive' || a.anim === 'sign' || a.anim === 'wave');
       if (q) { q.pos.copy(back ? K.SLUNG.back : K.SLUNG.pos).scale(s); if (this.ap.coat && !back) q.pos.z += 0.03 * s; q.rot.copy(back ? K.SLUNG.backRot : K.SLUNG.rot); }
-      this.wear(!!q && !back, 'strap', 'strap', B.chest, new V3(), new V3(), s);
+      if (q && !back && this.trunk) {
+        const name = 'strap' + this.id;
+        if (!gear(this.scene)[name]) { const pin = (p: V3) => p.clone().scale(s).applyQ(K.SLUNG.rot).add(q.pos), [h, t] = PINS[this.axe.slice(0, this.axe.lastIndexOf('_'))]; strapFor(this.scene, name, this.geo.positions, this.trunk, this.rig.layout.joints[B.chest], s, pin(h), pin(t)); }
+        this.wear(true, 'strap', name, B.chest);
+      } else this.wear(false, 'strap');
     }
     for (const [k, h] of [['stickL', B.handL], ['stickR', B.handR]] as const) this.wear(hold === 'sticks', k, 'stick', h, new V3((h === B.handL ? 0.022 : -0.022) * s, -0.085 * s, 0.01), new V3(Math.PI - 0.75, 0, 0));
     this.wear(hold === 'trophy', 'trophy', 'trophy', B.handR, new V3(-0.06 * s, -0.12 * s, 0.0), new V3(Math.PI, 0, 0));

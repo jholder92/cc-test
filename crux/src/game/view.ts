@@ -48,7 +48,8 @@ import { bagSpots, canPlaceObject, canPlaceWall, isOwned, objWorldRect, wallWorl
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
 import { lampsOf, glossOf, voxelise } from '../world/lightScene';
-import { axeKey, playerOf, starAppearance } from '../content/acts';
+import { ACT_BY_ID, actFiles, axeKey, playerOf, starAppearance } from '../content/acts';
+import { loadStars, starKit } from '../character/starParts';
 import { ROLE_BY_ID } from '../content/progression';
 
 export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: number } | { kind: 'wall'; id: number } | null;
@@ -299,11 +300,12 @@ export class GameView {
     // everyone moves every frame unless the gym is very busy or the machine is struggling
     const far = (this.quality === 'low' ? 34 : this.fps < 38 ? 30 : sim.agents.length > 110 ? 45 : 70) * DOLLY;
     this.walls.lookFrom(camPos.x, camPos.y, camPos.z, this.fullDetail);
+    for (const e of sim.events) if (e.act && ACT_BY_ID[e.act]) void loadStars(actFiles(ACT_BY_ID[e.act])); // tonight's act: fetched once, while the doors open
     const seen = new Set<number>();
     for (const a of sim.agents) {
       seen.add(a.id);
       let v = this.views.get(a.id);
-      if (v && (v.swim !== !!a.swim || v.outdoors !== outdoors(a))) { v.dispose(); this.views.delete(a.id); v = undefined; } // back out of the cubicle in something else
+      if (v && (v.swim !== !!a.swim || v.outdoors !== outdoors(a) || (v.plain && starKit(v.plain)))) { v.dispose(); this.views.delete(a.id); v = undefined; } // back out of the cubicle in something else
       if (!v) {
         // one new arrival a frame, so a crowd at the door never causes a stutter (a few at once while the gym is loading)
         if (this.createdThisFrame >= (this.time < 1.5 || this.dry ? 3 : 1)) continue;
@@ -364,6 +366,7 @@ export class GameView {
     const ai = a.ai as any;
     const ap = this.looksOf(a), v = new CharacterView(this.rig.scene, ap, a.id, this.rig.shadow);
     { const axe = playerOf(a.guest)?.axe; if (axe) v.axe = axeKey(axe); }
+    if (ap.star && !starKit(ap.star)) { v.plain = ap.star; void loadStars([ap.star]); } // here before their own model was: they change as soon as it arrives
     v.swim = !!a.swim; v.outdoors = outdoors(a);
     v.ability = ai.person ? Math.min(1, ai.person.ability / 12) : 0.6;
     return v;

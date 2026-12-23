@@ -1,5 +1,6 @@
 import { RNG } from '../util/math';
 import type { BodyParams } from './skeletonDef';
+import type { EyeLook, StarId } from './starParts';
 
 export type RGB = [number, number, number];
 export type HairStyle = 'short' | 'buzz' | 'crop' | 'long' | 'ponytail' | 'bun' | 'curly' | 'bob' | 'bald' | 'braid' | 'swept' | 'tidy' | 'waves' | 'quiff' | 'fringe';
@@ -56,6 +57,8 @@ export interface Appearance {
   dress?: boolean;
   /** made up for the stage: fine arched brows, long lashes and a little blusher */
   glam?: boolean;
+  /** one of the visiting acts, with a head, hair and clothes modelled just for them */
+  star?: StarId; eyes?: EyeLook;
   /** a pom-pom on the beanie */
   bobble?: RGB;
 }
@@ -164,27 +167,27 @@ type Star = 'woodworker' | 'wontiams' | 'nosea' | 'lessissey' | 'squirrel0' | 's
 const STARS: Record<Star, () => Appearance> = {
   woodworker: () => ({
     ...star(818, true, 27), seed: 2, body: figure(true, 1.53, { build: 0.2, muscle: 0.35, shoulder: 0.98, age: 27 }),
-    skin: hex(0xf3cdb4), lip: hex(0xb8626a), eye: hex(0x4f86b8), hair: hex(0xf3d9a2), brow: hex(0x7a5638), glam: true, hairStyle: 'waves', smile: 'open', necklace: hex(0xe4e8ee),
+    eyes: { up: 0.5, low: -0.5, tilt: 0.1, lid: hex(0xc08a72), lash: 0.0144, liner: 0.1 }, skin: hex(0xf6cfb6), lip: hex(0xb8626a), eye: hex(0x4f86b8), hair: hex(0xf3d9a2), brow: hex(0x7a5638), glam: true, hairStyle: 'waves', smile: 'open', necklace: hex(0xe4e8ee),
     top: 'tank', dress: true, topColor: hex(0xf2b3d3), topAccent: hex(0xdfe3ea), bottom: 'shorts', bottomColor: hex(0xe79cc4), streetShoe: hex(0xfbe3ec),
   }),
   wontiams: () => ({
-    ...star(431, true, 34), body: figure(true, 1.58, { build: 0.16, muscle: 0.36, age: 34 }), skin: hex(0xf6d6c6), lip: hex(0xd4705c), eye: hex(0x6f8a5c), hair: hex(0xf07818), brow: hex(0x9a5a34), glam: true, hairStyle: 'fringe', smile: 'open',
+    ...star(431, true, 34), body: figure(true, 1.58, { build: 0.16, muscle: 0.36, age: 34 }), eyes: { up: 0.44, low: -0.4, tilt: 0.06, lid: hex(0xd8a088), lash: 0.0122, liner: 0.06 }, skin: hex(0xfbdccb), lip: hex(0xd4705c), eye: hex(0x6f8a5c), hair: hex(0xf07818), brow: hex(0x9a5a34), glam: true, hairStyle: 'fringe', smile: 'open',
     top: 'longsleeve', rollneck: true, topColor: hex(0x1a1b1f), topAccent: hex(0x1a1b1f), bottom: 'trousers', bottomColor: hex(0x23252b), streetShoe: hex(0xf2efe8),
   }),
   nosea: () => ({
-    ...star(977, true, 29), body: figure(true, 1.73, { build: 0.18, muscle: 0.42, age: 29 }), skin: hex(0xdba585), lip: hex(0xa8584e), eye: hex(0x4a3020), hair: hex(0x15120f), brow: hex(0x241a14), glam: true, brows: 0.72, hairStyle: 'long',
+    ...star(977, true, 29), body: figure(true, 1.73, { build: 0.18, muscle: 0.42, age: 29 }), eyes: { up: 0.4, low: -0.42, tilt: 0.14, lid: hex(0x94664f), lash: 0.013, liner: 0.12 }, skin: hex(0xe2ad8c), lip: hex(0xa8584e), eye: hex(0x4a3020), hair: hex(0x15120f), brow: hex(0x241a14), glam: true, brows: 0.72, hairStyle: 'long',
     top: 'tank', sequins: [0x2f5fb8, 0x8fb8dc, 0x3b3f63, 0x6a5fc0, 0x5f8296, 0xb9cfe0, 0x274a7a].map(hex), topColor: hex(0x2f3a55), topAccent: hex(0x2f3a55), bottom: 'trousers', bottomColor: hex(0x17181c), streetShoe: hex(0x1f2024), watch: true,
   }),
   lessissey: () => ({
-    ...star(604, false, 27), body: figure(false, 1.8, { build: 0.2, muscle: 0.35, age: 27 }), skin: hex(0xeec3a2), lip: hex(0xc07a6c), eye: hex(0x4a6a84), hair: hex(0x2a1c14), brow: hex(0x2a1c14), brows: 1.25, hairStyle: 'quiff', posy: true, collar: hex(0xf08aa2),
+    ...star(604, false, 27), body: figure(false, 1.8, { build: 0.2, muscle: 0.35, age: 27 }), eyes: { up: 0.36, low: -0.42, tilt: -0.04 }, skin: hex(0xf0c4a4), lip: hex(0xc07a6c), eye: hex(0x4a6a84), hair: hex(0x2a1c14), brow: hex(0x2a1c14), brows: 1.25, hairStyle: 'quiff', posy: true, collar: hex(0xf08aa2),
     top: 'longsleeve', topColor: hex(0xe8a184), topAccent: hex(0xf08aa2), bottom: 'trousers', bottomColor: hex(0x34506f), streetShoe: hex(0x4a3224),
   }),
-  squirrel0: () => ({ ...star(311, false, 29), body: figure(false, 1.74, { build: 0.1, muscle: 0.35, age: 29 }), skin: hex(0xeec0a0), hair: hex(0x23170f), brow: hex(0x23170f), brows: 1.05, hairStyle: 'quiff', top: 'tee', topColor: hex(0xe9e2d3), topAccent: hex(0xd8cfbd), bottom: 'trousers', bottomColor: hex(0x1f232b), streetShoe: hex(0x2b2320) }),
-  squirrel1: () => ({ ...star(312, false, 29), body: figure(false, 1.83, { build: 0.3, muscle: 0.55, age: 29 }), skin: hex(0xecbd9d), hair: hex(0x3a2818), hairStyle: 'tidy', top: 'tee', topColor: hex(0x2f3550), topAccent: hex(0x2f3550), bottom: 'trousers', bottomColor: hex(0x2c3a50), streetShoe: hex(0x2b2320) }),
-  squirrel2: () => ({ ...star(313, false, 29), body: figure(false, 1.79, { build: 0.3, muscle: 0.45, age: 29 }), skin: hex(0xeec2a4), hair: hex(0x33241a), hairStyle: 'swept', smile: 'open', facialHair: 'stubble', brow: hex(0x33241a), top: 'tee', coat: 'flight', cloth: true, topColor: hex(0x9a673a), topAccent: hex(0x2a2723), bottom: 'trousers', bottomColor: hex(0x23252b), streetShoe: hex(0x4a3224) }),
-  squirrel3: () => ({ ...star(314, false, 29), body: figure(false, 1.8, { build: 0.42, muscle: 0.6, shoulder: 1.05, age: 29 }), skin: hex(0xe9b896), hair: hex(0x1d1510), hairStyle: 'crop', smile: 'open', top: 'tee', coat: 'flight', cloth: true, topColor: hex(0x5f86b4), topAccent: hex(0xc22a2c), bottom: 'trousers', bottomColor: hex(0x23252b), streetShoe: hex(0xe8e4da) }),
-  gallaghim: () => ({ ...star(902, false, 56), body: figure(false, 1.73, { build: 0.3, muscle: 0.4, age: 56 }), skin: hex(0xe7b699), hair: hex(0x837a72), brow: hex(0x4a3c34), brows: 1.4, hairStyle: 'short', top: 'tee', coat: 'flight', cloth: true, topColor: hex(0x1d2026), topAccent: hex(0x15171b), bottom: 'trousers', bottomColor: hex(0x2f3d55), streetShoe: hex(0x6b4a33) }),
-  freeze: () => ({ ...star(77, false, 32), body: figure(false, 1.8, { build: 0.1, muscle: 0.3, shoulder: 1.46, hip: 1.4, age: 32 }), skin: hex(0xefc6aa), lip: hex(0xc07f72), eye: hex(0x3a2a20), hair: hex(0x1b1512), brow: hex(0x1b1512), brows: 1.1, hairStyle: 'swept', top: 'tee', coat: 'suit', topColor: hex(0xb4b4ae), topAccent: hex(0xf1efe9), bottom: 'trousers', bottomColor: hex(0xaeaea8), streetShoe: hex(0xf0eee8) }),
+  squirrel0: () => ({ ...star(311, false, 29), body: figure(false, 1.74, { build: 0.1, muscle: 0.35, age: 29 }), eyes: { up: 0.38, low: -0.42 }, skin: hex(0xf0c2a2), hair: hex(0x23170f), brow: hex(0x23170f), brows: 1.05, hairStyle: 'quiff', top: 'tee', topColor: hex(0xe9e2d3), topAccent: hex(0xd8cfbd), bottom: 'trousers', bottomColor: hex(0x1f232b), streetShoe: hex(0x2b2320) }),
+  squirrel1: () => ({ ...star(312, false, 29), body: figure(false, 1.83, { build: 0.3, muscle: 0.55, age: 29 }), eyes: { up: 0.42, low: -0.42 }, skin: hex(0xefc3a4), hair: hex(0x3a2818), hairStyle: 'tidy', top: 'tee', topColor: hex(0x2f3550), topAccent: hex(0x2f3550), bottom: 'trousers', bottomColor: hex(0x2c3a50), streetShoe: hex(0x2b2320) }),
+  squirrel2: () => ({ ...star(313, false, 29), body: figure(false, 1.79, { build: 0.3, muscle: 0.45, age: 29 }), eyes: { up: 0.34, low: -0.36 }, skin: hex(0xf0c5a8), hair: hex(0x33241a), hairStyle: 'swept', smile: 'open', facialHair: 'stubble', brow: hex(0x33241a), top: 'tee', coat: 'flight', cloth: true, topColor: hex(0x9a673a), topAccent: hex(0x2a2723), bottom: 'trousers', bottomColor: hex(0x23252b), streetShoe: hex(0x4a3224) }),
+  squirrel3: () => ({ ...star(314, false, 29), body: figure(false, 1.8, { build: 0.42, muscle: 0.6, shoulder: 1.05, age: 29 }), eyes: { up: 0.34, low: -0.34 }, skin: hex(0xecbb99), hair: hex(0x1d1510), hairStyle: 'crop', smile: 'open', top: 'tee', coat: 'flight', cloth: true, topColor: hex(0x5f86b4), topAccent: hex(0xc22a2c), bottom: 'trousers', bottomColor: hex(0x23252b), streetShoe: hex(0xe8e4da) }),
+  gallaghim: () => ({ ...star(902, false, 56), body: figure(false, 1.73, { build: 0.3, muscle: 0.4, age: 56 }), eyes: { up: 0.3, low: -0.38, tilt: -0.08 }, skin: hex(0xe9b496), hair: hex(0x837a72), brow: hex(0x4a3c34), brows: 1.4, hairStyle: 'short', top: 'tee', coat: 'flight', cloth: true, topColor: hex(0x1d2026), topAccent: hex(0x15171b), bottom: 'trousers', bottomColor: hex(0x2f3d55), streetShoe: hex(0x6b4a33) }),
+  freeze: () => ({ ...star(77, false, 32), body: figure(false, 1.8, { build: 0.1, muscle: 0.3, shoulder: 1.46, hip: 1.4, age: 32 }), eyes: { up: 0.52, low: -0.5 }, skin: hex(0xf2c9ae), lip: hex(0xc07f72), eye: hex(0x3a2a20), hair: hex(0x1b1512), brow: hex(0x1b1512), brows: 1.1, hairStyle: 'swept', top: 'tee', coat: 'suit', topColor: hex(0xb4b4ae), topAccent: hex(0xf1efe9), bottom: 'trousers', bottomColor: hex(0xaeaea8), streetShoe: hex(0xf0eee8) }),
 };
 const star = (seed: number, female: boolean, age: number): Appearance => ({ ...generateAppearance(seed, { female, age }), seed: seed % 16, exact: true, headwear: 'none', glasses: false, facialHair: 'none', topAccent: hex(0xe9e6df) });
 const figure = (female: boolean, height: number, o: Partial<BodyParams>): BodyParams => ({ height, female, build: 0.2, muscle: 0.4, shoulder: 1, hip: female ? 1 : 0.96, ape: 1, legRatio: 1.01, headScale: 1, age: 30, ...o });
@@ -195,7 +198,7 @@ export function backingAppearance(kind: 'player' | 'dancer', seed: number, color
   return kind === 'player' ? { ...common, top: 'tee', topColor: hex(0x202228), bottom: 'trousers', bottomColor: hex(0x25272d), streetShoe: hex(0x26262a) } : { ...common, top: 'tank', topColor: hex(color), bottom: 'joggers', bottomColor: hex(0x2a2c33), streetShoe: hex(0xf3f0ea) };
 }
 export function guestAppearance(look: GuestLook): Appearance {
-  if (look in STARS) return STARS[look as Star]();
+  if (look in STARS) return { ...STARS[look as Star](), star: look as StarId };
   const base = generateAppearance(look === 'topbo' ? 613 : look === 'caldbad' ? 815 : 714, { female: false, age: 38 });
   const body = (height: number, muscle: number, build: number, ape: number, shoulder: number): BodyParams => ({ height, female: false, build, muscle, shoulder, hip: 0.96, ape, legRatio: 1.01, headScale: 1, age: 38 });
   const common = { ...base, exact: true, headwear: 'none' as Headwear, glasses: false, topAccent: hex(0xe9e6df) };

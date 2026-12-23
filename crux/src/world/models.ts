@@ -21,6 +21,8 @@ interface Raw { p: Float32Array; n: Float32Array; c: Uint8Array; i: Uint16Array 
 const cache = new Map<string, Raw>();
 /** The gym is up: let go of the unpacked models. Anything new unpacks its own again. */
 export const forgetModels = () => cache.clear();
+/** Models that are fetched later, when they are wanted. */
+export const addModels = (more: Record<string, unknown>) => { Object.assign(ALL, more); };
 function raw(name: ModelName): Raw {
   let r = cache.get(name); if (r) return r;
   const d = ALL[name], q = new Uint16Array(bytes(d.p)), m = new Int8Array(bytes(d.m)), p = new Float32Array(d.n * 3), n = new Float32Array(d.n * 3), ib = bytes(d.i);

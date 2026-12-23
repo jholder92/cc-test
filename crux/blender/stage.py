@@ -21,29 +21,6 @@ def grow(line, d):
     if np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]) < 0: n = -n
     return [tuple(p) for p in q + n * d]
 
-def guitar(name, body, thick, neck, strings, hollow=False, long=1.):
-    """standing on its end, strings towards +z, middle of the body at the origin and the neck up +y"""
-    reset(); k = Kit(); line = smooth(body); top = max(y for _, y in body)
-    plate(k, line, -thick / 2, thick / 2, MAIN, .009)
-    if hollow:
-        for z in (-thick / 2, thick / 2): k.tube([(x, y, z) for x, y in line + line[:1]], .0032, CREAM, 6)
-        for s in (-1, 1): plate(k, smooth([(s * .1, .085), (s * .112, .06), (s * .1, .02), (s * .108, -.03), (s * .118, -.05), (s * .096, -.042), (s * .09, .02), (s * .096, .07)], 4), thick / 2 - .001, thick / 2 + .0008, BLK, 0)
-    else: plate(k, smooth([(-.045, .13), (.05, .13), (.075, .06), (.1, -.03), (.06, -.1), (.03, -.02), (-.045, .0)], 5), thick / 2, thick / 2 + .0026, ACC, .001)
-    F = thick / 2; h0, h1 = top - .055, top + neck
-    k.box(-.024, h0, F - .01, .024, h1, F + .012, NECK, .008, 3); k.box(-.0235, h0 - .06, F + .0105, .0235, h1, F + .0165, WOOD, .002)
-    for i in range(20): y = h1 - (h1 - h0 + .06) * 1.9 * (1 - 2 ** (-(i + 1) / 12)) / 1.32; k.rod((-.023, y, F + .0168), (.023, y, F + .0168), .0011, CHR, n=6)
-    for i in (2, 4, 6, 8, 11): y = h1 - (h1 - h0 + .06) * 1.9 * (1 - 2 ** (-(i + .5) / 12)) / 1.32; k.rod((0, y, F + .016), (0, y, F + .0171), .0042, CREAM, n=12)
-    hd = [(-.024, h1), (-.036, h1 + .05), (-.034, h1 + .12), (-.01, h1 + .152), (.012, h1 + .152), (.036, h1 + .12), (.036, h1 + .05), (.024, h1)]; plate(k, hd, F - .012, F + .004, MAIN if hollow else NECK, .003); k.box(-.0235, h1 - .003, F + .01, .0235, h1 + .003, F + .019, CREAM, .001)
-    for i in range(strings):
-        x = (i - (strings - 1) / 2); s = -1 if i < strings / 2 else 1; j = i if s < 0 else strings - 1 - i; y = h1 + .035 + j * .032
-        k.rod((s * .034, y, F - .004), (s * .056, y, F - .004), .0036, CHR, n=8); k.box(s * .056 - .006, y - .006, F - .008, s * .056 + .006, y + .006, F, CHR, .002); k.rod((s * .022, y, F + .004), (s * .022, y, F + .011), .0036, CHR, n=8)
-        w = .038 / max(1, strings - 1); k.tube([(x * w * 1.25, -.085, F + .017), (x * w * .92, h1, F + .0205), (s * .022, y, F + .008)], .0009 if strings > 4 else .0015, CHR, 5)
-    for y in (.052, -.015) if strings > 4 else (.02,): k.box(-.036, y - .018, F, .036, y + .018, F + .011, CREAM if hollow else BLK, .004, 3); [k.rod(((i - 2.5) * .0105, y, F + .011), ((i - 2.5) * .0105, y, F + .0125), .0026, CHR, n=8) for i in range(6)]
-    k.box(-.042, -.094, F, .042, -.076, F + .015, CHR, .003, 2)
-    if hollow: k.tube([(-.036, -.15, F + .006), (.036, -.15, F + .006)], .005, CHR, 8); [k.rod((s * .032, -.15, F), (s * .032, -.15, F + .012), .005, CHR, n=8) for s in (-1, 1)]
-    for x, y in [(.088, -.11), (.115, -.075), (.06, -.135)][:3 if strings > 4 else 2]: k.turned([(.002, 0), (.011, 0), (.0095, .012), (.002, .0135)], (0, 0, 0), CREAM if hollow else BLK, 16); o = k.parts[-1][0]; o.rotation_euler = (-math.pi / 2, 0, 0); o.location = P(x, y, F); active(o); bpy.ops.object.transform_apply(location=True, rotation=True)
-    k.done(name, .05, None, .6, .75)
-
 def drums():
     """seen from the front (+z); whoever plays it sits behind at z = -.62"""
     reset(); k = Kit(); hoop = lambda c, r, d, col=CHR, t=.008: k.tube([tuple(np.array(c) + r * (np.array(d[0]) * math.cos(a) + np.array(d[1]) * math.sin(a))) for a in np.linspace(0, 2 * math.pi, 41)], t, col, 7)
@@ -80,7 +57,4 @@ def micstand():
     k.tube([(0, 1.438, .06), (.02, 1.4, .09), (.035, 1.25, .07), (.03, .9, .04), (.03, .4, .05), (.06, .06, .11), (.16, .008, .2)], .0042, BLK, 7); k.done('micstand', .06, 0, .6, .75)
 
 def build():
-    guitar('guitar_semi', [(0, .19), (-.1, .235), (-.165, .19), (-.15, .1), (-.115, .02), (-.17, -.06), (-.2, -.16), (-.14, -.245), (0, -.265), (.14, -.245), (.2, -.16), (.17, -.06), (.115, .02), (.15, .1), (.165, .19), (.1, .235)], .046, .335, 6, True)
-    guitar('guitar_solid', [(-.03, .15), (-.075, .22), (-.125, .24), (-.135, .16), (-.112, .05), (-.145, -.05), (-.155, -.15), (-.1, -.215), (0, -.225), (.1, -.215), (.158, -.13), (.14, -.03), (.105, .05), (.12, .13), (.1, .19), (.045, .16)], .04, .365, 6)
-    guitar('bass_guitar', [(-.03, .15), (-.075, .24), (-.13, .285), (-.142, .18), (-.112, .06), (-.14, -.05), (-.15, -.17), (-.09, -.235), (.02, -.24), (.12, -.2), (.16, -.11), (.13, -.01), (.105, .06), (.12, .14), (.1, .2), (.045, .16)], .042, .56, 4)
     drums(); amp(); micstand(); save('stage')

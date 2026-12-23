@@ -5,7 +5,8 @@
 import { V3, clamp, lerp } from '../util/math';
 import { B, computeJoints, JointLayout } from './skeletonDef';
 import type { Appearance, RGB } from './appearance';
-import { fitter, M, otherSide, piece as part, type Piece } from './figure';
+import { fitter, M, otherSide, piece as part, type Cut, type Piece } from './figure';
+import { starKit } from './starParts';
 
 export interface HumanGeometry {
   positions: Float32Array;
@@ -191,7 +192,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   });
   const J = L.joints;
   // Radii below were drawn for a big-headed figure; these bring them to life size.
-  const HEAD = 0.79, LIMB = 0.83, TORSO = 0.87;
+  const star = starKit(ap.star), HEAD = star ? 0.76 : 0.79, LIMB = 0.83, TORSO = 0.87;
   const girth = (b: number) => s * (b === B.head || b >= X.eyes ? HEAD : b >= B.clavL ? LIMB : TORSO);
   const palette: RGB[] = [
     [0.84, 0.66, 0.22],
@@ -275,13 +276,13 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   const fit = fitter(J, s, girthOf), roomy = suit ? fitter(J, s, { ...girthOf, vast: { x: 1.1, z: 1.22, leg: 1.42 } }) : fit, spot = new V3();
   const paint = (m: number): RGB => m === M.skin ? skin : m === M.top ? shirt : m === M.legs ? pants : m === M.hair ? hair : m === M.dark ? rubber : m === M.pale ? pale : accent;
   /** Add a sculpted piece. `keep` leaves out what other clothes would hide. */
-  function put(name: Piece, o: { mirror?: boolean; trim?: RGB; tint?: (x: number, y: number, z: number, m: number) => RGB | null; keep?: (y: number) => boolean; shape?: (p: V3) => void; roomy?: boolean } = {}) {
-    const g = part(name), start = bd.count, inHead = !g.b || name.startsWith('hair'), q = new V3(), sx = o.mirror ? -1 : 1, used = o.keep ? new Int32Array(g.n).fill(-1) : null;
+  function put(name: Piece | Cut, o: { onHead?: boolean; mirror?: boolean; trim?: RGB; tint?: (x: number, y: number, z: number, m: number) => RGB | null; keep?: (y: number) => boolean; shape?: (p: V3) => void; roomy?: boolean } = {}) {
+    const g = typeof name === 'string' ? part(name) : name, start = bd.count, inHead = o.onHead ?? (!g.b || (typeof name === 'string' && name.startsWith('hair'))), own = g.rgb, q = new V3(), sx = o.mirror ? -1 : 1, used = o.keep ? new Int32Array(g.n).fill(-1) : null;
     const add = (i: number) => {
       const x = g.p[3 * i], y = g.p[3 * i + 1], z = g.p[3 * i + 2], m = g.cls[i];
       if (inHead) { spot.set(x, y, z); o.shape?.(spot); q.set(face.x + spot.x * HEAD * s, face.y + spot.y * HEAD * s, face.z + spot.z * HEAD * s); }
       else (o.roomy ? roomy : fit)(x * sx, y, z, g.b!, g.w!, 4 * i, !!o.mirror, q);
-      const c = o.tint?.(x, y, z, m) ?? (m === M.trim ? o.trim ?? accent : paint(m)), k = bd.v(q, shade(c, g.tone[i]), B.head);
+      const c = own ? shade([own[3 * i], own[3 * i + 1], own[3 * i + 2]], m === M.skin ? 1.17 : 1) : o.tint?.(x, y, z, m) ?? (m === M.trim ? o.trim ?? accent : paint(m)), k = bd.v(q, shade(c, g.tone[i]), B.head);
       if (g.b) for (let j = 0; j < 4; j++) { const b = g.b[4 * i + j]; bd.bi[4 * k + j] = o.mirror ? otherSide(b) : b; bd.bw[4 * k + j] = g.w![4 * i + j]; }
       bd.nrm[3 * k] = g.m[3 * i] * sx; bd.nrm[3 * k + 1] = g.m[3 * i + 1]; bd.nrm[3 * k + 2] = g.m[3 * i + 2]; bd.cls[k] = m; return k;
     };
@@ -294,22 +295,23 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     }
     return start;
   }
-  const face = off(L.headCenter, 0, 0.034, 0.008);
+  const face = off(L.headCenter, 0, star ? 0.02 : 0.034, 0.008);
   // a soft filling inside the hips, so a deep crouch never folds flat
   oval(B.pelvis, off(waist, 0, -0.05, 0), 0.168 * breadth, 0.09, 0.105, pants, 14);
   put('neck');
   // in the spa: trunks and a bare chest, or a one-piece under swim shorts
   const vest = body.female || !['short', 'crop', 'buzz', 'curly', 'bald'].includes(ap.hairStyle);
   const edges = accentTrim ? accent : shade(shirt, 0.82);
+  const outfit = star?.parts.outfit;
   if (!ap.coat) {
     const garment = ap.swim && !vest ? 'bare' : ap.swim || ap.top === 'tank' ? 'tank' : ap.top === 'sportsbra' ? 'bra' : ap.top === 'hoodie' ? 'hoodie' : ap.top === 'longsleeve' ? 'long' : 'tee';
-    const g0 = put(garment, { trim: edges }), g1 = bd.count;
+    const g0 = put(outfit ?? garment, { trim: edges }), g1 = bd.count;
     if (ap.dress) fringe(g0, g1);
     if (ap.sequins) pebbles(g0, g1, ap.sequins.map(lin));
     const nk = (k: number) => at(J[B.neck], J[B.head], k);
     if (ap.rollneck) lathe(B.neck, nk(-0.6), nk(1.15), shade(shirt, 1.12), [[0, 0.112, 0.106], [0.2, 0.1, 0.097], [0.4, 0.0915, 0.092], [0.62, 0.0885, 0.09], [0.86, 0.087, 0.089], [0.96, 0.084, 0.086], [1, 0.074, 0.076]], 30, 0.0012);
     // a spotted shirt under the jumper: the collar stands up round the neck, with two points at the front
-    if (ap.collar) {
+    if (ap.collar && !outfit) {
       const c = lin(ap.collar), dot: RGB = [0.94, 0.88, 0.84];
       lathe(B.neck, nk(-0.62), nk(0.42), c, [[0, 0.115, 0.109], [0.35, 0.106, 0.103], [0.7, 0.095, 0.096], [0.92, 0.0925, 0.0945], [1, 0.082, 0.084]], 30);
       for (const s0 of [-1, 1]) { const q = off(nk(-0.5), s0 * 0.046, -0.02, 0.124); lathe(B.chest, off(q, s0 * -0.022, 0.034, -0.012), off(q, s0 * 0.02, -0.056, 0.012), c, [[0, 0.03, 0.008], [0.4, 0.03, 0.008], [0.8, 0.012, 0.007], [1, 0.004, 0.004]], 10); for (let k = 0; k < 3; k++) oval(B.chest, off(q, s0 * (-0.012 + k * 0.012), 0.018 - k * 0.024, 0.0065 + k * 0.004), 0.006, 0.006, 0.004, dot, 6); }
@@ -321,7 +323,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     const rnd = (k: number) => { const q = Math.sin(k * 91.7 + 47.3) * 43758.5453; return q - Math.floor(q); }, placed: V3[] = [];
     for (let k = g0; k < g1; k++) {
       if (bd.cls[k] !== M.top) continue;
-      const p = new V3(bd.pos[3 * k], bd.pos[3 * k + 1], bd.pos[3 * k + 2]), size = (0.0105 + rnd(k) * 0.006) * s; if (placed.some((q) => q.distTo(p) < 0.0195 * s)) continue;
+      const p = new V3(bd.pos[3 * k], bd.pos[3 * k + 1], bd.pos[3 * k + 2]), size = (star ? 0.0092 + rnd(k) * 0.0066 : 0.0105 + rnd(k) * 0.006) * s; if (placed.some((q) => q.distTo(p) < (star ? 0.0152 : 0.0195) * s)) continue;
       placed.push(p); const n = new V3(bd.nrm[3 * k], bd.nrm[3 * k + 1], bd.nrm[3 * k + 2]).normalize(), tx = V3.cross(new V3(0, 1, 0), n).normalize(), ty = V3.cross(n, tx), c = tones[Math.floor(rnd(k + 5) * tones.length)], ids: number[] = [], w = 4 * k;
       bd.begin();
       for (let i = 0; i <= 8; i++) {
@@ -370,7 +372,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   }
   if (ap.coat) {
     const inner = lin(ap.topAccent), brass: RGB = [0.42, 0.36, 0.26], c0 = bd.count;
-    put(ap.coat, { roomy: true, tint: (_x, _y, _z, m) => (m === M.trim ? shade(shirt, puffer ? 0.72 : 0.42) : m === M.collar ? inner : m === M.toe ? shade(inner, 1.7) : m === M.lace ? shade(shirt, 1.2) : m === M.pale ? (suit ? [0.62, 0.62, 0.6] : puffer ? [0.4, 0.42, 0.45] : brass) : m === M.dark ? shade(shirt, 0.35) : null) });
+    put(outfit ?? ap.coat, { roomy: true, tint: (_x, _y, _z, m) => (m === M.trim ? shade(shirt, puffer ? 0.72 : 0.42) : m === M.collar ? inner : m === M.toe ? shade(inner, 1.7) : m === M.lace ? shade(shirt, 1.2) : m === M.pale ? (suit ? [0.62, 0.62, 0.6] : puffer ? [0.4, 0.42, 0.45] : brass) : m === M.dark ? shade(shirt, 0.35) : null) });
     if (!suit && !ap.cloth) coats.push([c0, bd.count, puffer ? 0.82 : 0.6]);
   }
   for (const sign of [-1, 1]) {
@@ -414,14 +416,16 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   }
   const head = (x: number, y: number, z: number) => off(face, x * HEAD, y * HEAD, z * HEAD);
   const stub = ap.facialHair === 'stubble', beardC = mix(skin, ap.brow ? lin(ap.brow) : hair, ap.brow ? 0.62 : 0.4);
-  put(body.female || body.age < 14 ? 'head_b' : 'head_a', { tint: (x, y, z) => { const m = stub ? clamp((-0.07 - y) / 0.03, 0, 1) * clamp((z + 0.06) / 0.05, 0, 1) * clamp((0.184 - z) / 0.01, 0, 1) : 0; if (ap.glam && z > 0.06) { const q = Math.hypot((Math.abs(x) - 0.105) / 0.05, (y + 0.07) / 0.034); return mix(skin, lin([0.94, 0.55, 0.55]), 0.42 * clamp(1.2 - q, 0, 1)); } return m ? mix(skin, beardC, m * 0.75) : skin; } });
-  extra[X.eyes - 20] = { parent: B.head, pos: head(0, -0.014, 0.1475) };
+  const [ex, ey, ez, er] = star?.eye ?? [0.067, -0.014, 0.1475, 0.0325], look = ap.eyes ?? {};
+  if (star) { put(star.parts.head, { onHead: true }); put(star.parts.brows, { onHead: true }); put(star.parts.lips, { onHead: true }); }
+  else put(body.female || body.age < 14 ? 'head_b' : 'head_a', { tint: (x, y, z) => { const m = stub ? clamp((-0.07 - y) / 0.03, 0, 1) * clamp((z + 0.06) / 0.05, 0, 1) * clamp((0.184 - z) / 0.01, 0, 1) : 0; if (ap.glam && z > 0.06) { const q = Math.hypot((Math.abs(x) - 0.105) / 0.05, (y + 0.07) / 0.034); return mix(skin, lin([0.94, 0.55, 0.55]), 0.42 * clamp(1.2 - q, 0, 1)); } return m ? mix(skin, beardC, m * 0.75) : skin; } });
+  extra[X.eyes - 20] = { parent: B.head, pos: head(0, ey, ez) };
   extra[X.mouth - 20] = { parent: B.head, pos: head(0, -0.127, 0.172) };
   extra[X.brows - 20] = { parent: B.head, pos: head(0, 0.056, 0.17) };
   const eyeC = lin(mix(ap.eye, [0.42, 0.27, 0.14], 0.25)), white: RGB = [0.86, 0.845, 0.81], browC = ap.brow ? lin(ap.brow) : shade(mix(hair, ink, 0.25), fem ? 0.85 : 0.8), bk = ap.brows ?? (ap.glam ? 0.52 : ap.brow ? 0.78 : 1);
   for (const d of [-1, 1]) {
     // a round eye in its socket: iris and pupil turn with the gaze, and the upper lid rolls down over it
-    const c = head(d * 0.067, -0.014, 0.1475), g = d < 0 ? X.gazeL : X.gazeR, r = 0.0325;
+    const c = head(d * ex, ey, ez), g = d < 0 ? X.gazeL : X.gazeR, r = er, iris = look.iris ?? (star ? 0.56 : 0.66);
     extra[g - 20] = { parent: B.head, pos: c };
     const patch = (b: number, rows: number, cols: number, at: (j: number, i: number) => [number, number, number], tint: (j: number) => RGB, made: number) => {
       bd.begin(); const s0 = bd.count, q = new V3();
@@ -432,10 +436,19 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     };
     const disc = (b: number, R: number, a1: number, tint: (j: number) => RGB, rows: number, tx = 0, ty = 0) => patch(b, rows, 14, (j, i) => { const a = j * a1, q = i * Math.PI * 2, x = Math.sin(a) * Math.cos(q), y = Math.sin(a) * Math.sin(q), z = Math.cos(a); return [R * (x + tx * z), R * (y + ty * z), R * (z - tx * x - ty * y)]; }, tint, M.dark);
     disc(B.head, r, 1.75, () => white, 6);
-    disc(g, r + 0.0006, 0.66, (j) => (j === 3 ? shade(eyeC, 0.4) : j === 2 ? shade(eyeC, 0.85) : eyeC), 3);
-    disc(g, r + 0.0012, 0.4, () => ink, 2);
+    disc(g, r + 0.0006, iris, (j) => (j === 3 ? shade(eyeC, 0.4) : j === 2 ? shade(eyeC, 0.85) : eyeC), 3);
+    disc(g, r + 0.0012, iris * 0.5 + (star ? 0 : 0.07), () => ink, 2);
     disc(B.head, r + 0.0022, 0.14, () => [1, 1, 1], 1, 0.2, 0.24);
-    const lid = (b: number, R: number, a0: number, a1: number, edge: RGB, tilt: number) => patch(b, 7, 12, (j, i) => { const u = (i * 2 - 1) * Math.PI * 0.5, a = a0 + (a1 - a0) * j + tilt * (i * 2 - 1) * d * (1 - j), x = Math.sin(u), q = Math.cos(u); return [R * x, R * q * Math.sin(a), R * q * Math.cos(a)]; }, (j) => (j === 0 ? edge : skin), M.skin);
+    const lid = (b: number, R: number, a0: number, a1: number, edge: RGB, tilt: number, fill = skin) => patch(b, 7, 12, (j, i) => { const u = (i * 2 - 1) * Math.PI * 0.5, a = a0 + (a1 - a0) * j + tilt * (i * 2 - 1) * d * (1 - j), x = Math.sin(u), q = Math.cos(u); return [R * x, R * q * Math.sin(a), R * q * Math.cos(a)]; }, (j) => (j === 0 ? edge : fill), M.skin);
+    if (star) {
+      const up = look.up ?? 0.36, tilt = look.tilt ?? 0, lc = look.lid ? lin(look.lid) : shade(skin, 0.93), dark = look.lash ? ink : shade(skin, 0.2), R = r + 0.0042, tw = look.liner ?? 0;
+      lid(X.eyes, R, up, 2.3, dark, tilt, lc); lid(B.head, r + 0.0032, look.low ?? -0.44, -2.2, shade(skin, 0.6), tilt * 0.35, shade(skin, 0.97));
+      // a line along the edge of the lid, drawn out to a point, and a fan of lashes
+      const edge = (u: number, out: number, lift: number): [number, number, number] => { const q = u * Math.PI * 0.5, a = up + tilt * u * d + lift, x = Math.sin(q), k = Math.cos(q); return [(R + out) * x, (R + out) * k * Math.sin(a), (R + out) * k * Math.cos(a)]; };
+      if (look.lash || tw) patch(X.eyes, 1, 16, (j, i) => { const u = i * 2 - 1, o = u * d; return edge(u, 0.0008 + j * 0.0006, j * (0.05 + tw * (0.6 + 0.6 * clamp(o, 0, 1))) - 0.03); }, () => ink, M.dark);
+      if (look.lash) { const n = 13; bd.begin(); for (let i = 0; i < n; i++) { const o = i / (n - 1) * 1.62 - 0.72, u = o * d, l = look.lash * (0.45 + 0.75 * clamp(o + 0.5, 0, 1.2)), e = 0.028, a = edge(u - e, 0.0006, 0), b = edge(u + e, 0.0006, 0), t = edge(u, l * 0.8, 0.0); t[0] += d * l * (0.12 + 0.55 * Math.max(0, o)); t[1] += l * 0.62; const ids = [a, b, t].map((p) => bd.v(new V3(c.x + p[0] * HEAD * s, c.y + p[1] * HEAD * s, c.z + p[2] * HEAD * s), ink, X.eyes)); for (const k of ids) { bd.cls[k] = M.dark; } bd.tri(ids[0], ids[1], ids[2]); bd.tri(ids[0], ids[2], ids[1]); } bd.end(); }
+      continue;
+    }
     lid(X.eyes, r + 0.0042, LID, 2.3, shade(skin, fem ? 0.22 : 0.42), fem ? 0.1 : -0.06);
     lid(B.head, r + 0.0032, -0.62, -2.2, shade(skin, 0.72), 0);
     if (ap.glam) for (const [x0, y0, z0, x1, y1, z1] of [[0.088, 0.006, 0.158, 0.111, 0.018, 0.149], [0.095, -0.001, 0.153, 0.116, 0.007, 0.143]]) lathe(B.head, head(d * x0, y0, z0), head(d * x1, y1, z1), ink, [[0, 0.004], [0.5, 0.0032], [1, 0.0008]], 6);
@@ -445,7 +458,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   const mouth = mix(ink, lin(ap.lip), 0.3);
   // a proper grin shows teeth; everybody else keeps a small smile
   const grin = ap.smile ?? (body.age > 12 && Math.abs(ap.seed >> 4) % 4 === 0 ? 'open' : undefined);
-  if (grin === 'open') {
+  if (star) { /* lips of their own */ } else if (grin === 'open') {
     const M = 12, W = 0.047, cy = (x: number) => -0.124 + 0.0125 * (x / W) ** 2, zAt = (x: number) => 0.1745 - 0.0085 * (x / W) ** 2;
     const strip = (c: RGB, hi: (q: number) => number, lo: (q: number) => number, dz: number) => tube(bd, Array.from({ length: M + 1 }, (_, i) => { const q = (i / M) * 2 - 1, x = q * W, a = hi(q), b = lo(q); return { c: head(x, cy(x) + (a + b) / 2, zAt(x) + dz), t: new V3(1, 0, 0), front, rx: Math.max(0.0006, (a - b) / 2) * HEAD * s, rz: 0.0042 * HEAD * s, b0: X.mouth, b1: X.mouth, w1: 0, color: () => c }; }), 8, true, true);
     strip(mouth, (q) => 0.0055 * (1 - q * q) ** 0.5 + 0.0012, (q) => -0.0235 * (1 - q * q) ** 0.6 - 0.0012, 0);
@@ -460,9 +473,9 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     lathe(X.mouth, pt(i), pt(i + 1), mouth, [[0, 0.0045 - Math.abs(i) * 0.0003], [1, 0.0045 - Math.abs(i + 1) * 0.0003]], 7);
   }
   // the open mouth for laughing, cheering and talking: teeth, tongue and a soft lip. It is folded away the rest of the time
-  extra[X.laugh - 20] = { parent: B.head, pos: head(0, -0.1175, 0.17) };
+  extra[X.laugh - 20] = { parent: B.head, pos: head(0, -0.1175, star ? star.mouth[0] - 0.004 : 0.17) };
   {
-    const L = 14, W = 0.05, U = (q: number, p: number) => Math.max(0, 1 - Math.abs(q) ** 2.4) ** p, y0 = -0.1185, up = (x: number) => 0.009 * (x / W) ** 2, zAt = (x: number, y: number) => 0.1742 - 0.0105 * (x / W) ** 2 - 0.05 * Math.max(0, -0.128 - y);
+    const L = 14, W = 0.05, U = (q: number, p: number) => Math.max(0, 1 - Math.abs(q) ** 2.4) ** p, y0 = -0.1185, up = (x: number) => 0.009 * (x / W) ** 2, mz = star?.mouth, zAt = (x: number, y: number) => (mz ? mz[0] + 0.0016 + (mz[2] - mz[0]) * (x / 0.05) ** 2 : 0.1742 - 0.0105 * (x / W) ** 2) - 0.05 * Math.max(0, -0.128 - y);
     const sheet = (c: (j: number) => RGB, hi: (q: number) => number, lo: (q: number) => number, dz: number, bulge = 0.002) => {
       const at: number[][] = [], R = 5; for (let i = 0; i <= L; i++) { const q = (i / L) * 2 - 1, x = q * W; at.push(Array.from({ length: R + 1 }, (_, j) => { const y = y0 + up(x) + hi(q) + (lo(q) - hi(q)) * (j / R), k = head(x, y, zAt(x, y) + dz + bulge * Math.sin((j / R) * Math.PI)); return bd.v(k, c(j / R), X.laugh); })); }
       for (let i = 0; i < L; i++) for (let j = 0; j < R; j++) bd.quad(at[i][j], at[i][j + 1], at[i + 1][j + 1], at[i + 1][j]);
@@ -498,7 +511,8 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   // ---------------- hair and headwear
   const hw = ap.exact ? ap.headwear : ap.headwear !== 'none' ? ap.headwear : ap.seed % 11 === 0 ? 'cap' : ap.seed % 13 === 0 ? 'beanie' : ap.seed % 9 === 0 ? 'helmet' : 'none';
   const covered = hw === 'beanie' || hw === 'cap' || hw === 'helmet', style = ap.hairStyle, h2 = shade(hair, 1.14);
-  if (style !== 'bald') put(`hair_${style}`, {
+  if (star) put(star.parts.hair, { onHead: true });
+  else if (style !== 'bald') put(`hair_${style}`, {
     trim: accent, tint: style === 'buzz' ? () => mix(hair, skin, 0.18) : undefined,
     // a hat presses the hair down
     shape: covered ? (p) => { const k = clamp((p.y - 0.0) / 0.05, 0, 1), r = Math.hypot(p.x, p.z + 0.012), R = 0.186 * (1 - 0.3 * clamp((p.y - 0.05) / 0.1, 0, 1)), f = r > R && p.z > -0.2 ? 1 + (R / r - 1) * k : 1; p.x *= f; p.z = (p.z + 0.012) * f - 0.012; if (p.y > 0.15) p.y = 0.15; } : undefined,
@@ -535,7 +549,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   const gloss = new Float32Array(n); for (const [a, b, v] of coats) for (let i = a; i < b; i++) if (bd.cls[i] === M.top || bd.cls[i] === M.lace) gloss[i] = v;
   const like = (i: number, c: RGB, tol: number) => { const r = [0, 1, 2].map((k) => bd.col[i * 4 + k] / Math.max(1e-3, c[k])), m = (r[0] + r[1] + r[2]) / 3; return m > 0.35 && m < 1.6 && r.every((q) => Math.abs(q / m - 1) < tol); };
   for (let i = 0; i < n; i++) {
-    const b = bd.bi[i * 4], onHead = b === B.head || b >= X.eyes, o = onHead ? face : null;
+    const b = bd.bi[i * 4], onHead = b === B.head || b >= X.eyes || bd.cls[i] === M.hair, o = onHead ? face : null;
     for (let k = 0; k < 3; k++) rest[i * 3 + k] = (positions[i * 3 + k] - (o ? (k === 0 ? o.x : k === 1 ? o.y : o.z) : 0)) / s;
     const l = bd.col[i * 4] + bd.col[i * 4 + 1] + bd.col[i * 4 + 2], w = i * 4;
     const made = bd.cls[i];

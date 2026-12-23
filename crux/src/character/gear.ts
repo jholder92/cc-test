@@ -1,8 +1,10 @@
 // Things people wear, hold and carry. Each is one small instanced mesh; plain
 // ones take a tint per person, the rest are painted with vertex colours.
-import { dyed, gearMetal } from '../world/models';
+import { addModels, dyed, gearMetal, type ModelName } from '../world/models';
+import { V3 } from '../util/math';
+import { guitarModels } from './starParts';
 import { withFar } from '../world/thin';
-import { Color3, Color4, DynamicTexture, Matrix, Mesh, MeshBuilder, PBRMaterial, Vector3, VertexBuffer, type Scene } from '@babylonjs/core';
+import { Color3, Color4, DynamicTexture, Matrix, Mesh, MeshBuilder, PBRMaterial, Vector3, VertexBuffer, VertexData, type Scene } from '@babylonjs/core';
 
 import { AXES, axeKey } from '../content/acts';
 
@@ -83,8 +85,6 @@ export function gear(scene: Scene): Record<string, Mesh> {
   make('dough', [col(ball(0.3, 0.022, 0.3, 10), 0xf1dfbd)]);
   make('peel', [col(cyl(0.95, 0.024, 0.024, 8), 0x9a6c3d, 0, 0, -0.42, Math.PI / 2), col(box(0.3, 0.012, 0.3), 0xc08d52, 0, 0, 0.18), ...pizzaParts(0.012, false, 0.18)]);
   // ---------- stage and shop
-  for (const [model, main, second] of AXES) own(axeKey([model, main, second]), dyed(scene, model, main, second));
-  make('strap', [col(tube([[-0.2, -0.12, 0.17], [-0.165, 0.02, 0.165], [-0.12, 0.12, 0.13], [-0.095, 0.185, 0.06], [-0.085, 0.195, -0.02], [-0.06, 0.14, -0.1], [0.02, 0.02, -0.14], [0.12, -0.12, -0.13], [0.2, -0.22, -0.05], [0.235, -0.26, 0.06], [0.22, -0.265, 0.165]], 0.012), 0x2a211b)]);
   make('stick', [col(cyl(0.4, 0.009, 0.015, 8), 0xd9b27a, 0, 0.12, 0), col(ball(0.014, 0.022, 0.014, 8), 0xe6c48e, 0, 0.325, 0)]);
   make('mic', [col(cyl(0.15, 0.034, 0.024, 12), 0x202327), col(ball(0.052, 0.056, 0.052), 0x8f959b, 0, 0.09, 0), col(cyl(0.012, 0.042), 0xd0683a, 0, 0.064, 0)]);
   // ---------- placards, and a film crew's kit
@@ -119,4 +119,45 @@ export function gear(scene: Scene): Record<string, Mesh> {
   void Matrix;
   libs.set(scene, out); return out;
 }
+/** One of the band's guitars, finished in lacquer. They are only made when somebody straps one on, and only once they have been fetched. */
+export function guitar(scene: Scene, key: string): Mesh | null {
+  const set = gear(scene), had = set[key]; if (had) return had;
+  const a = AXES.find((q) => axeKey(q) === key), models = guitarModels(); if (!a || !models) return null;
+  addModels(models);
+  let gloss = scene.getMaterialByName('lacquer') as PBRMaterial | null;
+  if (!gloss) { gloss = new PBRMaterial('lacquer', scene); gloss.albedoColor = Color3.White(); gloss.roughness = 0.27; gloss.metallic = 0.08; }
+  const m = dyed(scene, a[0] as ModelName, a[1], a[2]); m.name = key; m.material = gloss; m.isPickable = false; m.setEnabled(false); return (set[key] = withFar(m));
+}
+/** Where a strap fastens to each guitar: the button on the horn (or behind the neck), and the one at the tail. */
+export const PINS: Record<string, [V3, V3]> = {
+  guitar_semi: [new V3(0, 0.155, -0.03), new V3(0, -0.264, 0)], guitar_solid: [new V3(0.124, 0.244, 0), new V3(0, -0.234, 0)], guitar_offset: [new V3(0.132, 0.214, 0), new V3(0.02, -0.258, 0)],
+  guitar_single: [new V3(0.108, 0.195, 0), new V3(0, -0.253, 0)], bass_guitar: [new V3(0.14, 0.269, 0), new V3(0, -0.25, 0)],
+};
+/** A leather strap from one button up over the left shoulder and round to the other, laid on whatever this person is
+ *  wearing. `body` is their shape at rest, `on` says which points belong to the trunk; a and b are measured from the chest. */
+export function strapFor(scene: Scene, name: string, body: Float32Array, on: Uint8Array, chest: V3, s: number, a: V3, b: V3): Mesh {
+  const knots = [a, new V3(-0.1, 0.06, 0.11).scale(s), new V3(-0.1, 0.15, 0.05).scale(s), new V3(-0.098, 0.17, -0.03).scale(s), new V3(-0.075, 0.09, -0.1).scale(s), new V3(0, -0.05, -0.12).scale(s), new V3(0.09, -0.17, -0.1).scale(s), new V3(0.16, -0.235, -0.02).scale(s), b];
+  const N = 44, line: V3[] = [], out: V3[] = [], away: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const u = (i / N) * (knots.length - 1), k = Math.min(knots.length - 2, Math.floor(u)), t = u - k, [p, q, r, w] = [-1, 0, 1, 2].map((d) => knots[Math.min(knots.length - 1, Math.max(0, k + d))]);
+    const at = (x: 'x' | 'y' | 'z') => 0.5 * (2 * q[x] + (r[x] - p[x]) * t + (2 * p[x] - 5 * q[x] + 4 * r[x] - w[x]) * t * t + (3 * q[x] - p[x] - 3 * r[x] + w[x]) * t ** 3);
+    const c = new V3(at('x'), at('y'), at('z')), core = new V3(c.x * 0.35, Math.min(c.y, 0.03 * s), -0.01 * s), d = V3.sub(c, core, new V3()), own = d.len(); d.scale(1 / own);
+    let far = 0; for (let v = 0; v < on.length; v++) { if (!on[v]) continue; const x = body[3 * v] - chest.x - core.x, y = body[3 * v + 1] - chest.y - core.y, z = body[3 * v + 2] - chest.z - core.z, l = x * d.x + y * d.y + z * d.z; if (l > far && x * x + y * y + z * z - l * l < 0.0009 * s * s) far = l; }
+    line.push(core); out.push(d); away.push(i && i < N ? Math.max(own, far + 0.006 * s) : own);
+  }
+  // it bridges the dips, the way leather does
+  for (let n = 0; n < 3; n++) for (let i = 1; i < N; i++) away[i] = Math.max(away[i], (away[i - 1] + away[i + 1]) / 2);
+  const pts = line.map((c, i) => new V3(c.x + out[i].x * away[i], c.y + out[i].y * away[i], c.z + out[i].z * away[i]));
+  const P: number[] = [], C: number[] = [], I: number[] = [], NN: number[] = [], brown = lin(0x5b3620), edge = lin(0x3a2013), stitch = lin(0xb98a58);
+  pts.forEach((p, i) => {
+    const t = V3.sub(pts[Math.min(N, i + 1)], pts[Math.max(0, i - 1)], new V3()).normalize(), o = out[i], side = V3.cross(t, o).normalize(), n = V3.cross(side, t).normalize(), end = Math.min(i, N - i), w = (end < 3 ? 0.011 + end * 0.005 : 0.026) * s, h = 0.0022 * s;
+    for (const [x, y, c] of [[-1, -1, edge], [-1, 1, edge], [-0.86, 1.3, stitch], [-0.8, 1.3, brown], [0.8, 1.3, brown], [0.86, 1.3, stitch], [1, 1, edge], [1, -1, edge]] as [number, number, C][]) { P.push(p.x + side.x * w * x + n.x * h * y, p.y + side.y * w * x + n.y * h * y, p.z + side.z * w * x + n.z * h * y); C.push(...c, 1); }
+  });
+  for (let i = 0; i < N; i++) for (let j = 0; j < 8; j++) { const q = i * 8 + j, r = i * 8 + ((j + 1) % 8); I.push(q, r, q + 8, r, r + 8, q + 8, q, q + 8, r, r, q + 8, r + 8); }
+  VertexData.ComputeNormals(P, I.filter((_, k) => k % 12 < 6), NN);
+  { let dot = 0; for (let i = 0; i <= N; i++) for (const j of [3, 4]) { const k = 3 * (i * 8 + j); dot += NN[k] * out[i].x + NN[k + 1] * out[i].y + NN[k + 2] * out[i].z; } if (dot < 0) for (let k = 0; k < NN.length; k++) NN[k] = -NN[k]; }
+  const v = new VertexData(), m = new Mesh(name, scene); v.positions = P; v.normals = NN; v.colors = C; v.indices = I; v.applyToMesh(m);
+  m.material = scene.getMaterialByName('gearPaint'); m.isPickable = false; m.setEnabled(false); gear(scene)[name] = m; return m;
+}
+export function dropStrap(scene: Scene, name: string) { const set = libs.get(scene), m = set?.[name]; if (m) { m.dispose(); delete set![name]; } }
 export function disposeGear() { libs = new Map(); }
