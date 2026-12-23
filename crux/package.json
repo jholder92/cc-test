@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "balance": "tsx scripts/balance.ts"
+    "balance": "tsx scripts/balance.ts",
+    "looks": "node scripts/looks.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",

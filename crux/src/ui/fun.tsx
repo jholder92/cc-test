@@ -1,4 +1,5 @@
 // The playful bits of the interface: the buzz meter and the scrapbook.
+import { Svg } from './look';
 import { useState } from 'react';
 import type { Ctx } from './GameScreen';
 import { PARTY_MIN, buzz, buzzing, theme } from '../sim/play';
@@ -6,7 +7,7 @@ import { friendVisits, setFriendVisits, type Visits } from '../sim/friends';
 import { addPhoto, album, removePhoto, type Photo } from './album';
 import { audio } from '../audio/audio';
 
-const BallIcon = () => <svg className="ballicon" viewBox="0 0 24 24"><path d="M12 1.500v4" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" /><circle cx="12" cy="13.500" r="8" fill="currentColor" /><path d="M4.500 11h15M4.500 16h15M12 5.500c-4.500 4.500-4.500 11.500 0 16M12 5.500c4.500 4.500 4.500 11.500 0 16" fill="none" stroke="var(--ballgap, #22303f)" strokeWidth="1.300" /></svg>;
+const BallIcon = () => <Svg className="ballicon" viewBox="0 0 24 24"><path d="M12 1.500v4" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" /><circle cx="12" cy="13.500" r="8" fill="currentColor" /><path d="M4.500 11h15M4.500 16h15M12 5.500c-4.500 4.500-4.500 11.500 0 16M12 5.500c4.500 4.500 4.500 11.500 0 16" fill="none" stroke="var(--ballgap, #22303f)" strokeWidth="1.300" /></Svg>;
 export function BuzzMeter({ ctx, cls = 'chip' }: { ctx: Ctx; cls?: string }) {
   const b = buzz(ctx.sim.st), on = buzzing(ctx.sim), v = on ? (b.until - ctx.sim.absMinute()) / PARTY_MIN : b.v;
   return <button className={`${cls} buzz ${on ? 'on' : ''}`} aria-label={on ? 'The gym is buzzing' : `Buzz, ${Math.round(v * 100)}%`} title={on ? 'The gym is buzzing! Everybody climbs a little harder and enjoys it more.' : 'Buzz. Sends, cheers and nice moments fill it up. Fill it and the mirrorball comes down.'} onClick={() => ctx.openPanel('town', 'album')}>

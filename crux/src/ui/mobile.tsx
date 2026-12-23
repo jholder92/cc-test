@@ -1,5 +1,6 @@
 // The phone interface: one status strip, one tab bar, and everything else in a sheet
 // that slides up from the bottom and gets out of the way while you build.
+import { Svg } from './look';
 import { growReady, moveOn } from '../sim/growth';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Ctx, Tool } from './GameScreen';
@@ -44,7 +45,7 @@ export function StatusStrip({ ctx }: { ctx: Ctx }) {
         <span className="mtime"><b>{clock(st.minute)}</b><i>{DAYS[st.day % 7].slice(0, 3)}, day {st.day + 1}</i></span>
         <span className="mspeed">
           <button aria-label={sim.paused ? 'Play' : 'Pause'} className={sim.paused ? 'on' : ''} onClick={tap(() => { sim.paused = !sim.paused; })}>
-            <svg viewBox="0 0 24 24" width="17" height="17">{sim.paused ? <path d="M8 5l12 7-12 7z" fill="currentColor" /> : <path d="M8.500 5v14M15.500 5v14" stroke="currentColor" strokeWidth="3.200" strokeLinecap="round" />}</svg>
+            <Svg viewBox="0 0 24 24" width="17" height="17">{sim.paused ? <path d="M8 5l12 7-12 7z" fill="currentColor" /> : <path d="M8.500 5v14M15.500 5v14" stroke="currentColor" strokeWidth="3.200" strokeLinecap="round" />}</Svg>
           </button>
           <button aria-label="Change speed" onClick={tap(() => { sim.paused = false; sim.speed = speeds[(speeds.indexOf(sim.speed) + 1) % speeds.length]; })}>{sim.speed}×</button>
         </span>
@@ -71,7 +72,7 @@ export function TabBar({ ctx, active, go }: { ctx: Ctx; active: string | null; g
   const dot = st.messages.some((m) => !m.read) || st.contracts.some((c) => c.status === 'offer') || growReady(st);
   const tabs: ['build' | 'walls' | 'routes' | 'staff' | 'more', string, ReactNode][] = [
     ['build', 'Build', <Solid name="hammer" />], ['walls', 'Walls', <Solid name="draft" />], ['routes', 'Routes', <Solid name="hold" />], ['staff', 'Staff', <Solid name="person" />],
-    ['more', 'Manage', <svg viewBox="0 0 24 24"><g fill="currentColor"><rect x="3.500" y="3.500" width="7.200" height="7.200" rx="2" /><rect x="13.300" y="3.500" width="7.200" height="7.200" rx="2" /><rect x="3.500" y="13.300" width="7.200" height="7.200" rx="2" /><rect x="13.300" y="13.300" width="7.200" height="7.200" rx="2" /></g></svg>],
+    ['more', 'Manage', <Svg viewBox="0 0 24 24"><g fill="currentColor"><rect x="3.500" y="3.500" width="7.200" height="7.200" rx="2" /><rect x="13.300" y="3.500" width="7.200" height="7.200" rx="2" /><rect x="3.500" y="13.300" width="7.200" height="7.200" rx="2" /><rect x="13.300" y="13.300" width="7.200" height="7.200" rx="2" /></g></Svg>],
   ];
   return <nav className="mtabs">{tabs.map(([id, label, icon]) => <button key={id} className={active === id ? 'on' : ''} onClick={tap(() => go(id))}>{icon}<span>{label}</span>{id === 'more' && dot && <i className="dot" />}</button>)}</nav>;
 }
@@ -135,7 +136,7 @@ export function PlaceBar({ ctx, hintRef, ready, rotate, confirm, cancel }: { ctx
       <div className="mbtns">
         <button className="mbtn" onClick={tap(cancel)}>{place || t.kind === 'carry' ? 'Cancel' : 'Done'}</button>
         {t.kind !== 'carry' && <button className="mbtn icon" aria-label="Undo" disabled={!canUndo(ctx.sim)} onClick={ctx.undo}><Icon name="undo" /></button>}
-        {place && <button className="mbtn icon" aria-label="Rotate" onClick={tap(rotate)}><svg viewBox="0 0 24 24" width="22" height="22"><path d="M19 8a8 8 0 10.900 6M19.500 3.500V8.500h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
+        {place && <button className="mbtn icon" aria-label="Rotate" onClick={tap(rotate)}><Svg viewBox="0 0 24 24" width="22" height="22"><path d="M19 8a8 8 0 10.900 6M19.500 3.500V8.500h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></Svg></button>}
         {(place || t.kind === 'remove') && <button className={`mbtn go ${t.kind === 'remove' ? 'danger' : ''}`} disabled={!ready} onClick={confirm}>{t.kind === 'remove' ? 'Remove' : t.kind === 'move' ? 'Move here' : 'Build'}</button>}
       </div>
     </div>
@@ -147,7 +148,7 @@ export function ViewButtons({ ctx }: { ctx: Ctx }) {
   const cam = ctx.view.cam, deg = ((-(cam.alpha - Math.PI / 2) * 180) / Math.PI) % 360;
   return <div className="mview">
     <MapButton ctx={ctx} />
-    <button aria-label="Show the whole gym" onClick={tap(() => ctx.view.frameHome())}><svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 011-1h4M20 9V5a1 1 0 00-1-1h-4M4 15v4a1 1 0 001 1h4M20 15v4a1 1 0 01-1 1h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
-    <button aria-label="Turn the view" onClick={tap(() => cam.turn(1))}><svg viewBox="0 0 24 24" style={{ transform: `rotate(${deg}deg)` }}><path d="M12 3l3.200 9H8.800z" fill="var(--accent-2)" /><path d="M12 21l-3.200-9h6.400z" fill="currentColor" opacity=".45" /></svg></button>
+    <button aria-label="Show the whole gym" onClick={tap(() => ctx.view.frameHome())}><Svg viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 011-1h4M20 9V5a1 1 0 00-1-1h-4M4 15v4a1 1 0 001 1h4M20 15v4a1 1 0 01-1 1h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></Svg></button>
+    <button aria-label="Turn the view" onClick={tap(() => cam.turn(1))}><Svg viewBox="0 0 24 24" style={{ transform: `rotate(${deg}deg)` }}><path d="M12 3l3.200 9H8.800z" fill="var(--accent-2)" /><path d="M12 21l-3.200-9h6.400z" fill="currentColor" opacity=".45" /></Svg></button>
   </div>;
 }

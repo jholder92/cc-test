@@ -17,7 +17,8 @@ interface Kit { skin: RGB; hair: RGB; top: RGB; sleeve: RGB; legs: RGB; shin: RG
 
 const c255 = (c: ArrayLike<number>, k = 1.35): RGB => vivid([c[0] * 255, c[1] * 255, c[2] * 255], k);
 function kitOf(ap: Appearance, climbing: boolean): Kit {
-  const skin = c255(ap.skin, 1.2), top = c255(ap.topColor), legs = c255(ap.bottomColor), bare = ap.top === 'tank' || ap.top === 'sportsbra';
+  // the palest skins would wash out to grey-white at this size, so they keep some warmth
+  const pale = c255(ap.skin, 1.2), skin: RGB = [Math.min(pale[0], 252), Math.min(pale[1], pale[0] * 0.82), Math.min(pale[2], pale[0] * 0.66)], top = c255(ap.topColor), legs = c255(ap.bottomColor), bare = ap.top === 'tank' || ap.top === 'sportsbra';
   const long = ap.top === 'longsleeve' || ap.top === 'hoodie' || !!ap.coat;
   return { skin, hair: c255(ap.hair, 1.3), top: ap.swim && !ap.body.female ? skin : top, sleeve: bare || ap.swim ? skin : top, legs, shin: ap.bottom === 'shorts' || ap.swim ? skin : legs, shoe: ap.swim ? skin : c255(climbing ? ap.climbShoe : ap.streetShoe), hat: ap.headwear === 'none' ? null : c255(ap.headwearColor), ap, h: ap.body.height, k: long ? 1.1 : 1, wide: 0.9 + ap.body.build * 0.45, discs: ap.sequins?.map((c) => c255(c)) ?? null };
 }
@@ -126,7 +127,7 @@ export class Puppet extends Mover {
     }
     if (kit.hat && ap.headwear === 'cap') limb(hat(-0.07, 0.07, 0.17), hat(0.07, 0.07, 0.17), 0.045, 0.045, kit.hat); if (kit.hat && ap.bobble) limb(hat(0, 0.24, 0), hat(0, 0.24, 0), 0.06, 0.06, c255(ap.bobble));
     if (!this.worn('helmet')) { if (st === 'bun') limb(hat(0, 0.18, -0.09), hat(0, 0.18, -0.09), 0.085, 0.085, kit.hair); }
-    if (st === 'ponytail' || st === 'braid') limb(hat(0, 0.09, -0.17), hat(0, -0.17, -0.25), 0.06, st === 'braid' ? 0.04 : 0.028, kit.hair); else if (st === 'long' || st === 'waves') { limb(hat(-0.08, -0.05, -0.1), hat(0.08, -0.05, -0.1), 0.11, 0.11, kit.hair); limb(hat(-0.07, -0.22, -0.1), hat(0.07, -0.22, -0.1), 0.075, 0.075, kit.hair); }
+    if (st === 'ponytail' || st === 'braid') limb(hat(0, 0.09, -0.17), hat(0, -0.17, -0.25), 0.06, st === 'braid' ? 0.04 : 0.028, kit.hair); else if (st === 'long' || st === 'waves') { limb(hat(-0.08, -0.05, -0.1), hat(0.08, -0.05, -0.1), 0.11, 0.11, kit.hair); limb(hat(-0.07, -0.22, -0.1), hat(0.07, -0.22, -0.1), 0.075, 0.075, kit.hair); for (const q of [-1, 1]) limb(hat(q * 0.155, 0.02, -0.01), hat(q * 0.15, -0.27, 0.015), 0.05, 0.036, kit.hair); } else if (st === 'bob') for (const q of [-1, 1]) limb(hat(q * 0.155, 0.02, 0), hat(q * 0.145, -0.13, 0.03), 0.055, 0.05, kit.hair);
     // eyes and mouth, if we can see them
     const dot = (r: number, u: number, col: number, hgt = 1, wid = 1) => { const k = Math.sqrt(1 - r * r - u * u), n: P3 = [Sd[0] * r + U[0] * u + F[0] * k, Sd[1] * r + U[1] * u + F[1] * k, Sd[2] * r + U[2] * u + F[2] * k]; if (n[2] < 0.22) return; const x = Math.floor(AX + C[0] + n[0] * R), y = Math.floor(AY - C[1] - n[1] * R); for (let j = 0; j < hgt; j++) for (let q = 0; q < wid; q++) { const i = (y + j) * W + x + q; if (i > 0 && i < W * H && zb[i] < C[2] + (n[2] * R) / PPM + 0.09) cb[i] = col; } };
     const dark = ink(34, 26, 40), shut = !this.mood && (this.t * 0.31 + this.seed) % 1 < 0.035, open = this.mood > 0.5 || !!a && (TALK.has(a.anim) || a.anim === 'talk' && a.animVar >= 10) && Math.sin(this.t * 11 + this.seed) > -0.1;

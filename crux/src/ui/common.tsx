@@ -1,4 +1,5 @@
 // Shared UI helpers: formatting, icons, small widgets and app settings.
+import { Svg } from './look';
 import { useState, type ReactNode } from 'react';
 import type { Settings } from '../sim/types';
 
@@ -52,7 +53,7 @@ export const ICONS: Record<string, ReactNode> = {
   play: <path d="M7 5l12 7-12 7z" fill="currentColor" />,
   eye: <>{P('M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z')}<circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.8" /></>,
 };
-export const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24">{ICONS[name]}</svg>;
+export const Icon = ({ name }: { name: string }) => <Svg viewBox="0 0 24 24">{ICONS[name]}</Svg>;
 
 // ------------------------------------------------------------------ settings
 const SKEY = 'crux.settings';

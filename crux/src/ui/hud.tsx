@@ -1,3 +1,4 @@
+import { Svg } from './look';
 import { BuzzMeter } from './fun';
 import { stepsNow } from '../sim/pace';
 import { useState, type ReactNode } from 'react';
@@ -19,12 +20,12 @@ export type PanelId = 'finance' | 'staff' | 'people' | 'grow' | 'contracts' | 'r
 const repLabel = (r: number) => r < 1 ? 'Brand New' : r < 2 ? 'Quiet Spot' : r < 3 ? 'Local Favourite' : r < 4 ? 'Popular Spot' : r < 4.6 ? 'Destination Gym' : 'Legendary';
 
 const Glyph = {
-  people: <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" fill="currentColor" /><circle cx="16.5" cy="9" r="2.6" fill="currentColor" opacity=".7" /><path d="M3 19c0-3.5 2.7-6 6-6s6 2.5 6 6z" fill="currentColor" /><path d="M14 19c.3-2.6-.6-4.4-1.6-5.4 3.8-1 7.6 1 7.6 5.4z" fill="currentColor" opacity=".7" /></svg>,
-  clock: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M12 7v5.3l3.4 2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>,
-  smile: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#f5b83d" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8 14c2 2.6 6 2.6 8 0" stroke="#1d2433" strokeWidth="1.8" fill="none" strokeLinecap="round" /></svg>,
-  meh: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#e9c46a" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8.5 15h7" stroke="#1d2433" strokeWidth="1.8" strokeLinecap="round" /></svg>,
-  sad: <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#e07a4a" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8 16.5c2-2.4 6-2.4 8 0" stroke="#1d2433" strokeWidth="1.8" fill="none" strokeLinecap="round" /></svg>,
-  star: <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="#f5b83d" /></svg>,
+  people: <Svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" fill="currentColor" /><circle cx="16.5" cy="9" r="2.6" fill="currentColor" opacity=".7" /><path d="M3 19c0-3.5 2.7-6 6-6s6 2.5 6 6z" fill="currentColor" /><path d="M14 19c.3-2.6-.6-4.4-1.6-5.4 3.8-1 7.6 1 7.6 5.4z" fill="currentColor" opacity=".7" /></Svg>,
+  clock: <Svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M12 7v5.3l3.4 2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></Svg>,
+  smile: <Svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#f5b83d" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8 14c2 2.6 6 2.6 8 0" stroke="#1d2433" strokeWidth="1.8" fill="none" strokeLinecap="round" /></Svg>,
+  meh: <Svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#e9c46a" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8.5 15h7" stroke="#1d2433" strokeWidth="1.8" strokeLinecap="round" /></Svg>,
+  sad: <Svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#e07a4a" /><circle cx="9" cy="10" r="1.3" fill="#1d2433" /><circle cx="15" cy="10" r="1.3" fill="#1d2433" /><path d="M8 16.5c2-2.4 6-2.4 8 0" stroke="#1d2433" strokeWidth="1.8" fill="none" strokeLinecap="round" /></Svg>,
+  star: <Svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="#f5b83d" /></Svg>,
 };
 
 /** Title strip: game · level · climbers · clock · satisfaction. */
@@ -78,7 +79,7 @@ export function CashBar({ ctx }: { ctx: Ctx }) {
       <span className="chip" onClick={() => ctx.openPanel('town', 'prizes')} title="Gold carabiners to spend"><ClipIcon />{town(st).clips}</span>
       <span className="div" />
       <div className="speed">
-        <button className={sim.paused ? 'on' : ''} onClick={() => { sim.paused = !sim.paused; audio.play('click'); }} title="Pause (Space)"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M8 5v14M16 5v14" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg></button>
+        <button className={sim.paused ? 'on' : ''} onClick={() => { sim.paused = !sim.paused; audio.play('click'); }} title="Pause (Space)"><Svg viewBox="0 0 24 24" width="12" height="12"><path d="M8 5v14M16 5v14" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></Svg></button>
         {speeds.map((sp, i) => <button key={sp} className={!sim.paused && sim.speed === sp ? 'on' : ''} onClick={() => { sim.paused = false; sim.speed = sp; audio.play('click'); }} title={`Speed ${sp}× (${i + 1})`}>{[1, 3, 8, 20][i]}×</button>)}
       </div>
     </div>
@@ -206,7 +207,7 @@ export function Solid({ name }: { name: string }) {
     coin: <><circle cx="12" cy="12" r="9.6" fill={f} /><path d="M15.2 8.7c-.6-1.1-1.8-1.6-3.2-1.6-1.8 0-3.2.9-3.2 2.4 0 3.3 6.5 1.6 6.5 5 0 1.5-1.500 2.5-3.300 2.500-1.500 0-2.800-.6-3.400-1.800M12 5.300v13.400" fill="none" stroke="#26374a" strokeWidth="1.700" strokeLinecap="round" /></>,
     tools: <><path d="M20.800 5.600a4.600 4.600 0 01-6 5.200l-7.900 8.900a2 2 0 01-2.900-2.800l8.600-8a4.600 4.600 0 015-6.100l-2.600 2.700.6 2.100 2.200.6z" fill={f} /><path d="M3 4.600L4.800 3l3.800 2.300.4 1.900 3 3-1.900 1.900-3-3-1.900-.4z" fill={f} /><path d="M13.600 15.300l2-1.900 5.300 4.800a1.900 1.900 0 01-2.700 2.700z" fill={f} /></>,
   };
-  return <svg viewBox="0 0 24 24">{art[name]}</svg>;
+  return <Svg viewBox="0 0 24 24">{art[name]}</Svg>;
 }
 
 export function MenuBar({ ctx, panel, setPanel }: { ctx: Ctx; panel: PanelId | null; setPanel: (p: PanelId | null) => void }) {
@@ -292,7 +293,7 @@ export function CameraPad({ ctx }: { ctx: Ctx }) {
     <div className="campad">
       {b('↺', 'Rotate left (Q)', () => cam.turn(1))}
       <button className="compass" title="Reset view" onClick={() => { cam.alpha = Math.round(cam.alpha / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; cam.beta = 0.8; }}>
-        <svg viewBox="0 0 24 24" style={{ transform: `rotate(${deg}deg)` }}><path d="M12 3l3 9h-6z" fill="var(--accent)" /><path d="M12 21l-3-9h6z" fill="currentColor" opacity=".5" /></svg>
+        <Svg viewBox="0 0 24 24" style={{ transform: `rotate(${deg}deg)` }}><path d="M12 3l3 9h-6z" fill="var(--accent)" /><path d="M12 21l-3-9h6z" fill="currentColor" opacity=".5" /></Svg>
       </button>
       {b('↻', 'Rotate right (E)', () => cam.turn(-1))}
       <span className="sep" />

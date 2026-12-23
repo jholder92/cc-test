@@ -1,3 +1,4 @@
+import { art, look } from './look';
 import { useState } from 'react';
 import type { GameState, Settings } from '../sim/types';
 import { SCENARIOS, type ScenarioDef } from '../content/progression';
@@ -24,8 +25,8 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
   const load = (slot: string) => { const st = loadGame(slot); if (st) onStart(st); };
 
   return (
-    <div className="menu">
-      <div className="backdrop" style={{ backgroundImage: 'url(menu/hero.webp)' }} />
+    <div className={`menu ${look.pixel ? 'pixel' : ''}`}>
+      <div className="backdrop" style={{ backgroundImage: `url(${art('menu', 'hero')})` }} />
       <div className="wrap">
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <div>
@@ -44,7 +45,7 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
               const ok = unlocked(s);
               return (
                 <button key={s.id} className={`scard ${ok ? '' : 'locked'}`} onClick={() => ok && (setPick(s), setName(''))}>
-                  <div className="pic"><img src={`menu/${s.id}.webp`} alt="" loading="lazy" draggable={false} />{!s.sandbox && (prog[s.id] ?? 0) > 0 && <span className="won"><Stars v={prog[s.id] ?? 0} /></span>}</div>
+                  <div className="pic"><img src={art('menu', s.id)} alt="" loading="lazy" draggable={false} />{!s.sandbox && (prog[s.id] ?? 0) > 0 && <span className="won"><Stars v={prog[s.id] ?? 0} /></span>}</div>
                   <span className="sub">{s.subtitle}</span>
                   <h3>{s.name}</h3>
                   <p>{s.desc}</p>
@@ -92,7 +93,7 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
       {pick && (
         <div className="modal-bg" onClick={() => setPick(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <img className="modalpic" src={`menu/${pick.id}.webp`} alt="" draggable={false} />
+            <img className="modalpic" src={art('menu', pick.id)} alt="" draggable={false} />
             <div className="sub dim" style={{ textTransform: 'uppercase', fontSize: 11, letterSpacing: '.08em' }}>{pick.subtitle}</div>
             <h2>{pick.name}</h2>
             <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>{pick.desc}</p>

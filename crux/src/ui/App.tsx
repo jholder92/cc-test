@@ -4,6 +4,7 @@ import type { GameState, Settings } from '../sim/types';
 import { Menu } from './Menu';
 import { GameScreen } from './GameScreen';
 import { loadSettings, saveSettings } from './common';
+import { setLook } from './look';
 import { audio } from '../audio/audio';
 import { copyGame } from '../sim/save';
 import { lower, vanished } from '../engine/device';
@@ -19,6 +20,7 @@ function App() {
   const [st, setSt] = useState<GameState | null>(null);
   const [settings, setSettingsS] = useState<Settings>(opened.s);
   const live = useRef(settings); live.current = settings; // the game screen holds on to the handlers it started with
+  setLook(settings.look === 'pixel');
   const [note, setNote] = useState(opened.note);
   const [gameKey, setGameKey] = useState(0);
   const setSettings = (s: Settings) => { setSettingsS(s); saveSettings(s); audio.setVolumes({ music: s.music, sfx: s.sfx, ambience: s.ambience }); };

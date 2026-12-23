@@ -1,4 +1,5 @@
 // Small shared pieces of the new interface.
+import { Svg } from '../look';
 import type { ReactNode } from 'react';
 import { audio } from '../../audio/audio';
 import { Glyph, type GlyphName } from './art';
@@ -11,7 +12,7 @@ export function Step({ value, down, up, noDown, noUp, label }: { value: ReactNod
 /** A round gauge with an icon in the middle. */
 export function Ring({ v, icon, color, size = 40 }: { v: number; icon: GlyphName; color: string; size?: number }) {
   const r = 17, c = 2 * Math.PI * r;
-  return <span className="f-ring" style={{ width: size, height: size, color }}><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r={r} fill="none" stroke="var(--f-track)" strokeWidth="4.500" /><circle cx="20" cy="20" r={r} fill="none" stroke="currentColor" strokeWidth="4.500" strokeLinecap="round" strokeDasharray={`${Math.max(0.01, Math.min(1, v)) * c} ${c}`} transform="rotate(-90 20 20)" /></svg><Glyph n={icon} /></span>;
+  return <span className="f-ring" style={{ width: size, height: size, color }}><Svg viewBox="0 0 40 40"><circle cx="20" cy="20" r={r} fill="none" stroke="var(--f-track)" strokeWidth="4.500" /><circle cx="20" cy="20" r={r} fill="none" stroke="currentColor" strokeWidth="4.500" strokeLinecap="round" strokeDasharray={`${Math.max(0.01, Math.min(1, v)) * c} ${c}`} transform="rotate(-90 20 20)" /></Svg><Glyph n={icon} /></span>;
 }
 export const moodColor = (v: number) => (v > 0.6 ? 'var(--f-good)' : v > 0.42 ? 'var(--f-warn)' : 'var(--f-bad)');
 export function Seg<T extends string>({ on, set, items }: { on: T; set: (t: T) => void; items: [T, string, GlyphName?][] }) {

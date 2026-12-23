@@ -1,4 +1,5 @@
 // Along the top: money, the clock and how the gym is doing. Then one line for whatever matters most right now.
+import { Svg } from '../look';
 import { useRef, type ReactNode } from 'react';
 import type { Ctx } from '../GameScreen';
 import { DAYS } from '../../sim/types';
@@ -23,7 +24,7 @@ export function Top({ ctx, phone }: { ctx: Ctx; phone: boolean }) {
   const was = useRef({ v: st.money, n: 0, up: true }); if (Math.abs(st.money - was.current.v) > 40) was.current = { v: st.money, n: was.current.n + 1, up: st.money > was.current.v };
   const chip = (label: string, tip: string, body: ReactNode, go: () => void) => <button className="f-chip" aria-label={label} title={tip} onClick={tap(go)}>{body}</button>;
   const clk = <span className="f-clock"><b>{clock(st.minute)}</b><small>{DAYS[st.day % 7].slice(0, 3)}, day {st.day + 1}</small></span>;
-  const go = <span className="f-speed"><button aria-label={sim.paused ? 'Play' : 'Pause'} title="Space" className={sim.paused ? 'on' : ''} onClick={tap(() => { sim.paused = !sim.paused; })}><svg viewBox="0 0 24 24">{sim.paused ? <path d="M8 5l12 7-12 7z" fill="currentColor" /> : <path d="M8.500 5.500v13M15.500 5.500v13" stroke="currentColor" strokeWidth="3.600" strokeLinecap="round" />}</svg></button>
+  const go = <span className="f-speed"><button aria-label={sim.paused ? 'Play' : 'Pause'} title="Space" className={sim.paused ? 'on' : ''} onClick={tap(() => { sim.paused = !sim.paused; })}><Svg viewBox="0 0 24 24">{sim.paused ? <path d="M8 5l12 7-12 7z" fill="currentColor" /> : <path d="M8.500 5.500v13M15.500 5.500v13" stroke="currentColor" strokeWidth="3.600" strokeLinecap="round" />}</Svg></button>
     {phone ? <button aria-label={`Speed ${sim.speed}, tap to change`} onClick={tap(() => { sim.paused = false; sim.speed = SPEEDS[(SPEEDS.indexOf(sim.speed) + 1) % SPEEDS.length]; })}>{sim.speed}×</button> : SPEEDS.map((s) => <button key={s} aria-label={`Speed ${s}`} className={!sim.paused && sim.speed === s ? 'on' : ''} onClick={tap(() => { sim.paused = false; sim.speed = s; })}>{s}×</button>)}</span>;
   const chips = <>
     {chip(`${n} climbers of ${cap}`, 'Climbers inside, and how many fit', <><Icon n="team" /><b className={n > cap ? 'warn' : ''}>{n}</b><small>/{cap}</small></>, () => ctx.openPanel('people'))}

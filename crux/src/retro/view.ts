@@ -23,6 +23,7 @@ import { RetroCam } from './cam';
 import { HX, HY, VY, turnA, turnB } from './iso';
 import { Live } from './live';
 import { Bits } from './bits';
+import { bustUrl } from './bust';
 import { Lines } from './lines';
 import { Moving } from './moving';
 import { PixelBird, PixelCat, PixelLamb } from './pets';
@@ -168,7 +169,7 @@ export class RetroView {
   // ------------------------------------------------------------ pictures for the menus and the scrapbook
   studio = (() => {
     const done = new Map<string, string>(); return { have: (k: string) => done.get(k), step() { /* drawn at once */ }, dispose() { /* nothing to let go of */ },
-      ask: (key: string, look: () => Appearance, mood: number, tell: (s: string) => void) => { let u = done.get(key); if (!u) { u = portrait(look(), mood); done.set(key, u); } const got = u; queueMicrotask(() => tell(got)); return () => { /* already told */ }; } };
+      ask: (key: string, look: () => Appearance, mood: number, tell: (s: string) => void) => { let u = done.get(key); if (!u) { u = bustUrl(look(), mood); done.set(key, u); } const got = u; queueMicrotask(() => tell(got)); return () => { /* already told */ }; } };
   })();
   photo(s: { x: number; y: number; z: number }, w = 480, h = 300) { const c = this.cam, was = { t: { ...c.target }, r: c.radius }; c.target = { x: s.x, y: s.y - 0.6, z: s.z }; c.radius = 14; this.frame(0); const out = this.shoot(w, h); c.target = was.t; c.radius = was.r; this.frame(0); return out; }
   shoot(w = 480, h = 300) { const k = document.createElement('canvas'), s = this.canvas; k.width = w; k.height = h; const g = k.getContext('2d')!, r = Math.max(w / s.width, h / s.height), dw = s.width * r, dh = s.height * r; g.imageSmoothingEnabled = false; g.drawImage(s, (w - dw) / 2, (h - dh) / 2, dw, dh); return k.toDataURL('image/jpeg', 0.85); }
@@ -176,8 +177,3 @@ export class RetroView {
 
 const KEEPSTILL: CharacterWorld = { wall: () => undefined, agent: () => undefined, time: 0.4 };
 /** head and shoulders, for the menus */
-function portrait(ap: Appearance, mood: number) {
-  const v = new Puppet(ap, 1), a = { id: 1, kind: 'staff', x: 0, y: 0, z: 0, yaw: 2.15, speed: 0, vx: 0, vz: 0, anim: 'idle', animVar: 0, animT: 0, seatH: 0.45, look: null, climb: null, carry: 'none', shoes: 'street', harness: false, chalk: false, talking: -1, visible: true, ai: {} } as unknown as Agent; v.mood = mood > 0.72 ? 1 : mood < 0.42 ? -1 : 0.1;
-  for (let i = 0; i < 12; i++) { KEEPSTILL.time += 0.05; a.animT += 0.05; v.tick(0.05, a, KEEPSTILL); } const s = v.paint(0), N = 34, k = document.createElement('canvas'), c = document.createElement('canvas'); k.width = k.height = N * 4; c.width = s.w; c.height = s.h;
-  c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(s.c.buffer as ArrayBuffer), s.w, s.h), 0, 0); const g = k.getContext('2d')!, h = v.headWorld(new V3()), up = s.ay - (h.y - v.pin.y) * VY; g.imageSmoothingEnabled = false; g.drawImage(c, (N / 2 - s.ax) * 4, (N * 0.46 - up) * 4, s.w * 4, s.h * 4); return k.toDataURL('image/png');
-}

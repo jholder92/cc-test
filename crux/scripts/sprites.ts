@@ -23,7 +23,7 @@ import { TransformNode } from '@babylonjs/core';
 const blank: any = new Proxy({}, { get: (t: any, k) => (k in t ? t[k] : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (t: any, k, v) => ((t[k] = v), true) });
 (globalThis as any).OffscreenCanvas ??= class { constructor(public width: number, public height: number) {} getContext() { return blank; } };
 
-const HX = 24, HY = 12, VY = 29.4, SS = 4, KD = 0.612, KY = 0.5;
+let HX = 24, HY = 12, VY = 29.4; const SS = 4, KD = 0.612, KY = 0.5;
 const engine = new NullEngine(), scene = new Scene(engine);
 const made = new Map<string, StandardMaterial>();
 const mats = { get: (n: string) => { let m = made.get(n); if (!m) { m = new StandardMaterial(n, scene); made.set(n, m); } return m; }, wall: () => null, floor: () => null } as any;
@@ -142,3 +142,22 @@ const H = y + row, C = new Uint8Array(W * H * 4), D = new Uint8Array(W * H);
 for (const { key, turn, p } of pics) { const [X, Y] = at.get(p)!; (meta[key] ??= [])[turn] = [X, Y, p.w, p.h, p.ax, p.ay]; for (let j = 0; j < p.h; j++) { C.set(p.c.subarray(j * p.w * 4, (j + 1) * p.w * 4), ((Y + j) * W + X) * 4); D.set(p.d.subarray(j * p.w, (j + 1) * p.w), (Y + j) * W + X); } }
 writeFileSync('src/retro/sprites.png', png(W, H, 4, C)); writeFileSync('src/retro/sprites-depth.png', png(W, H, 1, D)); writeFileSync('src/retro/sprites.json', JSON.stringify(meta));
 console.log(`${pics.length} pictures, ${W}×${H}`);
+
+// ---------- the pictures on the build shelf: the same items, drawn to fit a tile
+{
+  const { ATLAS } = await import('../src/ui/fresh/atlas'), { ICONS, draw: icon } = await import('./pixelicons.mjs') as any, A = ATLAS.objects, CELL = 64, OW = A.cols * CELL, OH = A.rows * CELL, out = new Uint8Array(OW * OH * 4), none: string[] = [];
+  A.ids.forEach((id, n) => {
+    const o = OBJECTS.find((q) => q.id === id); let ts: ReturnType<typeof tris> | null = null;
+    try {
+      if (o) ts = tris(propMeshes(scene, mats, id)); else if (id === 'pots' || id === 'stools') { const pb = new PB(scene); fitting(pb, id, 0.4); ts = tris([pb.build(id)]); }
+      else if (id === 'gym_cat') { const c = new Cat(scene, mats, { x: 0, z: 0 }) as any; ts = tris((c.root as TransformNode).getChildMeshes(false).filter((m) => m.getTotalVertices() && m !== c.lids)); }
+    } catch { /* drawn as an icon below */ }
+    let p: Pic | null = null; if (ts?.length) { const c = o ? [o.w / 2, o.d / 2] : [0, 0]; [HX, HY, VY] = [24, 12, 29.4]; const q = draw(ts, c[0], c[1], 2), k = 60 / Math.max(q.w - 4, q.h - 4); [HX, HY, VY] = [24 * k, 12 * k, 29.4 * k]; p = draw(ts, c[0], c[1], 2); }
+    const X = (n % A.cols) * CELL, Y = Math.floor(n / A.cols) * CELL;
+    if (p) { const ox = Math.floor((CELL - p.w) / 2), oy = Math.floor((CELL - p.h) / 2); for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) { const a = x + ox, b = y + oy, k = y * p.w + x; if (a < 0 || b < 0 || a >= CELL || b >= CELL || !p.c[4 * k + 3]) continue; out.set(p.c.subarray(4 * k, 4 * k + 4), 4 * ((Y + b) * OW + X + a)); } }
+    else { none.push(id); const c = icon(ICONS[({ mirrorball: 'ball', hold_crates: 'holds', old_boulder: 'wall' } as Record<string, string>)[id] ?? 'star']); c.forEach((v: number[] | null, i: number) => { if (v) for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) out.set([...v, 255], 4 * ((Y + 8 + Math.floor(i / 24) * 2 + b) * OW + X + 8 + (i % 24) * 2 + a)); }); }
+  });
+  writeFileSync('public/ui/px-objects.png', png(OW, OH, 4, out)); console.log('drawn as icons:', none.join(', '));
+  const I = ATLAS.icons, IW = I.cols * 24, IH = I.rows * 24, io = new Uint8Array(IW * IH * 4); I.ids.forEach((id, n) => { if (!ICONS[id]) throw new Error('no pixel icon for ' + id); icon(ICONS[id]).forEach((v: number[] | null, i: number) => { if (v) io.set([...v, 255], 4 * ((Math.floor(n / I.cols) * 24 + Math.floor(i / 24)) * IW + (n % I.cols) * 24 + (i % 24))); }); });
+  writeFileSync('public/ui/px-icons.png', png(IW, IH, 4, io));
+}

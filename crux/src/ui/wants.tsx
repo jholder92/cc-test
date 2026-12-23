@@ -3,6 +3,7 @@
 import { useRef } from 'react';
 import type { Ctx } from './GameScreen';
 import { Icon } from './common';
+import { Svg, pixelText } from './look';
 import { RAMPS } from '../world/heatmap';
 import type { MapKind } from '../sim/footfall';
 import { CRAVING_BY_ID, WEATHER } from '../content/town';
@@ -33,7 +34,7 @@ const ART: Record<string, [string, string]> = {
   space: ['#44546a', `<circle cx="7" cy="8" r="2.600" fill="currentColor"/><circle cx="17" cy="8" r="2.600" fill="currentColor"/><circle cx="12" cy="6.500" r="3" fill="currentColor"/><path d="M2.500 19c0-4 1.800-6.300 4.500-6.300.8 0 1.500.2 2.100.5M21.500 19c0-4-1.800-6.300-4.500-6.300-.8 0-1.500.2-2.100.5" ${s}/><path d="M7.500 20c0-4.600 1.500-8 4.500-8s4.500 3.400 4.500 8z" fill="currentColor"/>`],
   staff: ['#a36a00', `<path d="M4 17a8 8 0 0116 0z" fill="currentColor"/><path d="M3 20h18M12 9V6M10 5.500h4" ${s}/>`],
 };
-export const wantSvg = (id: string) => `<svg viewBox="0 0 24 24" style="color:${ART[id]?.[0] ?? '#444'}">${ART[id]?.[1] ?? ''}</svg>`;
+export const wantSvg = (id: string) => pixelText(`<svg viewBox="0 0 24 24" style="color:${ART[id]?.[0] ?? '#444'}">${ART[id]?.[1] ?? ''}</svg>`);
 export const WantIcon = ({ id }: { id: string }) => <span className="wicon" dangerouslySetInnerHTML={{ __html: wantSvg(id) }} />;
 
 /** What to do about it: the first thing on the list that can be built right now. */
@@ -83,7 +84,7 @@ export function WeatherChip({ ctx, cls = 'chip' }: { ctx: Ctx; cls?: string }) {
   const st = ctx.sim.st, w = WEATHER[town(st).weather[0]];
   return <button className={cls} aria-label="Weather" title={`${w.name}. ${w.note}`} onClick={() => ctx.openPanel('town', 'today')}><i className="wx">{w.icon}</i><span>{temp(outside(st))}</span></button>;
 }
-export const ClipIcon = () => <svg className="clip" viewBox="0 0 24 24"><path d="M14.500 2.800c3.400 0 5.300 2.500 5 5.700l-.9 8.200c-.3 2.900-2.200 4.700-5 4.700H9.300c-3 0-5-2.400-4.600-5.200L6 6.800c.4-2.500 2.200-4 4.600-4z" fill="none" stroke="#f3bd3c" strokeWidth="3" /><path d="M6.300 8.500L5.200 15" stroke="#fff0c2" strokeWidth="3.200" /></svg>;
+export const ClipIcon = () => <Svg className="clip" viewBox="0 0 24 24"><path d="M14.500 2.800c3.400 0 5.300 2.500 5 5.700l-.9 8.200c-.3 2.900-2.200 4.700-5 4.700H9.300c-3 0-5-2.400-4.600-5.200L6 6.800c.4-2.500 2.200-4 4.600-4z" fill="none" stroke="#f3bd3c" strokeWidth="3" /><path d="M6.300 8.500L5.200 15" stroke="#fff0c2" strokeWidth="3.200" /></Svg>;
 
 // ---------------------------------------------------------------- floor maps
 const MAPS: [MapKind | null, string][] = [[null, 'Off'], ['busy', 'Busy'], ['mood', 'Mood']];
@@ -97,12 +98,12 @@ export const MapKey = ({ k }: { k: MapKind }) => <div className="mapkey"><b>{RAM
 /** Phone: one button that steps through them. */
 export function MapButton({ ctx }: { ctx: Ctx }) {
   const i = MAPS.findIndex(([k]) => k === ctx.view.map), k = MAPS[i][0];
-  return <>{k && <MapKey k={k} />}<button aria-label="Floor maps" className={k ? 'on' : ''} onClick={() => setMap(ctx, MAPS[(i + 1) % MAPS.length][0])}><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="3" fill="currentColor" /></svg></button></>;
+  return <>{k && <MapKey k={k} />}<button aria-label="Floor maps" className={k ? 'on' : ''} onClick={() => setMap(ctx, MAPS[(i + 1) % MAPS.length][0])}><Svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="3" fill="currentColor" /></Svg></button></>;
 }
 /** What the speakers just said, for a few seconds. */
 export function Tannoy({ ctx }: { ctx: Ctx }) {
   const q = ctx.sim.tannoy, seen = useRef({ n: q?.n ?? 0, t: 0 });
   if (q && q.n !== seen.current.n) seen.current = { n: q.n, t: performance.now() };
   if (!q || !seen.current.t || performance.now() - seen.current.t > 7500) return null;
-  return <div className="tannoy" key={q.n}><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L13 19V5L7.500 9.500z" fill="currentColor" /><path d="M16 9a4.200 4.200 0 010 6M18.600 6.500a8 8 0 010 11" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg><span>{q.text}</span></div>;
+  return <div className="tannoy" key={q.n}><Svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L13 19V5L7.500 9.500z" fill="currentColor" /><path d="M16 9a4.200 4.200 0 010 6M18.600 6.500a8 8 0 010 11" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></Svg><span>{q.text}</span></div>;
 }

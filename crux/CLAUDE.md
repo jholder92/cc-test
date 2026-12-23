@@ -1,0 +1,36 @@
+# Climbing Gym Tycoon
+
+A climbing gym management game: Babylon.js, React, TypeScript, Vite. The simulation (`src/sim`) knows nothing about drawing.
+
+## Every feature goes in both looks
+
+The game has two looks, and players can switch at any time in Settings: **3D** (the default) and **pixel art**. Anything new that can be seen has to be made in both. It isn't finished until `npm run looks` passes and it has been looked at in each.
+
+| What | Shared by both | 3D | Pixel art |
+| --- | --- | --- | --- |
+| How people move, stand, climb and hold things | `src/character/mover.ts` | `characterView.ts` | `src/retro/people.ts` |
+| Ropes: sag, sway, clips, drops | `src/world/ropePhysics.ts` | `world/ropes.ts` | `retro/lines.ts` |
+| Building, walls, holds, mats, garden, street, snow on the ground | `src/climbing` | `world/building.ts`, `wallRenderer.ts`, `street.ts` … | `retro/room.ts` |
+| Furniture and cars | `world/props.ts` (the models) | drawn directly | baked to `retro/sprites.*` |
+| Freezer, drop landings, game wall, treadwall, doors | | `featureWalls.ts`, `dropZones.ts`, `extraProps.ts` | `retro/moving.ts` |
+| Events, gigs, podium, bunting, mirrorball | `sim/events.ts` | `eventDressing.ts`, `toys.ts` | `retro/show.ts` |
+| Cat, pigeon, lamb, penguin | | `toys.ts`, `occasions.ts`, `penguin.ts` | `retro/pets.ts` |
+| Weather, leaks, floor maps | | `weather.ts`, `leak.ts`, `heatmap.ts` | `retro/sky.ts` |
+| Chalk, dust, splashes, confetti | | `fx.ts` | `retro/bits.ts` |
+| Interface | same components | `ui/fresh/fresh.css`, `*.webp` | `retro/retro.css`, `px-*.png` |
+
+- New movement or a new thing to hold goes in `Mover`, never in one look's drawing.
+- Interface pictures go through `art()`, `<Pic>` or `<Icon>`. Small signs go through `<Svg>` in `ui/look.tsx`, which turns them into pixels by itself. Don't write a bare `<svg>`.
+- A new icon needs a drawing in `scripts/pixelicons.mjs` as well as the 3D one.
+
+## Making the pictures again
+
+- `node scripts/sprites.mjs`: after changing any furniture, held item, animal or icon.
+- `npm run dev`, then `node scripts/pixelpics.mjs`: after adding a wall, room, role, guest or level.
+- `npm run looks`: checks that nothing exists in only one look.
+
+## Other rules
+
+- The game opens in 3D on High graphics.
+- No blur, no constant rain or snow noise, no furniture that places itself.
+- Named guests and acts are parodies with made-up names. Friends' photos and reference photos never go in the repository.
