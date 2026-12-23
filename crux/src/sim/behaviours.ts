@@ -1625,7 +1625,7 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
   let guard = 0;
   while (!ai.leaving && guard++ < 100000) {
     if (!working(s, sim.st.minute)) break; // home time, or their hours have been changed
-    if ((s.fatigue > 0.85 || (s.fatigue > 0.6 && sim.rng.chance(0.02))) && !deskNeeds(sim, a, s.fatigue)) { yield* staffBreak(sim, a); continue; }
+    if ((s.fatigue > 0.85 || (s.fatigue > 0.6 && sim.rng.chance(0.02))) && !deskNeeds(sim, a)) { yield* staffBreak(sim, a); continue; }
     const before = sim.time; (ai as any).free = true;
     try { switch (s.role) {
       case 'reception': yield* counterShift(sim, a, 'checkin', 'deskStaff'); break;
@@ -1643,8 +1643,9 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
       case 'manager': yield* managerWork(sim, a); break;
     } } catch (e) { if (e !== PUT_DOWN) throw e; yield* act(sim, a, 'idle', 1.2, { task: 'Getting their bearings' }); }
     (ai as any).free = false;
-    const worked = sim.time - before; putIn(s, worked);
-    s.fatigue = clamp(s.fatigue + worked * 0.0009 * (1.3 - s.speed * 0.5) * (s.traits.includes('laidback') ? 0.8 : 1), 0, 1);
+    // seeing a line through on their last legs: they hold steady until they can sit down
+    const worked = sim.time - before, holding = s.fatigue > 0.85 && deskNeeds(sim, a); if (!holding) putIn(s, worked);
+    if (!holding) s.fatigue = clamp(s.fatigue + worked * 0.0009 * (1.3 - s.speed * 0.5) * (s.traits.includes('laidback') ? 0.8 : 1), 0, 1);
     if (worked < 0.5) yield* act(sim, a, 'idle', 2);
   }
   yield* leavePost(sim, a);
@@ -1655,14 +1656,14 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
 }
 
 /** Nobody puts the kettle on while a line is building at their desk, or with a group due through the door. */
-function deskNeeds(sim: Sim, a: Agent, fatigue: number) {
+function deskNeeds(sim: Sim, a: Agent) {
   if ((a.ai as AgentAI).staff!.role !== 'reception') return false;
   for (const [id, d] of sim.desks) {
     if (d.staff !== a.id && d.b?.staff !== a.id) continue;
     const o = sim.st.objects.find((x) => x.id === id); if (!o || !OBJ_BY_ID[o.type].provides.includes('checkin')) return false;
     const c = town(sim.st).challenge, now = sim.st.minute;
     if (c && c.kind !== 'crew' && c.day === sim.st.day && (c.status === 'booked' || c.status === 'running') && now > c.minute - 40 && now < c.minute + 40) return true;
-    return d.queue.length > 1 && fatigue < 0.99 && !(d.staff >= 0 && (d.b?.staff ?? -1) >= 0);
+    return d.queue.length > 1 && !(d.staff >= 0 && (d.b?.staff ?? -1) >= 0);
   }
   return false;
 }
@@ -1739,7 +1740,7 @@ function* counterShift(sim: Sim, a: Agent, tag: string, anim: AnimKind): G {
     const cust = serving ? sim.byId.get(d.serving) : null;
     a.look = cust ? { x: cust.x, y: cust.y + 1.55, z: cust.z } : null;
     yield; t += sim.dt;
-    if (ai.staff!.fatigue > 0.85 && !deskNeeds(sim, a, ai.staff!.fatigue)) break; // one more, then a break
+    if (ai.staff!.fatigue > 0.85 && !deskNeeds(sim, a)) break; // see the line through, then a break
     // leave the till to refill shelves when it's quiet
     if (tag === 'buy' && t > 6 && !d.queue.length && sim.st.autoRestock !== false && sim.st.objects.some((q) => OBJ_BY_ID[q.type].sells && onShelf(q) < OBJ_BY_ID[q.type].sells!.slots * 0.55)) { d.staff = -1; break; }
     if (serving) ai.staff!.experience += sim.dt * 0.02;
