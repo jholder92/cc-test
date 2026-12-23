@@ -89,8 +89,9 @@ def flight_jacket():
         return np.where((cls == TOE)[:, None] | (cls == COLLAR)[:, None], c * (1 + .06 * np.sin(p[:, 0] * 520) * np.sin(p[:, 1] * 480))[:, None], c)
     tint('outfit', cloths({TOP: 0x6f4c3a, LACE: 0x654333, TRIM: 0x46322a, PALE: 0xb79a62, COLLAR: 0x232c44, TOE: 0x283250, DARK: 0x3a261d}, patina))
 
-if __name__ == '__main__':
-    import sys
+def build(*want):
     for n, who, dress_ in (('puffer', puffer, down_jacket), ('flight', flight, flight_jacket)):
-        if len(sys.argv) > 1 and n not in sys.argv[1:]: continue
+        if want and n not in want: continue
         PARTS.clear(); meta = who(); kit.MODELS.clear(); dress_(); kit.MODELS.clear(); f = os.path.join(OUT_DIR, n + '.json'); json.dump(dict(meta=meta, **PARTS), open(f, 'w'), separators=(',', ':')); print(n, os.path.getsize(f) // 1024, 'KB')
+if __name__ == '__main__':
+    import sys; build(*sys.argv[1:])

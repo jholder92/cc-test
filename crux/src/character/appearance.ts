@@ -1,5 +1,6 @@
 import { RNG } from '../util/math';
 import type { BodyParams } from './skeletonDef';
+import type { FaceId } from './faces';
 import type { EyeLook, StarId } from './starParts';
 
 export type RGB = [number, number, number];
@@ -28,6 +29,8 @@ export interface Appearance {
   headwear: Headwear;
   headwearColor: RGB;
   glasses: boolean;
+  /** a particular face, for people we want to look a certain way */
+  face?: FaceId;
   chalkBag: RGB;
   /** use the clothing colours exactly as given (named guests) */
   exact?: boolean;

@@ -243,7 +243,7 @@ def trimmed_more(ob, cls, tone, edges):
     if not edges: return ob, cls
     ob, c = trimmed(ob, cls, edges); return ob, c
 def tops():
-    neckhole = Blob((0, 1.468, .004), (.086, .055, .084), 0); collar = lambda c: Ring((0, 1.43, -.01), .079, .077, .0115, c, .24, .0165, 26)
+    neckhole = Blob((0, 1.468, .004), (.086, .055, .084), 0); collar = lambda c: Ring((0, 1.4225, -.01), .08, .078, .0115, c, .13, .0165, 26)
     pit = lambda d, l=.045: [((side * .145, 1.27, .06), (side * .55, .8, 0), l, .09, d) for side in S2] + [((side * .145, 1.27, -.09), (side * .5, -.85, 0), l, .07, d * .45) for side in S2]
     waist = lambda d: [((side * .12, .96, z), (side * .35, 1, .1), .042, .1, d) for side in S2 for z in (.08, -.1)]
     hem = lambda grow=0.: Ring((0, .882, -.001), .199 + grow, .151 + grow, .0095, TRIM, 0, .024, 34); hollow = Loft((0, .92, 0), (0, .84, 0), [(0, .176, .127), (1, .18, .13)])
@@ -387,109 +387,6 @@ def feet():
     bare = [Blob(o(0, -.017, .03), (.041, .028, .073), SKIN), Blob(o(0, -.006, -.045), (.032, .04, .038), SKIN), limb(o(0, .045, -.055), o(0, .0, .02), .036, .028, SKIN), Blob(o(-.004, -.024, .07), (.042, .021, .036), SKIN)] + [limb(o(-.029 + i * .0148, -.027, .084 - i * .005), o(-.03 + i * .0148, -.029, .114 - i * i * .0018 - i * .003), .0118 - i * .0009, .0108 - i * .0009, SKIN) for i in range(5)]
     wear('barefoot', bare, 650, blend=.006, voxel=.004, W=foot_w, arms=False, reach=.06)
 
-# ---- heads, in units of the face (the head is about 0.4 across; the game scales it down)
-def headpiece(name, blobs, tris, cut=(), blend=.02, voxel=.0075, ripple=None, drop=None, reach=.12, dark=.5, tone=None):
-    reset(); hi = sculpt(blobs, voxel, blend, cut, ripple); ob = lighter(hi, tris); p = verts(ob); bpy.data.objects.remove(hi); W = None
-    if drop: k = smooth((drop[0] - p[:, 1]) / drop[1]); W = np.zeros((len(p), 26)); W[:, HEAD] = 1 - k; W[:, CHEST] = k
-    store(name, ob, which(ob, blobs), None if tone is None else tone(p), W, (), reach, dark)
-def heads():
-    # a tall, soft egg of a head with a round nose and generous ears
-    for name, jaw, chin, nz in (('head_a', .151, .15, 1.), ('head_b', .14, .145, .8)):
-        b = [Blob((0, .01, .008), (.178, .226, .178), SKIN), Blob((0, -.098, .024), (jaw, chin, .148), SKIN)] + [Blob((s * .1, -.082, .09), (.052, .05, .056), SKIN) for s in S2]
-        nose = [limb((0, .0, .176), (0, -.045, .194), .012 * nz, .024 * nz, SKIN), Blob((0, -.056, .2), (.0355 * nz, .032 * nz, .033 * nz), SKIN)]
-        ear = [Blob((s * .19, -.036, -.008), (.0235, .058, .041), SKIN, (0, s * -.42, s * -.1)) for s in S2] + [Blob((s * .183, -.084, .002), (.016, .02, .018), SKIN) for s in S2]
-        cups = [Blob((s * .2145, -.03, .012), (.0165, .036, .0225), SKIN, (0, s * -.42, 0)) for s in S2]
-        headpiece(name, b + nose + ear, 1900, cups, blend=.011, voxel=.0068, reach=.07, dark=.62)
-
-ON, MID = np.array([.184, .222, .186]), np.array([0, .016, .0])
-def on(az, ph, lift=0.):
-    """a point on the scalp: az 0 is the face, ph 0 the crown"""
-    d = np.array([math.sin(ph) * math.sin(az), math.cos(ph), math.sin(ph) * math.cos(az)]); return MID + d * (ON + lift)
-def strand(pts, r0, r1, color=HAIR):
-    n = len(pts) - 1; k = [r0 + (r1 - r0) * (i / n) ** 1.4 for i in range(n + 1)]; return [limb(pts[i], pts[i + 1], k[i], k[i + 1], color) for i in range(n)]
-def grain(depth, n, tie=None):
-    """fine grooves that follow the way the hair is combed"""
-    def f(g):
-        q = g - np.array([0, .2, -.03]) if tie is None else g - np.array(tie); a = np.arctan2(q[:, 0], q[:, 2] if tie is None else q[:, 1]); return depth * (np.sin(a * n + 3 * g[:, 1] * 6) + .5 * np.sin(a * n * 2.3 + 1.3))
-    return f
-FACE = [Blob((0, -.075, .19), (.15, .18, .165), 0)]
-def scalp(lift, low=.0, back=-.1): return [Blob((0, .048, -.01), (.184 + lift, .194 + lift, .18 + lift), HAIR), Blob((0, -.025, -.062), (.18 + lift * .6, .155 - back * .1, .128 + lift * .6), HAIR)]
-def hairs():
-    rng = np.random.default_rng(11); jit = lambda k: float(rng.uniform(-k, k))
-    def crop(name, lift, r, tips, front, swirl, tris, up=0., more=()):
-        b = scalp(lift * .35) + list(more)
-        for ring, (p0, n) in enumerate(((.12, 6), (.5, 9), (.85, 13))):
-            for i in range(n):
-                az = (i + .5 * (ring % 2)) / n * 6.283 + jit(.1); face = max(0, math.cos(az)); edge = (1.02 if name != 'hair_crop' else .93) * face ** .5 + (1 - face ** .5) * (2.05 if math.cos(az) < -.2 else 1.52); end = min(edge + jit(.05) + face * .13 * (1 if i % 2 else -.7), p0 + tips * (1.15 if face < .3 else front))
-                if p0 > edge - .1: continue
-                pts = [on(az + swirl * t * (.4 + face), p0 + (end - p0) * t, lift * (1.05 - .55 * t * t) + up * face * math.sin(t * 2.2)) for t in (0, .33, .66, 1)]; b += strand(pts, r * (1 + jit(.12)), r * .24)
-        b += [limb((s * .19, .045, .05), (s * .186, -.03, .058), .021, .012, HAIR) for s in S2]
-        headpiece(name, b, tris, FACE, blend=.0075, voxel=.0066, ripple=grain(.0011, 34))
-    crop('hair_short', .036, .053, .78, .95, .62, 2100); crop('hair_crop', .015, .04, .55, .7, .25, 1800); crop('hair_tidy', .011, .034, .56, .55, .2, 1900, up=.026); crop('hair_swept', .036, .052, .74, .45, .3, 2100, up=.07)
-    # clippers all over: a close cap with a clean hairline, dipping to a sideburn in front of each ear
-    cap = [Blob((0, .014, .004), (.1845, .2325, .1845), HAIR), Blob((0, -.03, -.03), (.176, .16, .158), HAIR)]
-    shaved = [Blob((0, -.05, .215), (.139, .168, .15), 0)] + [Blob((s * .2, -.085, -.004), (.06, .085, .05), 0) for s in S2] + [Blob((0, -.3, -.02), (.4, .165, .4), 0)]
-    headpiece('hair_buzz', cap, 900, shaved, blend=.008, voxel=.0066, ripple=lambda g: .0007 * np.sin(g[:, 0] * 420) * np.sin(g[:, 1] * 420) * np.sin(g[:, 2] * 420))
-    # tight curls, all over
-    b = scalp(.008); k = 0
-    for i in range(74):
-        y = 1 - (i + .5) / 74 * 1.6; a = i * 2.39996; q = math.sqrt(max(0, 1 - y * y)); d = np.array([math.cos(a) * q, y, math.sin(a) * q])
-        if d[2] > .5 and y < .42 or (y < -.1 and d[2] > .1): continue
-        top = max(0, y - .1); c = np.array([0, .05, -.01]) + d * (np.array([.184, .19, .18]) + .035 * top + jit(.012)); r = .037 + .021 * top + jit(.007); b.append(Blob(c, r, HAIR)); t = np.cross(d, [0, 1, .3]); t /= np.linalg.norm(t); b.append(Blob(c + t * r * .7 + d * .01, r * .66, HAIR))
-    headpiece('hair_curly', b, 2700, FACE, blend=.0055, voxel=.0066)
-    def curtain(name, y1, tris, drop=None):
-        b = scalp(.016); n = 21
-        for i in range(n):
-            az = .92 + (6.283 - 1.84) * i / (n - 1); s = 1 if az < math.pi else -1; back = -math.cos(az); low = y1 + .02 * jit(1) + (.02 if back < 0 else 0); tuck = .018 if name == 'hair_bob' else .0
-            top = [on(az * .97 + .09 * s * (1 - t), .16 + t * 1.42, .024 + .006 * (i % 2)) for t in (0, .35, .7, 1)]; e = top[-1]; out = np.array([math.sin(az), 0, math.cos(az)]); fall = [e + out * .012 * math.sin(t * 3) - out * tuck * 2.2 * t ** 3 + np.array([0, (low - e[1]) * t, -.012 * t]) for t in (.34, .67, 1)]
-            b += strand(top + fall, .039 + jit(.004), .021 if name == 'hair_bob' else .015)
-        for s in S2:
-            for j, w in enumerate((.35, .62, .9)): b += strand([on(s * (.04 + .1 * j), .3 + .2 * j, .026), on(s * w * .72, .74 + .06 * j, .034), on(s * w * 1.25, 1.12 + .1 * j, .024), on(s * (w * 1.1 + .42), 1.5 + .12 * j, .014)], .034, .02)
-        headpiece(name, b, tris, [Blob((0, -.1, .2), (.142, .205, .165), 0)], blend=.0075, voxel=.0072, ripple=grain(.0014, 48), drop=drop)
-    curtain('hair_bob', -.17, 2300); curtain('hair_long', -.34, 2600, (-.08, .22))
-    def tied(name, tie, extra, tris):
-        b = scalp(.006); T = np.array(tie); d0 = (T - MID) / ON; d0 /= np.linalg.norm(d0)
-        for i in range(24):
-            az = (i + .5) / 24 * 6.283; f = max(0, math.cos(az)); e = on(az, 1.03 * f ** .5 + (1 - f ** .5) * (1.95 if math.cos(az) < -.2 else 1.5)); d1 = (e - MID) / ON; pts = []
-            for t in (0, .3, .6, .9): m = d1 * (1 - t) + d0 * t + np.array([0, .16 * math.sin(t * 3) * f, 0]); m /= np.linalg.norm(m); pts.append(MID + m * (ON + .011 + .02 * math.sin(t * 3)))
-            b += strand(pts, .03, .026)
-        headpiece(name, b + extra, tris, FACE, blend=.0075, voxel=.0068, ripple=grain(.0012, 40, tie))
-    tail = [strand([(q * .02, .1, -.215), (q * .045, .1, -.285), (q * .06, .02, -.322), (q * .05, -.09, -.312), (q * .03, -.19 - .02 * abs(q), -.285)], .034, .012) for q in (-1, -.35, .35, 1)]
-    tied('hair_ponytail', (0, .095, -.205), sum(tail, []) + [Ring((0, .1, -.232), .034, .034, .014, TRIM, 1.45)], 2300)
-    knot = [Blob((0, .14, -.225), (.058, .058, .054), HAIR)] + sum([strand([np.array([0, .14, -.228]) + np.array([math.cos(a + t * 2.1) * .064 * math.sin(.35 + t * 1.25), math.sin(a + t * 2.1) * .064 * math.sin(.35 + t * 1.25), .035 - .085 * t]) for t in (0, .33, .66, 1)], .024, .02) for a in np.arange(5) * 1.2566], [])
-    tied('hair_bun', (0, .125, -.195), knot + [Ring((0, .126, -.188), .044, .044, .014, TRIM, 1.35)], 2300)
-    plait = []
-    for i in range(9): u = i / 8; c = np.array([.0, .07 - u * .4, -.235 - .05 * math.sin(u * 2.4) + u * .035]); w = .031 - u * .012; plait += [limb(c + (s * w * 1.0, .026, -.004 * s), c + (-s * w * .1, -.024, .008), w, w * .72, HAIR) for s in S2]
-    e = np.array([0, -.35, -.232]); plait += [Ring(e, .017, .017, .009, TRIM), *strand([e, e + (0, -.03, 0), e + (.004, -.065, .004)], .019, .007)]
-    tied('hair_braid', (0, .08, -.205), plait + [Ring((0, .085, -.225), .032, .032, .012, TRIM, 1.2)], 2500)
-    jaw = [Blob((0, -.13, .026), (.164, .13, .162), HAIR)] + [limb((s * .178, -.03, .03), (s * .15, -.105, .055), .015, .034, HAIR) for s in S2] + [limb((s * .006, -.094, .19), (s * .06, -.116, .168), .0165, .0125, HAIR) for s in S2] + [Blob((0, -.215, .085), (.075, .05, .07), HAIR)]
-    headpiece('beard', jaw, 1300, [Blob((0, -.128, .19), (.05, .0135, .06), 0), Blob((0, -.022, .1), (.138, .074, .2), 0), Blob((0, .0, -.13), (.3, .4, .125), 0)], blend=.009, voxel=.0058, ripple=grain(.0017, 74))
-    # big loose waves past the shoulders, parted in the middle with a curtain fringe
-    b = scalp(.016); n = 25
-    for i in range(n):
-        az = 1.0 + (6.283 - 2.0) * i / (n - 1); s = 1 if az < math.pi else -1; back = -math.cos(az); low = -.33 + .025 * jit(1) + (.03 if back < 0 else 0); ph = i * 1.25
-        top = [on(az * .97 + .09 * s * (1 - t), .14 + t * 1.42, .03 + .008 * (i % 2)) for t in (0, .35, .7, 1)]; e = top[-1]; out = np.array([math.sin(az), 0, math.cos(az)]); side = np.array([math.cos(az), 0, -math.sin(az)]); fall = []
-        for t in np.linspace(.1, 1, 10): fall.append(e + out * (.016 * math.sin(t * 2.9) + .03 * t ** .4 * math.sin(ph + t * 10.5)) + side * .024 * t ** .4 * math.cos(ph + t * 10.5) + np.array([0, (low - e[1]) * t, -.02 * t]))
-        b += strand(top + fall, .037 + jit(.003), .025)
-    for s in S2:
-        for j in range(4): b += strand([on(s * (.05 + .06 * j), .2 + .15 * j, .03), on(s * (.26 + .12 * j), .7 + .05 * j, .052), on(s * (.52 + .12 * j), .99 + .07 * j, .046), on(s * (.8 + .09 * j), 1.28 + .08 * j, .03), on(s * (1.0 + .08 * j), 1.56 + .1 * j, .042)], .029, .017)
-    combed = grain(.0009, 40)
-    headpiece('hair_waves', b, 3600, [Blob((0, -.095, .2), (.142, .2, .165), 0)], blend=.0068, voxel=.0068, ripple=lambda g: combed(g) + .011 * np.exp(-(g[:, 0] / .007) ** 2) * (g[:, 1] > .12) * (g[:, 2] > -.08), drop=(-.1, .22))
-
-    # a proper quiff: short at the sides, piled up and rolled over at the front
-    roll = []
-    for i in range(9):
-        x = (i / 8 * 2 - 1); h = .335 - .055 * x * x + jit(.006); roll += strand([np.array([x * .1, .2, -.05]), np.array([x * .125, h - .035, .02]), np.array([x * .14 + .012, h, .1 + jit(.006)]), np.array([x * .15 + .02, h - .03, .165 - .03 * x * x]), np.array([x * .152 + .02, h - .085, .172 - .035 * x * x])], .044, .021)
-    crop('hair_quiff', .012, .036, .56, .5, .15, 2400, up=.03, more=roll)
-    # dead straight, past the shoulders, with a full fringe down to the eyebrows
-    b = scalp(.016); n = 23
-    for i in range(n):
-        az = .86 + (6.283 - 1.72) * i / (n - 1); s = 1 if az < math.pi else -1; back = -math.cos(az); low = -.4 + .03 * jit(1) + (.03 if back < 0 else 0)
-        top = [on(az * .97 + .09 * s * (1 - t), .16 + t * 1.42, .024 + .006 * (i % 2)) for t in (0, .35, .7, 1)]; e = top[-1]; out = np.array([math.sin(az), 0, math.cos(az)]); fall = [e + out * (.014 * math.sin(t * 3) + .014 * t) + np.array([0, (low - e[1]) * t, -.012 * t]) for t in (.25, .5, .75, 1)]; b += strand(top + fall, .037 + jit(.004), .014)
-    for i in range(11):
-        az = (i / 10 * 2 - 1) * .86; b += strand([on(az * .55, .22, .026), on(az * .8, .68, .034), on(az * .95, 1.05, .034), on(az, 1.34 + jit(.03) + .05 * abs(az), .024)], .031, .017)
-    headpiece('hair_fringe', b, 3000, [Blob((0, -.135, .2), (.142, .205, .165), 0)], blend=.007, voxel=.007, ripple=grain(.0013, 52), drop=(-.08, .22))
-
 def build(part=None):
-    for file, make in dict(tops=[tops], coats=[coats], limbs=[bottoms, hand, feet], heads=[heads], hairs=[hairs]).items():
+    for file, make in dict(tops=[tops], coats=[coats], limbs=[bottoms, hand, feet]).items():
         if part in (None, file): [f() for f in make]; save(file)

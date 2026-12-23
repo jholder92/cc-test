@@ -40,7 +40,7 @@ export class EventDressing {
         const dx = b.at.x - p.x, dy = b.at.y - p.y, dz = b.at.z - p.z, l = Math.hypot(dx, dy, dz) || 1;
         b.pivot.rotation.y = Math.atan2(dx, dz); b.pivot.rotation.x = Math.acos(clamp(dy / l, -1, 1));
         b.pivot.getChildMeshes(true).forEach((m) => { if (m.name === 'beam') m.scaling.y = l * 1.02; });
-        b.mat.alpha = (live ? 0.05 : 0.028) * (e.playing ? 0.8 + 0.7 * Math.pow(0.5 + 0.5 * Math.cos(gig * Math.PI), 3) : 0.9 + 0.1 * Math.sin(sim.time * 2 + b.side));
+        b.mat.alpha = (live ? 0.13 : 0.07) * (e.playing ? 0.8 + 0.7 * Math.pow(0.5 + 0.5 * Math.cos(gig * Math.PI), 3) : 0.9 + 0.1 * Math.sin(sim.time * 2 + b.side));
       }
       const up = e.phase === 'podium';
       s.podT = clamp(s.podT + (up ? dt / 0.7 : -dt / 0.4), 0, 1);
@@ -74,11 +74,14 @@ export class EventDressing {
         const warm = (s > 0) === (o > 0), c = act && !warm ? Color3.Lerp(Color3.FromInts((act.color >> 16) & 255, (act.color >> 8) & 255, act.color & 255), Color3.White(), 0.25) : warm ? new Color3(1, 0.72, 0.38) : new Color3(0.45, 0.85, 0.95);
         const lens = MeshBuilder.CreateDisc('lens', { radius: 0.112, tessellation: 16, sideOrientation: Mesh.DOUBLESIDE }, sc); lens.rotation.x = Math.PI / 2; lens.position.y = 0.205; lens.parent = pivot; lens.isPickable = false;
         const lm = new StandardMaterial('lens', sc); lm.disableLighting = true; lm.emissiveColor = c; lens.material = lm; own.push(lm);
-        // cone of light, brightest at the lamp
-        const cone = MeshBuilder.CreateCylinder('beam', { height: 1, diameterTop: 1.35, diameterBottom: 0.2, tessellation: 24, cap: Mesh.NO_CAP, sideOrientation: Mesh.DOUBLESIDE }, sc);
-        cone.position.y = 0.5; cone.bakeCurrentTransformIntoVertices(); cone.parent = pivot; cone.isPickable = false;
-        const pos = cone.getVerticesData(VertexBuffer.PositionKind)!, cc: number[] = []; for (let i = 0; i < pos.length; i += 3) cc.push(1, 1, 1, pos[i + 1] > 0.5 ? 0 : 1);
-        cone.setVerticesData(VertexBuffer.ColorKind, cc); cone.hasVertexAlpha = true;
+        // light hanging in the haze: soft-edged sheets fanned round the middle of the beam, brightest at the lamp
+        const cone = new Mesh('beam', sc), bp: number[] = [], bc: number[] = [], bi: number[] = [], Q = [-1, -0.66, -0.33, 0, 0.33, 0.66, 1], T = [0, 0.06, 0.2, 0.45, 0.72, 1], FAN = 9;
+        for (let f = 0; f < FAN; f++) {
+          const a = (f / FAN) * Math.PI, base = bp.length / 3;
+          for (const t of T) for (const q of Q) { const w = (0.1 + 0.62 * t) * q; bp.push(Math.cos(a) * w, t, Math.sin(a) * w); bc.push(1, 1, 1, ((1 - q * q) ** 1.6 * (1 - t) ** 1.25 * 3.2) / FAN); }
+          for (let i = 0; i < T.length - 1; i++) for (let k = 0; k < Q.length - 1; k++) { const A = base + i * Q.length + k, C = A + Q.length; bi.push(A, C, A + 1, A + 1, C, C + 1); }
+        }
+        const bd = new VertexData(); bd.positions = bp; bd.colors = bc; bd.indices = bi; bd.applyToMesh(cone); cone.hasVertexAlpha = true; cone.parent = pivot; cone.isPickable = false; cone.alphaIndex = 60;
         const bm = new StandardMaterial('beam', sc); bm.disableLighting = true; bm.emissiveColor = c; bm.alpha = 0.1; bm.alphaMode = 1; bm.disableDepthWrite = true; bm.backFaceCulling = false; cone.material = bm; own.push(bm);
         beams.push({ pivot, mat: bm, side: s * (warm ? 1 : 2), at: new Vector3(v.x, 1.5, v.z) });
       }

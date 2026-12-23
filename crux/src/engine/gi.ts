@@ -392,7 +392,7 @@ ${NOISE}
 #ifdef GYMFOLK
 varying vec3 vRest;
 varying vec4 vKind;
-float gymStrand = 0.5;
+float gymStrand = 0.5; vec3 gymComb = vec3(0.0, 1.0, 0.0);
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
 #ifdef GYMFOLK
@@ -410,8 +410,20 @@ float gymStrand = 0.5;
   vec2 fD = normalize(vRest.xz + vec2(1e-4, 0.012));
   float lock = gymNoise(fD * 7.0 + vRest.y * 2.0 + 20.0), strand = gymNoise(fD * 26.0 + vRest.y * 5.0 + 40.0);
   gymStrand = mix(lock, strand, 0.45 * (1.0 - smoothstep(0.004, 0.012, fPix)));
-  fH += fHair * vKind.w * gymStrand * 0.007;
-  surfaceAlbedo *= 1.0 + fHair * vKind.w * (gymStrand - 0.5) * 0.75;
+  float fCombed = fHair * step(vKind.w, 0.75);
+  if (fCombed > 0.5) {
+    // hair modelled lock by lock knows which way it's combed (x runs across it, y along it): fine strands, then the bunches they fall in
+    float fFar = length(fwidth(vRest.xy));
+    float s1 = mix(0.5, gymNoise(vec2(vRest.x * 620.0, vRest.y * 10.0)), 1.0 - smoothstep(0.0009, 0.0028, fFar)), s2 = mix(0.5, gymNoise(vec2(vRest.x * 230.0 + 9.0, vRest.y * 6.0)), 1.0 - smoothstep(0.0025, 0.007, fFar)), s3 = gymNoise(vec2(vRest.x * 80.0 + 31.0, vRest.y * 4.0));
+    gymStrand = s1 * 0.42 + s2 * 0.36 + s3 * 0.22;
+    fH += gymStrand * 0.0021;
+    surfaceAlbedo *= 0.62 + gymStrand * 0.8;
+    vec3 fAlong = dFdy(vPositionW) * dFdx(vRest.x) - dFdx(vPositionW) * dFdy(vRest.x);
+    gymComb = length(fAlong) > 1e-12 ? normalize(fAlong) : vec3(0.0, 1.0, 0.0);
+  } else {
+    fH += fHair * gymStrand * 0.007;
+    surfaceAlbedo *= 1.0 + fHair * vKind.w * (gymStrand - 0.5) * 0.75;
+  }
   // a little warmth in the cheeks and the tip of the nose
   vec3 fC = vec3(abs(vRest.x), vRest.yz) - vec3(0.071, -0.044, 0.094), fN = vRest - vec3(0.0, -0.037, 0.13);
   float blush = fSkin * vKind.w * max(exp(-dot(fC, fC) * 1500.0), 0.6 * exp(-dot(fN, fN) * 4200.0));
@@ -537,7 +549,12 @@ float gymStrand = 0.5;
   finalDiffuse += giE * surfaceAlbedo * (vKind.x * (vec3(0.2, 0.07, 0.035) + fEdge * vec3(0.75, 0.42, 0.32)) + fCl * fEdge * 0.6);
   vec3 fT = normalize(vec3(0.0, 1.0, 0.0) - giN * giN.y + giN * (gymStrand - 0.5) * 0.45 + 1e-4);
   float fS = dot(fT, normalize(giV + normalize(vec3(0.3, 1.0, 0.2))));
-  finalDiffuse += giE * vKind.y * vKind.w * pow(max(0.0, 1.0 - fS * fS), 22.0) * (surfaceAlbedo * 1.1 + 0.05);
+  if (vKind.y > 0.5 && vKind.w < 0.75) {
+    // two bands of light across the strands: a clear one, and a wider one in the colour of the hair a little further down
+    vec3 fL = normalize(giV + normalize(vec3(0.3, 1.0, 0.2))); float fJ = (gymStrand - 0.5) * 0.5;
+    float f1 = dot(normalize(gymComb + giN * (0.06 + fJ)), fL), f2 = dot(normalize(gymComb - giN * (0.16 - fJ)), fL);
+    finalDiffuse += giE * (pow(max(0.0, 1.0 - f1 * f1), 48.0) * (surfaceAlbedo * 0.5 + 0.035) + pow(max(0.0, 1.0 - f2 * f2), 12.0) * surfaceAlbedo * 0.75);
+  } else finalDiffuse += giE * vKind.y * vKind.w * pow(max(0.0, 1.0 - fS * fS), 22.0) * (surfaceAlbedo * 1.1 + 0.05);
 #endif
 }
 #endif`,

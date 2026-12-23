@@ -6,7 +6,7 @@ import { unpack, type Cut, type Packed } from './figure';
 export type StarId = 'woodworker' | 'wontiams' | 'nosea' | 'lessissey' | 'squirrel0' | 'squirrel1' | 'squirrel2' | 'squirrel3' | 'gallaghim' | 'freeze' | 'honnyoung' | 'topbo' | 'caldbad' | 'puffer' | 'flight';
 interface File { meta: { eye: [number, number, number, number]; mouth: number[] }; [part: string]: unknown }
 /** everything of theirs, unpacked: eyes are [x, y, z, radius] */
-export interface StarKit { eye: [number, number, number, number]; /** how far forward the face is across the mouth */ mouth: number[]; parts: Record<string, Cut> }
+export interface StarKit { eye: [number, number, number, number]; /** how far forward the face is across the mouth, then how much lower than usual it sits */ mouth: number[]; parts: Record<string, Cut> }
 /** how the eyes are made up: how far the lids open, their slant, colour and lashes */
 export interface EyeLook { up?: number; low?: number; tilt?: number; lid?: RGB; lash?: number; liner?: number; iris?: number }
 

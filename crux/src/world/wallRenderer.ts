@@ -58,7 +58,7 @@ function chalkMarks(scene: Scene) {
     for (let i = 0; i < 260; i++) { const a = r() * 6.283, d = r(); dot(Math.cos(a) * d * 112, Math.sin(a) * d * 104, 0.6 + r() * 1.3, 0.34 * (1 - d * 0.7)); }
   }
   t.update(); t.hasAlpha = true; t.anisotropicFilteringLevel = 8;
-  const m = new PBRMaterial('chalk marks', scene); m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = 2; m.alpha = 0.78; m.roughness = 1; m.metallic = 0; m.environmentIntensity = 0; m.backFaceCulling = false; m.disableDepthWrite = true; m.zOffset = -1;
+  const m = new PBRMaterial('chalk marks', scene); m.albedoTexture = t; m.useAlphaFromAlbedoTexture = true; m.transparencyMode = 2; m.alpha = 0.55; m.roughness = 1; m.metallic = 0; m.environmentIntensity = 0; m.backFaceCulling = false; m.disableDepthWrite = true; m.zOffset = -2;
   return m;
 }
 
