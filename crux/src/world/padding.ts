@@ -169,7 +169,7 @@ export function matField(f: WallFrame, root: TransformNode, mats: MatLib, shadow
   const scene = root.getScene();
   const pot = new TransformNode('chalk pot', scene);
   pot.parent = frame;
-  pot.position.set(w - 0.35, h, 0.5);
+  pot.position.set(w - 0.22, h, 0.24); // tucked in the corner, clear of anybody starting a route
   const pb = new PB(scene); const [main, trim] = ([[0x4a6f9c, 0xf0a63a], [0xc94f34, 0x2b3038], [0x2f7d74, 0xf1e6cf], [0x6b7078, 0xf0642e]] as const)[Math.floor(shift * 100) % 4]; pb.dyed('chalkpot', main, trim, 0, 0, 0, { k: 1.2, yaw: w });
   const soft = pb.build('chalk'); soft.material = mats.get('volume'); soft.parent = pot; soft.isPickable = false; soft.receiveShadows = true; shadow?.addShadowCaster(soft);
   const spill = new Contact();

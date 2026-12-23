@@ -41,7 +41,7 @@ import { localToWorldXZ, rotYaw } from '../climbing/wallGeometry';
 import type { Plan } from '../sim/planning';
 import { worldToLocalXZ } from '../climbing/wallGeometry';
 import { solidsOf } from '../climbing/elbowRoom';
-import { canPlaceObject, canPlaceWall, isOwned, objWorldRect, wallWorldRect } from '../sim/layout';
+import { bagSpots, canPlaceObject, canPlaceWall, isOwned, objWorldRect, wallWorldRect } from '../sim/layout';
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
 import { lampsOf, glossOf, voxelise } from '../world/lightScene';
@@ -377,16 +377,7 @@ export class GameView {
   private mess: Mesh | null = null;
   private scatter() {
     this.mess?.dispose();
-    const st = this.sim.st, spots: { x: number; y: number; z: number; yaw: number; k: number }[] = [];
-    for (const w of st.walls) {
-      const f = wallFrame(w); if (f.matH < 0.1 || f.def.landing) continue;
-      for (const [i, u] of [1, w.width - 1].entries()) {
-        const p = wallBase(f, u, new V3(), f.pl.d - f.baseZ - 0.78);
-        // corners shared with another wall's mat stay clear
-        if (st.walls.some((o) => { if (o === w) return false; const r = wallWorldRect(o); return p.x > r.x0 - 0.8 && p.x < r.x1 + 0.8 && p.z > r.z0 - 0.8 && p.z < r.z1 + 0.8; })) continue;
-        spots.push({ x: p.x, y: f.matH, z: p.z, yaw: w.id * 1.7 + i * 2.1, k: (w.id * 7 + i * 3) % 60 });
-      }
-    }
+    const spots = bagSpots(this.sim.st);
     this.mess = clutter(this.rig.scene, this.mats, spots);
     if (this.mess) this.rig.shadow.addShadowCaster(this.mess);
   }

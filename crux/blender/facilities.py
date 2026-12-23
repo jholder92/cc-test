@@ -220,7 +220,7 @@ def play():
         a, b = i % 9, i // 9; x, z = 1.79 + a * .103 + q.random() * .025, 1.98 + b * .083 + q.random() * .02; y = .25 + q.random() * .09; m = len(k.parts); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=.052, location=P(x, y, z)); o = bpy.context.object; active(o); bpy.ops.object.transform_apply(location=True); k.parts.append((o, (RUST, MUSTARD, BLUE, GREEN, WHITE, TEAL)[int(q.integers(6))]))
     k.box(1.72, .06, 1.9, 2.68, .2, 2.72, dim(BLUE, .6), 0)
     # loose shapes
-    k.turned([(.001, 0), (.17, 0), (.2, .03), (.2, .3), (.17, .33), (.001, .33)], (2.3, .06, 1.3), RUST, 34); V(1.32, .06, 1.12, 1.62, .36, 1.42, BLUE); m = len(k.parts); V(-.13, 0, -.13, .13, .26, .13, MUSTARD); k.tilted(m, (1.47, .36, 1.27), 0, .5)
+    k.turned([(.001, 0), (.17, 0), (.2, .03), (.2, .3), (.17, .33), (.001, .33)], (2.62, .06, 1.1), RUST, 34); V(1.3, .06, .88, 1.6, .36, 1.18, BLUE); m = len(k.parts); V(-.13, 0, -.13, .13, .26, .13, MUSTARD); k.tilted(m, (1.45, .36, 1.03), 0, .5)
     k.finish('softplay', .2)
 def mural():
     """a painted relief: hills behind hills, a low sun, and a climber's line of holds running up the crag"""

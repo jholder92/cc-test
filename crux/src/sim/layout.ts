@@ -8,7 +8,7 @@ import { localToWorldXZ, profileExtents, rotYaw, worldSize } from '../climbing/w
 import { matHeightFor, wallFootprint, wallFrame, wallBase } from '../climbing/wallFrame';
 import { headroom } from '../climbing/clearance';
 import { PROP_SIZE, standing } from './dressing';
-import { NavGrid } from './nav';
+import { NAV_RES, NavGrid } from './nav';
 
 export function plotsW(st: GameState) { return Math.floor(st.lot.w / st.lot.plotSize); }
 export function plotOf(st: GameState, x: number, z: number) {
@@ -221,6 +221,22 @@ export function exteriorEdges(st: GameState) {
   return out;
 }
 
+/** furniture with a floor of its own to step up on to */
+const FLOORED: Record<string, number> = { shower: 0.076, stretch_mat: 0.05, softplay: 0.06 };
+/** Where people dump their bags: on the front corners of each mat, square with the floor grid so everybody walks round them. */
+export function bagSpots(st: GameState) {
+  const out: { x: number; y: number; z: number; yaw: number; k: number }[] = [];
+  for (const w of st.walls) {
+    const f = wallFrame(w); if (f.matH < 0.1 || f.def.landing) continue;
+    for (const [i, u] of (w.width < 5 ? [1] : [1, w.width - 1]).entries()) {
+      const p = wallBase(f, u, undefined, f.pl.d - f.baseZ - 0.78), x = (Math.floor(p.x / NAV_RES) + 0.5) * NAV_RES, z = (Math.floor(p.z / NAV_RES) + 0.5) * NAV_RES;
+      // corners shared with another wall's mat stay clear
+      if (st.walls.some((o) => { if (o === w) return false; const r = wallWorldRect(o); return x > r.x0 - 0.8 && x < r.x1 + 0.8 && z > r.z0 - 0.8 && z < r.z1 + 0.8; })) continue;
+      out.push({ x, y: f.matH, z, yaw: w.id * 1.7 + i * 2.1, k: (w.id * 7 + i * 3) % 60 });
+    }
+  }
+  return out;
+}
 /** Rebuild navigation from the current layout. Outside the building is walkable only near the entrance. */
 /** The parts of an object nobody can stand in, in its own coordinates. Counters leave the strip behind them for whoever serves. */
 function solidParts(def: ObjDef): [number, number, number, number][] {
@@ -264,7 +280,13 @@ export function buildNav(st: GameState, nav: NavGrid) {
   for (const o of st.objects) {
     const def = OBJ_BY_ID[o.type];
     const r = objWorldRect(o, def);
-    if (def.walkable) { nav.setRectW(nav.cost, r.x0, r.z0, r.x1, r.z1, 0.4); continue; }
+    if (FLOORED[o.type]) nav.setRectW(nav.floorY, r.x0, r.z0, r.x1, r.z1, FLOORED[o.type]);
+    if (def.walkable) {
+      nav.setRectW(nav.cost, r.x0, r.z0, r.x1, r.z1, 0.4);
+      // round the soft play blocks, not through them: across the middle, and in from the front between the arch and the ball pit
+      if (o.type === 'softplay') for (const [u0, v0, u1, v1] of [[0, 0, 3, 1], [0, 2, 1, 3], [1.5, 2, 3, 3]]) { const p = localToWorldXZ(objPlacement(o, def), u0, v0), q = localToWorldXZ(objPlacement(o, def), u1, v1); nav.blockRectW(Math.min(p.x, q.x), Math.min(p.z, q.z), Math.max(p.x, q.x), Math.max(p.z, q.z)); }
+      continue;
+    }
     // shrink slightly so agents can brush past edges
     nav.blockRectW(r.x0 + 0.05, r.z0 + 0.05, r.x1 - 0.05, r.z1 - 0.05);
     for (const [u0, v0, u1, v1] of solidParts(def)) { const p = localToWorldXZ(objPlacement(o, def), u0, v0), q = localToWorldXZ(objPlacement(o, def), u1, v1); nav.addSolid(p.x, p.z, q.x, q.z); }
@@ -301,6 +323,7 @@ export function buildNav(st: GameState, nav: NavGrid) {
     }
     void r;
   }
+  for (const b of bagSpots(st)) nav.blockRectW(b.x - 0.2, b.z - 0.2, b.x + 0.2, b.z + 0.2);
   return nav;
 }
 
