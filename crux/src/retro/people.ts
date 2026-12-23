@@ -97,7 +97,7 @@ export class Puppet extends Mover {
       part = 1 + i; limb(hip, knee, fat * 1.16, fat, kit.legs); limb(knee, ank, bare ? fat * 0.8 : fat, bare ? fat * 0.7 : fat * 0.88, bare ? kit.shin : kit.legs);
       limb(on(T + 2, 0, -0.04 * S, -0.035), on(T + 2, 0, -0.05 * S, 0.105 * S), 0.057, 0.05, kit.shoe, 0.01);
       if (this.wearing(i ? 'crampR' : 'crampL')) limb(on(T + 2, 0, -0.095 * S, -0.05), on(T + 2, 0, -0.095 * S, 0.15), 0.022, 0.022, [190, 204, 216], 0.02);
-      const short = !ap.swim && (ap.top === 'tee' || ap.top === 'staff'); part = 3 + i; limb(sh, el, ar * 1.22, ar, kit.sleeve, 0, true); if (short) limb(mix(sh, el, 0.72), el, ar * 0.98, ar * 0.96, kit.skin, 0.004);
+      const short = !ap.swim && (ap.top === 'tee' || ap.top === 'staff'); part = 3 + i; if (short) { limb(mix(sh, el, 0.66), el, ar * 0.94, ar * 0.95, kit.skin); limb(sh, mix(sh, el, 0.6), ar * 1.26, ar * 1.2, kit.sleeve, 0.02, true); } else limb(sh, el, ar * 1.22, ar, kit.sleeve, 0, true);
       limb(el, wr, ar * 0.95, ar * 0.8, kit.k > 1 ? kit.sleeve : kit.skin, 0, true); limb(wr, palm, 0.044, 0.05, kit.skin, 0.01);
     }
     // ---------- the body: slices from the hips to the shoulders, each turned with its own bone
@@ -107,7 +107,7 @@ export class Puppet extends Mover {
     if (ap.dress) { const k = mix(J(B.shinL), J(B.shinR), 0.5), p = mix(J(B.pelvis), k, 0.62); limb(J(B.pelvis), p, 0.15 * g, 0.2 * g, kit.top, 0.01); limb(on(B.chest, -0.1, -0.1, 0), on(B.chest, 0.1, -0.1, 0), 0.03, 0.03, c255(ap.topAccent), 0.09); }
     if (ap.coat === 'puffer') for (const [b, y] of [[B.pelvis, 0.05], [B.spine, 0.03], [B.chest, 0.02], [B.chest, 0.12]] as const) band(b, y * S, 0.19 * w, 0.125 * g, 0.012, kit.top.map((v) => v * 0.72) as RGB, 12);
     else if (ap.coat && [7, 0, 1].includes(this.facing.view)) limb(on(B.pelvis, 0, 0.05, 0.1 * g), on(B.chest, 0, 0.14, 0.1 * g), 0.02, 0.02, c255(ap.topAccent), 0.03);
-    if (ap.top === 'hoodie') limb(on(B.neck, -0.05, -0.01, -0.1), on(B.neck, 0.05, -0.01, -0.1), 0.075, 0.075, kit.top); if (ap.top === 'staff' || ap.collar) limb(on(B.neck, -0.05, -0.025, 0.03), on(B.neck, 0.05, -0.025, 0.03), 0.045, 0.045, ap.collar ? c255(ap.collar) : [255, 255, 255], 0.005);
+    if (ap.top === 'hoodie') limb(on(B.neck, -0.05, -0.01, -0.1), on(B.neck, 0.05, -0.01, -0.1), 0.075, 0.075, kit.top); if (ap.collar) limb(on(B.neck, -0.05, -0.025, 0.03), on(B.neck, 0.05, -0.025, 0.03), 0.045, 0.045, c255(ap.collar), 0.005);
 
     // ---------- what they're wearing for climbing
     part = THING; const har = this.worn('harness');
@@ -116,7 +116,7 @@ export class Puppet extends Mover {
     if (this.worn('biner') || this.worn('device')) limb(on(B.pelvis, 0, -0.02, 0.16), on(B.pelvis, 0, -0.07, 0.17), 0.026, 0.026, this.worn('device') ? [70, 150, 235] : [225, 230, 240], 0.05);
     const knot = this.worn('knot'); if (knot) { this.gearAt(knot, at, rq); limb([at.x, at.y - 0.02, at.z], [at.x, at.y + 0.04, at.z], 0.032, 0.026, knot.src === 'knot' ? [255, 122, 60] : [66, 170, 236], 0.05); }
     if (this.worn('towel')) { const c = [[250, 244, 230], [40, 160, 160], [226, 120, 60]][this.id % 3] as RGB; band(B.neck, -0.02, 0.12, 0.1, 0.038, c, 8); for (const x of [-0.1, 0.1]) limb(on(B.neck, x, -0.03, 0.07), on(B.chest, x, 0, 0.13), 0.038, 0.034, c); }
-    if (this.worn('badge')) { const p = on(B.chest, 0.07, 0.07 * S, 0.13 * g), q = cam(...p), i = Math.floor(AY - q[1]) * W + Math.floor(AX + q[0]); if (i > 0 && i < W * H && zb[i] < q[2] + 0.07) cb[i] = 0xffffffff; }
+    if (this.worn('badge') && [7, 0, 1].includes(this.facing.view)) this.spot(cam(...on(B.chest, 0.07, 0.06 * S, 0.13 * g)), [255, 255, 255], 2);
 
     // ---------- the head: one of a set of drawings (head.ts), picked by which way it's facing and pinned on by the neck
     part = HEAD; const L = rig.layout, hc = V3.sub(L.headCenter, L.joints[B.head], new V3()), O = cam(...on(B.head, hc.x, hc.y, hc.z)), ax = (x: number, y: number, z: number): P3 => { const q = cam(...on(B.head, hc.x + x, hc.y + y, hc.z + z)); return [(q[0] - O[0]) / PPM, (q[1] - O[1]) / PPM, q[2] - O[2]]; };
@@ -129,7 +129,7 @@ export class Puppet extends Mover {
     const nk = cam(...J(B.neck)), hd = cam(...J(B.head)), hp = cam(...J(B.pelvis)), bx = nk[0] - hp[0], by = nk[1] - hp[1]; if (Math.hypot(bx, by) > 5) { let k = Math.atan2(bx, by) / (Math.PI / 2) - was.roll; k -= Math.round(k / 4) * 4; if (Math.abs(k) > 0.66) was.roll = (((Math.round(was.roll + k) % 4) + 4) % 4); }
     const tip = Math.asin(Math.max(-1, Math.min(1, U[2]))) - Math.PI / 6, nod = tip > 0.3 ? 1 : tip < -0.3 ? -1 : 0;
     const lid = this.worn('helmet'), shut = !this.mood && (this.t * 0.31 + this.seed) % 1 < 0.035, open = this.mood > 0.5 || !!a && (TALK.has(a.anim) || a.anim === 'talk' && a.animVar >= 10) && Math.sin(this.t * 11 + this.seed) > -0.1, key = `${was.view}|${nod}|${shut ? 1 : 0}${open ? 1 : 0}${lid ? 1 : 0}${this.mood > 0.5 ? 1 : this.mood < -0.3 ? 2 : 0}`;
-    let pic = this.heads.get(key); if (!pic) this.heads.set(key, (pic = drawHead(headLook(ap, c255, kit.skin, kit.hat, lid ? (lid.color ? [lin(lid.color[0]), lin(lid.color[1]), lin(lid.color[2])] : [240, 92, 48]) : null), { view: was.view, nod, shut, open, glad: this.mood > 0.5, sad: this.mood < -0.3 }, true)));
+    let pic = this.heads.get(key); if (!pic) this.heads.set(key, (pic = drawHead(headLook(ap, c255, kit.skin, kit.hat, lid ? (lid.color ? [lin(lid.color[0]), lin(lid.color[1]), lin(lid.color[2])] : [240, 92, 48]) : null), { view: was.view, nod, shut, open, glad: this.mood > 0.5, sad: this.mood < -0.3 })));
     // pinned a little above the bottom of the neck; a head bent forward goes with its skull, but never leaves its neck
     const lean = Math.max(-3, Math.min(3, (hd[0] - nk[0]) * 0.6)), X0 = Math.round(AX + nk[0] + lean - 0.5), Y0 = Math.round(AY - (was.roll ? (nk[1] + hd[1]) / 2 : Math.max(nk[1], hd[1] - 5)) - 1), z0 = was.roll ? hd[2] : Math.max(nk[2], hd[2] - 0.02);
     const mid = Math.floor(pic.ax); for (const q of pic.on) {
@@ -137,7 +137,7 @@ export class Puppet extends Mover {
       const z = z0 + pic.d[q] * 0.2, i = Y * W + X; if (z > zb[i]) { zb[i] = z; cb[i] = c; pb[i] = HEAD; if (X < bx0 || X > bx1 || Y < by0 || Y > by1) reach(X, Y, X, Y); }
     }
 
-    this.crease();
+    this.tidy(); this.crease();
     // ---------- and what's in their hands
     for (const p of this.gear.values()) {
       if (!p.on) continue; const cl = p.src === 'helmet' ? undefined : CLOUD[p.src]; this.gearAt(p, at, rq);
@@ -146,6 +146,16 @@ export class Puppet extends Mover {
       for (let i = 0; i < A.length; i += 4) { v0.set(A[i] * k * kx, A[i + 1] * k * ky, A[i + 2] * k * kz).applyQ(rq).add(at); const c = cl.pal[A[i + 3]], q = cam(v0.x, v0.y, v0.z); this.spot(q, tint ? [(c[0] * lin(tint[0])) >> 8, (c[1] * lin(tint[1])) >> 8, (c[2] * lin(tint[2])) >> 8] : c, k > STEP * 1.1 ? 2 : 1); }
     }
     return (this.spr = outline());
+  }
+  /** What a hand would clean up afterwards: bumps of a pixel or two on the edge of an arm or a leg come off, and notches are filled. */
+  private tidy() {
+    const X0 = Math.max(2, bx0), X1 = Math.min(W - 3, bx1), Y0 = Math.max(2, by0), Y1 = Math.min(H - 3, by1), limb = (i: number) => pb[i] > 0 && pb[i] <= TORSO, off = (i: number) => { cb[i] = 0; pb[i] = 0; zb[i] = -1e9; };
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = y * W + x;
+      if (!cb[i]) { const l = limb(i - 1), r = limb(i + 1), u = limb(i - W), d = limb(i + W); if ((u && d && (l || r)) || (l && r && (u || d))) { const n = l ? i - 1 : r ? i + 1 : u ? i - W : i + W; cb[i] = cb[n]; zb[i] = zb[n]; pb[i] = pb[n]; } continue; }
+      if (!limb(i)) continue;
+      if (!cb[i - W]) { if ((!cb[i - 1] || !cb[i + 1]) && (!cb[i + W] || (!cb[i + W + W] && (!cb[i - 1] && !cb[i + W - 1] || !cb[i + 1] && !cb[i + W + 1])))) { if (cb[i + W] && limb(i + W)) off(i + W); off(i); } }
+      else if (!cb[i + W] && !cb[i - 1] && (!cb[i + 1] || !cb[i + 2])) { if (cb[i + 1] && !cb[i + W + 1] && limb(i + 1)) { off(i + 1); off(i); } else if (!cb[i + 1]) off(i); }
+    }
   }
   /** a body lit from one side, then a dark line wherever one part of somebody passes in front of another */
   private crease() {
