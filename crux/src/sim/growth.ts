@@ -41,7 +41,13 @@ function inspectionDaily(sim: Sim) {
     return;
   }
   award(sim, i.grade);
+  // the Competition Centre is backed by the federation: passing the top grade brings its money for the big wall
+  if (st.scenarioId === 'comp' && i.grade === 5) {
+    sim.income('Milestones', CHAMP_GRANT);
+    sim.notify('milestone', `The federation is chipping in £${CHAMP_GRANT.toLocaleString('en-GB')}`, 'It’s a grant towards a Competition Lead Wall, so you can host the National Lead Championship.');
+  }
 }
+const CHAMP_GRANT = 35000;
 export function award(sim: Sim, n: number) {
   const st = sim.st, g = GYM_GRADES[n - 1];
   st.grade = n; gain(st, gradeGives(n));

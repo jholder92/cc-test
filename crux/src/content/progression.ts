@@ -204,7 +204,7 @@ export const SCENARIOS: ScenarioDef[] = [
   },
   {
     id: 'comp', name: 'Competition Centre', subtitle: 'Level 6', style: 'modern', unlockAfter: 'mega', grade: 4, unlocks: ['r_ropes', 'r_autobelay', 'r_lead', 'r_coaching'], height: 16,
-    desc: 'Backed by the federation, with sixteen metres of headroom. Attract elite athletes, employ specialist coaches and bring the National Championship home.',
+    desc: 'Backed by the federation, with sixteen metres of headroom. Attract elite athletes, employ specialist coaches and bring the National Championship home. Pass the Elite Centre inspection and the federation helps pay for the championship wall.',
     lot: { w: 72, h: 48, plot: 8, startPlots: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3]], plotCost: 20000, rent: 0.24 },
     money: 210000, rep: 2.0, members: 60, difficulty: 1.2, preset: 'comp',
     objectives: [
