@@ -1,5 +1,6 @@
 // Persistent saves in localStorage (compressed via a compact JSON form of
 // routes) with an autosave slot and manual slots.
+import { pack, unpack } from './pack';
 import { addFriends } from './friends';
 import type { GameState } from './types';
 import { SAVE_VERSION, leadChance } from './create';
@@ -64,16 +65,14 @@ export function migrate(st: any): GameState {
 }
 
 export function saveGame(st: GameState, slot: string) {
-  const data = JSON.stringify(st, (k, v) => (k.startsWith('_') ? undefined : v));
+  // five decimal places is a hundredth of a millimetre: nobody will miss the rest
+  const data = pack(JSON.stringify(st, (k, v) => (k.startsWith('_') ? undefined : typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e5) / 1e5 : v)));
   const meta: SaveMeta = { slot, gymName: st.gymName, scenarioId: st.scenarioId, day: st.day, money: Math.round(st.money), reputation: st.reputation, savedAt: Date.now(), members: st.people.filter((p) => p.membership !== 'none').length };
   try {
     localStorage.setItem(PREFIX + slot, data);
     localStorage.setItem(PREFIX + slot + '.meta', JSON.stringify(meta));
     return true;
-  } catch {
-    // storage full: drop the oldest non-auto slot and retry once
-    const metas = listSaves().filter((m) => m.slot !== slot && m.slot !== 'auto').sort((a, b) => a.savedAt - b.savedAt);
-    if (metas.length) { deleteSave(metas[0].slot); try { localStorage.setItem(PREFIX + slot, data); localStorage.setItem(PREFIX + slot + '.meta', JSON.stringify(meta)); return true; } catch { /* give up */ } }
+  } catch { // storage full. Never make room by throwing away somebody's save: say so, and let them choose
     return false;
   }
 }
@@ -83,7 +82,7 @@ export const copyGame = (st: GameState): GameState => migrate(JSON.parse(JSON.st
 export function loadGame(slot: string): GameState | null {
   try {
     const s = localStorage.getItem(PREFIX + slot);
-    return s ? migrate(JSON.parse(s)) : null;
+    return s ? migrate(JSON.parse(unpack(s))) : null;
   } catch { return null; }
 }
 

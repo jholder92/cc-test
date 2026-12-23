@@ -40,6 +40,7 @@ export interface ClimbWall {
   usesToday: number;
   /** day the player paid for it */ bought?: number;
   /** as for furniture */ placedAt?: number;
+  /** paid for its first set of routes, and for a reset still waiting in the queue */ holdsPaid?: number; resetPaid?: number;
   lastInspectDay: number;
 }
 

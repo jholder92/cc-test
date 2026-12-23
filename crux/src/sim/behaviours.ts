@@ -1739,7 +1739,7 @@ function* setterWork(sim: Sim, a: Agent): G {
     }
     return;
   }
-  (ai as any).settingWall = w.id;
+  (ai as any).settingWall = w.id; w.resetPaid = undefined;
   const lanes = wallLanes(w).length;
   const speed = (0.6 + s.speed * 0.5 + s.level * 0.06) * (sim.has('r_settools') ? 1.35 : 1) * (sim.hasService('holds') ? 1.15 : 0.9) * (s.traits.includes('hardworking') ? 1.15 : 1);
   const dur = (lanes * 34) / speed;
@@ -1774,7 +1774,7 @@ function* setterWork(sim: Sim, a: Agent): G {
     w.closedUntil = undefined;
     sim.routeVersion++;
     const qi = st.setterQueue.indexOf(w.id); if (qi >= 0) st.setterQueue.splice(qi, 1);
-    sim.notify('good', 'Fresh routes!', `${s.name} set ${lanes} new routes on the ${WALL_BY_ID[w.type].name}.`, { x: w.x, z: w.z });
+    sim.notify('good', 'Fresh routes!', `${s.name} set ${w.routes.length} new routes on the ${WALL_BY_ID[w.type].name}.`, { x: w.x, z: w.z });
     sim.sound('drill', w.x, w.z);
   }
   (ai as any).settingWall = undefined;

@@ -7,7 +7,7 @@ import { OBJ_BY_ID, SHOP_ITEMS, onShelf } from '../content/objects';
 import { WALL_BY_ID, HOLD_SETS } from '../content/walls';
 import { CLASS_BY_ID, EVENT_BY_ID, GUESTS, ROLE_BY_ID } from '../content/progression';
 import { ZONE_BY_ID } from '../content/objects';
-import { tooTall, canPlaceObject, canPlaceWall, isOwned, plotsW, entranceCells, cutsThrough, objWorldRect, wallWorldRect } from './layout';
+import { tooTall, canPlaceObject, stillFree, canPlaceWall, isOwned, plotsW, entranceCells, cutsThrough, objWorldRect, wallWorldRect } from './layout';
 import { newObject, newWall } from './create';
 import { setWall, settingCost, wallLanes } from './setting';
 import { clamp } from '../util/math';
@@ -51,10 +51,10 @@ export function buildObject(sim: Sim, type: string, x: number, z: number, rot: n
 export function buildWall(sim: Sim, type: string, x: number, z: number, rot: number, width: number, color: string): Result {
   const u = unlockedWall(sim, type); if (!u.ok) return u;
   const c = canPlaceWall(sim.st, type, x, z, rot, width); if (!c.ok) return c;
-  const cost = wallCost(type, width) + settingCost(sim.st, Math.max(1, Math.floor(width / WALL_BY_ID[type].laneWidth)));
+  const holds = settingCost(sim.st, Math.max(1, Math.floor(width / WALL_BY_ID[type].laneWidth))), cost = wallCost(type, width) + holds;
   if (!sim.canAfford(cost)) return fail('Not enough money');
   sim.expense('Construction', cost);
-  const w = newWall(sim.st, type, x, z, rot, width, color); w.bought = sim.st.day; w.placedAt = clockOf(sim.st);
+  const w = newWall(sim.st, type, x, z, rot, width, color); w.bought = sim.st.day; w.placedAt = clockOf(sim.st); w.holdsPaid = holds;
   sim.st.walls.push(w);
   const setter = sim.st.staff.find((s) => s.role === 'setter') ?? null;
   setWall(sim.st, w, setter, new RNG(sim.rng.int(1, 1e9)), sim.st.day);
@@ -69,8 +69,9 @@ export function buildWall(sim: Sim, type: string, x: number, z: number, rot: num
 
 /** Everything back if it was only bought today, otherwise 40% of the price. */
 export function refundOf(sim: Sim, t: PlacedObject | ClimbWall) {
-  const price = 'routes' in t ? wallCost(t.type, t.width) : OBJ_BY_ID[t.type].cost;
-  return t.bought === sim.st.day ? price : price * 0.4;
+  const price = 'routes' in t ? wallCost(t.type, t.width) : OBJ_BY_ID[t.type].cost, today = t.bought === sim.st.day;
+  // a reset that was paid for but never started comes back too
+  return (today ? price : price * 0.4) + ('routes' in t ? (today ? t.holdsPaid ?? 0 : 0) + (sim.st.setterQueue.includes(t.id) ? t.resetPaid ?? 0 : 0) : 0);
 }
 export function removeThing(sim: Sim, id: number): Result {
   const st = sim.st;
@@ -80,16 +81,16 @@ export function removeThing(sim: Sim, id: number): Result {
     const back = refundOf(sim, o);
     sim.income('Refunds', back);
     kickUsers(sim, id);
-    remember(sim, `Removed ${OBJ_BY_ID[o.type].name}`, () => { st.objects.push(o); sim.income('Refunds', -back); }, () => canPlaceObject(st, o.type, o.x, o.z, o.rot));
+    remember(sim, `Removed ${OBJ_BY_ID[o.type].name}`, () => { st.objects.push(o); sim.unearn('Refunds', back); }, () => (sim.canAfford(back) ? stillFree(st, o, o.x, o.z, o.rot) : fail('you’ve spent the money it sold for')));
     sim.rebuildLayout();
     return { ok: true };
   }
   const w = st.walls.find((x) => x.id === id);
   if (w) {
     st.walls.splice(st.walls.indexOf(w), 1);
-    const back = refundOf(sim, w);
+    const back = refundOf(sim, w), queued = st.setterQueue.includes(id);
     sim.income('Refunds', back);
-    remember(sim, `Removed ${WALL_BY_ID[w.type].name}`, () => { st.walls.push(w); sim.income('Refunds', -back); }, () => canPlaceWall(st, w.type, w.x, w.z, w.rot, w.width));
+    remember(sim, `Removed ${WALL_BY_ID[w.type].name}`, () => { st.walls.push(w); if (queued) st.setterQueue.push(id); sim.unearn('Refunds', back); }, () => (sim.canAfford(back) ? stillFree(st, w, w.x, w.z, w.rot) : fail('you’ve spent the money it sold for')));
     st.setterQueue = st.setterQueue.filter((x) => x !== id);
     sim.rebuildLayout(); sim.offWall(id);
     sim.routeVersion++;
@@ -113,7 +114,7 @@ export function moveCost(sim: Sim, t: PlacedObject | ClimbWall): number {
 function payToMove(sim: Sim, t: PlacedObject | ClimbWall, cost: number) {
   const was = t.placedAt; if (!cost) return () => {};
   sim.expense('Construction', cost); t.placedAt = clockOf(sim.st);
-  return () => { sim.expense('Construction', -cost); t.placedAt = was; };
+  return () => { sim.unspend('Construction', cost); t.placedAt = was; };
 }
 export function moveThing(sim: Sim, id: number, x: number, z: number, rot: number): Result {
   const st = sim.st;
@@ -123,7 +124,7 @@ export function moveThing(sim: Sim, id: number, x: number, z: number, rot: numbe
     const was = { x: o.x, z: o.z, rot: o.rot }; if (was.x === x && was.z === z && was.rot === rot) return { ok: true };
     const cost = moveCost(sim, o); if (cost && !sim.canAfford(cost)) return fail('Not enough money');
     const unpay = payToMove(sim, o, cost);
-    remember(sim, `Moved ${OBJ_BY_ID[o.type].name}`, () => { Object.assign(o, was); unpay(); kickUsers(sim, id); }, () => (st.objects.includes(o) ? canPlaceObject(st, o.type, was.x, was.z, was.rot, id) : fail('It’s been sold')));
+    remember(sim, `Moved ${OBJ_BY_ID[o.type].name}`, () => { Object.assign(o, was); unpay(); kickUsers(sim, id); }, () => (st.objects.includes(o) ? stillFree(st, o, was.x, was.z, was.rot) : fail('It’s been sold')));
     o.x = x; o.z = z; o.rot = rot;
     kickUsers(sim, id);
     sim.rebuildLayout();
@@ -135,7 +136,7 @@ export function moveThing(sim: Sim, id: number, x: number, z: number, rot: numbe
     const was = { x: w.x, z: w.z, rot: w.rot }; if (was.x === x && was.z === z && was.rot === rot) return { ok: true };
     const cost = moveCost(sim, w); if (cost && !sim.canAfford(cost)) return fail('Not enough money');
     const unpay = payToMove(sim, w, cost);
-    remember(sim, `Moved ${WALL_BY_ID[w.type].name}`, () => { Object.assign(w, was); unpay(); sim.rebuildLayout(); sim.offWall(id); }, () => (st.walls.includes(w) ? canPlaceWall(st, w.type, was.x, was.z, was.rot, w.width, id) : fail('It’s been sold')));
+    remember(sim, `Moved ${WALL_BY_ID[w.type].name}`, () => { Object.assign(w, was); unpay(); sim.rebuildLayout(); sim.offWall(id); }, () => (st.walls.includes(w) ? stillFree(st, w, was.x, was.z, was.rot) : fail('It’s been sold')));
     w.x = x; w.z = z; w.rot = rot;
     sim.rebuildLayout(); sim.offWall(id);
     sim.routeVersion++;
@@ -160,18 +161,24 @@ export function resizeWall(sim: Sim, id: number, width: number): Result {
   return { ok: true };
 }
 
+/** Only floor that changes is charged for. */
+export function zoneCost(st: GameState, zone: ZoneType, x0: number, z0: number, x1: number, z1: number) {
+  let n = 0; if (zone === 'none') return 0;
+  for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) if (isOwned(st, x, z) && st.zones[z * st.lot.w + x] !== zone) n++;
+  return n * 12;
+}
 export function paintZone(sim: Sim, zone: ZoneType, x0: number, z0: number, x1: number, z1: number): Result {
   const st = sim.st;
   if (zone !== 'none' && ZONE_BY_ID[zone]?.unlock && !sim.has(ZONE_BY_ID[zone].unlock!)) return fail(howToGet(ZONE_BY_ID[zone].unlock!));
   const was = [...st.zones];
+  const cost = zoneCost(st, zone, x0, z0, x1, z1); if (!sim.canAfford(cost)) return fail('Not enough money');
   let n = 0;
   for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) {
     if (!isOwned(st, x, z)) continue;
     st.zones[z * st.lot.w + x] = zone; n++;
   }
-  const cost = n * (zone === 'none' ? 0 : 12);
   sim.expense('Construction', cost);
-  if (n) remember(sim, 'Painted a room', () => { st.zones.splice(0, st.zones.length, ...was); sim.expense('Construction', -cost); });
+  if (n) remember(sim, 'Painted a room', () => { st.zones.splice(0, st.zones.length, ...was); sim.unspend('Construction', cost); });
   sim.rebuildLayout();
   return n ? { ok: true } : fail('Paint inside your building');
 }
@@ -203,7 +210,7 @@ export function cyclePartition(sim: Sim, x: number, z: number, dir: 0 | 1, mode:
   sim.expense('Construction', cost);
   const p = { x, z, dir, door: mode === 'door' || undefined, window: mode === 'window' || undefined };
   const was = [...st.partitions];
-  remember(sim, 'Partition', () => { st.partitions = was; sim.expense('Construction', -cost); }, back(was));
+  remember(sim, 'Partition', () => { st.partitions = was; sim.unspend('Construction', cost); }, back(was));
   if (i >= 0) st.partitions[i] = p; else st.partitions.push(p);
   sim.rebuildLayout();
   return { ok: true };
@@ -274,11 +281,14 @@ export function hire(sim: Sim, s: Staff): Result {
   sim.notify('good', `${s.name} hired`, `Your new ${role.name} starts right away.`);
   return { ok: true };
 }
+/** Five days' pay in lieu. */
+export const severance = (s: Staff) => s.salary * 5;
+export const trainCost = (sim: Sim, s: Staff) => Math.round((600 + s.level * 250) * (sim.has('r_hr') ? 0.75 : 1));
 export function fire(sim: Sim, id: number): Result {
   const st = sim.st;
   const s = st.staff.find((x) => x.id === id); if (!s) return fail('Not found');
   st.staff.splice(st.staff.indexOf(s), 1);
-  sim.expense('Severance', s.salary * 5);
+  sim.expense('Severance', severance(s));
   const a = sim.staffAgent(id);
   if (a) (a.ai as any).leaving = true;
   for (const o of st.staff) o.morale = clamp(o.morale - 0.03, 0, 1);
@@ -286,15 +296,16 @@ export function fire(sim: Sim, id: number): Result {
 }
 export function setSalary(sim: Sim, id: number, salary: number): Result {
   const s = sim.st.staff.find((x) => x.id === id); if (!s) return fail('Not found');
-  const raise = salary - s.salary;
+  salary = Math.round(clamp(salary, 40, 600));
+  const raise = salary - s.salary; if (!raise) return fail(raise === 0 && salary >= 600 ? 'That’s the most anyone is paid here' : 'That’s the least you can pay');
   s.morale = clamp(s.morale + clamp(raise / s.salary, -0.5, 0.5) * 0.9, 0, 1);
-  s.salary = Math.round(clamp(salary, 40, 600));
+  s.salary = salary;
   return { ok: true };
 }
 export function trainStaff(sim: Sim, id: number): Result {
   const s = sim.st.staff.find((x) => x.id === id); if (!s) return fail('Not found');
   if (s.trainingUntil && s.trainingUntil > sim.st.day) return fail('Already training');
-  const cost = Math.round(600 + s.level * 250) * (sim.has('r_hr') ? 0.75 : 1);
+  const cost = trainCost(sim, s);
   if (!sim.canAfford(cost)) return fail('Not enough money');
   sim.expense('Training', cost);
   s.trainingUntil = sim.st.day + 2;
@@ -314,10 +325,17 @@ export function queueReset(sim: Sim, wallId: number): Result {
   const cost = settingCost(st, wallLanes(w).length);
   if (!sim.canAfford(cost)) return fail('Not enough money');
   sim.expense('Holds & setting', cost);
-  st.setterQueue.push(wallId);
+  st.setterQueue.push(wallId); w.resetPaid = cost;
   return { ok: true };
 }
-export function cancelReset(sim: Sim, wallId: number) { sim.st.setterQueue = sim.st.setterQueue.filter((x) => x !== wallId); }
+/** Call off a reset and get the money back, unless somebody is already up there stripping it. */
+export function cancelReset(sim: Sim, wallId: number): Result {
+  const st = sim.st, w = sim.wall(wallId); if (!st.setterQueue.includes(wallId)) return fail('Not in the queue');
+  if (sim.agents.some((a) => (a.ai as any).settingWall === wallId)) return fail('Your setter has already started');
+  st.setterQueue = st.setterQueue.filter((x) => x !== wallId);
+  if (w?.resetPaid) { sim.unspend('Holds & setting', w.resetPaid); w.resetPaid = undefined; }
+  return { ok: true };
+}
 export function setHoldSet(sim: Sim, id: string): Result {
   const h = HOLD_SETS.find((x) => x.id === id); if (!h) return fail('Unknown');
   if (h.unlock && !sim.has(h.unlock)) return fail(howToGet(h.unlock));

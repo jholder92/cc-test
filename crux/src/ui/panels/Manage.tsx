@@ -78,8 +78,8 @@ function StaffRow({ ctx, s }: { ctx: Ctx; s: Staff }) {
       <td onClick={(e) => e.stopPropagation()}><select value={s.shift} onChange={(e) => A.setShift(sim, s.id, e.target.value as Staff['shift'])}><option value="all">Full day</option><option value="early">Early</option><option value="late">Late</option></select></td>
       <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 3 }}><button className="btn small" onClick={() => A.setSalary(sim, s.id, s.salary - 5)}>−</button><span style={{ minWidth: 38, textAlign: 'center' }}>£{s.salary}</span><button className="btn small" onClick={() => A.setSalary(sim, s.id, s.salary + 5)}>+</button></div></td>
       <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 3 }}>
-        <button className="btn small" disabled={!!training} title={`Two-day course · ${money(600 + s.level * 250)}`} onClick={() => res(ctx, A.trainStaff(sim, s.id), `${s.name} is off on a training course`)}>Train</button>
-        <button className="btn small danger" onBlur={() => setConfirmFire(false)} onClick={() => { if (confirmFire) res(ctx, A.fire(sim, s.id)); else setConfirmFire(true); }}>{confirmFire ? 'Confirm' : 'Fire'}</button>
+        <button className="btn small" disabled={!!training} title={`Two-day course · ${money(A.trainCost(sim, s))}`} onClick={() => res(ctx, A.trainStaff(sim, s.id), `${s.name} is off on a training course`)}>Train</button>
+        <button className="btn small danger" title={`Let them go · ${money(A.severance(s))} severance`} onBlur={() => setConfirmFire(false)} onClick={() => { if (confirmFire) res(ctx, A.fire(sim, s.id)); else setConfirmFire(true); }}>{confirmFire ? `Pay ${money(A.severance(s))}` : 'Fire'}</button>
       </div></td>
     </tr>
   );
@@ -181,7 +181,7 @@ export function RoutesPanel({ ctx }: { ctx: Ctx }) {
           <td data-l="Rating">{rating ? <Stars v={rating} size={10} /> : <span className="dim">—</span>}</td>
           <td data-l="Climbs today">{w.usesToday}</td>
           <td data-l="Reset cost" className="muted">{money(settingCost(st, wallLanes(w).length))}</td>
-          <td onClick={(e) => e.stopPropagation()}>{closed ? <span className="tag warn">resetting</span> : queued ? <button className="btn small" onClick={() => A.cancelReset(sim, w.id)}>Unqueue</button> : <button className="btn small primary" onClick={() => res(ctx, A.queueReset(sim, w.id))}>Reset</button>}</td>
+          <td onClick={(e) => e.stopPropagation()}>{closed ? <span className="tag warn">resetting</span> : queued ? <button className="btn small" onClick={() => res(ctx, A.cancelReset(sim, w.id))}>Unqueue</button> : <button className="btn small primary" onClick={() => res(ctx, A.queueReset(sim, w.id))}>Reset</button>}</td>
         </tr>;
       })}</tbody>
     </table>

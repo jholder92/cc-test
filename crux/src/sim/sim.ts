@@ -211,6 +211,17 @@ export class Sim {
     this.st.money -= v;
     this.st.today.expense[cat] = (this.st.today.expense[cat] ?? 0) + v;
   }
+  /** Hand back something that was paid for, as when building work is undone. */
+  unspend(cat: string, v: number) {
+    if (v <= 0) return; const E = this.st.today.expense, off = Math.min(v, E[cat] ?? 0);
+    if (!this.st.sandbox?.infiniteMoney && !this.st.cheatMoney) this.st.money += v;
+    if (off) E[cat] -= off; if (v > off) this.st.today.income.Refunds = (this.st.today.income.Refunds ?? 0) + v - off;
+  }
+  /** Take back money that was given, as when a sale is undone. */
+  unearn(cat: string, v: number) {
+    if (v <= 0) return; const I = this.st.today.income, off = Math.min(v, I[cat] ?? 0);
+    this.st.money -= v; if (off) I[cat] -= off; if (v > off) this.st.today.expense.Construction = (this.st.today.expense.Construction ?? 0) + v - off;
+  }
   canAfford(v: number) { return !!(this.st.sandbox?.infiniteMoney || this.st.cheatMoney) || this.st.money >= v; }
   count(key: string, n = 1) { this.st.counters[key] = (this.st.counters[key] ?? 0) + n; }
   has(feature: string) { return !!this.st.sandbox?.allUnlocked || this.st.unlocks.includes(feature); }

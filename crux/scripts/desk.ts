@@ -22,11 +22,9 @@ while (st.day < days) {
   for (const a of sim.agents) { const v = (a.ai as any).visit; if (!v) continue; let s = seen.get(v); if (!s) { seen.set(v, (s = new Set())); visits++; }
     for (const c of v.craves ?? []) if (!s.has(c)) { s.add(c); (want[c] ??= { n: 0, soon: 0 }).n++; if (TAG[c]) wait.push({ id: c, t: t + 60 }); }
     if (v.thoughts.includes('Gave up waiting at reception.') && !s.has('gave')) { s.add('gave'); given++; } if (a.ai.task === 'Getting water') drank.add(a.id + ':' + st.day); }
-  for (const a of sim.agents) { const b = was.get(a.id), v = sim.nav; if (b && !a.held) {
-    // straight through a room wall or an outside wall?
-    const [x0, z0] = v.cellOf(b[0], b[1]), [x1, z1] = v.cellOf(a.x, a.z), i = (x: number, z: number) => z * v.w + x; let hit = Math.abs(x1 - x0) > 1 || Math.abs(z1 - z0) > 1;
-    if (!hit && x0 !== x1 && z0 === z1) hit = !!v.bx[i(Math.min(x0, x1), z0)]; if (!hit && z0 !== z1 && x0 === x1) hit = !!v.bz[i(x0, Math.min(z0, z1))];
-    if (hit) { const k = `${a.ai.task}${a.ai.stepping ? ' (step)' : ''}`; through[k] = (through[k] ?? 0) + 1; } }
+  // straight through a room wall or an outside wall? (the same exact test as walls.ts)
+  for (const a of sim.agents) { const b = was.get(a.id);
+    if (b && a.visible && !a.climb && !a.held && sim.nav.cuts(b[0], b[1], a.x, a.z)) { const k = `${a.ai.task}${a.ai.stepping ? ' (step)' : ''} @${b.map((q) => q.toFixed(2))}>${a.x.toFixed(2)},${a.z.toFixed(2)}`; through[k] = (through[k] ?? 0) + 1; }
     was.set(a.id, [a.x, a.z]); }
   while (wait[0]?.t <= t) { const w = wait.shift()!; if (free(TAG[w.id])) want[w.id].soon++; }
   if (t % 10 === 0) for (const o of st.objects) { if (o.type !== 'desk') continue; const q = sim.desks.get(o.id)!.queue; maxQ = Math.max(maxQ, q.length);

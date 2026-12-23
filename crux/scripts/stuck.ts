@@ -1,6 +1,6 @@
 // Does anybody end up standing or sliding against a wall? npx tsx scripts/stuck.ts [scenario] [seed]
 import { newGame } from '../src/sim/create'; import { Sim } from '../src/sim/sim'; import { zoneAt, isOwned } from '../src/sim/layout';
-const [scen, seed] = [process.argv[2], +process.argv[3]]; const { st } = newGame(scen, { seed }), s = new Sim(st); st.money = 900000; const by = new Map<string, number>(), ex = new Map<string, string>(), was = new Map<number, [number, number]>(); let jam = '';
+const [scen, seed] = [process.argv[2] ?? 'hackney', +(process.argv[3] ?? 7)]; const { st } = newGame(scen, { seed }), s = new Sim(st); st.money = 900000; const by = new Map<string, number>(), ex = new Map<string, string>(), was = new Map<number, [number, number]>(); let jam = '';
 while (st.day < 4) { s.step(0.1); st.dilemmas.length = 0; if (Math.round(s.time * 10) % 10) continue;
  for (const a of s.agents) { const p = was.get(a.id); was.set(a.id, [a.x, a.z]); if (!p || Math.hypot(p[0] - a.x, p[1] - a.z) > 0.08 || !isOwned(st, a.x, a.z) || a.climb) continue;
   if (![[0.32, 0], [-0.32, 0], [0, 0.32], [0, -0.32]].some(([x, z]) => s.nav.cuts(a.x, a.z, a.x + x, a.z + z))) continue;

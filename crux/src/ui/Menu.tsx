@@ -3,7 +3,7 @@ import type { GameState, Settings } from '../sim/types';
 import { SCENARIOS, type ScenarioDef } from '../content/progression';
 import { newGame } from '../sim/create';
 import { listSaves, loadGame, deleteSave, scenarioProgress } from '../sim/save';
-import { Stars, money, Slider } from './common';
+import { DeleteSave, Stars, money, Slider } from './common';
 import { SettingsBody } from './panels/SettingsPanel';
 
 export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameState) => void; settings: Settings; setSettings: (s: Settings) => void }) {
@@ -77,7 +77,7 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
                       <td className="muted">{SCENARIOS.find((s) => s.id === m.scenarioId)?.name}</td>
                       <td>{m.day + 1}</td><td>{money(m.money)}</td><td>{m.members}</td><td><Stars v={m.reputation} size={11} /></td>
                       <td className="muted">{new Date(m.savedAt).toLocaleString()}</td>
-                      <td><button className="btn small danger" onClick={(e) => { e.stopPropagation(); deleteSave(m.slot); setSaves(listSaves()); }}>Delete</button></td>
+                      <td><DeleteSave onDelete={() => { deleteSave(m.slot); setSaves(listSaves()); }} /></td>
                     </tr>
                   ))}
                 </tbody>

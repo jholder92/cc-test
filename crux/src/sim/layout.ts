@@ -183,6 +183,14 @@ export function canPlaceWall(st: GameState, type: string, x: number, z: number, 
   return { ok: true };
 }
 
+/** Can something go back where it stood a moment ago? Only the floor itself has to be free: it was allowed there before. */
+export function stillFree(st: GameState, t: { id: number; type: string; width?: number }, x: number, z: number, rot: number): PlaceCheck {
+  const occ = buildOccupancy(st, t.id), width = t.width;
+  if (width === undefined) { const r = objWorldRect({ x, z, rot }, OBJ_BY_ID[t.type]), c = rectFree(st, occ, r); return c.ok ? roomWall(st, r) : c; }
+  const w = { x, z, rot, type: t.type, width }, r = wallWorldRect(w);
+  const c = rectFree(st, occ, r, new Set(st.walls.filter((o) => o.id !== t.id && sharedMat(w, o)).map((o) => o.id))); return c.ok ? roomWall(st, r) : c;
+}
+
 export function entranceCells(st: GameState) {
   const e = st.lot.entrance;
   const along = e.side === 0 || e.side === 2 ? { x: 1, z: 0 } : { x: 0, z: 1 };

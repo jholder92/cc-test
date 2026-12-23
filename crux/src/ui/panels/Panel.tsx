@@ -5,7 +5,7 @@ import type { PanelId } from '../hud';
 import type { Prices } from '../../sim/types';
 import { DAYS } from '../../sim/types';
 import { LineChart, BarPair, Breakdown } from '../charts';
-import { money, pct, sumVals, Slider, Stars, StatLine, clock } from '../common';
+import { DeleteSave, money, pct, sumVals, Slider, Stars, StatLine, clock } from '../common';
 import * as A from '../../sim/actions';
 import { activeMembers, metric } from '../../sim/progress';
 import { MILESTONES, SCENARIO_BY_ID } from '../../content/progression';
@@ -228,7 +228,7 @@ function SavePanel({ ctx }: { ctx: Ctx }) {
             <td><div className="row" style={{ justifyContent: 'flex-end' }}>
               <button className="btn small" onClick={() => save(m.slot)}>Overwrite</button>
               <button className="btn small" onClick={() => { const st = loadGame(m.slot); if (st) ctx.load(st); }}>Load</button>
-              <button className="btn small danger" onClick={() => { deleteSave(m.slot); setSaves(listSaves()); }}>✕</button>
+              <DeleteSave onDelete={() => { deleteSave(m.slot); setSaves(listSaves()); }} />
             </div></td>
           </tr>
         ))}</tbody>

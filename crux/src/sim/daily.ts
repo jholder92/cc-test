@@ -174,7 +174,7 @@ export function startDay(sim: Sim, resume: boolean) {
         const cost = settingCost(st, wallLanes(w).length);
         if (!sim.canAfford(cost)) break;
         sim.expense('Holds & setting', cost);
-        st.setterQueue.push(w.id);
+        st.setterQueue.push(w.id); w.resetPaid = cost;
       }
     }
   }

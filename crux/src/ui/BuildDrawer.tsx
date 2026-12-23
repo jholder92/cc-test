@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BLUEPRINTS, BLUEPRINT_GROUPS, type Blueprint } from '../content/blueprints';
-import { myBlueprints, saveBlueprints } from '../sim/planning';
+import { blueprintPrice, myBlueprints, saveBlueprints, wallPrice } from '../sim/planning';
 import { OBJ_BY_ID, ZONE_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { wallFootprint } from '../climbing/wallFrame';
@@ -40,7 +40,7 @@ function MiniPlan({ b }: { b: Blueprint }) {
     {(b.parts ?? []).map((p, i) => <line key={'p' + i} x1={p.x} y1={p.z} x2={p.x + (p.dir === 0 ? 1 : 0)} y2={p.z + (p.dir === 1 ? 1 : 0)} stroke={p.door ? '#f0a35a' : '#dfe6ec'} strokeWidth=".14" strokeDasharray={p.door ? '.2 .15' : undefined} />)}
   </svg>;
 }
-const bpCost = (sim: Ctx['sim'], b: Blueprint) => b.objs.reduce((s, o) => s + (OBJ_BY_ID[o.t]?.cost ?? 0), 0) + b.walls.reduce((s, w) => s + (WALL_BY_ID[w.t] ? A.wallCost(w.t, w.w) : 0), 0) + b.zones.reduce((s, z) => s + (z.x1 - z.x0) * (z.z1 - z.z0) * 12, 0) + (sim ? 0 : 0);
+const bpCost = (sim: Ctx['sim'], b: Blueprint) => blueprintPrice(sim.st, b);
 const bpNeeds = (sim: Ctx['sim'], b: Blueprint) => [...new Set([...[...b.objs.map((o) => OBJ_BY_ID[o.t]?.unlock), ...b.walls.map((w) => WALL_BY_ID[w.t]?.unlock)].filter((r): r is string => !!r && !sim.has(r)).map(howToGet), ...b.walls.map((w) => tooTall(sim.st, w.t)).filter((r): r is string => !!r)])];
 
 /** What to do before this wall can go up, each with a way straight to it. */
@@ -75,7 +75,7 @@ export function BuildDrawer({ ctx, mode, close, initialCat }: { ctx: Ctx; mode: 
           <button key={w.id} className={`item ${on ? 'on' : ''} ${u.ok ? '' : 'locked'}`} onClick={() => u.ok && ctx.setTool({ kind: 'wall', type: w.id, rot: t.kind === 'wall' ? t.rot : 0, width: w.defW, color, auto: true })}>
             <div className="ic"><WallProfileIcon def={w} /></div>
             <div style={{ flex: 1 }}>
-              <div className="row"><span className="name">{w.name}</span><span className="spacer" /><span className="price">{money(A.wallCost(w.id, width))}</span></div>
+              <div className="row"><span className="name">{w.name}</span><span className="spacer" /><span className="price">{money(wallPrice(sim.st, w.id, width))}</span></div>
               <div className="desc">{w.desc}</div>
               <div className="row" style={{ marginTop: 4, flexWrap: 'wrap', gap: 4 }}>
                 <span className="tag">{gradeLabel(w.gradeRange[0], w.discipline)}–{gradeLabel(w.gradeRange[1], w.discipline)}</span>

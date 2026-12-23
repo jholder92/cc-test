@@ -126,10 +126,10 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
         const s = sim.st;
         const stars = s.objectives.filter((o) => o.done).reduce((m, o) => Math.max(m, o.star), 0);
         if (stars && !s.cheated && !s.sandbox) recordScenarioStars(s.scenarioId, stars);
-        if (settingsRef.current.autosave) saveGame(s, 'auto');
+        if (settingsRef.current.autosave && !saveGame(s, 'auto') && !full) { full = true; toast('bad', 'Could not autosave', 'This browser’s storage is full. Delete an old save to make room.'); }
       },
     });
-    const canvas = canvasRef.current!; let hiddenAt = -1e9;
+    let full = false; const canvas = canvasRef.current!; let hiddenAt = -1e9;
     const keep = () => { hiddenAt = performance.now(); if (settingsRef.current.autosave) saveGame(sim.st, 'auto'); };
     const watch = playRef.current = watchPlay(() => settingsRef.current.quality, keep);
     const lost = () => {
@@ -310,8 +310,8 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
       const s = dragRef.current ?? { x: cx, z: cz };
       const x0 = Math.min(s.x, cx), x1 = Math.max(s.x, cx) + 1, z0 = Math.min(s.z, cz), z1 = Math.max(s.z, cz) + 1;
       view.rectPreview = { x0, z0, x1, z1, ok: isOwned(st, cx, cz) };
-      const n = (x1 - x0) * (z1 - z0);
-      showTip(sx, sy, dragRef.current ? `${n} m² · ${money(t.zone === 'none' ? 0 : n * 12)}` : 'Drag to paint', false);
+      const n = (x1 - x0) * (z1 - z0), zc = A.zoneCost(st, t.zone, x0, z0, x1 - 1, z1 - 1), zp = !!dragRef.current && zc > 0 && !sim.canAfford(zc);
+      showTip(sx, sy, dragRef.current ? `${n} m² · ${money(zc)}${zp ? ' (not enough money)' : ''}` : 'Drag to paint', zp);
     } else if (t.kind === 'partition') {
       const e2 = nearestEdge(g.x, g.z);
       view.rectPreview = e2.dir === 0 ? { x0: e2.x, x1: e2.x + 1, z0: e2.z - 0.06, z1: e2.z + 0.06, ok: true, h: 2.4 } : { x0: e2.x - 0.06, x1: e2.x + 0.06, z0: e2.z, z1: e2.z + 1, ok: true, h: 2.4 };

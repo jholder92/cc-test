@@ -23,9 +23,14 @@ export interface Plan {
   rect: { x0: number; z0: number; x1: number; z1: number };
   cost: number; ok: boolean; reason?: string; /** nothing will fit until something is unlocked */ locked?: boolean;
 }
-const ZONE_PRICE = 12;
+export const ZONE_PRICE = 12;
 const partCost = (p: Partition) => (p.window ? 160 : p.door ? 220 : 90);
-export const buildPrice = (st: GameState, i: PlanItem) => i.kind === 'object' ? OBJ_BY_ID[i.type].cost : wallCost(i.type, i.width!) + settingCost(st, Math.max(1, Math.floor(i.width! / WALL_BY_ID[i.type].laneWidth)));
+const holdsPrice = (st: GameState, type: string, width: number) => settingCost(st, Math.max(1, Math.floor(width / WALL_BY_ID[type].laneWidth)));
+/** What a wall costs to put up, its first set of routes included. */
+export const wallPrice = (st: GameState, type: string, width: number) => wallCost(type, width) + holdsPrice(st, type, width);
+export const blueprintPrice = (st: GameState, b: Blueprint) => b.objs.reduce((s, o) => s + (OBJ_BY_ID[o.t]?.cost ?? 0), 0) + b.walls.reduce((s, w) => s + (WALL_BY_ID[w.t] ? wallPrice(st, w.t, w.w) : 0), 0)
+  + b.zones.reduce((s, z) => s + (z.x1 - z.x0) * (z.z1 - z.z0) * ZONE_PRICE, 0) + (b.parts ?? []).reduce((s, p) => s + partCost(p as Partition), 0);
+export const buildPrice = (st: GameState, i: PlanItem) => i.kind === 'object' ? OBJ_BY_ID[i.type].cost : wallPrice(st, i.type, i.width!);
 
 /** Check a set of items against a scratch copy of the gym so they're also checked against each other. */
 function check(sim: Sim, items: PlanItem[], zones: Plan['zones'], parts: Partition[], rect: Plan['rect']): Plan {
@@ -188,7 +193,7 @@ export function commitPlan(sim: Sim, p: Plan, label: string): Result {
   for (const i of p.items) {
     if (i.kind === 'object') { const o = newObject(st, i.type, i.x, i.z, i.rot); o.bought = st.day; o.placedAt = now; st.objects.push(o); ids.push(o.id); }
     else {
-      const w = newWall(st, i.type, i.x, i.z, i.rot, i.width!, i.color ?? '#c8a57a'); w.bought = st.day; w.placedAt = now;
+      const w = newWall(st, i.type, i.x, i.z, i.rot, i.width!, i.color ?? '#c8a57a'); w.bought = st.day; w.placedAt = now; w.holdsPaid = holdsPrice(st, i.type, i.width!);
       st.walls.push(w); ids.push(w.id);
       setWall(st, w, setter, new RNG(sim.rng.int(1, 1e9)), st.day);
       st.stats.routesSet += w.routes.length; sim.count('routesSet', w.routes.length);
@@ -206,7 +211,7 @@ export function commitPlan(sim: Sim, p: Plan, label: string): Result {
     }
     if (p.zones.length) st.zones.splice(0, st.zones.length, ...zones);
     if (p.parts.length) st.partitions = partitions;
-    sim.expense('Construction', -p.cost);
+    sim.unspend('Construction', p.cost);
     sim.rebuildLayout(); for (const id of gone) sim.offWall(id);
   });
   return { ok: true };

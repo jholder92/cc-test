@@ -170,7 +170,7 @@ function WallInspector({ ctx, id }: { ctx: Ctx; id: number }) {
       <StatLine label="Safety" v={w.safety} />
       <StatLine label="Freshness" v={avgFresh} />
       <div className="row">
-        {resetting ? <span className="tag warn">Being reset</span> : queued ? <><span className="tag accent">Queued for reset</span><button className="btn small" onClick={() => A.cancelReset(sim, id)}>Cancel</button></> : <button className="btn small primary" onClick={() => res(A.queueReset(sim, id))}>Queue reset</button>}
+        {resetting ? <span className="tag warn">Being reset</span> : queued ? <><span className="tag accent">Queued for reset</span><button className="btn small" onClick={() => res(A.cancelReset(sim, id))}>Cancel</button></> : <button className="btn small primary" onClick={() => res(A.queueReset(sim, id))}>Queue reset</button>}
         <span className="spacer" />
         <button className="btn small" onClick={() => res(A.resizeWall(sim, id, w.width - 1))} disabled={w.width <= def.minW}>−</button>
         <span>{w.width} m</span>

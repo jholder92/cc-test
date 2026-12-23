@@ -1,5 +1,5 @@
 // Shared UI helpers: formatting, icons, small widgets and app settings.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Settings } from '../sim/types';
 
 export const money = (v: number) => (v < 0 ? '-£' : '£') + Math.abs(Math.round(v)).toLocaleString();
@@ -68,6 +68,12 @@ export function Slider({ label, value, min, max, step = 1, onChange, fmt }: { la
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} />
     </label>
   );
+}
+
+/** Deleting a save can't be undone, so it asks once. */
+export function DeleteSave({ onDelete }: { onDelete: () => void }) {
+  const [sure, setSure] = useState(false);
+  return <button className="btn small danger" onBlur={() => setSure(false)} onClick={(e) => { e.stopPropagation(); if (sure) { setSure(false); onDelete(); } else setSure(true); }}>{sure ? 'Delete for good?' : 'Delete'}</button>;
 }
 
 export function initials(name: string) { return name.split(' ').map((s) => s[0]).join('').slice(0, 2); }

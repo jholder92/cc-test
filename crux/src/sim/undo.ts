@@ -12,7 +12,7 @@ export const canUndo = (sim: Sim) => history.get(sim)?.at(-1)?.label ?? null;
 export function undo(sim: Sim): { ok: boolean; reason?: string; label?: string } {
   const s = history.get(sim)?.pop();
   if (!s) return { ok: false, reason: 'Nothing to undo' };
-  const c = s.clear?.(); if (c && !c.ok) return { ok: false, reason: `Can’t undo “${s.label}”: something else is in the way` };
+  const c = s.clear?.(); if (c && !c.ok) return { ok: false, reason: `Can’t undo “${s.label}”: ${c.reason?.startsWith('you’ve') ? c.reason : 'something else is in the way'}` };
   s.undo(); sim.rebuildLayout(); sim.routeVersion++;
   return { ok: true, label: s.label };
 }
