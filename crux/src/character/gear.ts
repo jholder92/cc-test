@@ -1,5 +1,6 @@
 // Things people wear, hold and carry. Each is one small instanced mesh; plain
 // ones take a tint per person, the rest are painted with vertex colours.
+import { BAGS, KIT } from './kitColours';
 import { addModels, dyed, gearMetal, type ModelName } from '../world/models';
 import { V3 } from '../util/math';
 import { guitarModels } from './starParts';
@@ -11,8 +12,6 @@ import { AXES, axeKey } from '../content/acts';
 type C = [number, number, number];
 const lin = (h: number): C => [16, 8, 0].map((s) => (((h >> s) & 255) / 255) ** 2.2) as C;
 /** harness colourways and chalk-bag colours: main, accent */
-export const KIT: [number, number][] = [[0x3a4048, 0xe0702c], [0x1f6f78, 0xc6d84a], [0x26395e, 0xe8674f], [0x6d2f45, 0xe3b04b], [0x4b545c, 0x35b3cf], [0x3f5a45, 0xf0c24a]];
-export const BAGS: [number, number][] = [[0xff7a3d, 0x23324a], [0x2f80ed, 0xf6cf4a], [0x27a060, 0xf4ead8], [0x33363c, 0xe0702c], [0xd94f70, 0xf4ead8], [0xf2c14c, 0x2b3a55], [0x6fcfa0, 0x2b3038], [0x8b55d8, 0xf6cf4a], [0x8d6e58, 0x35b3cf]];
 /** one set for each scene: the gym, and the portrait studio */
 let libs = new Map<Scene, Record<string, Mesh>>();
 

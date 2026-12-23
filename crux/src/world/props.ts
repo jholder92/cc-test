@@ -13,7 +13,7 @@ import { easeOutBack, smooth } from '../util/math';
 import type { PlacedObject } from '../sim/types';
 import { BRAND_BY_ID } from '../content/brands';
 import { drawLogo } from './logos';
-import { BAGS, KIT } from '../character/gear';
+import { BAGS, KIT } from '../character/kitColours';
 import { localToWorldXZ, rotYaw } from '../climbing/wallGeometry';
 
 export type C = [number, number, number];
