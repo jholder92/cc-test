@@ -54,13 +54,13 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
 }`;
 
 /** Adds the finishing pass to the camera; returns it for disposal. */
-export function finish(camera: Camera, sharpen = 1) {
+export function finish(camera: Camera, sharpen: () => number) {
   const pp = new PostProcess('Finish', 'gymFinish', {
     camera,
     uniforms: ['texel', 'amount'],
     samplingMode: Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
     shaderLanguage: camera.getEngine().isWebGPU ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
   });
-  pp.onApply = (e) => { e.setFloat2('texel', 1 / (pp.width || 1), 1 / (pp.height || 1)); e.setFloat('amount', sharpen); };
+  pp.onApply = (e) => { e.setFloat2('texel', 1 / (pp.width || 1), 1 / (pp.height || 1)); e.setFloat('amount', sharpen()); };
   return [pp];
 }

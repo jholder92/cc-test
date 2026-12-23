@@ -35,6 +35,7 @@ import { ShaderStore } from '@babylonjs/core';
 import { geometryVertexShader } from '@babylonjs/core/Shaders/geometry.vertex';
 import { bounceLight, room } from './bounce';
 import { cullCasters } from './casters';
+import { canUpscale, InnerSize, upscale } from './upscale';
 import { finish } from './finish';
 import { handheld } from './device';
 import { GlobalLight, installGI, type Lamp, type Voxels, ground } from './gi';
@@ -66,8 +67,9 @@ export interface SceneRig {
   night: number;
   /** strength and colour of daylight coming through the windows */
   beam: Color3;
-  /** render scale the quality setting asks for */
-  baseScale: number;
+  /** how much of the screen's own resolution the quality setting draws at, and how much is drawn now: less than 1 is brought up to size by the upscaler */
+  baseScale: number; scale: number;
+  setScale(k: number, camera: Camera): void;
   /** leaves casters out of the shadow maps they can't reach; off only to compare */
   culling?: { on: boolean };
   frameShadows(x: number, z: number, span: number): void;
@@ -112,6 +114,9 @@ function probeCaps(engine: AbstractEngine): RenderCaps {
  */
 geometryVertexShader.shader = geometryVertexShader.shader.replace('vWorldView=view*finalWorld;', 'vWorldView=view;');
 ShaderStore.ShadersStore.geometryVertexShader = geometryVertexShader.shader;
+
+/** dots per CSS pixel worth filling: past two nobody can tell */
+const dots = () => Math.min(2, window.devicePixelRatio || 1);
 
 export function setupScene(engine: AbstractEngine): SceneRig {
   const scene = new Scene(engine);
@@ -167,7 +172,8 @@ export function setupScene(engine: AbstractEngine): SceneRig {
   bias(35 / 2048);
 
   let occlusion: SSAO2RenderingPipeline | undefined;
-  let last: PostProcess[] = [], traced: PostProcess[] = [];
+  let last: PostProcess[] = [], traced: PostProcess[] = [], sharpen = 0.5;
+  const inner = new InnerSize(engine), fsr = canUpscale(engine);
   const rig: SceneRig = {
     scene,
     sun,
@@ -179,7 +185,18 @@ export function setupScene(engine: AbstractEngine): SceneRig {
     sky: dome,
     night: 0, grey: 0,
     beam: new Color3(1, 1, 1),
-    baseScale: 1, culling,
+    baseScale: 1, scale: 1, culling,
+    setScale(k, camera) {
+      const small = k < 0.99, was = last.length > 1;
+      rig.scale = k = small ? k : 1;
+      if (!fsr) { engine.setHardwareScalingLevel(1 / (dots() * k)); return; }
+      inner.k = k;
+      // the depth picture is measured apart from the rest
+      const g = scene.geometryBufferRenderer as any; if (g) { g._ratioOrDimensions = k; g._multiRenderTarget.resize(g._getRenderTargetDimensions()); }
+      if (last.length && small === was) return;
+      for (const p of last) p.dispose(camera);
+      last = [...(small ? [upscale(camera)] : []), ...finish(camera, () => (rig.scale < 1 ? 0.95 : sharpen)).map((p) => inner.full(p))];
+    },
     relight(v, lamps) {
       gi?.start(v, { dir: [SUN.x, SUN.y, SUN.z], sun: [1.7, 1.52, 1.24], sky: [0.86, 0.94, 1.06], horizon: [0.9, 0.89, 0.86] }, lamps);
     },
@@ -204,11 +221,11 @@ export function setupScene(engine: AbstractEngine): SceneRig {
     lighten(camera) {
       if (!traced.length) return false;
       for (const p of traced) p.dispose(camera);
-      last = last.filter((p) => !traced.includes(p)); traced = [];
+      traced = [];
       return true;
     },
     setQuality(q, camera) {
-      for (const p of last) p.dispose(camera);
+      for (const p of [...last, ...traced]) p.dispose(camera);
       last = []; traced = [];
       rig.pipeline?.dispose();
       occlusion?.dispose(true);
@@ -219,8 +236,8 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       if (csm) (shadow as CascadedShadowGenerator).numCascades = low ? 2 : 3;
       shadow.filteringQuality = high ? ShadowGenerator.QUALITY_HIGH : ShadowGenerator.QUALITY_MEDIUM;
       shadow.getShadowMap()!.refreshRate = low ? 2 : 1;
-      rig.baseScale = (low ? 1.25 : 1) / Math.min(high ? 2 : 1.5, window.devicePixelRatio || 1);
-      engine.setHardwareScalingLevel(rig.baseScale);
+      rig.baseScale = Math.min(1, (low ? 1.3 : high ? 2 : 1.5) / dots(), low ? 0.8 : 1);
+      engine.setHardwareScalingLevel(1 / dots()); inner.k = 1;
       if (!low && caps.ssao) {
         // one number for depth instead of four, and half precision for the facing
         if (caps.floatTargets) scene.enableGeometryBufferRenderer(1, Constants.TEXTUREFORMAT_DEPTH24_STENCIL8, { [GeometryBufferRenderer.DEPTH_TEXTURE_TYPE]: { textureType: Constants.TEXTURETYPE_FLOAT, textureFormat: Constants.TEXTUREFORMAT_R }, [GeometryBufferRenderer.NORMAL_TEXTURE_TYPE]: { textureType: Constants.TEXTURETYPE_HALF_FLOAT, textureFormat: Constants.TEXTUREFORMAT_RGBA } });
@@ -236,7 +253,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       }
       traced = occlusion && caps.halfFloatTargets && !engine.isWebGPU ? bounceLight(scene, camera, high) : [];
       const p = new DefaultRenderingPipeline('Daylight', caps.halfFloatTargets, scene, [camera]);
-      p.samples = low ? 1 : Math.max(1, Math.min(4, caps.msaa));
+      p.samples = Math.max(1, Math.min(4, caps.msaa)); // the upscaler needs clean edges to work from
       p.fxaaEnabled = true;
       p.bloomEnabled = !low;
       if (p.bloomEnabled) {
@@ -251,7 +268,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
       p.imageProcessing.exposure = 1.1;
       p.imageProcessing.contrast = 1;
       rig.pipeline = p;
-      last = [...finish(camera, low ? 0.35 : 0.5), ...traced];
+      sharpen = low ? 0.35 : 0.5; rig.setScale(rig.baseScale, camera);
     },
     setTimeOfDay(minute) {
       const ease = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
