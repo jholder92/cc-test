@@ -4,7 +4,7 @@ import { ATLAS } from './atlas';
 import { GLYPH } from './glyphs';
 
 export type PicKind = 'objects' | 'walls' | 'rooms' | 'people' | 'icons';
-const A = ATLAS as Record<PicKind, { cols: number; rows: number; ids: string[] }>;
+const A: Record<PicKind, { cols: number; rows: number; ids: string[] }> = ATLAS;
 export const hasPic = (kind: PicKind, id: string) => A[kind].ids.includes(id);
 /** One picture out of the sheet. It fills whatever box it is put in. */
 export function Pic({ kind, id, className = '' }: { kind: PicKind; id: string; className?: string }) {
