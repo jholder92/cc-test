@@ -324,8 +324,11 @@ export class Sim {
   wallOpen(w: ClimbWall) { return this.st.walls.includes(w) && !(w.closedUntil && w.closedUntil > this.absMinute()); }
   /** Walls are kept clear while an event is using them. */
   heldForEvent(wallId: number, visitor?: string) {
+    if (this.events.some((e) => e.nearStage?.includes(wallId) && e.phase !== 'open' && !e.done)) return true;
     return this.events.some((e) => e.venue?.wallId === wallId && (['final', 'race', 'demo', 'podium'].includes(e.phase) || (e.phase === 'qualifying' && visitor !== e.type) || (e.phase === 'welcome' || e.phase === 'talk')));
   }
+  /** The band is about to walk on: time for anybody still up there to come down. */
+  calledDown(wallId: number) { return this.events.some((e) => e.lastCall && e.nearStage?.includes(wallId) && e.phase !== 'open' && !e.done); }
   absMinute() { return this.st.day * 1440 + this.st.minute; }
 
   // ---------------------------------------------------------------- main loop

@@ -762,7 +762,7 @@ export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: 
       if (!best || s > best.score) best = { w, r, score: s };
     }
   }
-  if (!anyFit && sim.st.walls.length && !(ai as any).noFitNoted) {
+  if (!anyFit && sim.st.walls.length && !(ai as any).noFitNoted && !sim.st.walls.some((w) => sim.heldForEvent(w.id, v.event))) { // (a wall closed for a show isn't the wrong grade)
     (ai as any).noFitNoted = true;
     sat(v, 'routes', -0.07);
     crave(sim, a, v, A < 5 ? 'easier' : 'harder');
@@ -823,13 +823,14 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     // taking turns is part of bouldering: once is fine, it's only a crowd when it keeps happening
     if (!got) { release(); if (((v as any).missed = ((v as any).missed ?? 0) + 1) > 1) { sat(v, 'crowding', -0.03); crave(sim, a, v, 'space'); } return false; }
   }
-  if (!sim.wallOpen(w) || !w.routes.includes(r)) { release(); return false; }
+  const called = () => sim.calledDown(w.id); // a band is about to play right here
+  if (!sim.wallOpen(w) || !w.routes.includes(r) || called()) { release(); return false; }
   sim.routeUse.set(stripOf(r), a.id);
   // an auto belay starts at arm's length from its gate, not in among the footholds
   const near = auto ? wallBase(f, laneU, new V3(), GATE_NEAR) : base;
   const ok = yield* walkTo(sim, a, near.x, near.z, 60, auto ? 0.12 : undefined);
   if (auto) faceTo(a, base.x, base.z);
-  if (!ok || !w.routes.includes(r) || !sim.wallOpen(w)) { release(); sim.routeUse.delete(stripOf(r)); return false; }
+  if (!ok || !w.routes.includes(r) || !sim.wallOpen(w) || called()) { release(); sim.routeUse.delete(stripOf(r)); return false; }
   // harness for roped routes
   if (roped) {
     if (!a.harness) {
@@ -860,7 +861,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     while (session.t < session.dur) { if (i < cues.length && session.t >= cues[i][0] * session.dur) sim.sound(cues[i++][1], a.x, a.z); yield; }
   };
   // the wall may have been sold, moved or reset while they were getting ready
-  if (!sim.st.walls.includes(w) || !w.routes.includes(r)) { release(); if (belayer) (belayer.ai as AgentAI).climbDone = true; sim.routeUse.delete(stripOf(r)); return false; }
+  if (!sim.st.walls.includes(w) || !w.routes.includes(r) || called()) { release(); if (belayer) (belayer.ai as AgentAI).climbDone = true; sim.routeUse.delete(stripOf(r)); return false; }
   a.climb = session;
   a.x = base.x; a.z = base.z; a.y = base.y;
   setAnim(a, 'climb');
@@ -915,6 +916,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     // leaders are careful until the rope is through a couple of draws
     if (lead && session.failAt >= 0) { let seen = 0, at = 0; for (; at < r.beta.length && seen < 2; at++) if (r.beta[at].clip !== undefined) seen++; session.failAt = Math.max(session.failAt, Math.min(at + 1, r.beta.length - 1)); }
     while (session.step < r.beta.length) {
+      if (session.failAt < 0 && called()) session.failAt = session.step;
       const st = r.beta[session.step];
       const step = st.limb > 1 ? (tempo < 0.6 ? 0.93 : 0.5) : 1; // feet are quick
       const thinking = def.style === 'rungs' ? 0.12 : st.crux ? sim.rng.range(0.6, 1.8) : sim.rng.range(0.15, 0.7) * (margin < 1 ? 1.6 : 1);
@@ -983,7 +985,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
       }
     }
     if (attempt + 1 < maxAtt) {
-      if (margin < -2.5 || v.energy < 0.2 || ai.leaving) break;
+      if (margin < -2.5 || v.energy < 0.2 || ai.leaving || called()) break;
       // shake out before trying again
       session.phase = 'approach'; session.t = 0; session.dur = sim.rng.range(3, 6);
       ai.task = `Resting before another go on ${r.name}`;
@@ -1750,7 +1752,7 @@ function* counterShift(sim: Sim, a: Agent, tag: string, anim: AnimKind): G {
 export function randomFloorPoint(sim: Sim): { x: number; z: number } | null {
   for (let k = 0; k < 30; k++) {
     const x = sim.rng.range(0, sim.st.lot.w), z = sim.rng.range(0, sim.st.lot.h);
-    if (!sim.nav.walkableW(x, z) || !elbowRoom(sim, x, z, 0.6)) continue;
+    if (!sim.nav.walkableW(x, z) || !elbowRoom(sim, x, z, 0.6) || sim.events.some((e) => e.stage?.some((q) => q && Math.hypot(q.x - x, q.z - z) < 2))) continue; // not among the band
     const zn = zoneAt(sim.st, x, z);
     if (zn !== 'none' && zn !== 'lobby' && zn !== 'reception' && zn !== 'spectator' && zn !== 'social') continue;
     if (sim.st.lot.owned[Math.floor(z / sim.st.lot.plotSize) * Math.floor(sim.st.lot.w / sim.st.lot.plotSize) + Math.floor(x / sim.st.lot.plotSize)]) return { x, z };
@@ -1770,7 +1772,7 @@ function* setterWork(sim: Sim, a: Agent): G {
     // idle: tidy holds or watch routes being climbed for feedback
     const rack = sim.findSpot('holds', a);
     if (rack && sim.rng.chance(0.5)) { yield* useSpot(sim, a, rack.o, rack.i, 'browse', 10, { task: 'Sorting holds' }); return; }
-    const walls = st.walls;
+    const walls = st.walls.filter((w) => !sim.heldForEvent(w.id));
     if (walls.length) {
       const ww = walls[sim.rng.int(0, walls.length - 1)];
       const f = wallFrame(ww);
