@@ -6,7 +6,7 @@ import type { Person, PlacedObject } from './types';
 import { OBJ_BY_ID } from '../content/objects';
 import { clamp } from '../util/math';
 import { crave, faceDid, menuWorth, served, uncrave } from './town';
-import { LAST_ORDERS, act, atCounter, faceTo, rest, sat, setAnim, thought, useSpot, walkTo, type G } from './behaviours';
+import { elbowRoom, LAST_ORDERS, act, atCounter, faceTo, rest, sat, setAnim, thought, useSpot, walkTo, type G } from './behaviours';
 
 export interface Huddle { x: number; z: number; members: number[]; until: number; speaker: number; turn: number; laugh: number }
 
@@ -23,7 +23,7 @@ function openSpot(sim: Sim, a: Agent): { x: number; z: number } | null {
       x = c.x + Math.cos(t) * r; z = c.z + Math.sin(t) * r;
     } else { const r = sim.rng.range(1, 5), t = sim.rng.range(0, Math.PI * 2); x = a.x + Math.cos(t) * r; z = a.z + Math.sin(t) * r; }
     if (sim.huddles.some((h) => Math.hypot(h.x - x, h.z - z) < 2.2)) continue;
-    let free = sim.nav.walkableW(x, z) && sim.nav.heightAt(x, z) < 0.1;
+    let free = sim.nav.walkableW(x, z) && sim.nav.heightAt(x, z) < 0.1 && elbowRoom(sim, x, z, 1.5);
     for (let q = 0; q < 6 && free; q++) free = sim.nav.walkableW(x + Math.cos(q * 1.05) * 0.95, z + Math.sin(q * 1.05) * 0.95);
     if (free) return { x, z };
   }

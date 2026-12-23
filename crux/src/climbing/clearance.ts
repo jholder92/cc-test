@@ -49,7 +49,7 @@ export function gapTo(f: WallFrame, p: V3, hint: { s: number }) {
   const u = clamp(f.pl.w - loc.x, 0.02, f.pl.w - 0.02);
   let best = 1e9, bs = hint.s;
   for (const [step, span] of [[0.35, 4], [0.1, 3], [0.03, 3]]) {
-    const c = bs;
+    const c = Math.round(bs / step) * step; // on a fixed grid, so the answer doesn't depend on where the search began
     for (let i = -span; i <= span; i++) {
       const s = clamp(c + i * step, 0.02, f.length - 0.02);
       wallPoint(f, u, s, q);

@@ -155,6 +155,11 @@ export class Sim {
   // ---------------------------------------------------------------- layout
   rebuildLayout() {
     buildNav(this.st, this.nav);
+    for (const o of this.st.objects) if (o.type === 'bench') {
+      // backless, so it works from either side: use whichever has room for people's legs
+      const tight = (flip: boolean) => { o.flip = flip || undefined; return OBJ_BY_ID.bench.spots.reduce((n, _, i) => { const w = spotWorld(o, i), x = w.x + Math.sin(w.yaw) * 0.75, z = w.z + Math.cos(w.yaw) * 0.75; return n + (this.nav.cuts(w.x, w.z, x, z) ? 4 : !this.nav.walkableW(x, z) ? 2 : this.nav.heightAt(x, z) > 0.1 ? 1 : 0); }, 0); };
+      const front = tight(false); if (front && tight(true) >= front) o.flip = undefined;
+    }
     // unblock staff positions that sit inside an object footprint (behind counters)
     for (const o of this.st.objects) {
       const def = OBJ_BY_ID[o.type];

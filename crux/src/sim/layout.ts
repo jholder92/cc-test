@@ -70,8 +70,8 @@ export interface SpotW { x: number; z: number; yaw: number; h: number; kind: Use
 export function spotWorld(o: PlacedObject, i: number): SpotW {
   const def = OBJ_BY_ID[o.type];
   const sp = def.spots[i];
-  const p = localToWorldXZ(objPlacement(o, def), sp.x, sp.z);
-  return { x: p.x, z: p.z, yaw: rotYaw(o.rot) + sp.yaw, h: sp.h ?? 0, kind: sp.kind, y: sp.y };
+  const p = localToWorldXZ(objPlacement(o, def), sp.x, o.flip ? def.d - sp.z : sp.z);
+  return { x: p.x, z: p.z, yaw: rotYaw(o.rot) + sp.yaw + (o.flip ? Math.PI : 0), h: sp.h ?? 0, kind: sp.kind, y: sp.y };
 }
 export function objCenter(o: PlacedObject) {
   const def = OBJ_BY_ID[o.type];

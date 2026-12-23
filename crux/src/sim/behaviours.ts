@@ -216,7 +216,7 @@ export function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: A
   o.condition = clamp(o.condition - 0.0015, 0, 1);
   opts.onStart?.();
   if (shut) {   // the door swings to behind them, and they come out facing the way they're going
-    a.curtain = true; yield* act(sim, a, 'idle', 0.75, {}); a.visible = false;
+    ai.lockY = sim.nav.heightAt(w.x, w.z); a.curtain = true; yield* act(sim, a, 'idle', 0.75, {}); a.visible = false;
   }
   const done = yield* act(sim, a, shut ? 'idle' : anim, sec, opts);
   if (shut) { a.yaw = w.yaw + Math.PI; a.visible = true; yield* act(sim, a, 'idle', 0.15, {}); a.curtain = false; yield* act(sim, a, 'idle', 0.45, {}); }
@@ -251,7 +251,7 @@ export function* waitSpot(sim: Sim, a: Agent, tag: string, sec: number, opts: { 
     for (let k = 0; k < 28; k++) {
       const r = 0.8 + k * 0.07, x = near.x + Math.sin(near.yaw) * s * 1.3 + sim.rng.range(-r, r), z = near.z + Math.cos(near.yaw) * s * 1.3 + sim.rng.range(-r, r), q = sim.nav.nearestWalkable(x, z, 4) as [number, number] | null;
       if (!q) continue; const qx = (q[0] + 0.5) * 0.5, qz = (q[1] + 0.5) * 0.5; if (sim.nav.cuts(near.x, near.z, qx, qz)) continue;
-      c ??= q; if (roomAt(sim, a, qx, qz, 0.6) && !spots.some((p) => Math.hypot(p.x - qx, p.z - qz) < 0.6)) { c = q; break; }
+      c ??= q; if (roomAt(sim, a, qx, qz, 0.6) && elbowRoom(sim, qx, qz, 0.5) && !spots.some((p) => Math.hypot(p.x - qx, p.z - qz) < 0.6)) { c = q; break; }
     }
     if (c) yield* walkTo(sim, a, (c[0] + 0.5) * 0.5, (c[1] + 0.5) * 0.5, 20, 0.4);
   }
@@ -559,6 +559,11 @@ function priceTol(sim: Sim) {
   return ({ urban: 1.45, comp: 1.15, community: 0.75, mega: 1.05 } as Record<string, number>)[sc] ?? 1;
 }
 
+/** Can you swing your arms here without putting one through a room wall? */
+export function elbowRoom(sim: Sim, x: number, z: number, r = 0.85) {
+  for (let k = 0; k < 8; k++) if (sim.nav.cuts(x, z, x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r)) return false;
+  return true;
+}
 /** Is there room for another person here, counting anyone already on their way? */
 export function roomAt(sim: Sim, a: Agent, x: number, z: number, r = 0.85) {
   for (const b of sim.agents) {
@@ -571,7 +576,7 @@ export function roomAt(sim: Sim, a: Agent, x: number, z: number, r = 0.85) {
 /** Somewhere along the foot of a wall that isn't taken. */
 function alongWall(sim: Sim, a: Agent, w: ClimbWall, out: number) {
   const f = wallFrame(w); let pt = wallBase(f, sim.rng.range(0.5, w.width - 0.5), new V3(), f.pl.d - f.baseZ + out);
-  for (let k = 0; k < 10 && !roomAt(sim, a, pt.x, pt.z); k++) pt = wallBase(f, sim.rng.range(0.4, w.width - 0.4), new V3(), f.pl.d - f.baseZ + out + (k > 4 ? sim.rng.range(0, 0.9) : 0));
+  for (let k = 0; k < 10 && !(roomAt(sim, a, pt.x, pt.z) && elbowRoom(sim, pt.x, pt.z)); k++) pt = wallBase(f, sim.rng.range(0.4, w.width - 0.4), new V3(), f.pl.d - f.baseZ + out + (k > 4 ? sim.rng.range(0, 0.9) : 0));
   return pt;
 }
 /** Staff get to an object's working side: whoever is using it finishes first, and nobody else steps in. Returns the spot they hold. */
@@ -1023,7 +1028,10 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
   sim.routeUse.delete(stripOf(r));
   a.x = auto && !opts.noRitual ? near.x : base.x; a.z = auto && !opts.noRitual ? near.z : base.z;
   // carry on from wherever they landed
-  if (session.landX !== undefined && !auto && sim.nav.walkableW(session.landX, session.landZ!)) { a.x = session.landX; a.z = session.landZ!; }
+  if (session.landX !== undefined && !auto) {
+    const [lx, lz] = sim.nav.clearOf(session.landX, session.landZ!, 0.2);
+    if (sim.nav.walkableW(lx, lz) && !sim.nav.cuts(base.x, base.z, lx, lz)) { a.x = lx; a.z = lz; }
+  }
   setAnim(a, 'idle');
   if (five) { const b = belayer!; faceTo(a, b.x, b.z); yield* act(sim, a, 'highfive', 2, { look: () => ({ x: b.x, y: b.y + 1.55, z: b.z }) }); }
   if (session.drop) { const e = exitPoint(f, laneU); a.x = e.x; a.z = e.z; a.y = 0; const n = wallNormal(f, laneU, 0.5); faceTo(a, a.x + n.x, a.z + n.z); return sent; }
@@ -1683,7 +1691,7 @@ function* counterShift(sim: Sim, a: Agent, tag: string, anim: AnimKind): G {
 export function randomFloorPoint(sim: Sim): { x: number; z: number } | null {
   for (let k = 0; k < 30; k++) {
     const x = sim.rng.range(0, sim.st.lot.w), z = sim.rng.range(0, sim.st.lot.h);
-    if (!sim.nav.walkableW(x, z)) continue;
+    if (!sim.nav.walkableW(x, z) || !elbowRoom(sim, x, z, 0.6)) continue;
     const zn = zoneAt(sim.st, x, z);
     if (zn !== 'none' && zn !== 'lobby' && zn !== 'reception' && zn !== 'spectator' && zn !== 'social') continue;
     if (sim.st.lot.owned[Math.floor(z / sim.st.lot.plotSize) * Math.floor(sim.st.lot.w / sim.st.lot.plotSize) + Math.floor(x / sim.st.lot.plotSize)]) return { x, z };
@@ -1863,7 +1871,7 @@ function* instructorWork(sim: Sim, a: Agent): G {
     ai.task = 'Giving tips to a beginner';
     // stand to one side of them, where there's room
     const by = Array.from({ length: 10 }, (_, k) => ({ x: beginner.x + Math.cos(k * 0.628) * 1.05, z: beginner.z + Math.sin(k * 0.628) * 1.05 }))
-      .filter((q) => sim.nav.walkableW(q.x, q.z) && !sim.nav.cuts(q.x, q.z, beginner.x, beginner.z) && roomAt(sim, a, q.x, q.z, 0.75)).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0];
+      .filter((q) => sim.nav.walkableW(q.x, q.z) && elbowRoom(sim, q.x, q.z, 0.6) && !sim.nav.cuts(q.x, q.z, beginner.x, beginner.z) && roomAt(sim, a, q.x, q.z, 0.75)).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0];
     if (by && (yield* walkTo(sim, a, by.x, by.z, 30)) && Math.hypot(beginner.x - a.x, beginner.z - a.z) < 1.7) {
       faceTo(a, beginner.x, beginner.z);
       yield* act(sim, a, 'instruct', 8, { look: () => ({ x: beginner.x, y: beginner.y + 1.5, z: beginner.z }) });

@@ -16,6 +16,7 @@ export interface PlacedObject {
   dirt: number;                        // 0..1
   builtDay: number;
   broken?: boolean;
+  /** a bench people sit on from the other side, because this one has no legroom */ flip?: boolean;
   uses: number;
   usesToday: number;
   /** day the player paid for it */ bought?: number;

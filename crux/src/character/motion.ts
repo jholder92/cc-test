@@ -26,7 +26,7 @@ export class Inertia {
   private v0: V3[] = [];
   private pPrev = new V3(); private pOlder = new V3(); private pOff = new V3(); private pVel = new V3();
   private t = 9; private T = 0; private dt = 1 / 60;
-  private frames = 0;
+  private frames = 0; private again = 0;
   constructor() { for (let b = 0; b < BONE_COUNT; b++) { this.prev[b] = new Q(); this.older[b] = new Q(); this.x0[b] = new V3(); this.v0[b] = new V3(); this.rate[b] = new V3(); } }
 
   // the pose being asked for, and how fast it was changing: lets a blend aim at where the new pose is going, not only where it is
@@ -55,6 +55,8 @@ export class Inertia {
   /** Call with the first pose of the new activity already in the rig. */
   start(r: Rig, settle: number) {
     if (this.frames < 2) { this.t = 9; this.T = 0; return; }
+    // a pose that can't make its mind up restarts this every frame: ease towards it, don't coast off on old momentum
+    this.again = this.t < 0.05 ? this.again + 1 : 0;
     this.T = settle * 1.2;
     this.t = 0; this.known = false; this.meet = true;
     for (let b = 0; b < BONE_COUNT; b++) {
@@ -65,6 +67,7 @@ export class Inertia {
     if (this.pOff.len() > 1.2) this.pOff.set(0, 0, 0);
     this.pVel.copy(this.pPrev).sub(this.pOlder).scale(1 / this.dt);
     if (this.pVel.len() > 7) this.pVel.set(0, 0, 0);
+    if (this.again > 2) { const k = Math.exp(-8 * this.dt); for (let b = 0; b < BONE_COUNT; b++) { this.x0[b].scale(k); this.v0[b].set(0, 0, 0); } this.pOff.scale(k); this.pVel.set(0, 0, 0); }
   }
 
   apply(r: Rig, dt: number) {

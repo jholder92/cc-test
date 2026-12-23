@@ -57,7 +57,7 @@ const GRIP: Record<string, [number, number]> = {
 
 /** standing about: if they're on the move, their legs should be too */
 const STANDING = new Set(['walk', 'idle', 'phone', 'wait', 'wait_order', 'talk', 'drink', 'cheer', 'spectate']);
-const FLOOR = new Set([...STANDING, 'belay', 'instruct', 'film', 'chant', 'boom', 'highfive', 'selfie', 'mime', 'wave', 'inspect']);
+const FLOOR = new Set([...STANDING, 'belay', 'instruct', 'film', 'chant', 'boom', 'highfive', 'selfie', 'mime', 'wave', 'inspect', 'sit', 'eat', 'shoes']);
 const TOWELS: [number, number, number][] = [[0.88, 0.86, 0.8], [0.13, 0.4, 0.42], [0.75, 0.42, 0.2]];
 export class CharacterView {
   private filling = false;
@@ -253,7 +253,8 @@ export class CharacterView {
         // read the problem from a step back, then walk in to start
         const fresh = this.lastSess !== sess; this.lastSess = sess;
         const back = sess.tied ? 0 : ph === 'approach' && sess.dur - sess.t > 1.3 ? 0.8 : ph === 'approach' && sess.auto && !sess.attempt ? GATE_NEAR - 0.5 : 0;
-        if (ph === 'approach' && fresh && this.stray.lenSq() < 1e-4) { this.stray.set(-Math.sin(yaw) * 0.8, 0, -Math.cos(yaw) * 0.8); }
+        if (ground && fresh && (!sess.attempt || this.stray.lenSq() < 1e-4)) { // start from wherever they're actually standing
+          this.stray.set(this.pos.p.x - rx, 0, this.pos.p.z - rz); this.strayYaw = 0; const l = this.stray.len(); if (ph !== 'approach') { if (l > 2.2) this.stray.set(0, 0, 0); } else if (l < 0.3 || l > 2.2) this.stray.set(-Math.sin(yaw) * 0.8, 0, -Math.cos(yaw) * 0.8); }
         const gate = sess.auto && (ph === 'clipin' || ph === 'clipout'); brisk = gate;
         if (gate) {
           // step back as the gate comes down, and in again as it goes up
@@ -371,7 +372,7 @@ export class CharacterView {
     }
     this.inertia.apply(rig, dt);
     if ((key === 'f' || key === 'land') && !sess!.drop && this.geom) rig.keepAbove(this.geom.root.y - ry);
-    else if (!sess && world.floor && FLOOR.has(a.anim) && a.y < 0.8) this.tread(dt, world.floor, rx, ry, rz, yaw);
+    else if (!sess && world.floor && FLOOR.has(a.anim) && a.y < 0.8) this.tread(dt, world.floor, rx, ry, rz, yaw); else this.trod = false;
     this.inertia.settleHead(rig, dt, ph && !ground ? 9 : 7);
     this.inertia.record(rig, dt); if (onWall) this.climb.noteHands(rig);
     if (dt > 1e-4) {
@@ -381,7 +382,9 @@ export class CharacterView {
       else { g.x = dx / dt; g.y = dy / dt; g.z = dz / dt; g.yaw = da / dt; }
     }
     this.frame.x = rx; this.frame.y = ry; this.frame.z = rz; this.frame.yaw = yaw;
-    if (onWall) { this.offWall = true; this.pos.p.set(rx, ry, rz); this.pos.v.set(0, 0, 0); this.yaw = yaw; this.yawV = 0; this.v = 0; this.moving = false; }
+    // after a fall they're wherever they landed, not back at the foot of the route
+    const down = onWall && a.climb && (a.climb.phase === 'fall' || a.climb.phase === 'jump') && a.climb.landX !== undefined ? a.climb : null;
+    if (onWall) { this.offWall = true; this.pos.p.set(down ? down.landX! : rx, ry, down ? down.landZ! : rz); this.pos.v.set(0, 0, 0); this.yaw = yaw; this.yawV = 0; this.v = 0; this.moving = false; }
 
     this.place(rx, ry, rz, yaw);
     const pel = rig.pelvisPos;
@@ -394,6 +397,7 @@ export class CharacterView {
 
   /** Each foot rests on whatever is under it, so people step up on to a mat rather than wading through its edge. */
   private under = [0, 0]; private rise = [0, 0];
+  private trod = false;
   private tread(dt: number, floor: (x: number, z: number) => number, rx: number, ry: number, rz: number, yaw: number) {
     const c = Math.cos(yaw), s = Math.sin(yaw), at = (x: number, z: number) => floor(rx + x * c + z * s, rz - x * s + z * c), here = floor(rx, rz);
     let any = false;
@@ -402,9 +406,11 @@ export class CharacterView {
       // the swing foot is lifted well before the edge
       const swing = this.moving && (this.phase + (i ? Math.PI : 0)) % (Math.PI * 2) > Math.PI;
       const to = swing ? Math.max(h, at(f.x, f.z + 0.2), at(f.x, f.z + 0.4)) : h;
+      if (!this.trod) { this.under[i] = Math.min(h, Math.max(0, f.y + ry - 0.085 * this.rig.layout.scaleY)); this.rise[i] = 0; } // straight back on to whatever's underfoot now
       for (let left = Math.min(dt, 0.1); left > 1e-5; left -= 1 / 90) { const q = Math.min(left, 1 / 90); this.rise[i] += ((to - this.under[i]) * 225 - this.rise[i] * 30) * q; this.under[i] += this.rise[i] * q; }
       if (this.under[i] > 0.004 || here > 0.004) any = true;
     }
+    this.trod = true;
     if (any) this.rig.keepAbove(this.under[0] - ry, this.under[1] - ry);
   }
 
