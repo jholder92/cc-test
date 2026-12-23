@@ -95,7 +95,7 @@ export function drawHead(L: HeadLook, pose: Pose): HeadPic {
     for (const x of eyes) {
       const L0 = V === 'P' ? -1 : 0; for (let i = fem ? 0 : L0; i < 2 + (V === 'P' ? 1 : 0); i++) dot(x + i, up + (pose.sad && i === L0 ? 1 : 0), L.brow); if (V === 'F') dot(x < 11 ? x - 1 : x + 2, up, L.brow); if (heavy) for (let i = 0; i < 2; i++) dot(x + i, up - 1, L.brow);
       if (pose.shut) { dot(x, 11, INK); dot(x + 1, 11, INK); if (V === 'F') dot(x < 11 ? x - 1 : x + 2, 11, INK); continue; }
-      for (const y of [10, 11]) { dot(x, y, WHITE); dot(x + 1, y, INK); } if (fem && !ap.glasses) { dot(x, 9, INK); dot(x + 1, 9, INK); dot(V === 'F' && x > 11 ? x + 2 : x - 1, 9, INK); }
+      for (const y of [10, 11]) { dot(x, y, WHITE); dot(x + 1, y, INK); } if (fem && !ap.glasses) { const lash = mix(INK, skin, 0.2); dot(x, 9, lash); dot(x + 1, 9, lash); dot(V === 'F' && x > 11 ? x + 2 : x - 1, V === 'F' ? 10 : 9, mix(INK, skin, 0.45)); }
     }
     if (ap.glasses) { const g: RGB = ap.frames === 'bold' ? [30, 28, 40] : [104, 92, 104]; for (const x of eyes) { for (let i = -1; i < 4; i++) { dot(x + i, 9, g, true); dot(x + i, 12, g, true); } for (const y of [10, 11]) { dot(x - 1, y, g, true); dot(x + 3, y, g, true); dot(x + 2, y, mix(skin, WHITE, 0.45)); } } if (V === 'P') for (let x = 12; x < 14; x++) dot(x, 10, g, true); else for (let x = 10; x < 14; x++) dot(x, 10, g); }
     if (V === 'F') { dot(11, 13, shade); dot(12, 13, shade); for (const x of [5, 6, 17, 18]) dot(x, 14, blush); } else { dot(19, 14, shade); dot(18, 14, shade); dot(14, 13, blush); dot(15, 13, blush); dot(14, 14, blush); dot(15, 14, blush); }
