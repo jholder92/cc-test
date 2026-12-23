@@ -21,7 +21,7 @@ function kitOf(ap: Appearance, climbing: boolean): Kit {
   // the palest skins would wash out to grey-white at this size, so they keep some warmth
   const pale = c255(ap.skin, 1.2), skin: RGB = [Math.min(pale[0], 252), Math.min(pale[1], pale[0] * 0.82), Math.min(pale[2], pale[0] * 0.66)], top = c255(ap.topColor), legs = c255(ap.bottomColor), bare = ap.top === 'tank' || ap.top === 'sportsbra';
   const long = ap.top === 'longsleeve' || ap.top === 'hoodie' || !!ap.coat;
-  return { skin, hair: c255(ap.hair, 1.3), top: ap.swim && !ap.body.female ? skin : top, sleeve: bare || ap.swim ? skin : top, legs, shin: ap.bottom === 'shorts' || ap.swim ? skin : legs, shoe: ap.swim ? skin : c255(climbing ? ap.climbShoe : ap.streetShoe), hat: ap.headwear === 'none' ? null : c255(ap.headwearColor), ap, h: ap.body.height, k: long ? 1.1 : 1, wide: 1.02 + ap.body.build * 0.42, discs: ap.sequins?.map((c) => c255(c)) ?? null };
+  return { skin, hair: c255(ap.hair, 1.3), top: ap.swim && !ap.body.female ? skin : top, sleeve: bare || ap.swim ? skin : top, legs, shin: ap.bottom === 'shorts' || ap.swim ? skin : legs, shoe: ap.swim ? skin : c255(climbing ? ap.climbShoe : ap.streetShoe), hat: ap.headwear === 'none' ? null : c255(ap.headwearColor), ap, h: ap.body.height, k: long ? 1.1 : 1, wide: 1.1 + ap.body.build * 0.42, discs: ap.sequins?.map((c) => c255(c)) ?? null };
 }
 
 
@@ -53,7 +53,7 @@ export class Puppet extends Mover {
   private dye: Kit; private climbs = false; private t = 0;
   spr: Spr | null = null; on = true; root = { isEnabled: () => this.on };
   /** the point in the room the picture is pinned to, now and at the step before */
-  private facing = { view: 0, roll: 0 }; private heads = new Map<string, HeadPic>();
+  readonly facing = { view: 0, roll: 0 }; private heads = new Map<string, HeadPic>();
   readonly pin = new V3(); readonly was = new V3(); fresh = true;
   /** -1 fed up, 1 delighted: only the scrapbook asks */
   mood = 0;
@@ -91,7 +91,7 @@ export class Puppet extends Mover {
     const band = (b: number, y: number, rx: number, rz: number, r: number, col: RGB, n = 10, z0 = 0, x0 = 0) => { let p = on(b, x0 + rx, y, z0); for (let i = 1; i <= n; i++) { const a = (i / n) * Math.PI * 2, q = on(b, x0 + Math.cos(a) * rx, y, z0 + Math.sin(a) * rz); limb(p, q, r, r, col); p = q; } };
 
     // ---------- legs and arms, joint to joint
-    const fat = 0.078 * (0.9 + 0.1 * w), ar = 0.056 * kit.k, bare = kit.shin !== kit.legs;
+    const fat = 0.084 * (0.9 + 0.1 * w), ar = 0.063 * kit.k, bare = kit.shin !== kit.legs;
     for (const i of [0, 1] as const) {
       const T = i ? B.thighR : B.thighL, hip = J(T), knee = J(T + 1), ank = J(T + 2), A = i ? B.armR : B.armL, sh = J(A), el = J(A + 1), wr = J(A + 2), palm = on(A + 2, 0, -0.07 * S, 0);
       part = 1 + i; limb(hip, knee, fat * 1.16, fat, kit.legs); limb(knee, ank, bare ? fat * 0.8 : fat, bare ? fat * 0.7 : fat * 0.88, bare ? kit.shin : kit.legs);
@@ -101,9 +101,9 @@ export class Puppet extends Mover {
       limb(el, wr, ar * 0.95, ar * 0.8, kit.k > 1 ? kit.sleeve : kit.skin, 0, true); limb(wr, palm, 0.044, 0.05, kit.skin, 0.01);
     }
     // ---------- the body: slices from the hips to the shoulders, each turned with its own bone
-    part = TORSO; const g = 0.9 + 0.1 * w, sho = J(B.armL), shr = J(B.armR), slice = (b: number, y: number, half: number, r: number, col: RGB, z = 0) => limb(on(b, -half, y, z), on(b, half, y, z), r, r, col, 0, col === kit.top, 0.12);
+    part = TORSO; const g = 1.02 + 0.1 * w, sho = J(B.armL), shr = J(B.armR), slice = (b: number, y: number, half: number, r: number, col: RGB, z = 0) => limb(on(b, -half, y, z), on(b, half, y, z), r, r, col, 0, col === kit.top, 0.12);
     slice(B.pelvis, 0, 0.082 * w, 0.1 * g, kit.legs); slice(B.pelvis, 0.07 * S, 0.078 * w, 0.1 * g * kit.k, kit.top); slice(B.spine, 0.03 * S, 0.08 * w, 0.102 * g * kit.k, kit.top); slice(B.chest, 0, 0.09 * w, 0.108 * g * kit.k, kit.top); slice(B.chest, 0.1 * S, 0.1 * w, 0.106 * g * kit.k, kit.top);
-    limb(mix(sho, shr, 0.14), mix(sho, shr, 0.86), 0.082 * g * kit.k, 0.082 * g * kit.k, kit.top, 0, true, 0.5);
+    limb(mix(sho, shr, 0.08), mix(sho, shr, 0.92), 0.086 * g * kit.k, 0.082 * g * kit.k, kit.top, 0, true, 0.5);
     if (ap.dress) { const k = mix(J(B.shinL), J(B.shinR), 0.5), p = mix(J(B.pelvis), k, 0.62); limb(J(B.pelvis), p, 0.15 * g, 0.2 * g, kit.top, 0.01); limb(on(B.chest, -0.1, -0.1, 0), on(B.chest, 0.1, -0.1, 0), 0.03, 0.03, c255(ap.topAccent), 0.09); }
     if (ap.coat === 'puffer') for (const [b, y] of [[B.pelvis, 0.05], [B.spine, 0.03], [B.chest, 0.02], [B.chest, 0.12]] as const) band(b, y * S, 0.19 * w, 0.125 * g, 0.012, kit.top.map((v) => v * 0.72) as RGB, 12);
     else if (ap.coat && [7, 0, 1].includes(this.facing.view)) limb(on(B.pelvis, 0, 0.05, 0.1 * g), on(B.chest, 0, 0.14, 0.1 * g), 0.02, 0.02, c255(ap.topAccent), 0.03);
@@ -120,14 +120,16 @@ export class Puppet extends Mover {
 
     // ---------- the head: one of a set of drawings (head.ts), picked by which way it's facing and pinned on by the neck
     part = HEAD; const L = rig.layout, hc = V3.sub(L.headCenter, L.joints[B.head], new V3()), O = cam(...on(B.head, hc.x, hc.y, hc.z)), ax = (x: number, y: number, z: number): P3 => { const q = cam(...on(B.head, hc.x + x, hc.y + y, hc.z + z)); return [(q[0] - O[0]) / PPM, (q[1] - O[1]) / PPM, q[2] - O[2]]; };
-    const F = ax(0, 0, 1), U = ax(0, 1, 0), Sd = ax(1, 0, 0), was = this.facing;
+    const F = ax(0, 0, 1), U = ax(0, 1, 0), was = this.facing;
     // it only changes to the next drawing when it has clearly turned that far, so nobody's head flickers between two
-    let turn8 = Math.atan2(-Sd[2], F[2]) / (Math.PI / 4) - was.view; turn8 -= Math.round(turn8 / 8) * 8; if (Math.abs(turn8) > 0.62) was.view = (((Math.round(was.view + turn8) % 8) + 8) % 8);
+    // (the way the shoulders would face if the head were level, so leaning right back or lying down doesn't turn it round)
+    const Fy = F[1] * C30 + F[2] * 0.5, Uy = U[1] * C30 + U[2] * 0.5, hx = F[0] * Uy - U[0] * Fy, hg = (F[2] * C30 - F[1] * 0.5) * Uy - (U[2] * C30 - U[1] * 0.5) * Fy;
+    let turn8 = Math.atan2(hx, hg) / (Math.PI / 4) - was.view; turn8 -= Math.round(turn8 / 8) * 8; if (Math.abs(turn8) > 0.62) was.view = (((Math.round(was.view + turn8) % 8) + 8) % 8);
     // drawings aren't tilted a little, which would smear them: they stay upright, and only go over when the whole body is lying down
     const nk = cam(...J(B.neck)), hd = cam(...J(B.head)), hp = cam(...J(B.pelvis)), bx = nk[0] - hp[0], by = nk[1] - hp[1]; if (Math.hypot(bx, by) > 5) { let k = Math.atan2(bx, by) / (Math.PI / 2) - was.roll; k -= Math.round(k / 4) * 4; if (Math.abs(k) > 0.66) was.roll = (((Math.round(was.roll + k) % 4) + 4) % 4); }
     const tip = Math.asin(Math.max(-1, Math.min(1, U[2]))) - Math.PI / 6, nod = tip > 0.3 ? 1 : tip < -0.3 ? -1 : 0;
     const lid = this.worn('helmet'), shut = !this.mood && (this.t * 0.31 + this.seed) % 1 < 0.035, open = this.mood > 0.5 || !!a && (TALK.has(a.anim) || a.anim === 'talk' && a.animVar >= 10) && Math.sin(this.t * 11 + this.seed) > -0.1, key = `${was.view}|${nod}|${shut ? 1 : 0}${open ? 1 : 0}${lid ? 1 : 0}${this.mood > 0.5 ? 1 : this.mood < -0.3 ? 2 : 0}`;
-    let pic = this.heads.get(key); if (!pic) this.heads.set(key, (pic = drawHead(headLook(ap, c255, kit.skin, kit.hat, lid ? (lid.color ? [lin(lid.color[0]), lin(lid.color[1]), lin(lid.color[2])] : [240, 92, 48]) : null), { view: was.view, nod, shut, open, glad: this.mood > 0.5, sad: this.mood < -0.3 })));
+    let pic = this.heads.get(key); if (!pic) this.heads.set(key, (pic = drawHead(headLook(ap, c255, kit.skin, kit.hat, lid ? (lid.color ? [lin(lid.color[0]), lin(lid.color[1]), lin(lid.color[2])] : [240, 92, 48]) : null), { view: was.view, nod, shut, open, glad: this.mood > 0.5, sad: this.mood < -0.3 }, true)));
     // pinned a little above the bottom of the neck; a head bent forward goes with its skull, but never leaves its neck
     const lean = Math.max(-3, Math.min(3, (hd[0] - nk[0]) * 0.6)), X0 = Math.round(AX + nk[0] + lean - 0.5), Y0 = Math.round(AY - (was.roll ? (nk[1] + hd[1]) / 2 : Math.max(nk[1], hd[1] - 5)) - 1), z0 = was.roll ? hd[2] : Math.max(nk[2], hd[2] - 0.02);
     const mid = Math.floor(pic.ax); for (const q of pic.on) {

@@ -9,7 +9,7 @@ The game has two looks, and players can switch at any time in Settings: **3D** (
 | What | Shared by both | 3D | Pixel art |
 | --- | --- | --- | --- |
 | How people move, stand, climb and hold things | `src/character/mover.ts` | `characterView.ts` | `src/retro/people.ts` |
-| Heads, hair, hats, glasses and portraits | `src/character/appearance.ts` | the modelled heads, `game/studio.ts` | `src/retro/head.ts` (drawn by hand, row by row, for each direction), `bust.ts`; a new hairstyle or hat needs all four drawings |
+| Heads, hair, hats, glasses and portraits | `src/character/appearance.ts` | the modelled heads, `game/studio.ts` | `src/retro/head.ts` (drawn by hand, row by row, for each direction), `bust.ts`; a new hairstyle or hat needs all four drawings. `node scripts/facing.mjs` checks that nobody's head is on back to front |
 | Ropes: sag, sway, clips, drops | `src/world/ropePhysics.ts` | `world/ropes.ts` | `retro/lines.ts` |
 | Building, walls, holds, mats, garden, street, snow on the ground | `src/climbing` | `world/building.ts`, `wallRenderer.ts`, `street.ts` … | `retro/room.ts` |
 | Furniture and cars | `world/props.ts` (the models) | drawn directly | baked to `retro/sprites.*` |

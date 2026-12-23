@@ -58,7 +58,15 @@ const TASH = four('14 9:14', '14 17:19 17', '0 _', '0 _');
 const mul = (c: ArrayLike<number>, k: number): RGB => [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k)];
 const mix = (a: ArrayLike<number>, b: ArrayLike<number>, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const INK: RGB = [30, 22, 34], WHITE: RGB = [255, 255, 255], CREAM: RGB = [255, 246, 226];
-export function drawHead(L: HeadLook, pose: Pose): HeadPic {
+/** On a body in the gym a head is four or five columns and seven rows smaller than on a staff card. These are the ones
+ *  left out: plain bits of crown, cheek and jaw, never an eye, an ear or a mouth, so nothing gets smeared. */
+const THIN: Record<View, number[]> = { F: [4, 10, 13, 19], P: [4, 5, 7, 13, 19], K: [4, 5, 8, 11, 18], B: [5, 10, 13, 18] }, SHORT = [2, 3, 5, 13, 18, 22, 25];
+function smaller(p: HeadPic, V: View, flip: boolean): HeadPic {
+  const cols: number[] = [], rws: number[] = []; for (let x = 0; x < HW; x++) if (!THIN[V].includes(flip ? 23 - (x - HX0) : x - HX0)) cols.push(x); for (let y = 0; y < HH; y++) if (!SHORT.includes(y - HY0)) rws.push(y);
+  const c = new Uint32Array(HW * HH), d = new Float32Array(HW * HH).fill(-9); rws.forEach((y, j) => cols.forEach((x, i) => { c[j * HW + i] = p.c[y * HW + x]; d[j * HW + i] = p.d[y * HW + x]; }));
+  return { c, d, ax: cols.filter((x) => x < p.ax).length - 0.5, ay: rws.filter((y) => y < p.ay).length, on: Uint16Array.from(Array.from(c.keys()).filter((i) => c[i])) };
+}
+export function drawHead(L: HeadLook, pose: Pose, small = false): HeadPic {
   const { ap, skin } = L, v8 = ((pose.view % 8) + 8) % 8, flip = v8 > 4, n8 = flip ? 8 - v8 : v8, V: View = n8 === 0 ? 'F' : n8 < 3 ? 'P' : n8 === 3 ? 'K' : 'B', fem = ap.body.female, N = HW * HH;
   const col: (RGB | null)[] = new Array(N).fill(null), d = new Float32Array(N).fill(-9), what = new Uint8Array(N), at = (x: number, y: number) => (y + HY0) * HW + (flip ? 23 - x : x) + HX0, ok = (x: number, y: number) => x >= -11 && x < 35 && y >= -HY0 && y < HH - HY0;
   const SKIN = 1, HAIRY = 2, HATTY = 3, OWN = 4; const put = (x: number, y: number, c: RGB, z: number, w: number) => { if (!ok(x, y)) return; const i = at(x, y); col[i] = c; d[i] = z; what[i] = w; };
@@ -116,6 +124,6 @@ export function drawHead(L: HeadLook, pose: Pose): HeadPic {
   }
   if (wear === 'headband' && worn) for (let y = 3; y < 6; y++) for (let x = 0; x < 24; x++) { const i = at(x, y); if (what[i] === SKIN || what[i] === HAIRY) { col[i] = y === 3 ? mix(worn, WHITE, 0.25) : y === 5 ? mul(worn, 0.8) : worn; d[i] += 0.02; } }
   const c = new Uint32Array(N); for (let i = 0; i < N; i++) { const q = col[i]; if (q) c[i] = ink(q[0] | 0, q[1] | 0, q[2] | 0); }
-  const mid = V === 'F' || V === 'B' ? 11.5 : V === 'P' ? 10.5 : 9.5; return { c, d, ax: (flip ? 23 - mid : mid) + HX0, ay: 22 + HY0, on: Uint16Array.from(Array.from(c.keys()).filter((i) => c[i])) };
+  const mid = V === 'F' || V === 'B' ? 11.5 : V === 'P' ? 10.5 : 9.5; const full: HeadPic = { c, d, ax: (flip ? 23 - mid : mid) + HX0, ay: 22 + HY0, on: Uint16Array.from(Array.from(c.keys()).filter((i) => c[i])) }; return small ? smaller(full, V, flip) : full;
 }
 export const headLook = (ap: Appearance, c: (c: ArrayLike<number>, k?: number) => RGB, skin: RGB, hat: RGB | null, helmet: RGB | null = null): HeadLook => { const b = c(ap.brow ?? ap.hair, 1.1); return { ap, skin, hair: c(ap.hair, 1.3), hat, helmet, pom: ap.bobble ? c(ap.bobble) : null, brow: mix(mul(b, 0.72), mul(skin, 0.5), 0.25), lip: c(ap.lip, 1.4) }; };
