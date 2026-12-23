@@ -31,6 +31,8 @@ const zb = new Float32Array(W * H), cb = new Uint32Array(W * H), pb = new Uint8A
 const TORSO = 5, HEAD = 6, THING = 7; let part = 0;
 /** how far the body reaches on each row, arms or no arms */
 const span = new Int16Array(H * 2);
+/** the part of the sheet that has been drawn on, so the empty rest needn't be looked at */
+let bx0 = 0, by0 = 0, bx1 = W - 1, by1 = H - 1; const reach = (x0: number, y0: number, x1: number, y1: number) => { if (x0 < bx0) bx0 = Math.max(0, x0); if (y0 < by0) by0 = Math.max(0, y0); if (x1 > bx1) bx1 = Math.min(W - 1, x1); if (y1 > by1) by1 = Math.min(H - 1, y1); };
 const R2 = Math.SQRT1_2, C30 = Math.sqrt(3) / 2;
 const LX = -0.42, LYY = 0.72, LZ = 0.55;
 const tone = (col: ArrayLike<number>, nx: number, ny: number, nz: number) => { const q = nx * LX + ny * LYY + nz * LZ, k = q > 0.62 ? 1.14 : q > 0.12 ? 0.95 : 0.7; return ink((col[0] * k) | 0, (col[1] * k) | 0, (col[2] * k) | 0); };
@@ -68,7 +70,7 @@ export class Puppet extends Mover {
   away() { super.away(); this.fresh = true; }
   /** Draw them as they are now. `turn` is which way round the gym is. */
   paint(turn: number, a?: Pick<Agent, 'anim' | 'animVar'>): Spr {
-    zb.fill(-1e9); cb.fill(0); pb.fill(0); for (let y = 0; y < H; y++) { span[y * 2] = W; span[y * 2 + 1] = -1; }
+    bx0 = W; by0 = H; bx1 = by1 = 0; zb.fill(-1e9); cb.fill(0); pb.fill(0); for (let y = 0; y < H; y++) { span[y * 2] = W; span[y * 2 + 1] = -1; }
     const { rig, dye: kit } = this, { ap } = kit, yaw = this.at.yaw, cy = Math.cos(yaw), sy = Math.sin(yaw), pp = rig.pelvisPos, ox = pp.x, oy = pp.y - LIFT, oz = pp.z, S = rig.layout.scaleY, w = kit.wide;
     // metres from their feet → [pixels right, pixels up, metres nearer]
     const cam = (x0: number, y0: number, z0: number): P3 => { const px = x0 - ox, pz = z0 - oz, x = px * cy + pz * sy, z = -px * sy + pz * cy, a = turnA(turn, x, z), b = turnB(turn, x, z), g = (a + b) * R2, y = y0 - oy; return [(a - b) * R2 * PPM, (y * C30 - g * 0.5) * PPM, g * C30 + y * 0.5]; };
@@ -80,7 +82,7 @@ export class Puppet extends Mover {
     const limb = (p: P3, q: P3, r0: number, r1: number, col: RGB, push = 0, sparkle = false, soft = 1) => {
       const A = cam(...p), C = cam(...q), a = r0 * PPM, b = r1 * PPM, m = Math.max(a, b), dx = C[0] - A[0], dy = C[1] - A[1], l2 = dx * dx + dy * dy || 1e-6;
       const x0 = Math.max(0, Math.floor(AX + Math.min(A[0], C[0]) - m)), x1 = Math.min(W - 1, Math.ceil(AX + Math.max(A[0], C[0]) + m)), y0 = Math.max(0, Math.floor(AY - Math.max(A[1], C[1]) - m)), y1 = Math.min(H - 1, Math.ceil(AY - Math.min(A[1], C[1]) + m));
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      reach(x0, y0, x1, y1); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const px = x + 0.5 - AX, py = AY - y - 0.5, t = Math.max(0, Math.min(1, ((px - A[0]) * dx + (py - A[1]) * dy) / l2)), r = a + (b - a) * t, ex = px - A[0] - dx * t, ey = py - A[1] - dy * t, d = r * r - ex * ex - ey * ey; if (d < 0) continue;
         const n = Math.sqrt(d), z = A[2] + (C[2] - A[2]) * t + n / PPM + push, i = y * W + x; if (z <= zb[i]) continue; zb[i] = z; pb[i] = part; const c = sparkle && discs ? discs[(x * 7 + y * 5) % discs.length] : col; if (part === TORSO) cb[i] = ink(c[0] | 0, c[1] | 0, c[2] | 0); else if (part && part < TORSO) { const al = l2 > 1 ? (ex * dx + ey * dy) / l2 : 0, k = ((ex - al * dx) * 0.8 - (ey - al * dy) * 0.6) / r; cb[i] = k > 0.34 ? ink((c[0] * 0.78) | 0, (c[1] * 0.76) | 0, (c[2] * 0.8) | 0) : ink(c[0] | 0, c[1] | 0, c[2] | 0); } else cb[i] = tone(c, ex / r, soft < 1 ? 0.3 + (ey / r) * soft : ey / r, n / r); if (part === TORSO) { if (x < span[y * 2]) span[y * 2] = x; if (x > span[y * 2 + 1]) span[y * 2 + 1] = x; }
       }
@@ -130,7 +132,7 @@ export class Puppet extends Mover {
     const lean = Math.max(-3, Math.min(3, (hd[0] - nk[0]) * 0.6)), X0 = Math.round(AX + nk[0] + lean - 0.5), Y0 = Math.round(AY - (was.roll ? (nk[1] + hd[1]) / 2 : Math.max(nk[1], hd[1] - 5)) - 1), z0 = was.roll ? hd[2] : Math.max(nk[2], hd[2] - 0.02);
     const mid = Math.floor(pic.ax); for (const q of pic.on) {
       const c = pic.c[q], u = (q % HW) - mid, v = Math.floor(q / HW) - pic.ay, X = X0 + (was.roll === 0 ? u : was.roll === 1 ? -v : was.roll === 2 ? -u : v), Y = Y0 + (was.roll === 0 ? v : was.roll === 1 ? u : was.roll === 2 ? -v : -u); if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
-      const z = z0 + pic.d[q] * 0.2, i = Y * W + X; if (z > zb[i]) { zb[i] = z; cb[i] = c; pb[i] = HEAD; }
+      const z = z0 + pic.d[q] * 0.2, i = Y * W + X; if (z > zb[i]) { zb[i] = z; cb[i] = c; pb[i] = HEAD; if (X < bx0 || X > bx1 || Y < by0 || Y > by1) reach(X, Y, X, Y); }
     }
 
     this.crease();
@@ -145,15 +147,16 @@ export class Puppet extends Mover {
   }
   /** a body lit from one side, then a dark line wherever one part of somebody passes in front of another */
   private crease() {
+    const X0 = Math.max(1, bx0), X1 = Math.min(W - 2, bx1), Y0 = Math.max(1, by0), Y1 = Math.min(H - 2, by1);
     const dark = (i: number, k: number) => { const c = cb[i]; cb[i] = ink(((c & 255) * k) | 0, (((c >> 8) & 255) * k) | 0, (((c >> 16) & 255) * k) | 0); };
-    for (let y = 1; y < H - 1; y++) { const a = span[y * 2], b = span[y * 2 + 1]; if (b < a) continue; const edge = b - Math.round((b - a) * 0.26); for (let x = edge + 1; x <= b; x++) if (pb[y * W + x] === TORSO) dark(y * W + x, 0.8); }
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x, p = pb[i]; if (!p || p === HEAD || p === THING) continue; for (const n of [i - 1, i + 1, i - W, i + W]) { const q = pb[n] & 15; if (q && q !== p && q !== THING && q !== TORSO && zb[n] > zb[i] + 0.03) { pb[i] |= 16; break; } } }
+    for (let y = Y0; y <= Y1; y++) { const a = span[y * 2], b = span[y * 2 + 1]; if (b < a) continue; const edge = b - Math.round((b - a) * 0.26); for (let x = edge + 1; x <= b; x++) if (pb[y * W + x] === TORSO) dark(y * W + x, 0.8); }
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = y * W + x, p = pb[i]; if (!p || p === HEAD || p === THING) continue; for (const n of [i - 1, i + 1, i - W, i + W]) { const q = pb[n] & 15; if (q && q !== p && q !== THING && q !== TORSO && zb[n] > zb[i] + 0.03) { pb[i] |= 16; break; } } }
     // a line needs company: single dark specks are left out
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (!(pb[i] & 16)) continue; let n = 0; for (const o of [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]) if (pb[i + o] & 16) n++; if (n > 1) dark(i, 0.6); }
+    for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) { const i = y * W + x; if (!(pb[i] & 16)) continue; let n = 0; for (const o of [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1]) if (pb[i + o] & 16) n++; if (n > 1) dark(i, 0.6); }
   }
   private worn(key: string): Prop | null { const p = this.gear.get(key); return p?.on ? p : null; }
   private wearing(key: string) { return !!this.worn(key); }
-  private spot(q: P3, c: ArrayLike<number>, n: number) { const x = Math.floor(AX + q[0]), y = Math.floor(AY - q[1]), z = q[2] + 0.03; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const o = Y * W + X; if (z <= zb[o]) continue; zb[o] = z; cb[o] = ink(c[0], c[1], c[2]); } }
+  private spot(q: P3, c: ArrayLike<number>, n: number) { const x = Math.floor(AX + q[0]), y = Math.floor(AY - q[1]), z = q[2] + 0.03; reach(x, y, x + n, y + n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const o = Y * W + X; if (z <= zb[o]) continue; zb[o] = z; cb[o] = ink(c[0], c[1], c[2]); } }
 }
 /** where one joint of an animal is, carried along by the joint it hangs from */
 export interface Joint { p: V3; q: Q; k: number }
@@ -162,7 +165,7 @@ export function joint(on: Joint | null, x: number, y: number, z: number, rx = 0,
 }
 /** Something put together from baked parts, seen from where the camera is. Lit from above, like the rest. */
 export function sculpture(parts: { src: string; at: Joint; k?: [number, number, number] }[], turn: number, yaw: number): Spr {
-  zb.fill(-1e9); cb.fill(0); const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  bx0 = by0 = 0; bx1 = W - 1; by1 = H - 1; zb.fill(-1e9); cb.fill(0); const cy = Math.cos(yaw), sy = Math.sin(yaw);
   for (const { src, at: j, k = [1, 1, 1] } of parts) {
     const cl = CLOUD[src]; if (!cl) continue; const A = cl.at, m = STEP * j.k, n = m * PPM > 0.8 ? 2 : 1;
     for (let i = 0; i < A.length; i += 4) { v0.set(A[i] * m * k[0], A[i + 1] * m * k[1], A[i + 2] * m * k[2]).applyQ(j.q).add(j.p); const x = v0.x * cy + v0.z * sy, z = -v0.x * sy + v0.z * cy, a = turnA(turn, x, z), b = turnB(turn, x, z), g = (a + b) * R2, X = Math.floor(AX + (a - b) * R2 * PPM), Y = Math.floor(AY - (v0.y * C30 - g * 0.5) * PPM), d = g * C30 + v0.y * 0.5, c = cl.pal[A[i + 3]], q = ink(c[0], c[1], c[2]); for (let e = 0; e < n; e++) for (let f = 0; f < n; f++) { const xx = X + e, yy = Y + f; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const o = yy * W + xx; if (d <= zb[o]) continue; zb[o] = d; cb[o] = q; } }
@@ -173,13 +176,13 @@ export function sculpture(parts: { src: string; at: Joint; k?: [number, number, 
 }
 /** Cut out what was drawn, with a dark line all round it. */
 function outline(): Spr {
-  let x0 = W, x1 = 0, y0 = H, y1 = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (cb[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  let x0 = W, x1 = 0, y0 = H, y1 = 0; for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) if (cb[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   if (x1 < x0) return { w: 1, h: 1, ax: 0, ay: 0, c: new Uint32Array(1), d: new Float32Array(1) };
   x0--; y0--; const w = x1 - x0 + 2, h = y1 - y0 + 2, col = new Uint32Array(w * h), d = new Float32Array(w * h);
   const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : cb[y * W + x]);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const X = x + x0, Y = y + y0, i = y * w + x, k = at(X, Y); if (k) { col[i] = k; d[i] = zb[Y * W + X]; continue; }
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = at(X + dx, Y + dy); if (!q) continue; col[i] = ink(((q & 255) * 0.28) | 0, (((q >> 8) & 255) * 0.24) | 0, (((q >> 16) & 255) * 0.32) | 0); d[i] = zb[(Y + dy) * W + X + dx]; break; }
+    for (let e = 0; e < 4; e++) { const dx = e === 0 ? 1 : e === 1 ? -1 : 0, dy = e === 2 ? 1 : e === 3 ? -1 : 0, q = at(X + dx, Y + dy); if (!q) continue; col[i] = ink(((q & 255) * 0.28) | 0, (((q >> 8) & 255) * 0.24) | 0, (((q >> 16) & 255) * 0.32) | 0); d[i] = zb[(Y + dy) * W + X + dx]; break; }
   }
   return { w, h, ax: AX - x0, ay: AY - y0, c: col, d };
 }
