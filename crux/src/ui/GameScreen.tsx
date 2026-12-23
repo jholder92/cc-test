@@ -29,6 +29,7 @@ import { addPhoto } from './album';
 import { MoreSheet, PlaceBar, Sheet, StatusStrip, TabBar, ViewButtons, useCoarse, useCompact } from './mobile';
 
 import { Fresh, openFor, type Open } from './fresh/Fresh';
+import { News, addLine, worthALine, type Line } from './fresh/News';
 import { catOfObject, catOfWalls } from './fresh/shelf-data';
 
 export type Tool =
@@ -87,7 +88,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   const [panel, setPanel] = useState<{ id: PanelId; tab?: string } | null>(null);
   const [drawer, setDrawer] = useState<'build' | 'walls' | 'zones' | null>(null);
   const [drawerCat, setDrawerCat] = useState<string | undefined>(undefined);
-  const [toasts, setToasts] = useState<(GameMessage & { t: number })[]>([]);
+  const [toasts, setToasts] = useState<Line[]>([]), newsHeld = useRef(false);
   const [banner, setBanner] = useState<string | null>(null);
   const dragRef = useRef<{ x: number; z: number } | null>(null);
   const planRef = useRef<{ plan: Plan; label: string; rot: number } | null>(null);
@@ -105,7 +106,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   const settingsRef = useRef(settings); settingsRef.current = settings;
 
   const toast = useCallback((kind: GameMessage['kind'], title: string, body = '') => {
-    setToasts((t) => [...t.slice(-3), { id: Math.random(), day: 0, minute: 0, kind, title, body, t: performance.now() }]);
+    setToasts((t) => addLine(t, { id: Math.random(), day: 0, minute: 0, kind, title, body, t: performance.now(), mine: true }));
   }, []);
 
   // ------------------------------------------------------------ boot
@@ -118,8 +119,8 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
     (window as any).__sim = sim; (window as any).__view = view; (window as any).__pick = (s: Selection) => { setOpen(null); select(s); };
     sim.listeners.push({
       message: (m) => {
-        if (m.kind === 'info' && /offer/i.test(m.title)) { /* quieter */ }
-        setToasts((t) => [...t.slice(-3), { ...m, t: performance.now() }]);
+        if (!worthALine(m.kind, sim.paused ? 1 : sim.speed)) return;
+        setToasts((t) => addLine(t, { ...m, t: performance.now() })); if (freshRef.current && settingsRef.current.newsFolded) return;
         audio.play(m.kind === 'milestone' ? 'milestone' : m.kind === 'good' ? 'good' : m.kind === 'bad' ? 'bad' : m.kind === 'warn' ? 'warn' : 'click');
       },
       sound: (k, x, z) => {
@@ -545,7 +546,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   });
 
   // retire old toasts
-  useEffect(() => { const now = performance.now(); if (toasts.some((t) => now - t.t > 7000)) setToasts((ts) => ts.filter((t) => now - t.t <= 7000)); }, [tick, toasts]);
+  useEffect(() => { const now = performance.now(), old = (t: Line) => now - t.t > (t.mine ? 4000 : 8000) && !(newsHeld.current && !t.mine); if (toasts.some(old)) setToasts((ts) => ts.filter((t) => !old(t))); }, [tick, toasts]);
 
   const sim = simRef.current, view = viewRef.current;
   const ctx: Ctx | null = sim && view && ready ? {
@@ -598,7 +599,8 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
           <MapPicker ctx={ctx} />
         </>}
         {ctx && <>
-          <Toasts toasts={toasts} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} ctx={ctx} />
+          {fresh && !compact && <News ctx={ctx} lines={toasts} hold={(on) => { newsHeld.current = on; }} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} sheet={!!open || (tool.kind === 'select' && !!selection)} />}
+          <Toasts toasts={fresh && !compact ? toasts.filter((t) => t.mine) : toasts} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} ctx={ctx} />
           <Tannoy ctx={ctx} />
           <DilemmaModal ctx={ctx} />
           {!sim!.st.dilemmas.length && <AwardsModal ctx={ctx} />}

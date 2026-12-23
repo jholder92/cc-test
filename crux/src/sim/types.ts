@@ -198,7 +198,7 @@ export interface Settings {
   /** which menus to show; anything but 'classic' means the new ones */
   ui?: 'new' | 'classic';
   music: number; sfx: number; ambience: number; quality: 'low' | 'medium' | 'high'; /** the player (or a struggling phone) chose the graphics quality */ picked?: boolean;
-  edgeScroll: boolean; scroll?: 'auto' | 'pan' | 'zoom'; autosave: boolean; showGrid: boolean; renderer: 'auto' | 'webgl';
+  edgeScroll: boolean; scroll?: 'auto' | 'pan' | 'zoom'; autosave: boolean; showGrid: boolean; renderer: 'auto' | 'webgl'; /** news waits in its list instead of appearing as it happens */ newsFolded?: boolean;
 }
 
 export interface GameState {
