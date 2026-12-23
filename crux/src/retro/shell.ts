@@ -7,7 +7,7 @@ import { clearStretches, standing } from '../sim/dressing';
 import { WALL_T, archAt, courseOf, hiddenBy, lookOf, openings, runsOf, shellHeight, type Look, type Opening, type Run } from '../sim/site';
 import { frontDir } from '../climbing/wallGeometry';
 import { HX, HY, VY, dim, hex, turnA, turnB } from './iso';
-import { Flat, I, OUT, mix, mod, noise, type V } from './paint';
+import { Flat, I, OUT, mix, mod, noise, words, type V } from './paint';
 import { pic } from './pics';
 import type { Room } from './room';
 import { facingOf } from './town';
@@ -97,7 +97,12 @@ export class Shell {
   /** glass doors, when the way in is through a wall at the back */
   private way_in(b: Flat, x: number, w: number, S: Skin) { const H = Math.round(2.6 * VY); b.rect(x - 4, 0, w + 8, H + 5, S.stone); b.rect(x - 4, H + 4, w + 8, 1, S.stone2); b.rect(x, 0, w, H, S.frame); for (const i of [0, 1]) { const x0 = x + 2 + (i * w) / 2, k = w / 2 - 3; b.rect(x0, 3, k, H - 16, SKY, 2); b.rect(x0, H - 11, k, 8, SKY, 2); for (let j = 0; j < 40; j++) b.rect(x0 + 4 + (j >> 1), 14 + j, 3, 1, I('#eefaff'), 2); b.rect(i ? x0 + 1 : x0 + k - 3, 26, 2, 16, I('#e8b73a')); } }
   /** the gym's name over the door */
-  private name(st: GameState, r: Run, at: (t: number, y: number, d: number) => V, h: number) { const c = (Math.min(...r.doors) + Math.max(...r.doors) + 1) / 2, y = Math.min(h - 1.4, 3.2); if (y < 2.6) return; const w = 5, b = new Flat(w * HX, 27); b.rect(0, 0, b.w, 27, I('#232b38')); b.rect(0, 0, b.w, 3, I('#f0862e')); b.rect(0, 26, b.w, 1, I('#4a586e')); b.say(st.gymName, b.w / 2, 14, I('#fff6e2')); this.R.hang(b, at(c - w / 2, y, -0.06), at(c + w / 2, y, -0.06), 0, 0.02); }
+  private name(st: GameState, r: Run, at: (t: number, y: number, d: number) => V, h: number) {
+    let c = (Math.min(...r.doors) + Math.max(...r.doors) + 1) / 2; const y = Math.min(h - 1.4, 3.2); if (y < 2.6) return; const size = r.b - r.a - 0.6, wide = (t: string) => Math.max(5, Math.ceil((words(t).w + 12) / HX * 2) / 2);
+    // a long name gets a longer board, and a very long one two lines
+    let lines = [st.gymName.trim()]; if (wide(lines[0]) > Math.min(6.5, size)) { const ws = lines[0].split(/\s+/); let best = 1e9; for (let i = 1; i < ws.length; i++) { const two = [ws.slice(0, i).join(' '), ws.slice(i).join(' ')], n = Math.max(...two.map((t) => words(t).w)); if (n < best) { best = n; lines = two; } } }
+    const w = Math.min(size, Math.max(...lines.map(wide))), H = lines.length > 1 ? 41 : 27; lines = lines.map((t) => { while (t.length > 1 && words(t).w > w * HX - 6) t = t.slice(0, -1).trimEnd(); return t; }); c = Math.max(r.a + 0.3 + w / 2, Math.min(r.b - 0.3 - w / 2, c));
+    const b = new Flat(w * HX, H); b.rect(0, 0, b.w, H, I('#232b38')); b.rect(0, 0, b.w, 3, I('#f0862e')); b.rect(0, H - 1, b.w, 1, I('#4a586e')); lines.forEach((t, i) => b.say(t, b.w / 2, lines.length > 1 ? 29 - i * 14 : 14, I('#fff6e2'))); this.R.hang(b, at(c - w / 2, y, -0.06), at(c + w / 2, y, -0.06), 0, 0.02); }
 
   /** the edge of the roof along the top of a back wall: a strip of tiles with the timber trusses showing under it */
   private eaves(r: Run, at: (t: number, y: number, d: number) => V, H: number, sky: string) {

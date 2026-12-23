@@ -43,6 +43,7 @@ export class Walls {
   constructor(private R: Room) {}
 
   draw(st: GameState, brands: Map<number, Brand>) {
+    this.posts(st.walls);
     for (const w of st.walls) if (w.type) this.wall(w, st.walls, brands.get(w.id));
     // glass goes on last, over whatever stands behind it
     for (const w of st.walls) if (w.type && wallFrame(w).def.room) { this.take(w); this.freezer(); if (!this.seen) this.shown(this.ice(), 0.55); }
@@ -74,7 +75,6 @@ export class Walls {
     if (!this.seen && !isSpecial(def)) this.faint(() => this.set(), 0.5); // from behind they show through the panels, with whoever's climbing in front
     if (def.tilts) { this.ram(); if (!this.seen) { this.sponsor(); return; } this.face(); } else { if (this.seen) this.face(); this.body(); if (!this.seen && def.style === 'crack') this.shown(this.rock(), 0.42); }
     for (const e of def.tilts ? [] : [0, W]) this.corner(all, e);
-    if (def.group === 'Roped' && !def.autoBelay && def.discipline !== 'autobelay') this.posts();
     if (!def.room && !def.landing && !def.tilts) this.upTop();
     this.sponsor(); if (!this.seen) return;
     this.gear();
@@ -202,7 +202,7 @@ export class Walls {
   /** Its ends, its top and its back. From behind you see the timber frame, with the panels between as clear as glass so you can still see who's climbing. */
   private body() {
     const { f, W, at, on, base, seen, R } = this, shape = f.shape, cold = !!f.def.room, back = f.minZ + Math.min(0, shape.fold) - 0.3, L = f.length, p = new V3(), us = shape.relief ? shape.relief.cols : shape.fold ? [0, W / 2, W] : [0, W];
-    const ss = shape.relief ? shape.relief.rows : shape.profile.reduce((a, g) => [...a, a[a.length - 1] + g.len], [0]), top = cold ? WHITE : PLY, side = cold ? COLD : dim(PLY, 0.86), joint = cold ? COLD2 : BEAM;
+    const ss = shape.relief ? [...shape.relief.rows.filter((r) => r < L - 0.01), L] : shape.profile.reduce((a, g) => [...a, a[a.length - 1] + g.len], [0]), top = cold ? WHITE : PLY, side = cold ? COLD : dim(PLY, 0.86), joint = cold ? COLD2 : BEAM;
     for (const u of [0, W]) {
       const d = frontDir((this.w.rot + (u ? 1 : 3)) & 3), q0 = at(0, 0, 0), q1 = at(1, 0, 0), s = u ? 1 : -1, nx = (q1[0] - q0[0]) * s, nz = (q1[2] - q0[2]) * s; void d; if (turnA(R.turn, nx, nz) + turnB(R.turn, nx, nz) <= 0) continue; const C = shade(side, this.lit(nx, 0, nz)), J = dim(joint, 0.9);
       for (let j = 0; j < ss.length - 1; j++) { surfaceLocal(shape, u, ss[j], p); const ay = p.y, az = p.z; surfaceLocal(shape, u, ss[j + 1], p); const by = p.y, bz = p.z, clear = this.veil(cold ? GLASS : PLY, 0.2) as Exclude<Paint, number>; this.quad(at(u, ay, az), at(u, ay, back), at(u, by, back), at(u, by, bz), (t, v, i, x, y) => { const h = ay + (by - ay) * v, wide = (az + (bz - az) * v) - back, frame = t * wide < 0.05 || (1 - t) * wide < 0.07 || mod(h, 1.22) < 0.07; return !seen && h > 1 && !frame ? clear(t, v, i, x, y) : t * wide < 0.05 ? dim(cold ? COLD : base, 0.66) : (1 - t) * wide < 0.07 || mod(h, 1.2) < 0.05 ? J : C; }, -0.02); }
@@ -221,9 +221,18 @@ export class Walls {
     const a = p(f.length, 0), b = p(f.length, far), c = this.at(end, a[1], back); this.quad(a, b, [c[0] + dir.x * far, a[1], c[2] + dir.z * far], [c[0], a[1], c[2]], (_u, v) => (v > 0.9 ? DARK : PLY)); this.line(a, b, LIP, 2, 0.02);
     if (!this.seen) { const d = this.at(end, 0, back), clear = this.veil(PLY, 0.24) as Exclude<Paint, number>; this.quad([d[0], 0, d[2]], [d[0] + dir.x * far, 0, d[2] + dir.z * far], [d[0] + dir.x * far, a[1], d[2] + dir.z * far], [d[0], a[1], d[2]], (u, v, i, x, y) => { const h = v * a[1], stud = mod(u * far, 1.2) < 0.09, rail = mod(h, 1.22) < 0.085; return h > 1 && !stud && !rail ? clear(u, v, i, x, y) : stud ? BEAM : rail ? dim(BEAM, 0.86) : dim(PLY, 0.84); }); }
   }
-  /** squared timber either side of a rope wall, strapped with steel */
-  private posts() {
-    const { f, W } = this, back = f.minZ + Math.min(0, f.shape.fold) - 0.3, C = I('#a8703a'), S = I('#2c323e'); for (const u of [0, W]) { this.block(u - 0.13, u + 0.13, back - 0.03, 0.09, 0, f.height + 0.2, C); for (const y of [f.matH + 0.32, f.height * 0.55, f.height - 0.12]) this.block(u - 0.15, u + 0.15, back - 0.05, 0.11, y - 0.06, y + 0.06, S); }
+  /** squared timber either side of a rope wall, strapped with steel. Two walls side by side share the one between them, so they all go up first */
+  private posts(walls: ClimbWall[]) {
+    const all = new Map<string, { w: ClimbWall; u: number; z0: number; z1: number; h: number; low: number }>(), p = new V3();
+    for (const w of walls) {
+      const def = w.type && wallFrame(w).def; if (!def || def.group !== 'Roped' || def.autoBelay || def.discipline === 'autobelay') continue; this.take(w); const { f, W } = this, back = f.minZ + Math.min(0, f.shape.fold) - 0.33;
+      for (const u of [0, W]) {
+        let z = 0.09; for (let i = 0; i <= 8; i++) { surfaceLocal(f.shape, u, (f.length * i) / 8, p); z = Math.max(z, p.z + 0.03); } if (z > 0.9) z = 0.09; // as deep as the wall it stands beside, unless that leans right out
+        const g = this.at(u, 0, 0), key = `${Math.round(g[0] * 4)}|${Math.round(g[2] * 4)}|${w.rot}`, had = all.get(key);
+        if (had) { had.z0 = Math.min(had.z0, back); had.z1 = Math.max(had.z1, z); had.h = Math.max(had.h, f.height); } else all.set(key, { w, u, z0: back, z1: z, h: f.height, low: f.matH });
+      }
+    }
+    const C = I('#a8703a'), S = I('#2c323e'); for (const { w, u, z0, z1, h, low } of all.values()) { this.take(w); this.block(u - 0.13, u + 0.13, z0, z1, 0, h + 0.2, C); for (const y of [low + 0.32, h * 0.55, h - 0.12]) this.block(u - 0.15, u + 0.15, z0 - 0.02, z1 + 0.02, y - 0.06, y + 0.06, S); }
   }
 
   /** what a setting team leaves on top: a crate of holds, tubs, spare volumes, a drill case, a ladder */
