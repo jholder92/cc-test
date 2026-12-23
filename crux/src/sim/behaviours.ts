@@ -132,11 +132,12 @@ function* getUp(sim: Sim, a: Agent): G {
 /** Stand at a counter until served: two places at the front, then others behind, moving up as they free. */
 export function* atCounter(sim: Sim, a: Agent, o: PlacedObject, anim: AnimKind, done: () => boolean, timeout: number, look = false): G<boolean> {
   const ai = a.ai as AgentAI, key = (k: number) => `o${o.id}:w${k}`, end = sim.time + timeout;
-  let at = -1;
+  let at = -1, still = stays(sim, o);
   const place = (k: number) => { const w = spotWorld(o, k % 2), b = Math.floor(k / 2) * 0.72; return { x: w.x - Math.sin(w.yaw) * b, z: w.z - Math.cos(w.yaw) * b, yaw: w.yaw }; };
   const free = (k: number) => { const r = sim.reservations.get(key(k)), p = place(k); return (r === undefined || r === a.id || !sim.byId.has(r)) && sim.nav.walkableW(p.x, p.z); };
   while (!done()) {
-    if (sim.time > end) break;
+    if (sim.time > end || !sim.st.objects.includes(o)) break;
+    if (!still()) { if (at >= 0) sim.release(key(at), a.id); at = -1; still = stays(sim, o); } // follow it to its new place
     let k = 0; while (k < 10 && k !== at && !free(k)) k++;
     if (k !== at) {
       if (at >= 0) sim.release(key(at), a.id); at = k; sim.reserve(key(k), a.id);
@@ -178,8 +179,17 @@ export function* stepTo(sim: Sim, a: Agent, x: number, z: number, yaw: number, y
   setAnim(a, 'idle');
 }
 
+/** Is it still standing where it was a moment ago? The player can sell it or carry it off while somebody is using it. */
+export function stays(sim: Sim, o: PlacedObject) {
+  const { x, z, rot } = o; return () => o.x === x && o.z === z && o.rot === rot && sim.st.objects.includes(o);
+}
+/** It has been whisked away from under them. */
+function whisked(sim: Sim, a: Agent, o: PlacedObject) {
+  const ai = a.ai as AgentAI; ai.lockY = null; ai.exit = null; setAnim(a, 'idle'); a.bubble = 'angry'; a.bubbleT = 2;
+  ai.visit?.thoughts.push(sim.st.objects.includes(o) ? 'I was using that! Oh, it’s over there now.' : 'I was using that!');
+}
 /** Interruptible idle/rest activity. Returns false if interrupted. */
-export function* act(sim: Sim, a: Agent, anim: AnimKind, sec: number, opts: { look?: () => { x: number; y: number; z: number } | null; variant?: number; carry?: Agent['carry']; task?: string; interruptible?: boolean } = {}): G<boolean> {
+export function* act(sim: Sim, a: Agent, anim: AnimKind, sec: number, opts: { look?: () => { x: number; y: number; z: number } | null; variant?: number; carry?: Agent['carry']; task?: string; interruptible?: boolean; /** stop as soon as this isn't so */ still?: () => boolean } = {}): G<boolean> {
   const ai = a.ai as AgentAI;
   setAnim(a, anim, opts.variant);
   if (opts.carry) a.carry = opts.carry;
@@ -190,6 +200,7 @@ export function* act(sim: Sim, a: Agent, anim: AnimKind, sec: number, opts: { lo
   while (t < sec) {
     yield;
     if (ai.resumed) { ai.resumed = false; ok = false; break; }
+    if (opts.still && !opts.still()) { ok = false; break; }
     if (ai.leaving && a.kind === 'customer' && t > 2) break;
     t += sim.dt;
     if (opts.look) a.look = opts.look();
@@ -204,12 +215,12 @@ export function* act(sim: Sim, a: Agent, anim: AnimKind, sec: number, opts: { lo
 export function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: AnimKind, sec: number, opts: { variant?: number; carry?: Agent['carry']; task?: string; interruptible?: boolean; onStart?: () => void } = {}): G<boolean> {
   const key = sim.spotKey(o, i);
   if (!sim.reserve(key, a.id)) return false;
-  const w = spotWorld(o, i);
+  const w = spotWorld(o, i), still = stays(sim, o);
   const ai = a.ai as AgentAI;
   if (opts.task) ai.task = opts.task;
   const shut = o.type === 'toilet' || o.type === 'shower';
   const door = DOORWAY[o.type] ?? 0, entry = door ? null : spotEntry(sim.nav, o, i), ok = entry ? yield* takePlace(sim, a, w, entry, shut ? 'idle' : anim, opts.variant) : yield* goSpot(sim, a, w, { approach: -door });
-  if (!ok || !sim.st.objects.includes(o)) { sim.release(key, a.id); return false; }
+  if (!ok || !still()) { sim.release(key, a.id); if (ok) whisked(sim, a, o); return false; }
   if (w.kind === 'sit') { a.seatH = w.h; ai.lockY = sim.nav.heightAt(w.x, w.z); }
   if (w.y !== undefined) ai.lockY = w.y;
   o.uses++; o.usesToday++;
@@ -219,10 +230,11 @@ export function* useSpot(sim: Sim, a: Agent, o: PlacedObject, i: number, anim: A
   if (shut) {   // the door swings to behind them, and they come out facing the way they're going
     ai.lockY = sim.nav.heightAt(w.x, w.z); a.curtain = true; yield* act(sim, a, 'idle', 0.75, {}); a.visible = false;
   }
-  const done = yield* act(sim, a, shut ? 'idle' : anim, sec, opts);
+  const done = yield* act(sim, a, shut ? 'idle' : anim, sec, { ...opts, still });
   if (shut) { a.yaw = w.yaw + Math.PI; a.visible = true; yield* act(sim, a, 'idle', 0.15, {}); a.curtain = false; yield* act(sim, a, 'idle', 0.45, {}); }
   ai.lockY = null;
   sim.release(key, a.id);
+  if (!still()) { whisked(sim, a, o); return false; }
   if (done && ai.exit) yield* getUp(sim, a);
   else if (done && Math.hypot(a.x - w.x, a.z - w.z) < 0.4) {
     // step back out to a walkable cell
@@ -480,11 +492,15 @@ function* checkIn(sim: Sim, a: Agent, p: Person, v: Visit): G<boolean> {
   d.queue.push(a.id);
   let waited = 0;
   let lastPos = -1;
-  let post: DeskRT | null = null; // the place we've been called to
+  let post: DeskRT | null = null, still = stays(sim, best); // the place we've been called to
   // a school or a club sends its forms ahead, and the group waits for each other
   const booked = v.party !== undefined && town(sim.st).challenge?.kind !== 'coach';
   const svc = (1.8 + (v.firstVisit ? 2.2 : 0) + (v.classId !== undefined ? 0.8 : 0)) * (online ? 0.67 : 1) * (booked ? 0.5 : 1);
   while (true) {
+    if (!still()) { // the desk has gone: follow it, or find another
+      if (!sim.st.objects.includes(best)) return yield* checkIn(sim, a, p, v);
+      still = stays(sim, best); post = null; lastPos = -1;
+    }
     const pos = d.queue.indexOf(a.id), mine: DeskRT | null = d.serving === a.id ? d : d.b?.serving === a.id ? d.b : null, t0 = sim.time;
     if (mine && !post) {
       post = mine; ai.task = 'Checking in';
@@ -1442,10 +1458,11 @@ function* onTheMats(sim: Sim, a: Agent, cl: ClassRT, spot: number, teach: boolea
   const ai = a.ai as AgentAI, o = sim.st.objects.find((x) => x.id === cl.matsId), name = CLASS_BY_ID[cl.type].name;
   if (!o) { if (teach) cl.phase = 'done'; return; }
   ai.task = teach ? `Teaching ${name}` : name;
-  const w = spotWorld(o, spot), key = sim.spotKey(o, spot);
+  let w = spotWorld(o, spot), still = stays(sim, o); const key = sim.spotKey(o, spot);
   if (!sim.reserve(key, a.id) || !(yield* goSpot(sim, a, w))) { sim.release(key, a.id); if (teach) cl.phase = 'done'; return; }
   while (cl.phase !== 'done' && sim.st.objects.includes(o)) {
     if (teach) { if (sim.st.minute >= cl.startMin) cl.phase = 'climb'; if (sim.st.minute >= cl.endMin || !cl.students.some((id) => sim.byId.has(id))) break; }
+    if (!still()) { still = stays(sim, o); w = spotWorld(o, spot); sim.reserve(key, a.id); yield* goSpot(sim, a, w); }
     a.yaw = w.yaw; setAnim(a, cl.phase === 'climb' ? 'yoga' : 'idle');
     yield;
     if (ai.resumed) ai.resumed = false;
@@ -1681,16 +1698,18 @@ function* counterShift(sim: Sim, a: Agent, tag: string, anim: AnimKind): G {
   const fresh = d.staff !== a.id;
   if (fresh) {
     d.staff = a.id;
-    ai.task = 'Heading to the counter';
-    const w = spotWorld(o, si);
+    ai.task = 'Heading to the counter'; ai.arrived = false;
+    const w = spotWorld(o, si), there = stays(sim, o);
     const ok = yield* goSpot(sim, a, w);
+    if (ok && !there()) { d.staff = -1; return; } // it moved on the way over: set off again
     if (!ok) { d.staff = -1; yield* act(sim, a, 'idle', 5); return; }
   }
-  ai.arrived = true;
+  ai.arrived = true; const still = stays(sim, o);
   if (o.type === 'desk' && fresh) { ai.task = 'Opening up'; yield* lid(a, 2, LID_OPEN); }
   ai.task = tag === 'checkin' ? 'Running reception' : tag === 'coffee' ? 'Making coffee' : tag === 'pizza' ? 'Making pizza' : 'Running the shop';
   let t = 0;
   while (t < 30 && !ai.leaving) {
+    if (!still()) { d.staff = -1; ai.arrived = false; setAnim(a, 'idle'); break; }
     const serving = d.serving >= 0;
     setAnim(a, serving && anim === 'deskStaff' ? 'deskStaff' : anim, serving ? 1 : 0);
     const cust = serving ? sim.byId.get(d.serving) : null;

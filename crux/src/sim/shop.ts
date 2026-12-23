@@ -8,7 +8,7 @@ import { spotWorld } from './layout';
 import { clamp } from '../util/math';
 import { rangeOf, sponsoredBy } from './sponsors';
 import { BRAND_BY_ID } from '../content/brands';
-import { act, faceTo, goSpot, sat, setAnim, thought, useSpot, waitUntil, walkTo, type G } from './behaviours';
+import { act, faceTo, goSpot, sat, setAnim, stays, thought, useSpot, waitUntil, walkTo, type G } from './behaviours';
 
 export function shelfTake(sim: Sim, o: PlacedObject, n = 1) { o.stock = Math.max(0, onShelf(o) - n); sim.stockVersion++; }
 export function shelfPut(sim: Sim, o: PlacedObject, n = 1) { o.stock = Math.min(OBJ_BY_ID[o.type].sells!.slots, onShelf(o) + n); sim.stockVersion++; }
@@ -76,13 +76,13 @@ export function* shop(sim: Sim, a: Agent, p: Person, v: Visit): G {
   if (!till || !desk || desk.staff < 0) { sat(v, 'staff', -0.03); thought(a, v, 'Nobody was at the shop till.', 'sad'); yield* putBack(); return; }
   ai.task = 'Paying at the till';
   desk.queue.push(a.id);
-  const tw = spotWorld(till, 0), pos = desk.queue.length - 1;
+  const tw = spotWorld(till, 0), still = stays(sim, till), pos = desk.queue.length - 1;
   if (pos) yield* walkTo(sim, a, tw.x - Math.sin(tw.yaw) * 0.8 * pos, tw.z - Math.cos(tw.yaw) * 0.8 * pos, 25);
-  yield* waitUntil(sim, () => desk.queue[0] === a.id || !desk.queue.includes(a.id), 40);
-  yield* goSpot(sim, a, tw);
+  yield* waitUntil(sim, () => !still() || desk.queue[0] === a.id || !desk.queue.includes(a.id), 40);
+  if (still()) yield* goSpot(sim, a, tw);
   ai.arrived = true;
-  setAnim(a, 'desk');
-  const ok = yield* waitUntil(sim, () => desk.serving === a.id && desk.serveT >= 3, 40);
+  if (still()) setAnim(a, 'desk');
+  const ok = (yield* waitUntil(sim, () => !still() || (desk.serving === a.id && desk.serveT >= 3), 40)) && still();
   const qi = desk.queue.indexOf(a.id); if (qi >= 0) desk.queue.splice(qi, 1);
   if (desk.serving === a.id) desk.serving = -1;
   if (!ok) { yield* putBack(); return; }
@@ -120,11 +120,11 @@ export function* restock(sim: Sim, a: Agent, below = 0.55): G<boolean> {
   const store = sim.findSpot('holds', a);
   if (store) { const w = spotWorld(store.o, store.i); yield* walkTo(sim, a, w.x, w.z, 40); yield* act(sim, a, 'browse', 2); }
   a.carry = 'box';
-  const w = spotWorld(o, 0);
-  if (!(yield* walkTo(sim, a, w.x, w.z, 40))) { a.carry = 'none'; return false; }
+  const w = spotWorld(o, 0), there = stays(sim, o);
+  if (!(yield* walkTo(sim, a, w.x, w.z, 40)) || !there()) { a.carry = 'none'; return false; }
   faceTo(a, w.x + Math.sin(w.yaw), w.z + Math.cos(w.yaw));
   setAnim(a, 'restock');
-  while (onShelf(o) < def.sells!.slots && !ai.leaving && st.objects.includes(o) && sim.canAfford(unit)) {
+  while (onShelf(o) < def.sells!.slots && !ai.leaving && there() && sim.canAfford(unit)) {
     let t = 0; while (t < 0.75) { yield; t += sim.dt; }
     sim.expense('Stock', unit);
     shelfPut(sim, o);

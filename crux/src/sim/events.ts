@@ -18,7 +18,7 @@ import { wallBase, wallFrame, wallPoint } from '../climbing/wallFrame';
 import { routeFreshness, routeU, stripOf, type Route } from '../climbing/routes';
 import { activeMembers } from './progress';
 import { V3, clamp } from '../util/math';
-import { act, chooseRoute, climbRoute, elbowRoom, faceTo, gymCapacity, joinMembership, leave, marketPotential, rest, roomAt, setAnim, wait, waitUntil, walkTo, warmUp, type G } from './behaviours';
+import { act, chooseRoute, climbRoute, elbowRoom, faceTo, gymCapacity, joinMembership, leave, marketPotential, rest, roomAt, setAnim, stays, wait, waitUntil, walkTo, warmUp, type G } from './behaviours';
 import { filmGuest } from './visitors';
 import { mingle, pizza, LAUGH, LISTEN, SPEAK } from './social';
 import { shop } from './shop';
@@ -330,12 +330,12 @@ function* watch(sim: Sim, a: Agent, e: EventRT, i: number, over: () => boolean):
   if (seat) {
     const key = sim.spotKey(seat.o, seat.i);
     if (sim.reserve(key, a.id)) {
-      const w = spotWorld(seat.o, seat.i);
+      const w = spotWorld(seat.o, seat.i), still = stays(sim, seat.o);
       yield* walkTo(sim, a, w.x + Math.sin(w.yaw) * 0.6, w.z + Math.cos(w.yaw) * 0.6, 40);
-      a.x = w.x; a.z = w.z; a.yaw = w.yaw; a.seatH = w.h; ai.lockY = sim.nav.heightAt(w.x, w.z);
-      while (!over() && !ai.leaving) { setAnim(a, e.cheerUntil > sim.time ? 'cheer' : 'sit', e.cheerUntil > sim.time ? undefined : 0); a.look = starPos(sim, e); yield; }
+      if (still()) { a.x = w.x; a.z = w.z; a.yaw = w.yaw; a.seatH = w.h; ai.lockY = sim.nav.heightAt(w.x, w.z); }
+      while (still() && !over() && !ai.leaving) { setAnim(a, e.cheerUntil > sim.time ? 'cheer' : 'sit', e.cheerUntil > sim.time ? undefined : 0); a.look = starPos(sim, e); yield; }
       ai.lockY = null; sim.release(key, a.id); a.look = null;
-      return;
+      if (still()) return; // if the seats have gone, they stand and watch
     }
   }
   // a room wall may have gone up next to somebody's place since the doors opened
