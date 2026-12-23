@@ -8,6 +8,8 @@ import { entrancePoints, exteriorEdges, isOwned, objWorldRect, plotsW } from '..
 import { sampleProfile, frontDir, surfaceNormalLocal } from '../climbing/wallGeometry';
 import { wallDirToWorld, wallFrame, wallLocalToWorld, wallNormal, wallPoint } from '../climbing/wallFrame';
 import { bagSpots } from '../sim/layout';
+import { autoAnchor, boltAt, ropeAnchor } from '../climbing/anchors';
+import { stripNo } from '../climbing/routes';
 import { iceBump } from '../climbing/special';
 import { V3 } from '../util/math';
 import { HX, HY, KD, KY, VY, backX, backZ, dim, hex, ink, turnA, turnB, vivid, type Spr } from './iso';
@@ -41,6 +43,8 @@ export class Room {
   c = new Uint32Array(0); d = new Float32Array(0); id = new Int32Array(0);
   canvas = document.createElement('canvas'); private g = this.canvas.getContext('2d')!; private img: ImageData | null = null;
   private land = { key: '', c: new Uint32Array(0) }; turn = 0;
+  /** which walls show their climbing side */
+  readonly fronts = new Map<number, boolean>();
   private A0 = 0; private B0 = 0; plot = { x0: 0, x1: 0, z0: 0, z1: 0 };
   /** how far out into the street something is */
   private outTo(n: { x: number; z: number }, x: number, z: number) { const p = this.plot; return n.x > 0 ? x - p.x1 : n.x < 0 ? p.x0 - x : n.z > 0 ? z - p.z1 : p.z0 - z; }
@@ -58,7 +62,7 @@ export class Room {
     const s0 = Math.min(...cs.map(([a, b]) => a - b)), s1 = Math.max(...cs.map(([a, b]) => a - b)), t0 = Math.min(...cs.map(([a, b]) => a + b)), t1 = Math.max(...cs.map(([a, b]) => a + b));
     const w = Math.ceil((s1 - s0) * HX) + 2, h = Math.ceil((t1 - t0) * HY) + HEAD + 18; this.ox = Math.round(-s0 * HX) + 1; this.oy = Math.round(-t0 * HY) + HEAD; this.A0 = s0; this.B0 = t0;
     if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.c = new Uint32Array(w * h); this.d = new Float32Array(w * h); this.id = new Int32Array(w * h); this.canvas.width = w; this.canvas.height = h; this.img = new ImageData(new Uint8ClampedArray(this.c.buffer), w, h); this.land.key = ''; }
-    this.id.fill(0);
+    this.id.fill(0); this.fronts.clear();
     const key = `${turn}|${st.lot.owned.map(Number).join('')}|${st.zones.join('')}`;
     if (key !== this.land.key) { this.ground(st, road, ep); this.land = { key, c: this.c.slice() }; } else this.c.set(this.land.c);
     for (let y = 0, i = 0; y < h; y++) { const z = KD * ((y - this.oy) / HY) - 0.02; for (let x = 0; x < w; x++, i++) this.d[i] = this.c[i] ? z : -1e9; }
@@ -163,7 +167,7 @@ export class Room {
   // ---------- climbing walls
   private climbing(w: ClimbWall) {
     const f = wallFrame(w), def = f.def, id = -w.id - 2, fd = frontDir(w.rot), fa = turnA(this.turn, fd.x, fd.z), fb = turnB(this.turn, fd.x, fd.z), seen = fa + fb > 0, base = ink(...vivid(hex(w.color), def.style === 'ice' ? 1 : 1.5)), D = f.pl.d - f.baseZ, Wd = w.width, o = new V3();
-    const at = (u: number, y: number, z: number): V => { wallLocalToWorld(f, u, y, z, o); return [o.x, o.y, o.z]; };
+    this.fronts.set(w.id, seen); const at = (u: number, y: number, z: number): V => { wallLocalToWorld(f, u, y, z, o); return [o.x, o.y, o.z]; };
     // ---- what you land on
     if (def.landing) {
       const deck = 1.5, pool = def.landing === 'pool', bag = def.landing === 'bag', top = pool ? 0.5 : bag ? 1.05 : 0.6, wat = [I('#2fc4e8'), I('#58d8f4'), I('#1ea6d0')], foam = ['#ff6a3c', '#ffd23c', '#37b6ff', '#63d65a', '#ff5fa8'].map(I);
@@ -200,8 +204,14 @@ export class Room {
       if (last.z > 0.2) for (let j = 0; j < prof.length - 1; j++) this.quad(at(0, prof[j].y, prof[j].z), at(Wd, prof[j].y, prof[j].z), at(Wd, prof[j + 1].y, prof[j + 1].z), at(0, prof[j + 1].y, prof[j + 1].z), (_u, _v, _i, x, y) => ((x + y) & 1 ? 0 : dim(base, 0.7)), id);
       return;
     }
-    // ---- fixed ropes, then the holds: one colour for each route
-    if (def.discipline === 'toprope' || def.discipline === 'autobelay' || def.discipline === 'lead') { const n = Math.max(1, Math.floor(Wd / def.laneWidth)); for (let i = 0; i < n; i++) { const u = (i + 0.5) * (Wd / n) + 0.3, tp = sampleProfile(f.shape.profile, f.length - 0.1), a = this.px(...at(u, tp.y, tp.z + 0.12)), low = def.discipline === 'lead' ? tp.y - 0.5 : def.discipline === 'autobelay' ? 1 : f.matH, b = this.px(...at(u, low, Math.max(tp.z, 0) + 0.2)), m = Math.max(1, Math.ceil(b.y - a.y)); for (let k = 0; k <= m; k++) this.dot(a.x + ((b.x - a.x) * k) / m, a.y + k, a.d + ((b.d - a.d) * k) / m + 0.05, def.discipline === 'autobelay' ? I('#ff4a3c') : k % 4 < 2 ? I('#fff2b0') : I('#e0a030'), id); this.disc(a.x, a.y, a.d + 0.1, def.discipline === 'autobelay' ? 4 : 2.2, def.discipline === 'autobelay' ? [255, 85, 51] : [204, 204, 221], id); } }
+    // ---- what the ropes hang from, the clips on a lead line, then the holds: one colour for each route
+    if (def.discipline === 'toprope' || def.discipline === 'autobelay' || def.discipline === 'lead') for (const r of w.routes.filter((q, i) => w.routes.findIndex((o) => o.lane[0] === q.lane[0]) === i)) {
+      const u = (r.lane[0] + r.lane[1]) / 2, auto = def.discipline === 'autobelay', t = auto ? autoAnchor(f, u) : ropeAnchor(f, u), q = this.px(t.x, t.y, t.z), b = wallPoint(f, u, f.length - 0.1), e = this.px(b.x, b.y, b.z);
+      for (let k = 0; k <= 8; k++) for (const o of [0, 1]) this.dot(e.x + ((q.x - e.x) * k) / 8, e.y + ((q.y - e.y) * k) / 8 + o - 1, q.d + 0.05, o ? I('#3b4254') : I('#aab4c6'), id);
+      if (auto) { for (let y = -7; y <= 4; y++) for (let x = -4; x <= 4; x++) { const rim = y === -7 || y === 4 || Math.abs(x) === 4; this.dot(q.x + x, q.y + y - 3, q.d + 0.12, rim ? I('#2c1410') : y < -3 ? I('#ff8a5c') : x > 1 ? I('#c43a22') : I('#f2552f'), id); } this.disc(q.x, q.y - 4, q.d + 0.13, 1.6, [255, 236, 170], id); }
+      else this.disc(q.x, q.y - 1, q.d + 0.1, 2, [206, 214, 228], id);
+      if (def.discipline === 'lead') for (const sq of w.routes.filter((o) => o.lane[0] === r.lane[0]).map((o) => o.quickdraws).sort((a, c) => c.length - a.length)[0]) { const k = boltAt(f, u + 0.18, sq), a = this.px(k.eye.x, k.eye.y, k.eye.z), c = this.px(k.rope.x, k.rope.y, k.rope.z), m = Math.max(2, Math.round(c.y - a.y)), tape = I(['#ff8a2c', '#4ab4ff', '#ffd23c', '#a67cff'][stripNo(r) % 4]); for (let i = -1; i <= m; i++) { const x = a.x + ((c.x - a.x) * i) / m, end = i < 1 || i > m - 2; this.dot(x, a.y + i, a.d + 0.08, end ? I('#e8edf6') : tape, id); this.dot(x + 1, a.y + i, a.d + 0.075, end ? I('#6b7488') : dim(tape, 0.6), id); } }
+    }
     for (const r of w.routes) {
       const col = vivid(hex(HOLD_COLORS[r.color]?.hex ?? '#ffffff'), 1.75);
       for (const h of r.holds) { const p = wallPoint(f, h.u, h.s), n = wallNormal(f, h.u, h.s), e = 0.06 + (ice ? iceBump(h.u, h.s) : 0), q = this.px(p.x + n.x * e, p.y + n.y * e, p.z + n.z * e); if (def.style === 'crack' && !h.foot) continue; this.disc(q.x, q.y, q.d + 0.12, h.volume ? 7 : h.foot ? 1.6 : Math.max(2.2, Math.min(4.2, 1.9 + h.size * 1.05)), col, id, h.shape === 'crimp' || h.shape === 'edge' ? 0.62 : h.shape === 'pinch' ? 1.35 : 0.9); }

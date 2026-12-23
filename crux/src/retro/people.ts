@@ -1,148 +1,150 @@
-// Little people for the flat view: big heads, short legs, three tones and a dark outline. Each is
-// drawn afresh about ten times a second from a few rounded limbs, so everything the simulation
-// can have somebody do has a pose, and everybody keeps their own hair, clothes and shoes.
+// Little people for the flat view: big heads, bright clothes, three tones and a dark outline. How they
+// stand and move is worked out by the same Mover the 3D game uses (src/character/mover.ts), so whatever
+// somebody can do in 3D they do here too; this file only decides how the skeleton is drawn. What they
+// are holding comes from held.json, which scripts/sprites.mjs makes from the 3D models.
 import type { Appearance } from '../character/appearance';
-import type { AnimKind } from '../sim/agentTypes';
+import { Mover, type Prop } from '../character/mover';
+import { BAGS, KIT } from '../character/kitColours';
+import { computeJoints, B } from '../character/skeletonDef';
+import type { Agent } from '../sim/agentTypes';
+import { Q, V3 } from '../util/math';
+import HELD from './held.json';
 import { PPM, ink, turnA, turnB, vivid, type Spr } from './iso';
 
-export type P3 = [number, number, number];
-/** Joint positions in metres from the feet, x to the person's right, z ahead of them. */
-export interface Pose { hip: P3; neck: P3; head: P3; hands: [P3, P3]; feet: [P3, P3]; knee: P3; elbow: P3; prop?: string; shut?: boolean }
+type P3 = [number, number, number];
 type RGB = [number, number, number];
-interface Kit { skin: RGB; hair: RGB; top: RGB; sleeve: RGB; legs: RGB; shin: RGB; shoe: RGB; hat: RGB | null; ap: Appearance; h: number; k: number; wide: number; harness: boolean }
+interface Kit { skin: RGB; hair: RGB; top: RGB; sleeve: RGB; legs: RGB; shin: RGB; shoe: RGB; hat: RGB | null; ap: Appearance; h: number; k: number; wide: number; discs: RGB[] | null }
 
 const c255 = (c: ArrayLike<number>, k = 1.35): RGB => vivid([c[0] * 255, c[1] * 255, c[2] * 255], k);
-export function kitOf(ap: Appearance, climbing: boolean, harness: boolean): Kit {
+function kitOf(ap: Appearance, climbing: boolean): Kit {
   const skin = c255(ap.skin, 1.2), top = c255(ap.topColor), legs = c255(ap.bottomColor), bare = ap.top === 'tank' || ap.top === 'sportsbra';
   const long = ap.top === 'longsleeve' || ap.top === 'hoodie' || !!ap.coat;
-  return { skin, hair: c255(ap.hair, 1.3), top: ap.swim && !ap.body.female ? skin : top, sleeve: bare || ap.swim ? skin : top, legs, shin: ap.bottom === 'shorts' || ap.swim ? skin : legs, shoe: ap.swim ? skin : c255(climbing ? ap.climbShoe : ap.streetShoe), hat: ap.headwear === 'none' ? null : c255(ap.headwearColor), ap, h: ap.body.height, k: long ? 1.1 : 1, wide: 0.9 + ap.body.build * 0.45, harness };
+  return { skin, hair: c255(ap.hair, 1.3), top: ap.swim && !ap.body.female ? skin : top, sleeve: bare || ap.swim ? skin : top, legs, shin: ap.bottom === 'shorts' || ap.swim ? skin : legs, shoe: ap.swim ? skin : c255(climbing ? ap.climbShoe : ap.streetShoe), hat: ap.headwear === 'none' ? null : c255(ap.headwearColor), ap, h: ap.body.height, k: long ? 1.1 : 1, wide: 0.9 + ap.body.build * 0.45, discs: ap.sequins?.map((c) => c255(c)) ?? null };
 }
 
-const s = Math.sin, c = Math.cos;
-/** What a body does for each thing the simulation says somebody is up to. `t` is seconds, `walk` 0 to 1 round the stride. */
-export function poseFor(anim: AnimKind | 'stand', t: number, walk: number, h: number, seat: number, v: number, carry: string): Pose {
-  const L = h * 0.44, T = h * 0.3, step = Math.floor(t * 8) / 8;
-  const p: Pose = { hip: [0, L, 0], neck: [0, L + T, 0], head: [0, L + T + 0.21, 0.02], hands: [[-0.25, L + 0.02, 0.05], [0.25, L + 0.02, 0.05]], feet: [[-0.09, 0.05, 0], [0.09, 0.05, 0]], knee: [0, 0, 1], elbow: [0, -0.3, -1] };
-  const lift = (y: number) => { p.hip[1] += y; p.neck[1] += y; p.head[1] += y; for (const q of p.hands) q[1] += y; };
-  const sit = (y: number, reach = 0.4) => { const d = y + 0.1 - p.hip[1]; lift(d); p.feet = [[-0.1, Math.max(0.05, y - 0.42), reach], [0.1, Math.max(0.05, y - 0.42), reach]]; p.hands = [[-0.17, y + 0.2, 0.26], [0.17, y + 0.2, 0.26]]; p.knee = [0, 1, 0.8]; };
-  const Y = L + T, near = (i: 0 | 1, x: number, y: number, z: number) => { p.hands[i] = [x, y, z]; };
-  switch (anim) {
-    case 'walk': { const a = walk * Math.PI * 2, q = s(a) * 0.24; p.feet = [[-0.08, 0.05 + Math.max(0, c(a)) * 0.1, q], [0.08, 0.05 + Math.max(0, -c(a)) * 0.1, -q]]; if (carry === 'none') p.hands = [[-0.25, L + 0.04, -q * 0.9], [0.25, L + 0.04, q * 0.9]]; else p.hands = [[-0.13, L + 0.2, 0.27], [0.13, L + 0.2, 0.27]]; lift(Math.abs(s(a)) * -0.03); break; }
-    case 'sit': case 'shoes': case 'recover': case 'present': sit(seat || 0.45); if (anim === 'shoes') { p.neck = [0, (seat || 0.45) + 0.5, 0.2]; p.head = [0, (seat || 0.45) + 0.68, 0.3]; near(0, -0.08, 0.25 + 0.04 * s(t * 9), 0.36); near(1, 0.12, 0.25 - 0.04 * s(t * 9), 0.36); } else if (anim === 'sit' && s(step * 0.7 + v) > 0.4) near(1, 0.22, (seat || 0.45) + 0.42 + 0.06 * s(t * 5), 0.24); break;
-    case 'eat': case 'drink': if (seat > 0) sit(seat); near(1, 0.08, (seat > 0 ? p.head[1] - 0.12 : Y + 0.08) - (s(t * 2.4) > 0 ? 0 : 0.24), 0.22); p.prop = 'cup'; break;
-    case 'deskStaff': case 'desk': if (seat > 0) sit(seat); near(0, -0.12, p.hip[1] + 0.3 + 0.03 * s(t * 17), 0.34); near(1, 0.12, p.hip[1] + 0.3 + 0.03 * c(t * 15), 0.34); break;
-    case 'toilet': sit(0.42, 0.34); break;
-    case 'matsit': case 'yoga': sit(0.02, 0.62); p.hip[1] = 0.13; p.neck[1] = 0.13 + T; p.head[1] = p.neck[1] + 0.2; p.feet = [[-0.14, 0.06, 0.55], [0.14, 0.06, 0.55]]; if (anim === 'yoga') { near(0, -0.3, p.neck[1] + 0.45 * Math.max(0, s(t)), 0.1); near(1, 0.3, p.neck[1] + 0.45 * Math.max(0, s(t)), 0.1); } else { near(0, -0.24, 0.1, -0.12); near(1, 0.24, 0.1, -0.12); } break;
-    case 'phone': case 'selfie': near(1, 0.12, Y - 0.04 + (anim === 'selfie' ? 0.22 : 0), 0.28); if (anim === 'phone') p.head[2] += 0.05; p.prop = 'phone'; break;
-    case 'talk': case 'instruct': case 'sign': near(1, 0.24, Y - 0.12 + 0.12 * s(t * 5 + v), 0.24); if (s(t * 1.3 + v) > 0.2) near(0, -0.24, Y - 0.16 + 0.1 * s(t * 6), 0.22); if (anim === 'instruct') near(1, 0.2, Y + 0.24, 0.3); break;
-    case 'cheer': case 'wave': case 'chant': case 'podium': near(1, 0.24, Y + 0.34 + 0.08 * s(t * 12), 0.06); if (anim !== 'wave') near(0, -0.24, Y + 0.34 + 0.08 * c(t * 12), 0.06); if (anim === 'cheer') lift(Math.max(0, s(t * 10)) * 0.07); if (anim === 'chant') p.prop = 'placard'; break;
-    case 'highfive': near(1, 0.12, Y + 0.3, 0.3); break;
-    case 'belay': near(0, -0.07, Y - 0.02 + 0.12 * s(t * 4), 0.26); near(1, 0.12, L + 0.14 - 0.1 * s(t * 4), 0.2); p.head[2] -= 0.07; break;
-    case 'clean': near(0, -0.05, L + 0.34, 0.24 + 0.1 * s(t * 4)); near(1, 0.12, L + 0.1, 0.2 + 0.16 * s(t * 4)); p.neck[2] = 0.08; p.head[2] = 0.13; p.prop = 'mop'; break;
-    case 'setting': case 'inspect': near(1, 0.12, Y + 0.12 + 0.05 * s(t * 14), 0.36); near(0, -0.12, Y - 0.05, 0.3); p.prop = anim === 'setting' ? 'drill' : undefined; break;
-    case 'barista': case 'pizza': case 'wash': case 'fill': case 'restock': case 'browse': case 'take': case 'foosball': case 'arcade': case 'mirror': near(0, -0.14, L + 0.3 + 0.07 * s(t * 5), 0.32); near(1, 0.14, L + 0.3 + 0.07 * c(t * 4.3), 0.32); break;
-    case 'stretch': case 'mime': case 'routine': near(0, -0.3 + 0.1 * s(t * 1.6), Y + 0.25 * s(t * 1.6), 0.1); near(1, 0.3, Y + 0.25 * c(t * 1.6), 0.1); p.neck[0] = 0.06 * s(t * 1.6); p.head[0] = 0.09 * s(t * 1.6); break;
-    case 'strength': case 'ring': { const q = 0.5 + 0.5 * s(t * 2.6); near(0, -0.27, Y - 0.2 + 0.52 * q, 0.1); near(1, 0.27, Y - 0.2 + 0.52 * q, 0.1); p.prop = 'weights'; break; }
-    case 'hang': case 'pullup': case 'dangle': { const q = anim === 'pullup' ? 0.5 + 0.5 * s(t * 1.8) : 0, y = 2.26 - (Y + 0.4) + q * 0.36; lift(y); near(0, -0.2, 2.32, 0.06); near(1, 0.2, 2.32, 0.06); p.feet = [[-0.07, y + 0.08, -0.05 + 0.05 * s(t * 2)], [0.07, y + 0.08, -0.12]]; p.knee = [0, 0, 1]; break; }
-    case 'tread': case 'ladder': { const q = s(t * 3) * 0.2; lift(0.3); near(0, -0.18, Y + 0.45 + q, 0.26); near(1, 0.18, Y + 0.45 - q, 0.26); p.feet = [[-0.13, 0.42 - q, 0.24], [0.13, 0.42 + q, 0.24]]; p.knee = [0, 0.4, 0.6]; p.elbow = [0, -1, 0]; break; }
-    case 'slack': near(0, -0.48, Y + 0.12 * s(t * 3), 0); near(1, 0.48, Y - 0.12 * s(t * 3), 0); p.feet = [[0, 0.06, 0.16], [0, 0.06, -0.14]]; p.neck[0] = 0.05 * s(t * 3); break;
-    case 'slide': sit(0, 0.5); near(0, -0.25, Y * 0.8, 0.1); near(1, 0.25, Y * 0.8, 0.1); break;
-    case 'plunge': lift(-0.62); p.hands = [[-0.36, 0.72, 0.05], [0.36, 0.72, 0.05]]; p.feet = [[-0.1, 0.06, 0.1], [0.1, 0.06, 0.1]]; break;
-    case 'sing': near(1, 0.05, Y + 0.08, 0.18); near(0, -0.34, Y + 0.12 + 0.2 * s(t * 2.2), 0.12); p.prop = 'mic'; break;
-    case 'guitar': near(0, -0.34, L + 0.3, 0.17); near(1, 0.1, L + 0.12 + 0.06 * s(t * 16), 0.2); p.prop = 'guitar'; break;
-    case 'drums': sit(0.5, 0.35); near(0, -0.22, 0.85 + 0.14 * s(t * 15), 0.4); near(1, 0.22, 0.85 + 0.14 * c(t * 15), 0.4); break;
-    case 'dance': case 'bigsuit': near(0, -0.3, Y - 0.05 + 0.25 * s(t * 7), 0.12); near(1, 0.3, Y - 0.05 - 0.25 * s(t * 7), 0.12); lift(-0.03 + 0.03 * s(t * 14)); p.hip[0] = 0.05 * s(t * 7); break;
-    case 'bow': p.neck = [0, L + 0.18, 0.22]; p.head = [0, L + 0.16, 0.42]; near(0, -0.2, L - 0.1, 0.26); near(1, 0.2, L - 0.1, 0.26); break;
-    case 'film': case 'boom': near(0, -0.12, Y + 0.05, 0.24); near(1, 0.16, Y + 0.05, 0.2); p.prop = anim === 'film' ? 'camera' : 'boom'; break;
-    default: if (anim === 'spectate' && seat > 0) sit(seat); if (carry !== 'none') { near(0, -0.13, L + 0.2, 0.27); near(1, 0.13, L + 0.2, 0.27); } else if (s(step * 0.6 + v * 2) > 0.7) near(1, 0.13, Y - 0.1, 0.2);
-  }
-  if (!p.prop && carry !== 'none') p.prop = carry;
-  p.shut = (t * 0.31 + v) % 1 < 0.035;
-  return p;
-}
 
-const W = 84, H = 116, AX = 42, AY = 86;
+const W = 112, H = 128, AX = 56, AY = 92, LIFT = 0.85;
 const zb = new Float32Array(W * H), cb = new Uint32Array(W * H);
-/** view directions: right, up and towards you, each as (a, b, height) */
 const R2 = Math.SQRT1_2, C30 = Math.sqrt(3) / 2;
 const LX = -0.42, LYY = 0.72, LZ = 0.55;
-const tone = (col: RGB, nx: number, ny: number, nz: number) => { const q = nx * LX + ny * LYY + nz * LZ, k = q > 0.62 ? 1.14 : q > 0.12 ? 0.95 : 0.7; return ink((col[0] * k) | 0, (col[1] * k) | 0, (col[2] * k) | 0); };
+const tone = (col: ArrayLike<number>, nx: number, ny: number, nz: number) => { const q = nx * LX + ny * LYY + nz * LZ, k = q > 0.62 ? 1.14 : q > 0.12 ? 0.95 : 0.7; return ink((col[0] * k) | 0, (col[1] * k) | 0, (col[2] * k) | 0); };
+const num = (n: number): RGB => [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+const CLOUD = HELD as unknown as Record<string, { pal: RGB[]; at: number[] }>, STEP = 0.021;
+/** little things are drawn bigger than life, or nobody would know what they were */
+const BIG: Record<string, number> = { phone: 1.45, cup: 1.4, mic: 1.4, brush: 1.4, stick: 1.2, slice: 1.4, pouch: 1.2, shoes: 1.2, bottle: 1.3, helmet: 1.2, drill: 1.3, clipboard: 1.15, trophy: 1.3 };
+/** drawn by hand below, because they have to fit a rounder body than the 3D one */
+export const FITTED = /^(harness|leg|chalk|racked|knot|biner|device|badge|towel|crampon|placardT|strap|hung)/;
+export const drawn = (src: string) => FITTED.test(src) || !!CLOUD[src];
+const INKS: RGB[] = [[29, 63, 44], [194, 64, 31], [24, 58, 92], [31, 122, 77], [122, 35, 80], [34, 34, 34]];
+const lin = (c: number) => Math.round(255 * Math.pow(Math.max(0, c), 1 / 2.2));
 
-/** Draw somebody. `turn` is which way round the gym is, `yaw` which way they face. `world` poses are already in room directions. */
-export function drawPerson(kit: Kit, pose: Pose, yaw: number, turn: number, world = false, look = yaw): Spr {
-  zb.fill(-1e9); cb.fill(0);
-  const cy = world ? 1 : c(yaw), sy = world ? 0 : s(yaw);
-  // metres → [pixels right, pixels up, metres nearer]
-  const cam = (p: P3, o: P3 = [0, 0, 0]): P3 => { const x = p[0] * cy + p[2] * sy, z = -p[0] * sy + p[2] * cy, a = turnA(turn, x, z), b = turnB(turn, x, z), g = (a + b) * R2; o[0] = (a - b) * R2 * PPM; o[1] = (p[1] * C30 - g * 0.5) * PPM; o[2] = g * C30 + p[1] * 0.5; return o; };
-  const limb = (p: P3, q: P3, r0: number, r1: number, col: RGB, push = 0) => {
-    const A = cam(p), B = cam(q), a = r0 * PPM, b = r1 * PPM, m = Math.max(a, b), dx = B[0] - A[0], dy = B[1] - A[1], l2 = dx * dx + dy * dy || 1e-6;
-    const x0 = Math.max(0, Math.floor(AX + Math.min(A[0], B[0]) - m)), x1 = Math.min(W - 1, Math.ceil(AX + Math.max(A[0], B[0]) + m)), y0 = Math.max(0, Math.floor(AY - Math.max(A[1], B[1]) - m)), y1 = Math.min(H - 1, Math.ceil(AY - Math.min(A[1], B[1]) + m));
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const px = x + 0.5 - AX, py = AY - y - 0.5, t = Math.max(0, Math.min(1, ((px - A[0]) * dx + (py - A[1]) * dy) / l2)), r = a + (b - a) * t, ex = px - A[0] - dx * t, ey = py - A[1] - dy * t, d = r * r - ex * ex - ey * ey; if (d < 0) continue;
-      const n = Math.sqrt(d), z = A[2] + (B[2] - A[2]) * t + n / PPM + push, i = y * W + x; if (z <= zb[i]) continue; zb[i] = z; cb[i] = tone(col, ex / r, ey / r, n / r);
+const TALK = new Set(['present', 'instruct', 'sing', 'cheer', 'chant', 'podium', 'highfive']);
+const at = new V3(), rq = new Q(), v0 = new V3(), v1 = new V3();
+/** One person: the shared skeleton, and a picture drawn round it whenever it moves. */
+export class Puppet extends Mover {
+  private dye: Kit; private climbs = false; private t = 0;
+  spr: Spr | null = null; on = true; root = { isEnabled: () => this.on };
+  /** the point in the room the picture is pinned to, now and at the step before */
+  readonly pin = new V3(); readonly was = new V3(); fresh = true;
+  /** -1 fed up, 1 delighted: only the scrapbook asks */
+  mood = 0;
+  constructor(ap: Appearance, id: number) {
+    const b = ap.body, s = b.height / 1.75;
+    super(ap, id, computeJoints({ ...b, headScale: 1.2 * s ** 0.45, shoulder: b.shoulder * 1.03, hip: b.hip * 0.98, legRatio: 0.965 * b.legRatio }));
+    this.dye = kitOf(ap, false); this.ability = 0.6;
+  }
+  /** move on, remembering where they were so the picture can glide between */
+  tick(dt: number, a: Agent, world: Parameters<Mover['update']>[2], drop = 0) {
+    this.was.copy(this.pin); if ((a.shoes === 'climb') !== this.climbs) { this.climbs = !this.climbs; this.dye = kitOf(this.ap, this.climbs); }
+    this.t += dt; this.update(dt, a, world); this.at.y -= drop; const r = this.rig.pelvisPos; this.toWorld(v0.set(r.x, r.y - LIFT, r.z), this.pin); if (this.fresh || this.was.distTo(this.pin) > 1.2) { this.was.copy(this.pin); this.fresh = false; }
+  }
+  away() { super.away(); this.fresh = true; }
+  /** Draw them as they are now. `turn` is which way round the gym is. */
+  paint(turn: number, a?: Pick<Agent, 'anim' | 'animVar'>): Spr {
+    zb.fill(-1e9); cb.fill(0);
+    const { rig, dye: kit } = this, { ap } = kit, yaw = this.at.yaw, cy = Math.cos(yaw), sy = Math.sin(yaw), pp = rig.pelvisPos, ox = pp.x, oy = pp.y - LIFT, oz = pp.z, S = rig.layout.scaleY, w = kit.wide;
+    // metres from their feet → [pixels right, pixels up, metres nearer]
+    const cam = (x0: number, y0: number, z0: number): P3 => { const px = x0 - ox, pz = z0 - oz, x = px * cy + pz * sy, z = -px * sy + pz * cy, a = turnA(turn, x, z), b = turnB(turn, x, z), g = (a + b) * R2, y = y0 - oy; return [(a - b) * R2 * PPM, (y * C30 - g * 0.5) * PPM, g * C30 + y * 0.5]; };
+    const J = (b: number): P3 => { const p = rig.wp[b]; return [p.x, p.y, p.z]; };
+    /** a point fixed to a bone */
+    const on = (b: number, x: number, y: number, z: number): P3 => { v1.set(x, y, z).applyQ(rig.wr[b]).add(rig.wp[b]); return [v1.x, v1.y, v1.z]; };
+    const mix = (p: P3, q: P3, t: number): P3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+    const discs = kit.discs;
+    const limb = (p: P3, q: P3, r0: number, r1: number, col: RGB, push = 0, sparkle = false, soft = 1) => {
+      const A = cam(...p), C = cam(...q), a = r0 * PPM, b = r1 * PPM, m = Math.max(a, b), dx = C[0] - A[0], dy = C[1] - A[1], l2 = dx * dx + dy * dy || 1e-6;
+      const x0 = Math.max(0, Math.floor(AX + Math.min(A[0], C[0]) - m)), x1 = Math.min(W - 1, Math.ceil(AX + Math.max(A[0], C[0]) + m)), y0 = Math.max(0, Math.floor(AY - Math.max(A[1], C[1]) - m)), y1 = Math.min(H - 1, Math.ceil(AY - Math.min(A[1], C[1]) + m));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const px = x + 0.5 - AX, py = AY - y - 0.5, t = Math.max(0, Math.min(1, ((px - A[0]) * dx + (py - A[1]) * dy) / l2)), r = a + (b - a) * t, ex = px - A[0] - dx * t, ey = py - A[1] - dy * t, d = r * r - ex * ex - ey * ey; if (d < 0) continue;
+        const n = Math.sqrt(d), z = A[2] + (C[2] - A[2]) * t + n / PPM + push, i = y * W + x; if (z <= zb[i]) continue; zb[i] = z; cb[i] = tone(sparkle && discs ? discs[(x * 7 + y * 5) % discs.length] : col, ex / r, soft < 1 ? 0.3 + (ey / r) * soft : ey / r, n / r);
+      }
+    };
+    /** something that goes all the way round a limb or a waist */
+    const band = (b: number, y: number, rx: number, rz: number, r: number, col: RGB, n = 10, z0 = 0, x0 = 0) => { let p = on(b, x0 + rx, y, z0); for (let i = 1; i <= n; i++) { const a = (i / n) * Math.PI * 2, q = on(b, x0 + Math.cos(a) * rx, y, z0 + Math.sin(a) * rz); limb(p, q, r, r, col); p = q; } };
+
+    // ---------- legs and arms, joint to joint
+    const fat = 0.071 * (0.9 + 0.1 * w), ar = 0.049 * kit.k, bare = kit.shin !== kit.legs;
+    for (const i of [0, 1] as const) {
+      const T = i ? B.thighR : B.thighL, hip = J(T), knee = J(T + 1), ank = J(T + 2), A = i ? B.armR : B.armL, sh = J(A), el = J(A + 1), wr = J(A + 2), palm = on(A + 2, 0, -0.07 * S, 0);
+      limb(hip, knee, fat * 1.16, fat, kit.legs); limb(knee, ank, bare ? fat * 0.8 : fat, bare ? fat * 0.7 : fat * 0.88, bare ? kit.shin : kit.legs);
+      limb(on(T + 2, 0, -0.04 * S, -0.035), on(T + 2, 0, -0.05 * S, 0.105 * S), 0.057, 0.05, kit.shoe, 0.01);
+      if (this.wearing(i ? 'crampR' : 'crampL')) limb(on(T + 2, 0, -0.095 * S, -0.05), on(T + 2, 0, -0.095 * S, 0.15), 0.022, 0.022, [190, 204, 216], 0.02);
+      const short = !ap.swim && (ap.top === 'tee' || ap.top === 'staff'); limb(sh, el, ar * 1.22, ar, kit.sleeve, 0, true); if (short) limb(mix(sh, el, 0.72), el, ar * 0.98, ar * 0.96, kit.skin, 0.004);
+      limb(el, wr, ar * 0.95, ar * 0.8, kit.k > 1 ? kit.sleeve : kit.skin, 0, true); limb(wr, palm, 0.044, 0.05, kit.skin, 0.01);
     }
-  };
-  const mid = (a: P3, b: P3, l1: number, l2: number, bend: P3): P3 => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], d = Math.max(0.02, Math.hypot(dx, dy, dz)), e = Math.min(d, (l1 + l2) * 0.999), x = (l1 * l1 - l2 * l2 + e * e) / (2 * e), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)), u = [dx / d, dy / d, dz / d], k = bend[0] * u[0] + bend[1] * u[1] + bend[2] * u[2], v = [bend[0] - u[0] * k, bend[1] - u[1] * k, bend[2] - u[2] * k], m = Math.hypot(v[0], v[1], v[2]) || 1; return [a[0] + u[0] * x + (v[0] / m) * y, a[1] + u[1] * x + (v[1] / m) * y, a[2] + u[2] * x + (v[2] / m) * y]; };
-  // directions of the body itself, for poses that arrive in room directions
-  const f: P3 = world ? [s(look), 0, c(look)] : [0, 0, 1], rt: P3 = world ? [c(look), 0, -s(look)] : [1, 0, 0];
-  const off = (p: P3, r: number, u: number, o: number): P3 => [p[0] + rt[0] * r + f[0] * o, p[1] + u, p[2] + rt[2] * r + f[2] * o];
-  const { h, ap } = kit, w = kit.wide, leg = world ? h * 0.225 : (h * 0.44 - 0.09) / 2, arm = h * 0.165, sh = 0.155 * w;
-  const hipL = off(pose.hip, -0.075, 0, 0), hipR = off(pose.hip, 0.075, 0, 0), shL = off(pose.neck, -sh, -0.05, 0), shR = off(pose.neck, sh, -0.05, 0);
-  for (const i of [0, 1] as const) {
-    const a = i ? hipR : hipL, foot = pose.feet[i], ank: P3 = [foot[0], foot[1] + 0.05, foot[2]], k = mid(a, ank, leg, leg, world ? [f[0] * 0.3 + rt[0] * (i ? 1 : -1), 0.25, f[2] * 0.3 + rt[2] * (i ? 1 : -1)] : pose.knee);
-    const fat = 0.073 * (0.9 + 0.1 * w); limb(a, k, fat * 1.12, fat, kit.legs); if (kit.shin === kit.legs) limb(k, ank, fat, fat * 0.92, kit.legs); else limb(k, ank, fat * 0.8, fat * 0.7, kit.shin);
-    limb(off(foot, 0, 0.005, -0.03), off(foot, 0, 0, 0.09), 0.058, 0.052, kit.shoe, 0.01);
-    const S = i ? shR : shL, hd = pose.hands[i], e = mid(S, hd, arm, arm, world ? [rt[0] * (i ? 1 : -1) * 0.6 - f[0] * 0.5, -1, rt[2] * (i ? 1 : -1) * 0.6 - f[2] * 0.5] : [i ? 0.5 : -0.5, pose.elbow[1], pose.elbow[2]]);
-    const ar = 0.05 * kit.k; limb(S, e, ar * 1.2, ar, kit.sleeve); limb(e, hd, ar * 0.92, ar * 0.8, kit.k > 1 ? kit.sleeve : kit.skin); limb(hd, hd, 0.052, 0.052, kit.skin, 0.01);
+    // ---------- the body: slices from the hips to the shoulders, each turned with its own bone
+    const g = 0.9 + 0.1 * w, sho = J(B.armL), shr = J(B.armR), slice = (b: number, y: number, half: number, r: number, col: RGB, z = 0) => limb(on(b, -half, y, z), on(b, half, y, z), r, r, col, 0, col === kit.top, 0.12);
+    slice(B.pelvis, 0, 0.082 * w, 0.1 * g, kit.legs); slice(B.pelvis, 0.07 * S, 0.078 * w, 0.1 * g * kit.k, kit.top); slice(B.spine, 0.03 * S, 0.08 * w, 0.102 * g * kit.k, kit.top); slice(B.chest, 0, 0.09 * w, 0.108 * g * kit.k, kit.top); slice(B.chest, 0.1 * S, 0.1 * w, 0.106 * g * kit.k, kit.top);
+    limb(mix(sho, shr, 0.14), mix(sho, shr, 0.86), 0.082 * g * kit.k, 0.082 * g * kit.k, kit.top, 0, true, 0.5);
+    if (ap.dress) { const k = mix(J(B.shinL), J(B.shinR), 0.5), p = mix(J(B.pelvis), k, 0.62); limb(J(B.pelvis), p, 0.15 * g, 0.2 * g, kit.top, 0.01); limb(on(B.chest, -0.1, -0.1, 0), on(B.chest, 0.1, -0.1, 0), 0.03, 0.03, c255(ap.topAccent), 0.09); }
+    if (ap.coat === 'puffer') for (const [b, y] of [[B.pelvis, 0.05], [B.spine, 0.03], [B.chest, 0.02], [B.chest, 0.12]] as const) band(b, y * S, 0.19 * w, 0.125 * g, 0.012, kit.top.map((v) => v * 0.72) as RGB, 12);
+    else if (ap.coat) limb(on(B.pelvis, 0, 0.05, 0.1 * g), on(B.chest, 0, 0.14, 0.1 * g), 0.02, 0.02, c255(ap.topAccent), 0.03);
+    if (ap.top === 'hoodie') limb(on(B.neck, -0.05, -0.01, -0.1), on(B.neck, 0.05, -0.01, -0.1), 0.075, 0.075, kit.top); if (ap.top === 'staff' || ap.collar) limb(on(B.neck, -0.05, -0.025, 0.03), on(B.neck, 0.05, -0.025, 0.03), 0.045, 0.045, ap.collar ? c255(ap.collar) : [255, 255, 255], 0.005);
+
+    // ---------- what they're wearing for climbing
+    const har = this.worn('harness');
+    if (har) { const [m, acc] = KIT[this.kit].map(num), p = har.pos; band(B.pelvis, p.y + 0.055 * S, 0.178 * w, 0.118 * g, 0.026, vivid(m, 1.5), 12, p.z); band(B.pelvis, p.y + 0.09 * S, 0.172 * w, 0.112 * g, 0.012, vivid(acc, 1.5), 12, p.z); for (const [k, b] of [['strap-1', B.thighL], ['strap1', B.thighR]] as const) { const l = this.worn(k); if (l) band(b, l.pos.y, 0.088, 0.088, 0.018, vivid(m, 1.5), 8); } }
+    const bag = [...this.gear.values()].find((p) => p.key === 'chalk' && p.on); if (bag) { const [m, acc] = BAGS[+bag.src.slice(5)] ?? BAGS[0]; limb(on(B.pelvis, 0, -0.06, -0.17 * g), on(B.pelvis, 0, 0.02, -0.17 * g), 0.05, 0.056, vivid(num(m), 1.5)); limb(on(B.pelvis, -0.03, 0.055, -0.17 * g), on(B.pelvis, 0.03, 0.055, -0.17 * g), 0.03, 0.03, [255, 255, 255]); if (!har) band(B.pelvis, 0.06 * S, 0.175 * w, 0.115 * g, 0.012, num(acc), 12); }
+    if (this.worn('biner') || this.worn('device')) limb(on(B.pelvis, 0, -0.02, 0.16), on(B.pelvis, 0, -0.07, 0.17), 0.026, 0.026, this.worn('device') ? [70, 150, 235] : [225, 230, 240], 0.05);
+    const knot = this.worn('knot'); if (knot) { this.gearAt(knot, at, rq); limb([at.x, at.y - 0.02, at.z], [at.x, at.y + 0.04, at.z], 0.032, 0.026, knot.src === 'knot' ? [255, 122, 60] : [66, 170, 236], 0.05); }
+    if (this.worn('towel')) { const c = [[250, 244, 230], [40, 160, 160], [226, 120, 60]][this.id % 3] as RGB; band(B.neck, -0.02, 0.12, 0.1, 0.038, c, 8); for (const x of [-0.1, 0.1]) limb(on(B.neck, x, -0.03, 0.07), on(B.chest, x, 0, 0.13), 0.038, 0.034, c); }
+    if (this.worn('badge')) { const p = on(B.chest, 0.07, 0.07 * S, 0.13 * g), q = cam(...p), i = Math.floor(AY - q[1]) * W + Math.floor(AX + q[0]); if (i > 0 && i < W * H && zb[i] < q[2] + 0.07) cb[i] = 0xffffffff; }
+
+    // ---------- the head, a good deal bigger than life
+    const hr = 0.186 * (kit.h < 1.45 ? 0.96 : 1), L = rig.layout, hc = V3.sub(L.headCenter, L.joints[B.head], new V3()), hd = on(B.head, hc.x, hc.y + 0.035, hc.z), C = cam(...hd), R = hr * PPM;
+    const ax = (x: number, y: number, z: number): P3 => { const q = cam(...on(B.head, hc.x + x, hc.y + 0.035 + y, hc.z + z)); return [(q[0] - C[0]) / PPM, (q[1] - C[1]) / PPM, q[2] - C[2]]; }, hat = (x: number, y: number, z: number): P3 => on(B.head, hc.x + x, hc.y + 0.035 + y, hc.z + z);
+    const F = ax(0, 0, 1), U = ax(0, 1, 0), Sd = ax(1, 0, 0), st = ap.hairStyle, bald = st === 'bald', short = st === 'buzz' || st === 'crop', long = st === 'long' || st === 'waves' || st === 'bob', curly = st === 'curly';
+    limb(J(B.neck), hd, 0.066, 0.066, ap.rollneck ? kit.top : kit.skin);
+    const HR = R * (curly ? 1.16 : bald || short ? 1 : 1.06);
+    for (let y = Math.floor(AY - C[1] - HR); y <= Math.ceil(AY - C[1] + HR); y++) for (let x = Math.floor(AX + C[0] - HR); x <= Math.ceil(AX + C[0] + HR); x++) {
+      if (x < 0 || y < 0 || x >= W || y >= H) continue; const px = x + 0.5 - AX - C[0], py = AY - y - 0.5 - C[1], d2 = px * px + py * py; let d = HR * HR - d2; if (d < 0) continue;
+      let n = Math.sqrt(d) / HR, nx = px / HR, ny = py / HR; const up = nx * U[0] + ny * U[1] + n * U[2], fw = nx * F[0] + ny * F[1] + n * F[2], sd = Math.abs(nx * Sd[0] + ny * Sd[1] + n * Sd[2]);
+      const line = st === 'fringe' || st === 'bob' ? 0.3 : st === 'swept' || st === 'quiff' ? 0.5 : 0.42;
+      const isHat = kit.hat && (ap.headwear === 'headband' ? up > 0.28 && up < 0.56 : up > 0.24), isHair = !bald && (up > line + (fw > 0.5 ? 0.06 : 0) || fw < (long ? 0.22 : 0.02) && up > (long ? -0.95 : short ? -0.2 : -0.45) || curly && sd > 0.75 && up > -0.3);
+      let col = isHat ? kit.hat! : isHair ? kit.hair : kit.skin;
+      if (!isHat && !isHair) { d = R * R - d2; if (d < 0) continue; n = Math.sqrt(d) / R; nx = px / R; ny = py / R; if (ap.facialHair !== 'none' && fw > 0.1 && (ap.facialHair === 'moustache' ? up < -0.22 && up > -0.42 && sd < 0.42 : up < -0.3)) col = ap.facialHair === 'stubble' ? kit.skin.map((v, i) => (v * 3 + kit.hair[i]) / 4) as RGB : kit.hair; }
+      const z = C[2] + (n * (isHair || isHat ? HR : R)) / PPM, i = y * W + x; if (z <= zb[i]) continue; zb[i] = z; cb[i] = curly && isHair && (x * 3 + y * 5) % 7 < 2 ? tone(col.map((v) => v * 0.8), nx, ny, n) : tone(col, nx, ny, n);
+    }
+    if (kit.hat && ap.headwear === 'cap') limb(hat(-0.07, 0.07, 0.17), hat(0.07, 0.07, 0.17), 0.045, 0.045, kit.hat); if (kit.hat && ap.bobble) limb(hat(0, 0.24, 0), hat(0, 0.24, 0), 0.06, 0.06, c255(ap.bobble));
+    if (!this.worn('helmet')) { if (st === 'bun') limb(hat(0, 0.18, -0.09), hat(0, 0.18, -0.09), 0.085, 0.085, kit.hair); }
+    if (st === 'ponytail' || st === 'braid') limb(hat(0, 0.09, -0.17), hat(0, -0.17, -0.25), 0.06, st === 'braid' ? 0.04 : 0.028, kit.hair); else if (st === 'long' || st === 'waves') { limb(hat(-0.08, -0.05, -0.1), hat(0.08, -0.05, -0.1), 0.11, 0.11, kit.hair); limb(hat(-0.07, -0.22, -0.1), hat(0.07, -0.22, -0.1), 0.075, 0.075, kit.hair); }
+    // eyes and mouth, if we can see them
+    const dot = (r: number, u: number, col: number, hgt = 1, wid = 1) => { const k = Math.sqrt(1 - r * r - u * u), n: P3 = [Sd[0] * r + U[0] * u + F[0] * k, Sd[1] * r + U[1] * u + F[1] * k, Sd[2] * r + U[2] * u + F[2] * k]; if (n[2] < 0.22) return; const x = Math.floor(AX + C[0] + n[0] * R), y = Math.floor(AY - C[1] - n[1] * R); for (let j = 0; j < hgt; j++) for (let q = 0; q < wid; q++) { const i = (y + j) * W + x + q; if (i > 0 && i < W * H && zb[i] < C[2] + (n[2] * R) / PPM + 0.09) cb[i] = col; } };
+    const dark = ink(34, 26, 40), shut = !this.mood && (this.t * 0.31 + this.seed) % 1 < 0.035, open = this.mood > 0.5 || !!a && (TALK.has(a.anim) || a.anim === 'talk' && a.animVar >= 10) && Math.sin(this.t * 11 + this.seed) > -0.1;
+    if (ap.glasses) for (const q of [-0.4, 0.4]) dot(q, 0.12, dark, 2, 2); else for (const q of [-0.36, 0.36]) dot(q, 0.1, shut ? ink(kit.skin[0] * 0.6, kit.skin[1] * 0.55, kit.skin[2] * 0.55) : dark, shut ? 1 : 2);
+    dot(0, -0.42, open ? ink(140, 30, 44) : ink(kit.skin[0] * 0.72, kit.skin[1] * 0.42, kit.skin[2] * 0.42), open ? 2 : 1, 2);
+
+    // ---------- and what's in their hands
+    for (const p of this.gear.values()) {
+      if (!p.on) continue; const cl = CLOUD[p.src]; this.gearAt(p, at, rq);
+      if (p.src.startsWith('placardT')) { const c = INKS[+p.src.slice(8) % 6]; for (const s of [-1, 1]) for (let r = 0; r < 4; r++) for (let x = -0.24; x < 0.24; x += 0.024) if ((Math.floor(x * 60) + r * 3) % 5) { v0.set(x, 1.12 - r * 0.09, 0.012 + s * 0.03).applyQ(rq).add(at); const q = cam(v0.x, v0.y, v0.z); this.spot(q, c, 1); } continue; }
+      if (!cl) continue; const k = STEP * (BIG[p.src] ?? 1), [kx, ky, kz] = p.size, tint = p.color, A = cl.at;
+      for (let i = 0; i < A.length; i += 4) { v0.set(A[i] * k * kx, A[i + 1] * k * ky, A[i + 2] * k * kz).applyQ(rq).add(at); const c = cl.pal[A[i + 3]], q = cam(v0.x, v0.y, v0.z); this.spot(q, tint ? [(c[0] * lin(tint[0])) >> 8, (c[1] * lin(tint[1])) >> 8, (c[2] * lin(tint[2])) >> 8] : c, k > STEP * 1.1 ? 2 : 1); }
+    }
+    return (this.spr = outline());
   }
-  // the body: a stack of slices, wide at the shoulders
-  const B: [number, number, number, RGB][] = [[0.02, 0.085, 0.1, kit.legs], [0.22, 0.082, 0.1, kit.top], [0.5, 0.088, 0.105, kit.top], [0.8, 0.105, 0.105, kit.top]];
-  for (const [t, wd, r, col] of B) { const m: P3 = [pose.hip[0] + (pose.neck[0] - pose.hip[0]) * t, pose.hip[1] + (pose.neck[1] - pose.hip[1]) * t, pose.hip[2] + (pose.neck[2] - pose.hip[2]) * t]; limb(off(m, -wd * w, 0, 0), off(m, wd * w, 0, 0), r * (0.9 + 0.1 * w) * kit.k, r * (0.9 + 0.1 * w) * kit.k, col); }
-  if (kit.harness) { const m: P3 = [pose.hip[0], pose.hip[1] + 0.07, pose.hip[2]]; limb(off(m, -0.1 * w, 0, 0), off(m, 0.1 * w, 0, 0), 0.075, 0.075, [51, 51, 68], 0.045); }
-  if (kit.harness || kit.shoe && ap.chalkBag && world) limb(off(pose.hip, 0, 0.02, -0.15), off(pose.hip, 0, 0.06, -0.15), 0.055, 0.055, c255(ap.chalkBag));
-  // the head, a good deal bigger than life
-  const hr = 0.192 * (h < 1.45 ? 0.96 : 1), hd = pose.head, C = cam(hd), R = hr * PPM, fx: P3 = [0, 0, 0];
-  const o = cam([0, 0, 0]), ax = (v: P3): P3 => { cam(v, fx); const q: P3 = [(fx[0] - o[0]) / PPM, (fx[1] - o[1]) / PPM, fx[2] - o[2]]; return q; };
-  const F = ax(f), U = ax([0, 1, 0]), S = ax(rt), st = ap.hairStyle, bald = st === 'bald', short = st === 'buzz' || st === 'crop', long = st === 'long' || st === 'waves' || st === 'bob', curly = st === 'curly';
-  limb(pose.neck, hd, 0.07, 0.07, kit.skin);
-  const HR = R * (curly ? 1.16 : bald || short ? 1 : 1.06);
-  for (let y = Math.floor(AY - C[1] - HR); y <= Math.ceil(AY - C[1] + HR); y++) for (let x = Math.floor(AX + C[0] - HR); x <= Math.ceil(AX + C[0] + HR); x++) {
-    if (x < 0 || y < 0 || x >= W || y >= H) continue; const px = x + 0.5 - AX - C[0], py = AY - y - 0.5 - C[1], d2 = px * px + py * py; let d = HR * HR - d2; if (d < 0) continue;
-    let n = Math.sqrt(d) / HR, nx = px / HR, ny = py / HR, up = nx * U[0] + ny * U[1] + n * U[2], fw = nx * F[0] + ny * F[1] + n * F[2], sd = Math.abs(nx * S[0] + ny * S[1] + n * S[2]);
-    const line = st === 'fringe' || st === 'bob' ? 0.3 : st === 'swept' || st === 'quiff' ? 0.5 : 0.42;
-    const isHat = kit.hat && (ap.headwear === 'headband' ? up > 0.28 && up < 0.56 : up > 0.24), isHair = !bald && (up > line + (fw > 0.5 ? 0.06 : 0) || fw < (long ? 0.22 : 0.02) && up > (long ? -0.95 : short ? -0.2 : -0.45) || curly && sd > 0.75 && up > -0.3);
-    let col = isHat ? kit.hat! : isHair ? kit.hair : kit.skin;
-    if (!isHat && !isHair) { d = R * R - d2; if (d < 0) continue; n = Math.sqrt(d) / R; nx = px / R; ny = py / R; if (ap.facialHair !== 'none' && fw > 0.1 && (ap.facialHair === 'moustache' ? up < -0.22 && up > -0.42 && sd < 0.42 : up < -0.3)) col = ap.facialHair === 'stubble' ? kit.skin.map((v, i) => (v * 3 + kit.hair[i]) / 4) as RGB : kit.hair; }
-    const z = C[2] + (n * (isHair || isHat ? HR : R)) / PPM, i = y * W + x; if (z <= zb[i]) continue; zb[i] = z; cb[i] = curly && isHair && (x * 3 + y * 5) % 7 < 2 ? tone(col.map((v) => v * 0.8) as RGB, nx, ny, n) : tone(col, nx, ny, n);
-  }
-  if (kit.hat && ap.headwear === 'cap') limb(off(hd, -0.07, 0.07, 0.17), off(hd, 0.07, 0.07, 0.17), 0.045, 0.045, kit.hat);
-  if (st === 'ponytail' || st === 'braid') { limb(off(hd, 0, 0.1, -0.17), off(hd, 0, -0.17, -0.25), 0.06, st === 'braid' ? 0.04 : 0.028, kit.hair); } else if (st === 'bun') limb(off(hd, 0, 0.18, -0.09), off(hd, 0, 0.18, -0.09), 0.085, 0.085, kit.hair); else if (st === 'long' || st === 'waves') limb(off(hd, -0.08, -0.05, -0.1), off(hd, 0.08, -0.05, -0.1), 0.11, 0.11, kit.hair), limb(off(hd, -0.07, -0.22, -0.1), off(hd, 0.07, -0.22, -0.1), 0.075, 0.075, kit.hair);
-  // eyes and mouth, if we can see them
-  const dot = (r: number, u: number, col: number, hgt = 1, wid = 1) => { const n: P3 = [S[0] * r + U[0] * u + F[0] * Math.sqrt(1 - r * r - u * u), S[1] * r + U[1] * u + F[1] * Math.sqrt(1 - r * r - u * u), S[2] * r + U[2] * u + F[2] * Math.sqrt(1 - r * r - u * u)]; if (n[2] < 0.22) return; const x = Math.floor(AX + C[0] + n[0] * R), y = Math.floor(AY - C[1] - n[1] * R); for (let j = 0; j < hgt; j++) for (let k = 0; k < wid; k++) { const i = (y + j) * W + x + k; if (i > 0 && i < W * H && zb[i] < C[2] + (n[2] * R) / PPM + 0.09) cb[i] = col; } };
-  const dark = ink(34, 26, 40);
-  if (ap.glasses) for (const q of [-0.4, 0.4]) dot(q, 0.12, dark, 2, 2); else for (const q of [-0.36, 0.36]) dot(q, 0.1, pose.shut ? ink(kit.skin[0] * 0.6, kit.skin[1] * 0.55, kit.skin[2] * 0.55) : dark, pose.shut ? 1 : 2);
-  dot(0, -0.42, ink(kit.skin[0] * 0.72, kit.skin[1] * 0.42, kit.skin[2] * 0.42), 1, 2);
-  // what they're holding
-  const g = pose.hands, up = (p: P3, y: number, z = 0): P3 => off(p, 0, y, z);
-  switch (pose.prop) {
-    case 'cup': limb(up(g[1], 0.02, 0.03), up(g[1], 0.08, 0.03), 0.045, 0.05, [255, 255, 255]); break;
-    case 'phone': limb(up(g[1], 0.02, 0.02), up(g[1], 0.1, 0.02), 0.032, 0.032, [68, 85, 119]); break;
-    case 'mop': case 'brush': limb(up(g[0], 0.2), [g[1][0], 0.12, g[1][2] + 0.24], 0.022, 0.022, [204, 153, 85]); limb([g[1][0] - 0.1, 0.05, g[1][2] + 0.26], [g[1][0] + 0.12, 0.05, g[1][2] + 0.26], 0.06, 0.06, [238, 238, 255]); break;
-    case 'drill': limb(g[1], up(g[1], 0.02, 0.17), 0.05, 0.03, [255, 187, 0]); limb(g[1], up(g[1], -0.1), 0.03, 0.035, [51, 51, 51]); break;
-    case 'weights': for (const q of g) { limb(off(q, -0.09, 0, 0), off(q, 0.09, 0, 0), 0.02, 0.02, [170, 170, 187]); for (const e of [-0.1, 0.1]) limb(off(q, e, 0, 0), off(q, e, 0, 0), 0.055, 0.055, [68, 68, 85]); } break;
-    case 'placard': limb(g[1], up(g[1], 0.42), 0.018, 0.018, [187, 136, 85]); for (const y of [0.42, 0.55]) limb(off(g[1], -0.17, y, 0.02), off(g[1], 0.17, y, 0.02), 0.075, 0.075, [255, 238, 170]); break;
-    case 'mic': limb(g[1], up(g[1], 0.05, -0.02), 0.03, 0.04, [51, 51, 68]); break;
-    case 'guitar': limb(off(g[0], 0, 0.03, 0.03), off(g[1], 0, 0, 0.02), 0.025, 0.025, [119, 68, 34]); limb(off(g[1], -0.02, 0, 0.02), off(g[1], 0.12, -0.05, 0.02), 0.1, 0.12, [221, 85, 51]); break;
-    case 'camera': limb(off(g[1], -0.06, 0.08, -0.05), off(g[1], -0.06, 0.08, 0.16), 0.08, 0.06, [51, 51, 68]); break;
-    case 'boom': limb(g[1], off(g[1], -0.1, 0.5, 0.8), 0.02, 0.02, [102, 102, 119]); limb(off(g[1], -0.1, 0.48, 0.8), off(g[1], -0.1, 0.44, 0.9), 0.07, 0.07, [85, 85, 102]); break;
-    case 'plate': case 'pizza': limb(off(g[0], 0.02, 0.05, 0.04), off(g[1], -0.02, 0.05, 0.04), 0.07, 0.07, pose.prop === 'pizza' ? [238, 170, 68] : [255, 255, 255]); break;
-    case 'clipboard': limb(off(g[0], 0.04, 0.05, 0.03), off(g[1], -0.04, 0.05, 0.03), 0.075, 0.075, [255, 238, 204]); break;
-    case 'box': case 'bag': limb(off(g[0], 0.02, 0.04, 0.06), off(g[1], -0.02, 0.04, 0.06), 0.14, 0.14, pose.prop === 'box' ? [204, 153, 102] : [68, 136, 221]); break;
-    case 'shoes': limb(off(g[0], 0.02, 0, 0.05), off(g[1], -0.02, 0, 0.05), 0.06, 0.06, [238, 85, 51]); break;
-    case 'trophy': limb(up(g[1], 0.02), up(g[1], 0.2), 0.03, 0.09, [255, 204, 51]); break;
-    case 'rope': limb(g[0], g[0], 0.03, 0.03, [255, 238, 68]); break;
-  }
-  return outline();
+  private worn(key: string): Prop | null { const p = this.gear.get(key); return p?.on ? p : null; }
+  private wearing(key: string) { return !!this.worn(key); }
+  private spot(q: P3, c: ArrayLike<number>, n: number) { const x = Math.floor(AX + q[0]), y = Math.floor(AY - q[1]), z = q[2] + 0.03; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const o = Y * W + X; if (z <= zb[o]) continue; zb[o] = z; cb[o] = ink(c[0], c[1], c[2]); } }
 }
 /** Cut out what was drawn, with a dark line all round it. */
 function outline(): Spr {

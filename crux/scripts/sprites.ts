@@ -1,5 +1,6 @@
 // Draws the flat pictures the pixel look uses: every item from four sides, with how near each pixel is.
-// node scripts/sprites.mjs   →  src/retro/sprites.png, src/retro/sprites-depth.png, src/retro/sprites.json
+// node scripts/sprites.mjs   →  src/retro/sprites.png, src/retro/sprites-depth.png, src/retro/sprites.json,
+// and src/retro/held.json: everything people hold, as coloured points a pixel apart that turn with the hand.
 import { NullEngine, Scene, Mesh, StandardMaterial, type AbstractMesh } from '@babylonjs/core';
 import { deflateSync, crc32 } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
@@ -7,6 +8,16 @@ import { propMeshes } from '../src/world/props';
 import { sculpted } from '../src/world/models';
 import { OBJECTS } from '../src/content/objects';
 import { CarPark } from '../src/world/cars';
+import { gear, guitar } from '../src/character/gear';
+import { AXES, axeKey } from '../src/content/acts';
+import { loadStars } from '../src/character/starParts';
+import { fitting } from '../src/world/clutter';
+import { PB } from '../src/world/props';
+import { dyed } from '../src/world/models';
+
+// (some of these paint labels as they're made; there's nothing to paint on here)
+const blank: any = new Proxy({}, { get: (t: any, k) => (k in t ? t[k] : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (t: any, k, v) => ((t[k] = v), true) });
+(globalThis as any).OffscreenCanvas ??= class { constructor(public width: number, public height: number) {} getContext() { return blank; } };
 
 const HX = 24, HY = 12, VY = 29.4, SS = 4, KD = 0.612, KY = 0.5;
 const engine = new NullEngine(), scene = new Scene(engine);
@@ -89,6 +100,28 @@ try {
   cars.built.forEach((b: any, i: number) => { const ts = tris([b.body, b.glass, b.dark, b.rims, b.head, b.tail], hue[i]); for (let t = 0; t < 4; t++) pics.push({ key: 'car' + i, turn: t, p: draw(ts, 0, 0, t) }); });
 } catch (e) { console.log('no cars', e); }
 for (const [k, tint] of [['bagA', [0.95, 0.35, 0.25]], ['bagB', [0.25, 0.6, 0.95]], ['bagC', [0.98, 0.8, 0.25]]] as const) { const ts = tris([sculpted(scene, 'backpack', [...tint] as any)]); for (let t = 0; t < 4; t++) pics.push({ key: k, turn: t, p: draw(ts, 0, 0, t) }); }
+
+// what stands about against the walls, and the band's equipment
+for (const [k, r] of [['radiator', 0.3], ['extinguisher', 0.3], ['pots', 0.4], ['stools', 0.4]] as const) { const pb = new PB(scene); fitting(pb, k, r); const ts = tris([pb.build(k)]); for (let t = 0; t < 4; t++) pics.push({ key: 'kit_' + k, turn: t, p: draw(ts, 0, 0, t) }); }
+for (const [k, a, b] of [['drumkit', 0xd2483c, 0x2c2e33], ['amp', 0, 0x6d6a60], ['micstand', 0, 0]] as const) { const ts = tris([dyed(scene, k, a, b)]); for (let t = 0; t < 4; t++) pics.push({ key: k, turn: t, p: draw(ts, 0, 0, t) }); }
+
+// ---------- things in the hand
+await loadStars(['guitars']);
+const held: Record<string, { pal: number[][]; at: number[] }> = {}, step = 0.021;
+const cloud = (name: string, ts: ReturnType<typeof tris>) => {
+  const seen = new Map<string, number[]>();
+  for (const t of ts) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = t.p, l = Math.max(Math.hypot(bx - ax, by - ay, bz - az), Math.hypot(cx - ax, cy - ay, cz - az), Math.hypot(cx - bx, cy - by, cz - bz)), n = Math.max(1, Math.ceil(l / 0.008));
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { const u = i / n, v = j / n, w = 1 - u - v, x = ax * w + bx * u + cx * v, y = ay * w + by * u + cy * v, z = az * w + bz * u + cz * v, k = `${Math.round(x / step)},${Math.round(y / step)},${Math.round(z / step)}`, q = seen.get(k); if (q) { for (let e = 0; e < 3; e++) q[e] += t.c[e]; q[3]++; } else seen.set(k, [...t.c, 1]); }
+  }
+  const pal: number[][] = [], at: number[] = [];
+  for (const [k, q] of seen) { const c = poster(q[0] / q[3], q[1] / q[3], q[2] / q[3]).map((v) => Math.round(v / 24) * 24); let i = pal.findIndex((p) => p.every((v, e) => v === c[e])); if (i < 0) i = pal.push(c) - 1; at.push(...k.split(',').map(Number), i); }
+  held[name] = { pal, at };
+};
+const lib = gear(scene); for (const k of Object.keys(lib)) if (!/^(harness|leg|hung|chalk|racked|knot|biner|device|badge|placardT|crampon|towel|backpack)/.test(k) && !k.includes('far')) cloud(k, tris([lib[k]]));
+for (const a of AXES) { const m = guitar(scene, axeKey(a)); if (m) cloud(axeKey(a), tris([m])); }
+writeFileSync('src/retro/held.json', JSON.stringify(held));
+console.log(Object.entries(held).map(([k, v]) => `${k} ${v.at.length / 4}`).join(', '));
 
 const W = 1024, meta: Record<string, number[][]> = {}; let x = 0, y = 0, row = 0; const order = [...pics].sort((a, b) => b.p.h - a.p.h), at = new Map<Pic, [number, number]>();
 for (const { p } of order) { if (x + p.w > W) { x = 0; y += row; row = 0; } at.set(p, [x, y]); x += p.w; row = Math.max(row, p.h); }
