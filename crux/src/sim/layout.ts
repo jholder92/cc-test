@@ -122,6 +122,9 @@ export function canPlaceObject(st: GameState, type: string, x: number, z: number
   const occ = buildOccupancy(st, ignoreId);
   const c = rectFree(st, occ, r);
   if (!c.ok) return c;
+  // and room to get past just inside it
+  const e = st.lot.entrance, n = [[0, 1], [-1, 0], [0, -1], [1, 0]][e.side];
+  if (!def.walkable && entranceCells(st).some((q) => q.x + n[0] >= r.x0 && q.x + n[0] < r.x1 && q.z + n[1] >= r.z0 && q.z + n[1] < r.z1)) return { ok: false, reason: 'Keep the entrance clear' };
   const cut = roomWall(st, r); if (!cut.ok) return cut;
   if (def.zone) {
     let okZone = false;

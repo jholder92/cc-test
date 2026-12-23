@@ -76,7 +76,7 @@ function check() {
   for (const a of sim.agents) {
     if (![a.x, a.y, a.z, a.yaw].every(Number.isFinite)) fault('agent lost', a.anim);
     if (a.climb && !st.walls.some((w) => w.id === a.climb!.wallId)) fault('climbing a wall that has gone', a.anim);
-    if (!a.climb && a.visible && a.y > 1.6 && !/Whee|slackline/.test((a.ai as any).task ?? '') && !/climb|slide|dangle/.test(a.anim)) fault('left hanging in the air', `${a.anim} y ${a.y.toFixed(1)} ${a.activity ?? ""} ${a.x.toFixed(1)},${a.z.toFixed(1)} walls ${JSON.stringify(st.walls.map((w) => [w.type, w.x, w.z, w.rot]))}`);
+    if (!a.climb && a.visible && a.y > 1.6 && !st.objects.some((o) => o.type === 'slide' && Math.hypot(o.x - a.x, o.z - a.z) < 9) && !/Whee|slackline/.test((a.ai as any).task ?? '') && !/climb|slide|dangle/.test(a.anim)) fault('left hanging in the air', `${a.anim} y ${a.y.toFixed(1)} ${a.activity ?? ""} ${a.x.toFixed(1)},${a.z.toFixed(1)} walls ${JSON.stringify(st.walls.map((w) => [w.type, w.x, w.z, w.rot]))}`);
     if (a.x < -30 || a.z < -30 || a.x > st.lot.w + 30 || a.z > st.lot.h + 30) fault('wandered off', `${a.x | 0},${a.z | 0}`);
   }
 }

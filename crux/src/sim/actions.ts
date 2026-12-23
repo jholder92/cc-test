@@ -166,22 +166,28 @@ function atDoor(st: GameState, x: number, z: number, dir: 0 | 1) {
   const has = (cx: number, cz: number) => cells.some((c) => c[0] === cx && c[1] === cz), other = dir === 0 ? has(x, z - 1) : has(x - 1, z);
   return has(x, z) && other;
 }
+const inTheWay = (st: GameState, p: { x: number; z: number; dir: 0 | 1 }) => [...st.walls.map((w) => wallWorldRect(w)), ...st.objects.map((o) => objWorldRect(o, OBJ_BY_ID[o.type]))].some((r) => cutsThrough(p, r));
 /** Toggle a partition on a 1 m edge: none → wall → door → window → none. */
 export function cyclePartition(sim: Sim, x: number, z: number, dir: 0 | 1, mode: 'wall' | 'door' | 'window' | 'remove'): Result {
   const st = sim.st;
   const i = st.partitions.findIndex((p) => p.x === x && p.z === z && p.dir === dir);
-  if (mode === 'remove') { if (i >= 0) st.partitions.splice(i, 1); sim.rebuildLayout(); return { ok: true }; }
+  // anything since built across where a room wall stood stops it going back
+  const back = (was: typeof st.partitions) => () => (was.some((p) => !st.partitions.some((q) => q.x === p.x && q.z === p.z && q.dir === p.dir) && (atDoor(st, p.x, p.z, p.dir) || inTheWay(st, p))) ? fail('Something is in the way') : { ok: true });
+  if (mode === 'remove') {
+    if (i >= 0) { const was = [...st.partitions]; st.partitions.splice(i, 1); remember(sim, 'Took out a room wall', () => { st.partitions = was; }, back(was)); }
+    sim.rebuildLayout(); return { ok: true };
+  }
   // must be inside the building on both sides
   const a = dir === 0 ? [x, z - 1] : [x - 1, z];
   if (!isOwned(st, x, z) || !isOwned(st, a[0], a[1])) return fail('Partitions go inside the building');
   if (atDoor(st, x, z, dir)) return fail('That would block the front door');
-  if (i < 0 && [...st.walls.map((w) => wallWorldRect(w)), ...st.objects.map((o) => objWorldRect(o, OBJ_BY_ID[o.type]))].some((r) => cutsThrough({ x, z, dir }, r))) return fail('Something is in the way');
+  if (i < 0 && inTheWay(st, { x, z, dir })) return fail('Something is in the way');
   const cost = mode === 'window' ? 160 : mode === 'door' ? 220 : 90;
   if (!sim.canAfford(cost)) return fail('Not enough money');
   sim.expense('Construction', cost);
   const p = { x, z, dir, door: mode === 'door' || undefined, window: mode === 'window' || undefined };
   const was = [...st.partitions];
-  remember(sim, 'Partition', () => { st.partitions = was; sim.expense('Construction', -cost); });
+  remember(sim, 'Partition', () => { st.partitions = was; sim.expense('Construction', -cost); }, back(was));
   if (i >= 0) st.partitions[i] = p; else st.partitions.push(p);
   sim.rebuildLayout();
   return { ok: true };
