@@ -128,10 +128,12 @@ def i_build():
 def i_team():
     bust(PINK, 0.62, 0.55, 0.82, '2b2130', 'b8754c', 0.18); bust(YELLOW, -0.62, 0.55, 0.82, 'e2a44a', SKIN, 0.18); bust(SKY, 0, -0.1, 1.02, '6b3a22', 'e8a67c', 0.02)
 def i_events():
-    def f():
-        cyl(0.24, 1.25, INK, (0, 0, -0.62), top=0.33, rough=0.35); cyl(0.4, 0.2, GOLD, (0, 0, 0.06), metal=0.3); ball(0.56, PINK, (0, 0, 0.52), (1, 1, 1.05), rough=0.3); ring(0.555, 0.07, 'ffd0e4', (0, 0, 0.52), (0, 0, 0)); box(0.13, 0.26, 0.1, GOLD, (0, -0.27, -0.4), r=0.04)
-    group(made(f), (0.1, 0, 0.02), (0, 32, 0), 1.02)
-    for x, z, k, c in [(-0.78, 0.55, 0.36, YELLOW), (0.05, -0.78, 0.24, SKY), (-0.88, -0.35, 0.2, YELLOW)]: slab(star(k), 0.16, c, (x, -0.3, z), (0, -14, 0), r=0.04, glow=0.2)
+    """a calendar with the big day starred"""
+    R = (0, 0, -14)
+    box(1.72, 1.66, 0.34, WHITE, (0, 0, -0.1), R, r=0.16, rough=0.35); box(1.74, 0.5, 0.38, PINK, (0, 0, 0.56), R, r=0.14, rough=0.25); q = math.radians(-14); at = lambda x, z, y=-0.2: (x * math.cos(q) - y * math.sin(q), x * math.sin(q) + y * math.cos(q), z)
+    for x in (-0.46, 0.46): cyl(0.085, 0.42, SLATE, at(x, 0.86, 0.0), R, r=0.07, metal=0.3, rough=0.25)
+    for i, (x, z) in enumerate([(-0.52, 0.08), (0, 0.08), (0.52, 0.08), (-0.52, -0.42), (0, -0.42)]): box(0.36, 0.34, 0.1, ('b9c6e4', 'b9c6e4', SKY, SKY, 'b9c6e4')[i], at(x, z), R, r=0.08, rough=0.35)
+    slab(star(0.56, 0.55, 5, 0.1), 0.34, YELLOW, at(0.5, -0.52, -0.36), (0, 8, -14), r=0.11, rough=0.2, glow=0.1, grow=True)
 def i_money():
     for j in range(4): cyl(0.62, 0.25, GOLD, (0.55, 0.35, -0.86 + j * 0.27), rough=0.22, metal=0.25, r=0.06); ring(0.62, 0.02, 'd98a00', (0.55, 0.35, -0.73 + j * 0.27), (0, 0, 0))
     coin(-0.24, -0.35, 0.08, (0, 0, -14), 1.08)
@@ -182,9 +184,10 @@ def i_rules():
 def bubble(c=WHITE, w=2.0, h=1.5, z=0.12): slab(rrect(w, h, 0.48), 0.42, c, (0, 0, z), r=0.12, rough=0.4); slab(soften([(-0.5, 0.3), (0.05, 0.3), (-0.55, -0.36)], 0.03), 0.32, c, (0, 0, z - h / 2 - 0.05), r=0.09, rough=0.4, grow=True)
 def i_wants(): bubble(); slab(heart(0.46), 0.3, RED, (0, -0.28, 0.1), r=0.1, rough=0.2, grow=True)
 def i_today():
-    slab(rrect(1.8, 1.75, 0.24), 0.36, WHITE, (0, 0, -0.1), r=0.08, rough=0.5); box(1.82, 0.52, 0.42, RED, (0, 0, 0.62), r=0.14)
-    for e in (-1, 1): cyl(0.085, 0.42, GREY, (e * 0.45, -0.04, 0.9), metal=0.5)
-    slab(star(0.48, 0.52), 0.16, YELLOW, (0, -0.22, -0.28), r=0.05)
+    """a clock, so it can't be mistaken for the events calendar"""
+    disc(1.0, 0.34, RED, r=0.12, rough=0.25); disc(0.8, 0.12, WHITE, (0, -0.16, 0), r=0.04, rough=0.4)
+    for i in range(12): a = math.pi * i / 6; box(0.07, 0.17 if i % 3 == 0 else 0.09, 0.05, SLATE, (math.sin(a) * 0.65, -0.23, math.cos(a) * 0.65), (0, math.degrees(a), 0), r=0.02)
+    tube([(0, -0.27, 0), (-0.27, -0.27, 0.22)], 0.07, INK); tube([(0, -0.29, 0), (0.12, -0.29, 0.5)], 0.055, INK); ball(0.1, YELLOW, (0, -0.32, 0))
 def i_feed():
     slab(rrect(1.12, 2.05, 0.22), 0.24, INK, (-0.18, 0.1, 0), (0, 0, -10), r=0.07); slab(rrect(0.94, 1.74, 0.12), 0.06, VIOLET, (-0.2, -0.04, 0), (0, 0, -10), r=0.02, glow=0.25)
     def f(): slab(rrect(1.0, 0.72, 0.24), 0.26, WHITE, r=0.08, rough=0.4); slab(heart(0.22), 0.16, PINK, (0, -0.16, 0), r=0.05, grow=True)
