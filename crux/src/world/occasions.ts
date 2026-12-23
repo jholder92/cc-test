@@ -19,7 +19,7 @@ export const maker = (scene: Scene, mats: MatLib, shadow?: ShadowGenerator) => (
 /** a flat hoop, made of short rods */
 export const hoop = (pb: PB, x: number, y: number, z: number, r: number, w: number, c: C, n = 36) => { for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1.08) / n) * 6.2832; pb.strut(x + Math.cos(a) * r, y, z + Math.sin(a) * r, x + Math.cos(b) * r, y, z + Math.sin(b) * r, w, c); } };
 
-class Lamb {
+export class Lamb {
   readonly root: TransformNode; private body: TransformNode; private head: TransformNode; private legs: { hip: Mesh; knee: Mesh }[] = []; private ears: Mesh[] = []; private tail: Mesh;
   private trail: { x: number; z: number; y: number }[] = []; private x: number; private z: number; private y = 0; private yaw = 0; private t = 0; private hop = 0; private sit = 0; private sp = 0; private bleat = 6;
   constructor(scene: Scene, mats: MatLib, start: { x: number; z: number }, shadow?: ShadowGenerator) {

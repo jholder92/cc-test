@@ -8,9 +8,10 @@ import { entrancePoints, exteriorEdges, isOwned, objWorldRect, plotsW } from '..
 import { sampleProfile, frontDir, surfaceNormalLocal } from '../climbing/wallGeometry';
 import { wallDirToWorld, wallFrame, wallLocalToWorld, wallNormal, wallPoint } from '../climbing/wallFrame';
 import { bagSpots } from '../sim/layout';
+import { clearStretches, standing } from '../sim/dressing';
 import { autoAnchor, boltAt, ropeAnchor } from '../climbing/anchors';
 import { stripNo } from '../climbing/routes';
-import { iceBump } from '../climbing/special';
+import { ROOM as ICE, iceBump } from '../climbing/special';
 import { V3 } from '../util/math';
 import { HX, HY, KD, KY, VY, backX, backZ, dim, hex, ink, turnA, turnB, vivid, type Spr } from './iso';
 import { pic } from './pics';
@@ -52,7 +53,7 @@ export class Room {
   px(x: number, y: number, z: number) { const a = turnA(this.turn, x, z), b = turnB(this.turn, x, z); return { x: (a - b) * HX + this.ox, y: (a + b) * HY - y * VY + this.oy, d: KD * (a + b) + KY * y }; }
   floorAt(px: number, py: number) { const s = (px - this.ox) / HX, t = (py - this.oy) / HY, a = (s + t) / 2, b = (t - s) / 2; return { x: backX(this.turn, a, b), z: backZ(this.turn, a, b) }; }
 
-  build(st: GameState, turn: number, dirty: (id: number) => number = () => 0) {
+  build(st: GameState, turn: number, dirty: (id: number) => number = () => 0, sky: 'dry' | 'wet' | 'snow' | 'frost' = 'dry') {
     // the plot: what's yours and what could be. Land that can never be bought is left out, so the street comes up close
     const ps = st.lot.plotSize, pw = plotsW(st), p = this.plot = { x0: 1e9, x1: 0, z0: 1e9, z1: 0 }; st.lot.owned.forEach((own, i) => { if (!own && st.lot.locked[i]) return; const x = (i % pw) * ps, z = Math.floor(i / pw) * ps; p.x0 = Math.min(p.x0, x); p.x1 = Math.max(p.x1, Math.min(st.lot.w, x + ps)); p.z0 = Math.min(p.z0, z); p.z1 = Math.max(p.z1, Math.min(st.lot.h, z + ps)); });
     this.turn = turn; const ep = entrancePoints(st), n = ep.normal, road = { x0: p.x0 - PAD, x1: p.x1 + PAD, z0: p.z0 - PAD, z1: p.z1 + PAD };
@@ -63,13 +64,14 @@ export class Room {
     const w = Math.ceil((s1 - s0) * HX) + 2, h = Math.ceil((t1 - t0) * HY) + HEAD + 18; this.ox = Math.round(-s0 * HX) + 1; this.oy = Math.round(-t0 * HY) + HEAD; this.A0 = s0; this.B0 = t0;
     if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.c = new Uint32Array(w * h); this.d = new Float32Array(w * h); this.id = new Int32Array(w * h); this.canvas.width = w; this.canvas.height = h; this.img = new ImageData(new Uint8ClampedArray(this.c.buffer), w, h); this.land.key = ''; }
     this.id.fill(0); this.fronts.clear();
-    const key = `${turn}|${st.lot.owned.map(Number).join('')}|${st.zones.join('')}`;
-    if (key !== this.land.key) { this.ground(st, road, ep); this.land = { key, c: this.c.slice() }; } else this.c.set(this.land.c);
+    const key = `${sky}|${turn}|${st.lot.owned.map(Number).join('')}|${st.zones.join('')}`;
+    if (key !== this.land.key) { this.ground(st, road, ep); this.season(st, sky); this.land = { key, c: this.c.slice() }; } else this.c.set(this.land.c);
     for (let y = 0, i = 0; y < h; y++) { const z = KD * ((y - this.oy) / HY) - 0.02; for (let x = 0; x < w; x++, i++) this.d[i] = this.c[i] ? z : -1e9; }
     this.shell(st, ep); this.rooms(st);
     for (const o of st.objects) this.object(o.type, o.x, o.z, o.rot, o.id, dirty(o.id));
     for (const b of bagSpots(st)) { const p = this.px(b.x, b.y, b.z); this.stamp(pic(['bagA', 'bagB', 'bagC'][b.k % 3], b.k & 3), p.x, p.y, p.d, 0); }
-    for (const q of st.walls) this.climbing(q);
+    for (const q of st.walls) { this.climbing(q); if (q.type && wallFrame(q).def.room) this.freezer(q); }
+    this.fittings(st);
     this.garden(road, st, n, ep);
     this.g.putImageData(this.img!, 0, 0);
   }
@@ -123,6 +125,47 @@ export class Room {
       if (Math.abs(al - door) < 1.4 && path > -1 && o <= 1.6) { c[i] = mod(al, 0.7) < G || mod(o, 0.7) < G ? pl : pv; continue; }
       const q = noise(x, y), v = (Math.floor(X * 0.5) + Math.floor(Z * 0.5)) & 1; c[i] = q > 0.965 ? gr[2] : q < 0.05 ? gr[3] : v ? gr[0] : gr[1];
     }
+  }
+
+  /** snow lies, rain leaves everything darker with the odd puddle */
+  private season(st: GameState, sky: string) {
+    if (sky === 'dry') return; const { w, h, c } = this, W = st.lot.w, H = st.lot.h, S = [I('#f4f8ff'), I('#e6eefb'), I('#d6e2f4')], mix = (a: number, b: number, k: number) => ink((a & 255) * (1 - k) + (b & 255) * k, ((a >> 8) & 255) * (1 - k) + ((b >> 8) & 255) * k, ((a >> 16) & 255) * (1 - k) + ((b >> 16) & 255) * k), PUD = I('#8fb6d8');
+    for (let y = HEAD - 4; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, q = c[i]; if (!q) continue; const s = (x + 0.5 - this.ox) / HX, t = (y + 0.5 - this.oy) / HY, a = (s + t) / 2, b = (t - s) / 2, X = backX(this.turn, a, b), Z = backZ(this.turn, a, b); if (X >= 0 && X < W && Z >= 0 && Z < H && isOwned(st, X, Z)) continue;
+      const green = ((q >> 8) & 255) > (q & 255) + 30, soft = Math.sin(X * 1.3 + Math.sin(Z * 0.9) * 1.7) + Math.sin(Z * 1.7 + Math.sin(X * 0.7) * 1.4), n = noise(x, y);
+      if (sky === 'snow') c[i] = green ? S[soft > 0.7 ? 0 : soft < -0.9 ? 2 : 1] : n > 0.62 - soft * 0.12 ? S[1] : mix(q, S[2], 0.35);
+      else if (sky === 'frost') { const g = noise(x >> 1, y); c[i] = green ? mix(q, S[1], soft > 0.4 ? 0.62 : 0.5 + (g > 0.8 ? 0.2 : 0)) : g > 0.93 ? mix(q, S[0], 0.5) : q; } else c[i] = soft > 1.62 && !green ? (n > 0.94 ? S[0] : mix(q, PUD, 0.62)) : dim(q, green ? 0.86 : 0.78);
+    }
+  }
+  /** what stands against the outside walls, and what hangs on them */
+  private fittings(st: GameState) {
+    for (const s of standing(st)) { let k = 0; for (let r = 0; r < 4; r++) { const f = frontDir(r); if (Math.abs(f.x - s.nx) < 0.1 && Math.abs(f.z - s.nz) < 0.1) k = facing(r, this.turn); } const p = this.px(s.x, 0.01, s.z); this.stamp(pic('kit_' + s.kind, k), p.x, p.y, p.d, 0); }
+    if (st.scenarioId === 'sandbox_empty') return; let n = 0;
+    for (const c of clearStretches(st)) {
+      const nx = c.dir === 1 ? -c.side : 0, nz = c.dir === 0 ? -c.side : 0; if (turnA(this.turn, nx, nz) + turnB(this.turn, nx, nz) <= 0) continue; const q = (t: number, y: number): V => (c.dir === 0 ? [t, y, c.line + nz * 0.03] : [c.line + nx * 0.03, y, t]);
+      // the glass is in the middle three metres of every five, so these go on the piers between
+      for (let m = Math.ceil((c.t0 + 0.5) / 5) * 5; m < c.t1 - 0.5; m += 5) {
+        n++; if (n % 3 === 0) { const e = q(m, 2.2), a = this.px(...e); this.disc(a.x, a.y, a.d + 0.06, 8.5, [40, 44, 60], 0); this.disc(a.x, a.y, a.d + 0.07, 7, [255, 252, 240], 0); for (let i = 0; i < 6; i++) this.dot(a.x, a.y - i, a.d + 0.08, I('#28303e')); for (let i = 0; i < 4; i++) this.dot(a.x + i, a.y + (i >> 1), a.d + 0.08, I('#e8432e')); continue; }
+        const w = 0.42, y0 = 1.4, y1 = 2.5, P = [['#ff7a45', '#ffd45a', '#2d6f9e'], ['#3aa6a0', '#f6efd9', '#e9573f'], ['#6b4fb0', '#ffb84a', '#f7f0ff'], ['#2a4a7f', '#8fd0ea', '#ffffff']][(n * 7) % 4].map(I); // a print: hills, a sun and a frame
+        this.quad(q(m - w, y0), q(m + w, y0), q(m + w, y1), q(m - w, y1), (u, v) => (u < 0.09 || u > 0.91 || v < 0.07 || v > 0.93 ? I('#4a3526') : u < 0.17 || u > 0.83 || v < 0.13 || v > 0.87 ? I('#fffaf0') : Math.hypot(u - 0.62, (v - 0.68) * 1.3) < 0.12 ? P[1] : v < 0.32 + 0.2 * Math.sin(u * 5 + n) ? P[2] : v < 0.45 + 0.13 * Math.sin(u * 7 + n * 2) ? dim(P[2], 1.3) : P[0]), 0, 0.03);
+      }
+    }
+  }
+
+  /** The freezer: insulated panels to the waist, a frame for the glass, a sign, snow underfoot and icicles. The glass itself, the curtain and the fans are drawn live. */
+  private freezer(w: ClimbWall) {
+    const f = wallFrame(w), id = -w.id - 2, D = f.pl.d - f.baseZ, W = w.width, T = ICE.wall, o = new V3(), at = (u: number, y: number, z: number): V => { wallLocalToWorld(f, u, y, z, o); return [o.x, o.y, o.z]; }, P = I('#eef6fb'), F = I('#3a4a5e'), H = 2.36, S = [I('#ffffff'), I('#e8f4fd'), I('#cfe6f6')], seen = this.fronts.get(w.id);
+    this.quad(at(T, 0.09, 0.02), at(W - T, 0.09, 0.02), at(W - T, 0.09, D - T), at(T, 0.09, D - T), (u, v, _i, x, y) => { const q = Math.sin(u * W * 2.2 + Math.sin(v * D * 1.7) * 1.6) + Math.sin(v * D * 2.6); return S[noise(x, y) > 0.93 ? 0 : q > 0.8 ? 0 : q < -0.9 ? 2 : 1]; }, id, 0.12);
+    const wall = (u0: number, u1: number, z0: number, z1: number, y0: number, y1: number, c: number) => this.block(at, u0, u1, z0, z1, y0, y1, c, id);
+    for (const u of [0, W - T]) { wall(u, u + T, 0.1, D, 0, 0.62, P); for (let z = 0.35; z < D; z += 1.4) wall(u + 0.03, u + T - 0.03, z - 0.04, z + 0.04, 0.62, H, F); wall(u + 0.03, u + T - 0.03, 0.1, D, H - 0.07, H, F); }
+    const d1 = T + ICE.door; wall(d1, W, D - T, D, 0, 0.62, P); for (let u = d1; u <= W; u += Math.max(0.9, (W - d1) / Math.max(1, Math.round((W - d1) / 1.35)))) wall(Math.min(u, W - 0.08), Math.min(u, W - 0.08) + 0.08, D - T, D, 0.62, H, F); wall(0, W, D - T, D, H - 0.07, H, F); wall(0, 0.08, D - T, D, 0, H, F);
+    // the sign over the door
+    if (seen) { const a = I('#0e4a78'), b = I('#d6f4ff'); this.quad(at(d1 + 0.5, H, D), at(-0.1, H, D), at(-0.1, H + 0.44, D), at(d1 + 0.5, H + 0.44, D), (u, v) => (u < 0.03 || u > 0.97 || v < 0.09 || v > 0.91 ? b : a), id, 0.05); const m = this.px(...at(d1 + 0.42, H + 0.32, D)), n = this.px(...at(0, H + 0.32, D)), k = (n.y - m.y) / (n.x - m.x || 1), left = Math.min(m.x, n.x); letters('FREEZER').forEach(([x, y]) => this.dot(left + 1 + x, (m.x < n.x ? m.y : n.y) + y + x * k, m.d + 0.3, b, id)); }
+    if (!seen) return;
+    // icicles along the top and wherever water has run, and two chillers up above
+    const ic = (u: number, s: number, h: number, z = 0) => { const p = wallPoint(f, u, s), q = this.px(p.x, p.y, p.z); for (let y = 0; y < h; y++) { const r = Math.floor(((h - y) / h) * 2.4); for (let x = -r; x <= r; x++) this.dot(q.x + x, q.y + y, q.d + 0.16 + z, x < 0 ? I('#ffffff') : x === r && r ? I('#7fc0e4') : I('#c4e8fa'), id); } };
+    for (let i = 0; i < W * 5; i++) ic(0.15 + noise(i, w.id) * (W - 0.3), f.length - 0.02, 7 + noise(i, 9) * 20); for (let i = 0; i < W * 3; i++) ic(0.2 + noise(i, 31) * (W - 0.4), 2.2 + noise(i, 32) * (f.length - 3), 5 + noise(i, 33) * 9);
+    const top = wallPoint(f, W / 2, f.length).y; for (const k of [0.3, 0.7]) { wall(W * k - 0.42, W * k + 0.42, -0.25, 0.3, top + 0.02, top + 0.74, I('#dbe6ee')); const c = this.px(...at(W * k, top + 0.38, 0.32)); this.disc(c.x, c.y, c.d + 0.1, 7.5, [58, 74, 94], id); this.disc(c.x, c.y, c.d + 0.11, 6, [96, 118, 142], id); }
   }
 
   // ---------- the building: tall walls at the back, low ones in front so you can see in
@@ -196,12 +239,12 @@ export class Room {
       if (def.style === 'crack') for (const r of w.routes) for (const h of r.holds) { const p = wallPoint(f, h.u, h.s), q = this.px(p.x, p.y, p.z); for (let k = -5; k < 5; k++) { this.dot(q.x, q.y + k, q.d + 0.1, I('#22262e'), id); this.dot(q.x + 1, q.y + k, q.d + 0.1, I('#22262e'), id); } }
     }
     // ---- its sides, top and back. From behind, every other pixel is left out so you can still see who's climbing
-    const prof = stops.map((q) => sampleProfile(f.shape.profile, q)), hole = (y: number, x: number, Y: number) => dith && y > 1 && ((x + Y) & 1);
+    const prof = stops.map((q) => sampleProfile(f.shape.profile, q)), hole = (y: number, x: number, Y: number) => dith && y > 1 && ((x + Y * 2) & 3);
     for (const u of [0, Wd]) for (let j = 0; j < prof.length - 1; j++) { const a = prof[j], b = prof[j + 1]; this.quad(at(u, a.y, a.z), at(u, a.y, back), at(u, b.y, back), at(u, b.y, b.z), (t, v, _i, x, y) => { const h = a.y + (b.y - a.y) * v; return hole(h, x, y) ? 0 : t < 0.1 ? dim(base, 0.8) : t > 0.9 || mod(h, 1.2) < 0.09 ? dark : beam; }, id, -0.02); }
     const last = prof[prof.length - 1]; for (let i = 0; i < us; i++) this.quad(pt(i * wide, f.length), pt((i + 1) * wide, f.length), at((i + 1) * wide, last.y, back), at(i * wide, last.y, back), (_u, v) => (v < 0.12 ? dim(base, 1.12) : v > 0.88 ? dark : ply), id);
     if (!seen) {
       this.quad(at(0, 0, back), at(Wd, 0, back), at(Wd, last.y, back), at(0, last.y, back), (u, v, _i, x, y) => { const h = v * last.y; return hole(h, x, y) ? 0 : mod(u * Wd, 1.2) < 0.1 || mod(h, 1.2) < 0.09 ? beam : ply; }, id);
-      if (last.z > 0.2) for (let j = 0; j < prof.length - 1; j++) this.quad(at(0, prof[j].y, prof[j].z), at(Wd, prof[j].y, prof[j].z), at(Wd, prof[j + 1].y, prof[j + 1].z), at(0, prof[j + 1].y, prof[j + 1].z), (_u, _v, _i, x, y) => ((x + y) & 1 ? 0 : dim(base, 0.7)), id);
+      if (last.z > 0.2) for (let j = 0; j < prof.length - 1; j++) this.quad(at(0, prof[j].y, prof[j].z), at(Wd, prof[j].y, prof[j].z), at(Wd, prof[j + 1].y, prof[j + 1].z), at(0, prof[j + 1].y, prof[j + 1].z), (_u, _v, _i, x, y) => ((x + y * 2 + 2) & 7 ? 0 : dim(base, 0.7)), id);
       return;
     }
     // ---- what the ropes hang from, the clips on a lead line, then the holds: one colour for each route
@@ -246,3 +289,5 @@ export class Room {
   }
 }
 const s4 = (z: number) => Math.sin(z * 4) * 0.6;
+const ALPHA: Record<string, string> = { F: '###|#..|##.|#..|#..', R: '##.|#.#|##.|#.#|#.#', E: '###|#..|##.|#..|###', Z: '###|..#|.#.|#..|###' };
+const letters = (s: string) => [...s].flatMap((c, n) => (ALPHA[c] ?? '').split('|').flatMap((r, y) => [...r].flatMap((q, x) => (q === '#' ? [[n * 4 + x, y] as [number, number]] : []))));

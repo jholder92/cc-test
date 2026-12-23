@@ -146,6 +146,22 @@ export class Puppet extends Mover {
   private wearing(key: string) { return !!this.worn(key); }
   private spot(q: P3, c: ArrayLike<number>, n: number) { const x = Math.floor(AX + q[0]), y = Math.floor(AY - q[1]), z = q[2] + 0.03; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const o = Y * W + X; if (z <= zb[o]) continue; zb[o] = z; cb[o] = ink(c[0], c[1], c[2]); } }
 }
+/** where one joint of an animal is, carried along by the joint it hangs from */
+export interface Joint { p: V3; q: Q; k: number }
+export function joint(on: Joint | null, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, k = 1): Joint {
+  const q = new Q().setEuler(rx, ry, rz); if (!on) return { p: new V3(x, y, z), q, k }; return { p: new V3(x * on.k, y * on.k, z * on.k).applyQ(on.q).add(on.p), q: new Q().mulQ(on.q, q), k: on.k * k };
+}
+/** Something put together from baked parts, seen from where the camera is. Lit from above, like the rest. */
+export function sculpture(parts: { src: string; at: Joint; k?: [number, number, number] }[], turn: number, yaw: number): Spr {
+  zb.fill(-1e9); cb.fill(0); const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  for (const { src, at: j, k = [1, 1, 1] } of parts) {
+    const cl = CLOUD[src]; if (!cl) continue; const A = cl.at, m = STEP * j.k, n = m * PPM > 0.8 ? 2 : 1;
+    for (let i = 0; i < A.length; i += 4) { v0.set(A[i] * m * k[0], A[i + 1] * m * k[1], A[i + 2] * m * k[2]).applyQ(j.q).add(j.p); const x = v0.x * cy + v0.z * sy, z = -v0.x * sy + v0.z * cy, a = turnA(turn, x, z), b = turnB(turn, x, z), g = (a + b) * R2, X = Math.floor(AX + (a - b) * R2 * PPM), Y = Math.floor(AY - (v0.y * C30 - g * 0.5) * PPM), d = g * C30 + v0.y * 0.5, c = cl.pal[A[i + 3]], q = ink(c[0], c[1], c[2]); for (let e = 0; e < n; e++) for (let f = 0; f < n; f++) { const xx = X + e, yy = Y + f; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const o = yy * W + xx; if (d <= zb[o]) continue; zb[o] = d; cb[o] = q; } }
+  }
+  const was = cb.slice(), li = (c: number, k: number) => ink((c & 255) * k, ((c >> 8) & 255) * k, ((c >> 16) & 255) * k);
+  for (let i = W; i < W * (H - 1); i++) if (was[i]) cb[i] = !was[i - W] || !was[i - W - W] ? li(was[i], 1.12) : !was[i + W] ? li(was[i], 0.7) : !was[i + W + W] || !was[i + 1] ? li(was[i], 0.84) : was[i];
+  return outline();
+}
 /** Cut out what was drawn, with a dark line all round it. */
 function outline(): Spr {
   let x0 = W, x1 = 0, y0 = H, y1 = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (cb[y * W + x]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }

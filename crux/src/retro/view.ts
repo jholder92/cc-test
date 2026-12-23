@@ -22,7 +22,16 @@ import { V3, clamp } from '../util/math';
 import { RetroCam } from './cam';
 import { HX, HY, VY, turnA, turnB } from './iso';
 import { Live } from './live';
+import { Bits } from './bits';
 import { Lines } from './lines';
+import { Moving } from './moving';
+import { PixelBird, PixelCat, PixelLamb } from './pets';
+import { Show } from './show';
+import { Sky, underfoot } from './sky';
+import { town } from '../sim/town';
+import { friendAgent } from '../sim/friends';
+import { NAV_RES } from '../sim/nav';
+import { petCat } from '../sim/play';
 import { Puppet } from './people';
 import { loadPics, pic } from './pics';
 import { Room, facing } from './room';
@@ -35,9 +44,9 @@ export class RetroView {
   cam!: RetroCam; sim!: Sim; quality: 'low' | 'medium' | 'high' = 'high'; rig = true; views = new Map<number, Puppet>();
   selection: Selection = null; hover: Selection = null; ghost: Ghost | null = null; plan: Plan | null = null; rectPreview: { x0: number; z0: number; x1: number; z1: number; ok: boolean; h?: number } | null = null; overlayMode: 'none' | 'zones' | 'plots' = 'none'; map: MapKind | null = null; onFrame: (() => void) | null = null;
   private canvas!: HTMLCanvasElement; private g!: CanvasRenderingContext2D; private room = new Room(); private seen = ''; private time = 0; private raf = 0; private dead = false; private W = 0; private H = 0; private X = 0; private Y = 0;
-  private live = new Live(); private lines = new Lines(); private near = new Map<number, Puppet>(); private step = 0; private beat = 0; private clock = 0; private turned = true; private home = { x0: 0, x1: 20, z0: 0, z1: 16 }; private traffic = [{ k: 0, s: 0, v: 5.2, w: 3 }, { k: 2, s: 31, v: 4.4, w: 7 }];
+  private live = new Live(); private lines = new Lines(); private bits = new Bits(); private moving = new Moving(); private show = new Show(); private sky = new Sky(); private cat: PixelCat | null = null; private bird: PixelBird | null = null; private lamb: PixelLamb | null = null; private near = new Map<number, Puppet>(); private step = 0; private beat = 0; private clock = 0; private turned = true; private home = { x0: 0, x1: 20, z0: 0, z1: 16 }; private traffic = [{ k: 0, s: 0, v: 5.2, w: 3 }, { k: 2, s: 31, v: 4.4, w: 7 }];
   engine = { runRenderLoop: (fn: () => void) => { const go = () => { if (this.dead) return; this.raf = requestAnimationFrame(go); fn(); }; this.raf = requestAnimationFrame(go); } };
-  toys = { poke: (sim: Sim, sx: number, sy: number, _s: unknown, touch: boolean) => { const near = (p: { x: number; y: number; z: number } | null, r: number) => { if (!p) return false; const q = this.screenPos(p.x, p.y, p.z); return Math.hypot(q.x - sx, q.y - sy) < r * (touch ? 1.5 : 1); }; if (sim.pigeon && !sim.pigeon.go && near(sim.pigeon, 26)) { shoo(sim); return true; } if (near(sim.gold, 20)) { findGold(sim); return true; } return false; } };
+  toys = { poke: (sim: Sim, sx: number, sy: number, _s: unknown, touch: boolean) => { const near = (p: { x: number; y: number; z: number } | null, r: number) => { if (!p) return false; const q = this.screenPos(p.x, p.y, p.z); return Math.hypot(q.x - sx, q.y - sy) < r * (touch ? 1.5 : 1); }; if (sim.pigeon && !sim.pigeon.go && near(sim.pigeon, 26)) { shoo(sim); return true; } if (near(sim.gold, 20)) { findGold(sim); return true; } if (this.cat && near(this.cat.pos, 24)) { const c = this.cat.pos; this.cat.purr(); petCat(sim, c.x, c.z); this.bits.heart(c.x, c.y + 0.4, c.z); return true; } return false; } };
 
   async init(canvas: HTMLCanvasElement, sim: Sim, _r: unknown, quality: 'low' | 'medium' | 'high') {
     this.canvas = canvas; this.sim = sim; this.quality = quality; canvas.style.imageRendering = 'pixelated'; canvas.style.background = '#16202e';
@@ -46,7 +55,7 @@ export class RetroView {
   async warm() { this.frame(0); }
   dispose() { this.dead = true; cancelAnimationFrame(this.raf); this.cam?.dispose(); this.views.clear(); }
   adapt(_dt: number) { /* cheap enough everywhere */ } setQuality(q: 'low' | 'medium' | 'high') { this.quality = q; }
-  setSim(sim: Sim) { this.sim = sim; this.views.clear(); this.seen = ''; this.measure(); this.cam.rot = this.bestSide(); this.frameHome(); }
+  setSim(sim: Sim) { this.sim = sim; this.views.clear(); this.bits.all.length = 0; this.cat = this.bird = this.lamb = null; this.show = new Show(); this.moving = new Moving(); this.seen = ''; this.measure(); this.cam.rot = this.bestSide(); this.frameHome(); }
   looksOfPerson(p: Person, out = false) { return looksOfPerson(p, out); }
 
   private eye = new V3();
@@ -78,12 +87,12 @@ export class RetroView {
   // ------------------------------------------------------------ one frame
   frame(dt: number) {
     const { sim, cam, g } = this, st = sim.st; this.time += dt; cam.update(dt);
-    const dirt = st.objects.reduce((m, o) => m + (o.dirt > 0.6 ? o.id : 0), 0), tilt = st.walls.reduce((m, w) => m + Math.round((w.angle ?? 0) / 4), 0), key = `${sim.layoutVersion}|${sim.routeVersion}|${cam.rot}|${dirt}|${tilt}|${st.lot.owned.length}`;
-    if (key !== this.seen) { this.seen = key; this.measure(); this.room.build(st, cam.rot, (id) => st.objects.find((o) => o.id === id)?.dirt ?? 0); this.lines.lay(sim); this.turned = true; }
+    const dirt = st.objects.reduce((m, o) => m + (o.dirt > 0.6 ? o.id : 0), 0), tilt = st.walls.reduce((m, w) => m + Math.round((w.angle ?? 0) / 4), 0), key = `${sim.layoutVersion}|${sim.routeVersion}|${cam.rot}|${dirt}|${tilt}|${st.lot.owned.length}|${underfoot(st)}`;
+    if (key !== this.seen) { this.seen = key; this.measure(); this.room.build(st, cam.rot, (id) => st.objects.find((o) => o.id === id)?.dirt ?? 0, underfoot(st)); this.lines.lay(sim); this.moving.lay(sim); this.turned = true; }
     const cw = this.canvas.clientWidth || 1, ch = this.canvas.clientHeight || 1, W = Math.ceil(cw / cam.zoom), H = Math.ceil(ch / cam.zoom); if (W !== this.W || H !== this.H) { this.W = this.canvas.width = W; this.H = this.canvas.height = H; this.canvas.style.width = `${W * cam.zoom}px`; this.canvas.style.height = `${H * cam.zoom}px`; }
     const o = cam.toScreen(0, 0, 0), R = this.room; this.X = R.ox - Math.round(o.x / cam.zoom); this.Y = R.oy - Math.round(o.y / cam.zoom);
     g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.fillStyle = '#16202e'; g.fillRect(0, 0, W, H); g.drawImage(R.canvas, -this.X, -this.Y);
-    this.floorMarks(); this.people(dt); this.marks(); this.building(); this.evening(st.minute); this.onFrame?.();
+    this.floorMarks(); this.people(dt); this.marks(); this.building(); this.evening(st.minute); this.sky.light(g, W, H); this.onFrame?.();
   }
   /** a floor area as a path on the picture */
   private area(x0: number, z0: number, x1: number, z1: number, y = 0) { const g = this.g; g.beginPath(); ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const).forEach(([x, z], i) => { const p = this.room.px(x, y, z); if (i) g.lineTo(p.x - this.X, p.y - this.Y); else g.moveTo(p.x - this.X, p.y - this.Y); }); g.closePath(); }
@@ -102,6 +111,7 @@ export class RetroView {
     // ---------- everybody moves in small even steps
     this.step += dt; let go = 0; if (this.step >= TICK) { go = Math.min(this.step, 0.12); this.step %= TICK; this.beat++; this.clock += go * flow; }
     const world: CharacterWorld = { wall: (id) => sim.wall(id), agent: (id) => sim.byId.get(id), hips: (id) => this.views.get(id)?.pelvisWorld(new V3()) ?? null, time: this.clock, floor: (x, z) => sim.nav.heightAt(x, z), layout: sim.layoutVersion, solid: (id) => solidsOf(sim.st, id, (x, z) => isOwned(sim.st, x, z)) };
+    const beat = dt * flow; this.sky.step(Math.min(dt, 0.05), sim); this.sky.floor(L, R, dt, sim.footfall, this.map); this.sky.leak(L, R, sim); this.moving.step(Math.min(beat, 0.25), sim, this.views, this.bits); this.moving.under(L, R); this.moving.belts(L, R, sim);
     if (go) this.near.clear();
     for (const a of sim.agents) {
       let v = this.views.get(a.id); if (v && (v.swim !== !!a.swim || v.outdoors !== outdoors(a))) v = undefined;
@@ -116,13 +126,20 @@ export class RetroView {
       L.put(v.spr!, Math.round(q.x), Math.round(q.y), q.d);
     }
     this.turned = false; if (go) this.lines.step(sim, this.near, go * flow);
-    this.lines.draw(L, R, dt * (flow ? 1 : 0)); this.cars(dt * Math.min(3, flow)); L.end(this.g);
+    this.lines.draw(L, R, dt * (flow ? 1 : 0)); this.cars(dt * Math.min(3, flow)); this.pets(Math.min(beat, 0.2), dt); this.show.step(Math.min(beat, 0.2), sim, this.views, this.bits); this.show.draw(L, R, sim, this.home);
+    this.moving.over(L, R, dt); this.bits.step(Math.min(beat, 0.1)); this.bits.draw(L, R); this.sky.draw(L, R, this.home); L.end(this.g);
   }
-  /** a bird on the wall, a golden carabiner waiting to be found, and an arrow over whoever is picked */
+  private pets(dt: number, real: number) {
+    const { sim, live: L } = this, R = this.room, st = sim.st, t = town(st), { x0, x1, z0, z1 } = this.home;
+    if (t.cat && !this.cat) { const c = sim.nav.nearestWalkable((x0 + x1) / 2, (z0 + z1) / 2, 14); if (c) this.cat = new PixelCat({ x: (c[0] + 0.5) * NAV_RES, z: (c[1] + 0.5) * NAV_RES }); } if (!t.cat) this.cat = null;
+    if (this.cat) { this.cat.step(dt, sim); this.cat.draw(L, R, real); }
+    const p = sim.pigeon; if (!p) this.bird = null; else { this.bird ??= new PixelBird(new V3((x0 + x1) / 2, 2.4, z1)); this.bird.step(dt, p); this.bird.draw(L, R, real); }
+    if (t.lamb !== undefined && t.lamb >= st.day) { const lead = friendAgent(sim, 'puffer'); this.lamb ??= new PixelLamb(lead && lead.anim !== 'climb' ? { x: lead.x + 0.5, z: lead.z + 0.5 } : entrancePoints(st).inside); const l = this.lamb; l.step(dt, lead, (x, z) => sim.nav.heightAt(x, z), () => sim.sound('baa', l.x, l.z)); l.draw(L, R, real); } else this.lamb = null;
+  }
+  /** a golden carabiner waiting to be found, and an arrow over whoever is picked */
   private marks() {
     const { sim, g } = this, R = this.room;
     const dot = (p: { x: number; y: number; z: number }, rows: string[], pal: Record<string, string>) => { const q = R.px(p.x, p.y, p.z), x0 = Math.round(q.x) - this.X - (rows[0].length >> 1), y0 = Math.round(q.y) - this.Y - rows.length; rows.forEach((r, j) => [...r].forEach((k, i) => { if (pal[k]) { g.fillStyle = pal[k]; g.fillRect(x0 + i, y0 + j, 1, 1); } })); };
-    if (sim.pigeon) dot(sim.pigeon, ['....kkk...', '...kgggk..', '..okgwgk..', '....kggk..', '...kbbggk.', '..kbbbbggk', '..kbbbbbgk', '...kkkkkk.', '....r.r...'], { k: '#262b38', g: '#8f9bb4', b: '#b9c3d6', w: '#ff9a3c', o: '#ffc04a', r: '#ff6a5a' });
     if (sim.gold && (this.time * 2) % 1 < 0.8) dot(sim.gold, ['..kkkk..', '.kyyyyk.', 'kyk..kyk', 'kyk..kwk', 'kyk..kyk', '.kyyyyk.', '..kkkk..'], { k: '#6b4a08', y: '#ffd32e', w: '#fff7c8' });
     const s = this.selection?.kind === 'agent' ? this.views.get(this.selection.id) : null; if (s?.on) { const h = s.headWorld(V), q = R.px(h.x, h.y + 0.46, h.z), x = Math.round(q.x) - this.X, y = Math.round(q.y) - this.Y - Math.round(Math.abs(Math.sin(this.time * 5)) * 4); for (let i = 0; i < 6; i++) { g.fillStyle = '#7a4d00'; g.fillRect(x - 6 + i, y - 8 + i, 13 - i * 2, 1); if (i < 5) { g.fillStyle = '#ffe14a'; g.fillRect(x - 5 + i, y - 8 + i, 11 - i * 2, 1); } } }
   }

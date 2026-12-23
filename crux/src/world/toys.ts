@@ -16,7 +16,7 @@ const ease = (t: number) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * 
 
 // ---------------------------------------------------------------- the cat
 const FUR: C = [0.88, 0.55, 0.26], FUR2: C = [0.72, 0.39, 0.16], CREAM: C = [0.97, 0.93, 0.86], NOSE: C = [0.86, 0.5, 0.47], INK: C = [0.1, 0.1, 0.11], EYE: C = [0.55, 0.72, 0.35], TEAL: C = [0.16, 0.5, 0.52];
-class Cat {
+export class Cat {
   readonly root: TransformNode; private body: TransformNode; private head: TransformNode; private legs: Mesh[] = []; private tail: TransformNode[] = []; private lids: Mesh;
   private path: number[] = []; private at = 0; private x: number; private z: number; private y = 0; private yaw = 0; private t = Math.random() * 9; private rest = 3; private mood: 'sleep' | 'sit' = 'sit'; private low = 0; private up = 0; private happy = 0;
   constructor(scene: Scene, mats: MatLib, at: { x: number; z: number }, shadow?: ShadowGenerator) {
@@ -64,7 +64,7 @@ const sits01 = (b: boolean) => (b ? 1 : 0);
 
 // ---------------------------------------------------------------- the pigeon
 const GREY: C = [0.56, 0.6, 0.66], DARK: C = [0.27, 0.3, 0.36], NECK: C = [0.22, 0.5, 0.42], NECK2: C = [0.48, 0.32, 0.56], PINK: C = [0.86, 0.45, 0.4], ORANGE: C = [0.95, 0.5, 0.15];
-class Bird {
+export class Bird {
   readonly root: TransformNode; private head: TransformNode; private wings: Mesh[] = []; private n = -1; private from = new Vector3(); private to = new Vector3(); private k = 1; private span = 1; private t = 0; private yaw = 0;
   constructor(scene: Scene, mats: MatLib, start: { x: number; y: number; z: number }, shadow?: ShadowGenerator) {
     this.root = new TransformNode('pigeon', scene); this.root.scaling.setAll(1.5); this.head = new TransformNode('pigeon head', scene); this.head.parent = this.root; this.head.position.set(0, 0.2, 0.085); this.root.position.set(start.x, start.y, start.z);

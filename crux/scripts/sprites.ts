@@ -14,6 +14,10 @@ import { loadStars } from '../src/character/starParts';
 import { fitting } from '../src/world/clutter';
 import { PB } from '../src/world/props';
 import { dyed } from '../src/world/models';
+import { Bird, Cat } from '../src/world/toys';
+import { Lamb } from '../src/world/occasions';
+import { Penguin } from '../src/world/penguin';
+import { TransformNode } from '@babylonjs/core';
 
 // (some of these paint labels as they're made; there's nothing to paint on here)
 const blank: any = new Proxy({}, { get: (t: any, k) => (k in t ? t[k] : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (t: any, k, v) => ((t[k] = v), true) });
@@ -95,6 +99,8 @@ const pics: { key: string; turn: number; p: Pic }[] = [];
 for (const o of OBJECTS) {
   try { const ms = propMeshes(scene, mats, o.id), ts = tris(ms); for (let t = 0; t < 4; t++) pics.push({ key: o.id, turn: t, p: draw(ts, o.w / 2, o.d / 2, t) }); for (const m of ms) m.dispose(); } catch (e) { console.log('missing', o.id, String(e).slice(0, 120)); }
 }
+// the same things with somebody using them: a door shut, a curtain drawn, a laptop open
+for (const id of ['toilet', 'shower', 'spa_change', 'desk']) { const o = OBJECTS.find((q) => q.id === id); if (!o) continue; const ms = propMeshes(scene, mats, id, true), ts = tris(ms); for (let t = 0; t < 4; t++) pics.push({ key: id + '#busy', turn: t, p: draw(ts, o.w / 2, o.d / 2, t) }); for (const m of ms) m.dispose(); }
 try {
   const cars = new CarPark(scene) as any, hue = [[0.86, 0.2, 0.16], [0.2, 0.42, 0.85], [0.95, 0.78, 0.2], [0.9, 0.9, 0.92]];
   cars.built.forEach((b: any, i: number) => { const ts = tris([b.body, b.glass, b.dark, b.rims, b.head, b.tail], hue[i]); for (let t = 0; t < 4; t++) pics.push({ key: 'car' + i, turn: t, p: draw(ts, 0, 0, t) }); });
@@ -120,6 +126,13 @@ const cloud = (name: string, ts: ReturnType<typeof tris>) => {
 };
 const lib = gear(scene); for (const k of Object.keys(lib)) if (!/^(harness|leg|hung|chalk|racked|knot|biner|device|badge|placardT|crampon|towel|backpack)/.test(k) && !k.includes('far')) cloud(k, tris([lib[k]]));
 for (const a of AXES) { const m = guitar(scene, axeKey(a)); if (m) cloud(axeKey(a), tris([m])); }
+// the animals, a joint at a time
+const flat = (n: any) => { n.position.set(0, 0, 0); n.rotation.set(0, 0, 0); n.scaling.set(1, 1, 1); return n; }, own = (n: any) => n.getChildMeshes(true).filter((m: any) => m.getTotalVertices());
+const joint = (name: string, node: any, ms = own(node)) => { let p = node; while (p) { flat(p); p = p.parent; } cloud(name, tris(ms)); };
+{ const c = new Cat(scene, mats, { x: 0, z: 0 }) as any; joint('cat_tail', c.tail[1]); joint('cat_tip', c.tail[6]); joint('cat_leg', c.legs[0], [c.legs[0]]); joint('cat_body', c.body, own(c.body).filter((m: any) => !c.legs.includes(m))); joint('cat_head', c.head, own(c.head).filter((m: any) => m !== c.lids)); joint('cat_lids', c.head, [c.lids]); }
+{ const b = new Bird(scene, mats, { x: 0, y: 0, z: 0 }) as any; joint('pigeon_wing', b.wings[1], [b.wings[1]]); joint('pigeon_head', b.head); joint('pigeon_body', b.root, own(b.root).filter((m: any) => !b.wings.includes(m))); }
+{ const l = new Lamb(scene, mats, { x: 0, z: 0 }) as any; joint('lamb_ear', l.ears[1], [l.ears[1]]); joint('lamb_tail', l.tail, [l.tail]); joint('lamb_shin', l.legs[0].knee, [l.legs[0].knee]); joint('lamb_thigh', l.legs[0].hip, [l.legs[0].hip]); joint('lamb_head', l.head, own(l.head).filter((m: any) => !l.ears.includes(m))); joint('lamb_body', l.body, own(l.body).filter((m: any) => m !== l.tail && !l.legs.some((q: any) => q.hip === m))); }
+{ const p = new Penguin(scene, mats, new TransformNode('ice', scene), 4, 3) as any; joint('penguin_wing', p.wings[1], [p.wings[1]]); joint('penguin_foot', p.feet[1], [p.feet[1]]); joint('penguin_body', p.body, own(p.body).filter((m: any) => !p.wings.includes(m))); }
 writeFileSync('src/retro/held.json', JSON.stringify(held));
 console.log(Object.entries(held).map(([k, v]) => `${k} ${v.at.length / 4}`).join(', '));
 
