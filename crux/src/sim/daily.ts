@@ -153,6 +153,13 @@ export function scheduleArrivals(sim: Sim, from: number) {
   return out.filter((a) => a.people.length).sort((a, b) => a.minute - b.minute);
 }
 
+/** Anybody whose course is over is back this morning, with what they learned: not at closing time. */
+function backFromCourses(sim: Sim) {
+  const st = sim.st;
+  for (const s of st.staff)
+    if (s.trainingUntil && s.trainingUntil <= st.day) { const was = s.skill; s.trainingUntil = undefined; s.skill = clamp(s.skill + TRAIN_GAIN, 0, 1); if (!finishCourse(sim, s)) sim.notify('good', `${s.name} is back from training`, `Now ${skillGain(s.role, was, s.skill)}. The going rate for them is £${goingRate(s)} a day; you pay £${s.salary}.`); }
+}
+
 export function startDay(sim: Sim, resume: boolean) {
   const st = sim.st;
   if (!resume) {
@@ -182,7 +189,7 @@ export function startDay(sim: Sim, resume: boolean) {
   sim.classes = sim.classes.filter((c) => c.phase !== 'done');
   sim.events = [];
   // staff arrive
-  clockIn(sim);
+  backFromCourses(sim); clockIn(sim);
   if (!resume || st.flags.planned !== st.day) { st.flags.planned = st.day; planDay(sim); planSurprise(sim); }
   sim.arrivals = scheduleArrivals(sim, Math.max(DAY_OPEN, st.minute));
   // a party that was here when the game was saved comes back through the door
@@ -411,7 +418,6 @@ function staffDaily(sim: Sim) {
       const was = s.skill; s.skill = clamp(s.skill + 0.06, 0, 1);
       sim.notify('good', `${s.name} is getting better`, `Now level ${s.level}: ${skillGain(s.role, was, s.skill)}. The going rate for them is £${goingRate(s)} a day; you pay £${s.salary}.`);
     }
-    if (s.trainingUntil && s.trainingUntil <= st.day) { const was = s.skill; s.trainingUntil = undefined; s.skill = clamp(s.skill + TRAIN_GAIN, 0, 1); if (!finishCourse(sim, s)) sim.notify('good', `${s.name} is back from training`, `Now ${skillGain(s.role, was, s.skill)}. The going rate for them is £${goingRate(s)} a day; you pay £${s.salary}.`); }
     if (s.morale < 0.3 && !s.quitWarning) { s.quitWarning = true; const q = asks(st, s); sim.notify('warn', `${s.name} is thinking of leaving`, q ? `${q.text}. Open Team to put it right.` : 'Open Team to see why.'); }
     if (s.morale < 0.18 && sim.rng.chance(0.25)) {
       st.staff.splice(st.staff.indexOf(s), 1);

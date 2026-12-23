@@ -145,7 +145,7 @@ export function wallSteps(sim: Sim, id: string): { text: string; tab?: 'grade' |
   }
   if (d.unlock && !sim.has(d.unlock)) {
     const c = COURSES.find((x) => x.gives.includes(d.unlock!)), away = c && onCourse(st, c.id);
-    if (away) out.push({ text: `${away.name} is away on the course for this` });
+    if (away) out.push({ text: `${away.name} is away on the course for this, back ${(away.trainingUntil ?? 0) - st.day <= 1 ? 'tomorrow' : `in ${away.trainingUntil! - st.day} days`}` });
     else if (c) out.push({ text: `Send your ${c.role[0]} on a course: ${c.name}`, tab: 'courses' });
     else out.push({ text: howToGet(d.unlock), tab: GYM_GRADES.some((g) => g.gives.includes(d.unlock!)) ? 'grade' : IMP_BY_ID[d.unlock] ? 'improve' : undefined });
   }
