@@ -2,8 +2,9 @@
 @font-face { font-family: 'Jersey 15'; src: url('/ui/jersey15.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 :is(.game, .menu).pixel { --lit: #8fe0e6; --face: #2f8fa8; --face-2: #267a94; --low: #0f3b52; --hole: #123349; --font: 'Jersey 15', 'Courier New', monospace; --head: 'Jersey 15', 'Courier New', monospace;
   --deep: #0b2536; --panel: #1f5f7c; --panel-2: #2a7896; --panel-3: #3b93b0; --line: rgba(190, 240, 255, .2); --text-2: #d3eef6; --text-3: #b5dbe8; --bolts: linear-gradient(transparent, transparent); --f-track: #123349;
-  --card: inset 2px 2px 0 #4fb0c8, inset -2px -2px 0 #174d66; --f-shadow: 0 0 0 2px #0b2536; --go: #ffd83a; --go-2: #b07c00; overflow: hidden; }
-.game.pixel canvas.main { image-rendering: pixelated; }
+  --card: inset 2px 2px 0 #4fb0c8, inset -2px -2px 0 #174d66; --f-shadow: 0 0 0 2px #0b2536; --go: #ffd83a; --go-2: #b07c00; }
+/* only the game itself is cut off at its edges: the opening menu is longer than the screen and has to scroll */
+.game.pixel { overflow: hidden; } .game.pixel canvas.main { image-rendering: pixelated; }
 :is(.game, .menu).pixel, :is(.game, .menu).pixel :is(button, input, select, b, span, h2, h3, h4, small, p, u, td, th, label, div) { font-family: 'Jersey 15', 'Courier New', monospace !important; letter-spacing: .4px; font-weight: 400 !important; font-synthesis: none; }
 .game.pixel :is(.hud, .modal) :is(div, button, span, aside, nav, section, i, u, em, small, input, select, label, img) { border-radius: 0 !important; }
 .game.pixel .hud img, .game.pixel .portrait img { image-rendering: pixelated; }
