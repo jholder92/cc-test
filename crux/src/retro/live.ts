@@ -26,7 +26,7 @@ export class Live {
   }
   /** one pixel, at a place in the room picture */
   dot(x: number, y: number, z: number, col: number) {
-    x -= this.X; y -= this.Y; if (x < 0 || y < 0 || x >= this.W || y >= this.H) return; const i = y * this.W + x; if (z < this.d[i]) return; const R = this.R, X = x + this.X, Y = y + this.Y; if (X < 0 || Y < 0 || X >= R.w || Y >= R.h || z < R.d[Y * R.w + X]) return;
+    x -= this.X; y -= this.Y; if (x < 0 || y < 0 || x >= this.W || y >= this.H) return; const i = y * this.W + x; if (z < this.d[i]) return; const R = this.R, X = x + this.X, Y = y + this.Y; if (X >= 0 && Y >= 0 && X < R.w && Y < R.h && z < R.d[Y * R.w + X]) return;
     this.c[i] = col; this.d[i] = z; this.dirty[(y >> 5) * this.tw + (x >> 5)] = 1;
   }
   /** tint whatever is there already: shadows, light, water, haze */

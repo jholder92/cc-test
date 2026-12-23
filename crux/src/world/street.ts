@@ -11,18 +11,18 @@ import { Faces } from './shell';
 import { Foliage } from './foliage';
 import { CarPark } from './cars';
 import { PB, doubleDecker, type C } from './props';
+import { FAR_PAVE, GARDEN, PAVE, ROAD, SHOPS, kerbs, kerbside, terrace, type Plot } from '../sim/site';
+export type { Plot };
 
 type P3 = [number, number, number];
-export interface Plot { x0: number; x1: number; z0: number; z1: number; /** way in, along x, on the +z side */ gate: number; /** the raised slab */ slab: { x0: number; x1: number; z0: number; z1: number }; door: { x: number; z: number } }
 
 Effect.ShadersStore.lampPoolVertexShader = `precision highp float; attribute vec3 position; attribute vec2 uv; uniform mat4 world, viewProjection; varying vec2 vUV; void main() { vUV = uv * 2. - 1.; gl_Position = viewProjection * world * vec4(position, 1.); }`;
 Effect.ShadersStore.lampPoolFragmentShader = `precision highp float; varying vec2 vUV; uniform float level; void main() { float q = min(dot(vUV, vUV), 1.), e = (1. - q) * (1. - q) / (1. + 4. * q); gl_FragColor = vec4(level * 1.7 * e * e * vec3(.2, .15, .098), 1.); }`;
 
-const PAVE = 2.3, ROAD = 6.8, FAR_PAVE = 2.5, K = 0.13;
+const K = 0.13;
 const CREAM: P3 = [0.86, 0.83, 0.76], BRICKS: P3[] = [[1, 0.86, 0.78], [0.86, 0.72, 0.66], [1.1, 1.02, 0.9], [0.78, 0.66, 0.62], [1.02, 0.8, 0.68]];
 const RENDERS: P3[] = [[1.02, 0.98, 0.9], [0.98, 0.86, 0.66], [0.66, 0.8, 0.86], [0.96, 0.74, 0.66], [0.72, 0.84, 0.72], [0.94, 0.92, 0.94]];
 const DOORS = ['#23507a', '#a8322b', '#2f6b4a', '#e0a526', '#2b2f36', '#7a3b6b', '#3f8f92', '#d8d4c8'];
-const SHOPS: [string, string, string][] = [['THE CORNER CAFÉ', '#21443c', '#f3e6c8'], ['BROOK & DAUGHTERS', '#7c2a23', '#f6e7cf'], ['FERN & FIG', '#2f5d43', '#f4efd9'], ['PAGE TURNER BOOKS', '#1f3a5c', '#f0dfb8'], ['DOUGH', '#d9a441', '#2a2420'], ['SPOKES CYCLES', '#d4572f', '#fff3df'], ['THE LANTERN', '#22252b', '#e7bd62'], ['GOOD CUTS', '#5b8f98', '#fbf6ea']];
 
 /** One facade's worth of geometry, addressed by distance along the street, height and depth. */
 class Row {
@@ -283,8 +283,7 @@ export class Neighbourhood {
       }
       if (inner) flat(inner, x0 + edge, z0 + edge, x1 - edge, z1 - edge, K + 0.005);
     };
-    const X0 = p.x0 - PAVE, X1 = p.x1 + PAVE, Z0 = p.z0 - PAVE, Z1 = p.z1 + PAVE;          // inner kerb line
-    const RX0 = X0 - ROAD, RX1 = X1 + ROAD, RZ0 = Z0 - ROAD, RZ1 = Z1 + ROAD, REACH = 170;  // outer kerb line
+    const { X0, X1, Z0, Z1, RX0, RX1, RZ0, RZ1 } = kerbs(p), REACH = 170;  // our kerb line, and the one across the road
     // ---------- roads: one sheet of tarmac under everything
     flat(asphalt, RX0 - REACH, RZ0 - REACH, RX1 + REACH, RZ1 + REACH, -0.01);
     // utility trenches and patched repairs, darker and newer than the road
@@ -354,18 +353,11 @@ export class Neighbourhood {
     // ---------- houses and shops, side by side along each street
     const heads: Mesh[] = [], pools: Mesh[] = [];
     const side = (ox: number, oz: number) => {
-      const L = ox ? (ox > 0 ? RX1 : RX0) : oz > 0 ? RZ1 : RZ0, o = ox + oz, front = 3.2, face = L + o * (FAR_PAVE + front);
+      const { face, spans, homes } = terrace(p, ox, oz), o = ox + oz, front = GARDEN;
       const r = new Row((u, yy, d) => (ox ? [face + o * d, yy, u] : [u, yy, face + o * d]), [-ox, 0, -oz], !!oz);
       const n: [number, number] = [-ox, -oz], A = ox ? Z0 - ROAD : X0, B = ox ? Z1 + ROAD : X1;
-      const spans: [number, number][] = ox ? [[Z0 + 0.5, Z1 - 0.5]] : [[RX0 - 46, RX0 - 0.6], [X0 + 0.5, X1 - 0.5], [RX1 + 0.6, RX1 + 46]];
-      let id = (ox + 2) * 100 + (oz + 2) * 10, shopN = ox ? 3 : oz > 0 ? 6 : 0;
-      spans.forEach(([a, b], si) => {
-        // a parade of shops in the middle of the back street and on one corner; homes elsewhere
-        const homes = Math.max(1, Math.round((b - a) / 5.5)), w = (b - a) / homes;
-        const isShop = (i: number) => (oz && si === 1 ? i >= Math.floor(homes / 2) - 1 && i <= Math.floor(homes / 2) + 1 : ox ? i === homes - 1 || i === homes - 2 : false);
-        for (let i = 0; i < homes; i++, id++) {
-          const u = a + i * w;
-          if (isShop(i)) { shop(r, u, w, id, shopN++); const g0 = r.at(u, 0, -front), g1 = r.at(u + w, 0, 0); flat(r.path, Math.min(g0[0], g1[0]), Math.min(g0[2], g1[2]), Math.max(g0[0], g1[0]), Math.max(g0[2], g1[2]), K + 0.012); continue; }
+      for (const { u, w, id, shop: n2 } of homes) {
+          if (n2 >= 0) { shop(r, u, w, id, n2); const g0 = r.at(u, 0, -front), g1 = r.at(u + w, 0, 0); flat(r.path, Math.min(g0[0], g1[0]), Math.min(g0[2], g1[2]), Math.max(g0[0], g1[0]), Math.max(g0[2], g1[2]), K + 0.012); continue; }
           dwelling(r, u, w, id);
           // front garden: wall, gate gap, path, hedge or shrubs, and the bins
           const flip = id % 2 === 0, dc = flip ? u + w * 0.185 : u + w * 0.815, gA = dc - 0.6, gB = dc + 0.6;
@@ -377,8 +369,7 @@ export class Neighbourhood {
           if (hash2(id, 4) < 0.55) for (let q = hu0; q < hu1; q += 1.18) { const c = r.at(q, K, -front + 0.55); this.put(this.foliage.hedge, c[0], K, c[2], 1, yaw + (Math.round(q) % 2 ? Math.PI : 0), n, 0.85 + 0.25 * hash2(id, 9), false); }
           else for (let k = 0; k < 3; k++) { const c = r.at(hu0 + (hu1 - hu0) * hash2(id, k), K, -front + 0.7 + 1.5 * hash2(k, id)); this.put(this.foliage.shrub, c[0], K, c[2], 0.75 + 0.5 * hash2(id, k + 9), id + k * 2, n, 1, false); }
           if (hash2(id, 6) < 0.6) for (let k = 0; k < 2; k++) { const c = flip ? gB + 0.42 + k * 0.02 : gA - 0.42, d = -0.6 - k * 0.68, hx = ['#2f6b4a', '#2b3036', '#27598c', '#7a4a2c'][(id + k) % 4]; r.bar(c, K + 0.06, d, c, K + 0.95, d, 0.52, 0.5, hx); r.bar(c - 0.28, K + 1.0, d, c + 0.3, K + 1.0, d, 0.58, 0.09, hx); r.bar(c - 0.3, K + 0.08, d, c - 0.24, K + 0.08, d, 0.5, 0.15, '#1c1e21'); }
-        }
-      });
+      }
       // back gardens: fences and trees, then rows of roofs into the haze
       const lo = ox ? Z0 + 1 : RX0 - 46, hi = ox ? Z1 - 1 : RX1 + 46;
       for (let u = lo; u < hi; u += 5.5) { r.bar(u, K + 0.8, 8.2, u, K + 0.8, 19, 0.05, 1.5, '#8a6a4b'); }
@@ -442,8 +433,7 @@ export class Neighbourhood {
     // belisha beacons at the zebra
     for (const [x, z] of [[G0 - 1.9, Z1 - 0.45], [G0 + 1.9, RZ1 + 0.45]]) { for (let i = 0; i < 6; i++) iron.rail([x, K + i * 0.42, z], [x, K + (i + 1) * 0.42, z], 0.09, 0.09, i % 2 ? '#22252a' : '#f1efe9'); const b = MeshBuilder.CreateSphere('beacon', { diameter: 0.36, segments: 10 }, s); b.position.set(x, K + 2.68, z); b.bakeCurrentTransformIntoVertices(); heads.push(b); }
     // ---------- cars parked along the kerbs
-    const kerbside = (axis: 0 | 1, line: number, a: number, b: number, yaw: number, seed: number) => { for (let t = a, i = 0; t < b; t += 5.6, i++) if (hash2(i, seed) < 0.62) this.parked.add(axis ? line : t, axis ? t : line, yaw + (hash2(i, seed + 5) - 0.5) * 0.03, i * 77 + seed); };
-    kerbside(1, X0 - 1.1, Z0 + 5, Z1 - 7, Math.PI, 61); kerbside(1, RX1 - 1.1, Z0 + 5, Z1 - 5, 0, 83); kerbside(0, RZ0 + 1.1, X0 + 5, X1 - 6, Math.PI / 2, 97); kerbside(0, RZ0 + 1.1, RX1 + 6, RX1 + 40, Math.PI / 2, 45); kerbside(0, RZ0 + 1.1, RX0 - 40, RX0 - 6, Math.PI / 2, 29);
+    for (const c of kerbside(p)) if (hash2(c.i, c.seed) < 0.62) this.parked.add(c.x, c.z, c.yaw + (hash2(c.i, c.seed + 5) - 0.5) * 0.03, c.i * 77 + c.seed);
     // ---------- the bus at its stop, and a few cars going by
     const bus = this.bus = doubleDecker(s, this.mats); bus.position.set(X1 + 1.45, 0, Math.max(Z0 + 8, Math.min(Z1 - 9, S.z0 + 6))); bus.parent = this.root; this.meshes.push(bus); this.shadow?.addShadowCaster(bus);
     const sh = [X1 - 1.5, bus.position.z - 1] as const; for (const z of [-1.5, 1.5]) for (const x of [-0.5, 0.6]) iron.rail([sh[0] + x, K, sh[1] + z], [sh[0] + x, 2.5, sh[1] + z], 0.07, 0.07, '#33383e'); iron.rail([sh[0] + 0.05, 2.54, sh[1] - 1.7], [sh[0] + 0.05, 2.54, sh[1] + 1.7], 1.5, 0.09, '#c3261d'); iron.rail([sh[0] - 0.3, K + 0.5, sh[1] - 1.2], [sh[0] - 0.3, K + 0.5, sh[1] + 1.2], 0.3, 0.06, '#c3261d');

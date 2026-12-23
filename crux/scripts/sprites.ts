@@ -12,12 +12,13 @@ import { gear, guitar } from '../src/character/gear';
 import { AXES, axeKey } from '../src/content/acts';
 import { loadStars } from '../src/character/starParts';
 import { fitting } from '../src/world/clutter';
-import { PB } from '../src/world/props';
+import { PB, doubleDecker } from '../src/world/props';
 import { dyed } from '../src/world/models';
 import { Bird, Cat } from '../src/world/toys';
 import { Lamb } from '../src/world/occasions';
 import { Penguin } from '../src/world/penguin';
 import { TransformNode } from '@babylonjs/core';
+import { SAYS, skin, type Skin } from './skins';
 
 // (some of these paint labels as they're made; there's nothing to paint on here)
 const blank: any = new Proxy({}, { get: (t: any, k) => (k in t ? t[k] : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (t: any, k, v) => ((t[k] = v), true) });
@@ -29,24 +30,37 @@ const made = new Map<string, StandardMaterial>();
 const mats = { get: (n: string) => { let m = made.get(n); if (!m) { m = new StandardMaterial(n, scene); made.set(n, m); } return m; }, wall: () => null, floor: () => null } as any;
 const BY: Record<string, number[]> = { gold: [0.98, 0.75, 0.2], rope: [0.9, 0.85, 0.7], orange: [0.95, 0.45, 0.15], curtainA: [0.2, 0.65, 0.65], curtainB: [0.95, 0.55, 0.3], carPaint: [1, 1, 1], carGlass: [0.18, 0.3, 0.42], carRubber: [0.13, 0.13, 0.15], carAlloy: [0.75, 0.77, 0.8], carHead: [1, 0.97, 0.75], carTail: [0.85, 0.12, 0.12] };
 const gam = (x: number) => Math.pow(Math.max(0, x), 1 / 2.2);
-type Tri = { p: number[]; c: number[] };
+type Tri = { p: number[]; c: number[]; uv?: number[]; skin?: Skin };
+type Face = { p: number[]; n: number[]; c: number[]; uv?: number[]; skin?: Skin };
 const L = [0.12, 0.8, 0.58];
 
 /** triangles in the item's own space, coloured flat */
-function tris(meshes: AbstractMesh[], paint?: number[]): { p: number[]; n: number[]; c: number[] }[] {
-  const out: { p: number[]; n: number[]; c: number[] }[] = [];
+function tris(meshes: AbstractMesh[], paint?: number[]): Face[] {
+  const out: Face[] = [];
   for (const m of meshes) {
     const pos = m.getVerticesData('position'), idx = m.getIndices(); if (!pos || !idx) continue;
     const col = m.getVerticesData('color'), w = m.computeWorldMatrix(true).asArray(), mat = m.material?.name ?? '', base = mat === 'carPaint' && paint ? paint : col ? null : BY[mat] ?? [0.8, 0.8, 0.8];
     const P = (i: number) => { const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2]; return [x * w[0] + y * w[4] + z * w[8] + w[12], x * w[1] + y * w[5] + z * w[9] + w[13], x * w[2] + y * w[6] + z * w[10] + w[14]]; };
+    const face = m.metadata?.face as string | undefined, fw = m.metadata?.w, fh = m.metadata?.h, art = face ? skin(face, Math.round(fw * 24), Math.round(fh * 29.4), face.startsWith('sign:') ? [SAYS[face.slice(5)] ?? '', m.metadata.ink] : undefined) ?? undefined : undefined;
     for (let f = 0; f < idx.length; f += 3) {
       const a = P(idx[f]), b = P(idx[f + 1]), c = P(idx[f + 2]);
       const n = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])], l = Math.hypot(n[0], n[1], n[2]); if (l < 1e-12) continue;
       const cc = base ?? [0, 1, 2].map((k) => gam((col![4 * idx[f] + k] + col![4 * idx[f + 1] + k] + col![4 * idx[f + 2] + k]) / 3));
-      out.push({ p: [...a, ...b, ...c], n: n.map((q) => q / l), c: cc });
+      // the front of a panel gets its drawing, the back and edges stay dark
+      const on = art && [0, 1, 2].every((k) => pos[3 * idx[f + k] + 2] > 0.009);
+      out.push({ p: [...a, ...b, ...c], n: n.map((q) => q / l), c: art && !on ? [0.16, 0.17, 0.22] : cc, ...(on ? { skin: art, uv: [0, 1, 2].flatMap((k) => [pos[3 * idx[f + k]] / fw + 0.5, pos[3 * idx[f + k] + 1] / fh + 0.5]) } : {}) });
     }
   }
-  return out;
+  return even(out);
+}
+/** Shading is kept at the corners of each triangle, so a flat board made of two of them comes out as two wedges. Whatever lies in one plane and is nearly one colour becomes one colour. */
+function even(ts: Face[]) {
+  const by = new Map<string, { c: number[]; a: number; l: Face[] }[]>(), size = (p: number[]) => { const u = [p[3] - p[0], p[4] - p[1], p[5] - p[2]], v = [p[6] - p[0], p[7] - p[1], p[8] - p[2]]; return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) + 1e-9; };
+  for (const t of ts) {
+    if (t.skin) continue; const s = t.n[0] + t.n[1] * 1.01 + t.n[2] * 1.02 < 0 ? -1 : 1, d = (t.n[0] * t.p[0] + t.n[1] * t.p[1] + t.n[2] * t.p[2]) * s, k = `${t.n.map((v) => Math.round(v * s * 40)).join()}|${Math.round(d * 60)}`, l = by.get(k) ?? []; if (!l.length) by.set(k, l);
+    const a = size(t.p); const m = Math.hypot(...t.c) + 0.02; let g = l.find((q) => { const n = Math.hypot(...q.c) + 0.02; return m / n < 1.7 && n / m < 1.7 && Math.hypot(...q.c.map((v, i) => v / n - t.c[i] / m)) < 0.09; }); if (!g) l.push((g = { c: [...t.c], a: 0, l: [] })); g.c = g.c.map((v, i) => (v * g!.a + t.c[i] * a) / (g!.a + a)); g.a += a; g.l.push(t);
+  }
+  for (const l of by.values()) for (const g of l) for (const t of g.l) t.c = g.c; return ts;
 }
 interface Pic { w: number; h: number; ax: number; ay: number; c: Uint8Array; d: Uint8Array }
 /** richer, in fewer steps, the way a small palette would have it */
@@ -62,23 +76,25 @@ function draw(ts: ReturnType<typeof tris>, cx: number, cz: number, turn: number)
     for (let k = 0; k < 9; k += 3) { const lx = t.p[k] - cx, lz = t.p[k + 2] - cz, x = lx * cs - lz * sn, z = lx * sn + lz * cs, a = x, b = -z, y = t.p[k + 1]; const sx = (a - b) * HX, sy = (a + b) * HY - y * VY; q.push(sx, sy, KD * (a + b) + KY * y); x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
     // which way round the triangles are wound differs between makers, so light whichever side faces the viewer
     const face = na * 0.612 + t.n[1] * 0.5 + nb * 0.612 < 0 ? -1 : 1, li = 0.6 + 0.46 * Math.max(0, face * (na * L[0] + t.n[1] * L[1] + nb * L[2]));
-    T.push({ p: q, c: t.c.map((v) => v * li) });
+    T.push({ p: q, c: t.c.map((v) => v * li), uv: t.uv, skin: t.skin });
   }
   const ox = Math.floor(x0) - 2, oy = Math.floor(y0) - 2, w = Math.ceil(x1) + 2 - ox, h = Math.ceil(y1) + 2 - oy, W = w * SS, H = h * SS;
-  const C = new Float32Array(W * H * 3), Z = new Float32Array(W * H).fill(-1e9);
-  for (const { p, c } of T) {
+  const C = new Float32Array(W * H * 3), Z = new Float32Array(W * H).fill(-1e9), K = new Array<Skin | undefined>(W * H), U = new Float32Array(W * H * 2);
+  for (const { p, c, uv, skin: art } of T) {
     const X = [0, 3, 6].map((k) => (p[k] - ox) * SS), Y = [1, 4, 7].map((k) => (p[k] - oy) * SS), area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]); if (Math.abs(area) < 1e-9) continue;
+    // whichever way it hangs, it reads from left to right
+    const back = !!uv && ((uv[2] - uv[0]) * (Y[2] - Y[0]) - (uv[4] - uv[0]) * (Y[1] - Y[0])) / area < 0;
     const a0 = Math.max(0, Math.floor(Math.min(...X))), a1 = Math.min(W - 1, Math.ceil(Math.max(...X))), b0 = Math.max(0, Math.floor(Math.min(...Y))), b1 = Math.min(H - 1, Math.ceil(Math.max(...Y)));
     for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) {
       const px = x + 0.5, py = y + 0.5, u = ((X[1] - px) * (Y[2] - py) - (X[2] - px) * (Y[1] - py)) / area, v = ((X[2] - px) * (Y[0] - py) - (X[0] - px) * (Y[2] - py)) / area, s = 1 - u - v;
-      if (u < 0 || v < 0 || s < 0) continue; const z = u * p[2] + v * p[5] + s * p[8], i = y * W + x; if (z <= Z[i]) continue; Z[i] = z; C[3 * i] = c[0]; C[3 * i + 1] = c[1]; C[3 * i + 2] = c[2];
+      if (u < 0 || v < 0 || s < 0) continue; const z = u * p[2] + v * p[5] + s * p[8], i = y * W + x; if (z <= Z[i]) continue; Z[i] = z; K[i] = art; if (art && uv) { const e = u * uv[0] + v * uv[2] + s * uv[4]; U[2 * i] = back ? 1 - e : e; U[2 * i + 1] = u * uv[1] + v * uv[3] + s * uv[5]; } C[3 * i] = c[0]; C[3 * i + 1] = c[1]; C[3 * i + 2] = c[2];
     }
   }
   const out = new Uint8Array(w * h * 4), dep = new Uint8Array(w * h), D = new Float32Array(w * h).fill(-1e9);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let n = 0, r = 0, g = 0, b = 0, z = -1e9;
-    for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) { const k = (y * SS + j) * W + x * SS + i; if (Z[k] < -1e8) continue; n++; r += C[3 * k]; g += C[3 * k + 1]; b += C[3 * k + 2]; z = Math.max(z, Z[k]); }
-    if (n < SS * SS * 0.42) continue; const k = y * w + x, q = poster(r / n, g / n, b / n); out[4 * k] = q[0]; out[4 * k + 1] = q[1]; out[4 * k + 2] = q[2]; out[4 * k + 3] = 255; D[k] = z;
+    let n = 0, r = 0, g = 0, b = 0, z = -1e9, art: Skin | undefined, sn = 0, su = 0, sv = 0;
+    for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) { const k = (y * SS + j) * W + x * SS + i; if (Z[k] < -1e8) continue; n++; r += C[3 * k]; g += C[3 * k + 1]; b += C[3 * k + 2]; z = Math.max(z, Z[k]); if (K[k]) { art = K[k]; sn++; su += U[2 * k]; sv += U[2 * k + 1]; } }
+    if (n < SS * SS * 0.42) continue; const k = y * w + x, q = art && sn >= n / 2 ? art.c[Math.min(art.h - 1, Math.max(0, Math.floor((1 - sv / sn) * art.h))) * art.w + Math.min(art.w - 1, Math.max(0, Math.floor((su / sn) * art.w)))] : poster(r / n, g / n, b / n); out[4 * k] = q[0]; out[4 * k + 1] = q[1]; out[4 * k + 2] = q[2]; out[4 * k + 3] = 255; D[k] = z;
   }
   // creases: where something stands well in front of what's behind it, a darker line on the far side
   const src = out.slice();
@@ -104,6 +120,7 @@ for (const id of ['toilet', 'shower', 'spa_change', 'desk']) { const o = OBJECTS
 try {
   const cars = new CarPark(scene) as any, hue = [[0.86, 0.2, 0.16], [0.2, 0.42, 0.85], [0.95, 0.78, 0.2], [0.9, 0.9, 0.92]];
   cars.built.forEach((b: any, i: number) => { const ts = tris([b.body, b.glass, b.dark, b.rims, b.head, b.tail], hue[i]); for (let t = 0; t < 4; t++) pics.push({ key: 'car' + i, turn: t, p: draw(ts, 0, 0, t) }); });
+  { const bus = doubleDecker(scene, mats), ts = tris([bus as any, ...bus.getChildMeshes(false)].filter((m) => m.getTotalVertices?.())); for (let t = 0; t < 4; t++) pics.push({ key: 'bus', turn: t, p: draw(ts, 0, 0, t) }); }
 } catch (e) { console.log('no cars', e); }
 for (const [k, tint] of [['bagA', [0.95, 0.35, 0.25]], ['bagB', [0.25, 0.6, 0.95]], ['bagC', [0.98, 0.8, 0.25]]] as const) { const ts = tris([sculpted(scene, 'backpack', [...tint] as any)]); for (let t = 0; t < 4; t++) pics.push({ key: k, turn: t, p: draw(ts, 0, 0, t) }); }
 

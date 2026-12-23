@@ -1,17 +1,17 @@
 // The building shell and its surroundings: outdoor site, floors per zone,
 // exterior walls with camera-aware cutaway, partitions, doors, windows,
 // roof structure, lighting rigs, entrance and signage.
-import { Color3, DynamicTexture, InstancedMesh, Mesh, MeshBuilder, PBRMaterial, Scene, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type ShadowGenerator } from '@babylonjs/core';
-import { Faces, IRON, ROOF_D, WALL_T, buildRun, runsOf, type RunMeshes } from './shell';
+import { Color3, DynamicTexture, InstancedMesh, Mesh, MeshBuilder, Scene, StandardMaterial, TransformNode, Vector3, VertexData, type ShadowGenerator } from '@babylonjs/core';
+import { Faces, ROOF_D, buildRun, type RunMeshes } from './shell';
+import { LIP, hiddenBy, plotOf, runsOf, shellHeight } from '../sim/site';
 import { Dressing, type WallInfo } from './dressing';
 import { Neighbourhood } from './street';
 import { Sunbeams, type Opening } from './sunbeams';
 import type { GameState } from '../sim/types';
-import { exteriorEdges, entrancePoints, isOwned, objWorldRect, plotsW, wallWorldRect } from '../sim/layout';
-import { OBJ_BY_ID, ZONE_BY_ID } from '../content/objects';
+import { exteriorEdges, entrancePoints, isOwned, plotsW } from '../sim/layout';
+import { ZONE_BY_ID } from '../content/objects';
 import type { MatLib } from '../engine/materials';
 import { WALL_BY_ID } from '../content/walls';
-import { wallFrame } from '../climbing/wallFrame';
 
 /** Collects axis-aligned boxes & quads with world-space UVs into one mesh. */
 class Batch {
@@ -50,7 +50,6 @@ class Batch {
 
 /** The gym floor is a raised slab; the yard and streets sit this far below it. */
 export const DROP = 0.34;
-const LIP = WALL_T + 0.35;
 
 const FLOOR_OF: Record<string, string> = { none: 'concrete' };
 
@@ -90,9 +89,7 @@ export class BuildingRenderer {
     const s = this.scene;
     const W = st.lot.w, H = st.lot.h;
     // building height from tallest wall
-    let tallest = 0;
-    for (const w of st.walls) tallest = Math.max(tallest, wallFrame(w).height);
-    this.height = st.lot.height ?? Math.max(6.4, Math.ceil((tallest + 0.55) * 2) / 2);
+    this.height = shellHeight(st);
     const BH = this.height;
     const edges = exteriorEdges(st);
     const xs = edges.map(e => e.x), zs = edges.map(e => e.z);
@@ -100,8 +97,7 @@ export class BuildingRenderer {
     this.shadowBounds = { x: (x0 + x1) / 2, z: (z0 + z1) / 2, span: Math.hypot(x1 - x0, z1 - z0, BH) };
     const keep = (m: Mesh, y = 0) => { m.parent = this.root; m.position.y = y; m.receiveShadows = true; m.isPickable = false; this.meshes.push(m); return m; };
     // ---------- the neighbourhood, and the ground the pointer can land on
-    const door = entrancePoints(st), LX0 = Math.min(x0 - 1.5, Math.max(0, x0 - 3)), LX1 = Math.max(x1 + 1.5, Math.min(W, x1 + 3)), LZ0 = Math.min(0, z0 - 1.5), LZ1 = Math.max(H, z1 + 12.5);
-    this.street.rebuild({ x0: LX0, x1: LX1, z0: LZ0, z1: LZ1, gate: Math.max(LX0 + 5, Math.min(LX1 - 5, door.door.x)), slab: { x0: x0 - LIP, x1: x1 + LIP, z0: z0 - LIP, z1: z1 + LIP }, door: door.door }, -DROP, this.fullStreet);
+    this.street.rebuild(plotOf(st), -DROP, this.fullStreet);
     const yard = new Batch();
     yard.quad([0, 0, 0], [0, 0, H], [W, 0, H], [W, 0, 0], 0, 1, 0, 0.25);
     const ym = keep(yard.build('lot', s), -DROP - 0.05);
@@ -140,13 +136,9 @@ export class BuildingRenderer {
     // ---------- exterior walls and roof
     this.runs = [];
     const info: WallInfo[] = [];
-    const solid = st.walls.map((w) => wallWorldRect(w)).concat(st.objects.filter((o) => ['lockers', 'shop_shelf', 'mural', 'toilet', 'shower', 'hold_rack', 'trophy', 'shoe_rack', 'sink'].includes(o.type)).map((o) => objWorldRect(o, OBJ_BY_ID[o.type])));
+    const hidden = hiddenBy(st);
     for (const r of runsOf(edges)) {
-      const blocked = (t0: number, t1: number) => {
-        const a = r.dir === 0 ? [t0, r.line - (r.side > 0 ? 1.4 : 0), t1, r.line + (r.side > 0 ? 0 : 1.4)] : [r.line - (r.side > 0 ? 1.4 : 0), t0, r.line + (r.side > 0 ? 0 : 1.4), t1];
-        return solid.some((q) => q.x0 < a[2] && q.x1 > a[0] && q.z0 < a[3] && q.z1 > a[1]) || st.partitions.some((p) => p.dir !== r.dir && (r.dir === 0 ? p.x > a[0] && p.x < a[2] && p.z >= a[1] && p.z <= a[3] : p.z > a[1] && p.z < a[3] && p.x >= a[0] && p.x <= a[2]));
-      };
-      const rm = buildRun(r, BH, s, this.root, this.mats, blocked, st.lot.buildingStyle);
+      const rm = buildRun(r, BH, s, this.root, this.mats, hidden(r), st.lot.buildingStyle);
       this.runs.push(rm);
       info.push({ dir: r.dir, line: r.line, side: r.side, a: r.a, b: r.b, holes: rm.holes.concat(r.doors.length ? [{ t0: Math.min(...r.doors) - 1, t1: Math.max(...r.doors) + 2 }] : []), trusses: rm.trusses, course: rm.course, drop: ROOF_D - 0.35 });
       this.meshes.push(...rm.always, ...rm.ends.flatMap((e) => [...e.open, ...e.mitred]));

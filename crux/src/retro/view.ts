@@ -36,6 +36,9 @@ import { petCat } from '../sim/play';
 import { Puppet } from './people';
 import { loadPics, pic } from './pics';
 import { Room, facing } from './room';
+import { Outskirts, PAINTS, carPic } from './town';
+import { ROAD, kerbs } from '../sim/site';
+import { hash2 } from '../util/math';
 
 const V = new V3();
 /** people move this often; between steps their pictures glide from one place to the next */
@@ -45,7 +48,7 @@ export class RetroView {
   cam!: RetroCam; sim!: Sim; quality: 'low' | 'medium' | 'high' = 'high'; rig = true; views = new Map<number, Puppet>();
   selection: Selection = null; hover: Selection = null; ghost: Ghost | null = null; plan: Plan | null = null; rectPreview: { x0: number; z0: number; x1: number; z1: number; ok: boolean; h?: number } | null = null; overlayMode: 'none' | 'zones' | 'plots' = 'none'; map: MapKind | null = null; onFrame: (() => void) | null = null;
   private canvas!: HTMLCanvasElement; private g!: CanvasRenderingContext2D; private room = new Room(); private seen = ''; private time = 0; private raf = 0; private dead = false; private W = 0; private H = 0; private X = 0; private Y = 0;
-  private live = new Live(); private owed = 0; private stood = ''; private half = TICK / 2; private lines = new Lines(); private bits = new Bits(); private moving = new Moving(); private show = new Show(); private sky = new Sky(); private cat: PixelCat | null = null; private bird: PixelBird | null = null; private lamb: PixelLamb | null = null; private near = new Map<number, Puppet>(); private step = 0; private beat = 0; private clock = 0; private turned = true; private home = { x0: 0, x1: 20, z0: 0, z1: 16 }; private traffic = [{ k: 0, s: 0, v: 5.2, w: 3 }, { k: 2, s: 31, v: 4.4, w: 7 }];
+  private live = new Live(); private owed = 0; private stood = ''; private half = TICK / 2; private lines = new Lines(); private bits = new Bits(); private moving = new Moving(); private show = new Show(); private sky = new Sky(); private cat: PixelCat | null = null; private bird: PixelBird | null = null; private lamb: PixelLamb | null = null; private near = new Map<number, Puppet>(); private step = 0; private beat = 0; private clock = 0; private turned = true; private home = { x0: 0, x1: 20, z0: 0, z1: 16 }; private traffic: { ax: number; dir: number; seed: number; s: number; v: number; k: number; c: number }[] = []; private far!: Outskirts; private laid = -1;
   engine = { runRenderLoop: (fn: () => void) => { const go = () => { if (this.dead) return; this.raf = requestAnimationFrame(go); fn(); }; this.raf = requestAnimationFrame(go); } };
   toys = { poke: (sim: Sim, sx: number, sy: number, _s: unknown, touch: boolean) => { const near = (p: { x: number; y: number; z: number } | null, r: number) => { if (!p) return false; const q = this.screenPos(p.x, p.y, p.z); return Math.hypot(q.x - sx, q.y - sy) < r * (touch ? 1.5 : 1); }; if (sim.pigeon && !sim.pigeon.go && near(sim.pigeon, 26)) { shoo(sim); return true; } if (near(sim.gold, 20)) { findGold(sim); return true; } if (this.cat && near(this.cat.pos, 24)) { const c = this.cat.pos; this.cat.purr(); petCat(sim, c.x, c.z); this.bits.heart(c.x, c.y + 0.4, c.z); return true; } return false; } };
 
@@ -82,7 +85,7 @@ export class RetroView {
     let best: { id: number; d: number } | null = null; const q = this.cam.zoom, near = Math.max(18, 15 * q);
     for (const [id, v] of this.views) { if (!v.on) continue; const h = v.pelvisWorld(V), a = this.cam.toScreen(h.x, h.y, h.z), k = v.headWorld(V), b = this.cam.toScreen(k.x, k.y, k.z), d = Math.min(Math.hypot(a.x - sx, a.y - sy), Math.hypot(b.x - sx, b.y - sy)); if (d < near && (!best || d < best.d)) best = { id, d }; }
     if (best) return { kind: 'agent', id: best.id };
-    const x = Math.floor(sx / q) + this.X, y = Math.floor(sy / q) + this.Y, R = this.room; if (x < 0 || y < 0 || x >= R.w || y >= R.h) return null; const i = R.id[y * R.w + x]; return i > 0 ? { kind: 'object', id: i } : i < 0 ? { kind: 'wall', id: -i - 2 } : null;
+    const x = Math.floor(sx / q) + this.X, y = Math.floor(sy / q) + this.Y, R = this.room; if (x < 0 || y < 0 || x >= R.w || y >= R.h) return null; const i = R.id[y * R.w + x]; return i > 0 ? { kind: 'object', id: i } : i < 0 && i > -1e9 ? { kind: 'wall', id: -i - 2 } : null;
   }
 
   // ------------------------------------------------------------ one frame
@@ -92,7 +95,7 @@ export class RetroView {
     if (key !== this.seen) { this.seen = key; this.measure(); this.room.build(st, cam.rot, (id) => st.objects.find((o) => o.id === id)?.dirt ?? 0, underfoot(st)); this.lines.lay(sim); this.moving.lay(sim); this.turned = true; }
     const cw = this.canvas.clientWidth || 1, ch = this.canvas.clientHeight || 1, W = Math.ceil(cw / cam.zoom), H = Math.ceil(ch / cam.zoom); if (W !== this.W || H !== this.H) { this.W = this.canvas.width = W; this.H = this.canvas.height = H; this.canvas.style.width = `${W * cam.zoom}px`; this.canvas.style.height = `${H * cam.zoom}px`; }
     const o = cam.toScreen(0, 0, 0), R = this.room; this.X = R.ox - Math.round(o.x / cam.zoom); this.Y = R.oy - Math.round(o.y / cam.zoom);
-    g.imageSmoothingEnabled = false; g.globalAlpha = 1; g.fillStyle = '#16202e'; g.fillRect(0, 0, W, H); g.drawImage(R.canvas, -this.X, -this.Y);
+    g.imageSmoothingEnabled = false; g.globalAlpha = 1; if (R.laid !== this.laid) { this.laid = R.laid; this.far = new Outskirts(R.town); } const box = { x0: -R.ox, y0: -R.oy, x1: R.w - R.ox, y1: R.h - R.oy }; this.far.draw(g, cam.rot, this.X - R.ox, this.Y - R.oy, W, H, box); g.drawImage(R.canvas, -this.X, -this.Y);
     this.floorMarks();
     // what moves is drawn thirty times a second: between those nobody has gone further than a pixel. If the view itself is moving, every frame
     this.owed += dt; const here = `${this.X}|${this.Y}|${W}|${H}`; if (this.turned || here !== this.stood || this.owed >= 1 / 36) { this.people(this.owed); this.owed = 0; this.stood = here; } else g.drawImage(this.live.canvas, 0, 0);
@@ -148,12 +151,14 @@ export class RetroView {
     if (sim.gold && (this.time * 2) % 1 < 0.8) dot(sim.gold, ['..kkkk..', '.kyyyyk.', 'kyk..kyk', 'kyk..kwk', 'kyk..kyk', '.kyyyyk.', '..kkkk..'], { k: '#6b4a08', y: '#ffd32e', w: '#fff7c8' });
     const s = this.selection?.kind === 'agent' ? this.views.get(this.selection.id) : null; if (s?.on) { const h = s.headWorld(V), q = R.px(h.x, h.y + 0.46, h.z), x = Math.round(q.x) - this.X, y = Math.round(q.y) - this.Y - Math.round(Math.abs(Math.sin(this.time * 5)) * 4); for (let i = 0; i < 6; i++) { g.fillStyle = '#7a4d00'; g.fillRect(x - 6 + i, y - 8 + i, 13 - i * 2, 1); if (i < 5) { g.fillStyle = '#ffe14a'; g.fillRect(x - 5 + i, y - 8 + i, 11 - i * 2, 1); } } }
   }
+  /** traffic on the ring of roads; the side road gives way to anything about to cross in front of it */
   private cars(dt: number) {
-    const st = this.sim.st, ep = entrancePoints(st), n = ep.normal, P = this.room.plot, L = (n.x ? P.z1 - P.z0 : P.x1 - P.x0) + 22;
-    for (const [i, c] of this.traffic.entries()) {
-      c.s = (c.s + dt * c.v) % (L + 26); const s = (i ? L - c.s : c.s) - 11, off = i ? 9 : 5.9; if (s < -8.5 || s > L - 13.5) continue; const x = n.x > 0 ? P.x1 + off : n.x < 0 ? P.x0 - off : P.x0 + s, z = n.z > 0 ? P.z1 + off : n.z < 0 ? P.z0 - off : P.z0 + s, dir = i ? -1 : 1, dx = n.x ? 0 : dir, dz = n.x ? dir : 0;
-      let turn = 0; for (let k = 0; k < 4; k++) { const f = frontDir(k); if (f.x === dx && f.z === dz) turn = facing(k, this.room.turn); } const s2 = pic('car' + c.k, turn); if (!s2) continue; { const q = this.room.px(x, 0, z); this.live.put(s2, Math.round(q.x), Math.round(q.y), q.d); }
-    }
+    const { RX0, RX1, RZ0, RZ1, X0, Z0, Z1 } = kerbs(this.room.town.plot), h = ROAD / 2, T = this.traffic; if (!T.length) for (const [ax, dir, seed] of [[0, -1, 311], [0, 1, 402], [0, -1, 518], [1, 1, 640]]) T.push({ ax, dir, seed, s: hash2(seed, 2), v: 6.5 + 2.5 * hash2(seed, 3), k: Math.floor(hash2(seed, 12) * 4), c: PAINTS[Math.floor(hash2(seed, 14) * PAINTS.length)] });
+    const line = [Z1 + h - 1.7, Z1 + h + 1.7, Z0 - h + 1.6, X0 - h - 1.6], from = (i: number) => (i < 3 ? RX0 : RZ0) - 60, to = (i: number) => (i < 3 ? RX1 : RZ1) + 60, pos = (i: number) => { const s = T[i].s, a = from(i), b = to(i); return T[i].dir > 0 ? a + s * (b - a) : b - s * (b - a); };
+    T.forEach((c, i) => {
+      const p = pos(i); if (!(c.ax && T.some((o, j) => { if (o.ax) return false; const gap = line[j] - p, away = (line[i] - pos(j)) * o.dir; return gap > 3.5 && gap < 6.5 && away > -5 && away < 16; }))) c.s = (c.s + (dt * c.v) / (to(i) - from(i))) % 1;
+      const rot = c.ax ? 0 : c.dir > 0 ? 1 : 3, x = c.ax ? line[i] : p, z = c.ax ? p : line[i], f = frontDir(rot), t = (c.ax ? f.z : f.x) === c.dir ? rot : (rot + 2) % 4, s = carPic(c.k, facing(t, this.room.turn), c.c); if (!s) return; const q = this.room.px(x, 0, z); if (q.x + 120 < this.X || q.x - 120 > this.X + this.W || q.y + 90 < this.Y || q.y - 120 > this.Y + this.H) return; this.live.put(s, Math.round(q.x), Math.round(q.y), q.d);
+    });
   }
 
   // ------------------------------------------------------------ what's about to be built
@@ -168,7 +173,11 @@ export class RetroView {
     }
     const p = this.rectPreview; if (p) { g.fillStyle = p.ok ? 'rgba(255,240,110,.5)' : 'rgba(255,70,60,.5)'; g.strokeStyle = '#fff'; g.lineWidth = 1; this.area(p.x0, p.z0, p.x1, p.z1); g.fill(); g.stroke(); if (p.h) { for (const [a, b, c, d] of [[p.x0, p.z0, p.x1, p.z1]] as const) { const q = [this.room.px(a, 0, b), this.room.px(c, 0, d), this.room.px(c, 1.45, d), this.room.px(a, 1.45, b)]; g.beginPath(); q.forEach((k, i) => (i ? g.lineTo(k.x - this.X, k.y - this.Y) : g.moveTo(k.x - this.X, k.y - this.Y))); g.closePath(); g.fill(); g.stroke(); } } }
   }
-  private evening(m: number) { const k = clamp((m - 18.5 * 60) / 150, 0, 1) + clamp((7.2 * 60 - m) / 60, 0, 1); if (k <= 0) return; const g = this.g, q = (d: number) => Math.round(255 - d * Math.min(1, k)); g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${q(96)},${q(80)},${q(28)})`; g.fillRect(0, 0, this.W, this.H); g.globalCompositeOperation = 'source-over'; }
+  /** dark comes down outside and the lamps, the windows across the road and the gym's own lights take over */
+  private evening(m: number) {
+    const k = Math.min(1, clamp((m - 18.5 * 60) / 150, 0, 1) + clamp((7.2 * 60 - m) / 60, 0, 1)); if (k <= 0) return; const { g, room: R, W, H } = this; g.globalAlpha = k;
+    this.far.draw(g, this.cam.rot, this.X - R.ox, this.Y - R.oy, W, H, { x0: -R.ox, y0: -R.oy, x1: R.w - R.ox, y1: R.h - R.oy }, true); g.drawImage(R.night, -this.X, -this.Y); g.globalAlpha = 1;
+  }
 
   // ------------------------------------------------------------ pictures for the menus and the scrapbook
   studio = (() => {

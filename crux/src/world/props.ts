@@ -739,7 +739,7 @@ GLOWS.header = { x: 0.5, y: 1.74, z: 0.7715, w: 0.64, h: 0.24, draw(c, W, H) {
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `italic 900 ${H * 0.52}px system-ui, sans-serif`; c.lineJoin = 'round'; c.lineWidth = H * 0.12; c.strokeStyle = '#2b2140'; c.strokeText('CRIMP KONG', W / 2, H * 0.52, W * 0.92); c.fillStyle = '#fff6df'; c.fillText('CRIMP KONG', W / 2, H * 0.52, W * 0.92);
 } };
 /** where a brand's name goes on a shop fixture: x, y, z, width, height */
-const LABEL: Record<string, [number, number, number, number, number]> = { shop_shelf: [1, 1.94, 0.136, 1.7, 0.16], shop_harness: [1, 2.015, 0.356, 1.16, 0.22], shop_clothes: [1, 1.8, 0.17, 1.4, 0.3], shop_chalk: [1, 1.68, 0.3, 0.7, 0.26] };
+export const LABEL: Record<string, [number, number, number, number, number]> = { shop_shelf: [1, 1.94, 0.136, 1.7, 0.16], shop_harness: [1, 2.015, 0.356, 1.16, 0.22], shop_clothes: [1, 1.8, 0.17, 1.4, 0.3], shop_chalk: [1, 1.68, 0.3, 0.7, 0.26] };
 GLOWS.shop_counter = { ...GLOWS.desk, x: 0.63, y: 1.32, z: 1.221, w: 0.41, h: 0.25 };
 /** Props that aren't painted timber or plastic. */
 const CRATE: C[] = [[0.86, 0.36, 0.2], [0.2, 0.55, 0.6], [0.93, 0.72, 0.24], [0.42, 0.62, 0.36], [0.55, 0.38, 0.62], [0.9, 0.56, 0.62], [0.24, 0.4, 0.62], [0.92, 0.9, 0.84]];
@@ -1003,8 +1003,8 @@ export function propMeshes(scene: Scene, mats: MatLib, type: string, inUse = fal
   for (const [x, y, z, k] of slotsFor(type)) { const g = new PB(scene); goods(g, `${def.sells!.item}:${k}`); const m = g.build('good'); m.position.set(x, y, z); out.push(m); }
   const panel = (w: number, h: number, c: C) => { const q = new PB(scene); q.box(-w / 2, -h / 2, -0.01, w / 2, h / 2, 0.01, c); return q.build('panel'); };
   const LIT: Record<string, C> = { vending: [0.6, 0.86, 0.95], reef: [0.16, 0.62, 0.84], arcade: [0.3, 0.42, 0.95], header: [1, 0.66, 0.25], neon: [0.12, 0.1, 0.2], taproom: [0.1, 0.35, 0.4], shop_counter: [0.55, 0.85, 0.9] };
-  for (const key of type === 'arcade' ? ['arcade', 'header'] : [type]) { const g = GLOWS[key]; if (!g || key === 'desk') continue; const m = panel(g.w, g.h, LIT[key] ?? [0.6, 0.8, 0.9]); m.position.set(g.x, g.y, g.z); m.rotation.set(g.pitch ?? 0, g.yaw ?? 0, 0); out.push(m); }
-  const sg = SIGNS[type]; if (sg) { const m = panel(sg[4], sg[5] * 0.7, rgb(sg[6])); m.position.set(sg[1], sg[2], sg[3]); out.push(m); }
+  for (const key of type === 'arcade' ? ['arcade', 'header'] : [type]) { const g = GLOWS[key]; if (!g || key === 'desk') continue; const m = panel(g.w, g.h, LIT[key] ?? [0.6, 0.8, 0.9]); m.metadata = { face: key, w: g.w, h: g.h }; m.position.set(g.x, g.y, g.z); m.rotation.set(g.pitch ?? 0, g.yaw ?? 0, 0); out.push(m); }
+  const sg = SIGNS[type]; if (sg) { const small = type === 'send_bell', w = Math.round((small ? sg[4] : Math.max(0.9, sg[4] + 0.12)) * 24) / 24, h = small ? 0.12 : 0.25, m = panel(w, h, rgb(sg[6])); m.metadata = { face: 'sign:' + type, w, h, ink: sg[6] }; const [dy, dz] = type === 'shop_shelf' ? [0.06, 0.3] : type === 'resole' ? [0.1, 0] : [0, 0]; m.position.set(sg[1], sg[2] + dy, sg[3] + dz); out.push(m); }
   const root = new Mesh('root', scene), had = new Set(scene.meshes), parts = extraParts(scene, mats, type, root); if (inUse) for (let i = 0; i < 80; i++) parts?.step(0.05, true, () => true, () => 1); for (const m of scene.meshes) if (!had.has(m) && m instanceof Mesh && !m.hasThinInstances) out.push(m);
   return out;
 }

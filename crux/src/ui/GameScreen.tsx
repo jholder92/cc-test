@@ -201,7 +201,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
     };
     const close = view.cam.radius < 45, mid = view.cam.radius < 95;
     const sel = view.selection;
-    const p = new V3();
+    const p = new V3(), names: { x: number; y: number; w: number }[] = [];
     for (const [id, v] of view.views) {
       const a = sim.byId.get(id);
       if (!a || !v.root.isEnabled()) continue;
@@ -221,6 +221,9 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
         const name = a.kind === 'staff' ? sim.st.staff.find((s) => s.id === a.staffId)?.name : sim.persons.get(a.personId)?.name;
         el.className = pal ? 'label3d pal' : a.guest ? 'label3d guest' : named && !isSel ? 'label3d star' : 'label3d';
         el.textContent = `${a.bubble ? BUBBLES[a.bubble] + ' ' : ''}${name ?? ''}`;
+        // people stood close together: one name above the next, never across it
+        const w = el.textContent.length * 3.8 + 12; for (let k = 0; k < 6; k++) { const o = names.find((q) => Math.abs(q.x - sp.x) < q.w + w && Math.abs(q.y - sp.y) < 22); if (!o) break; sp.y = o.y - 23; }
+        names.push({ x: sp.x, y: sp.y, w });
       } else if (want) {
         const grow = Math.min(1, (performance.now() - (born.current.get(id) ?? (born.current.set(id, performance.now()), performance.now()))) / 220);
         if (el.dataset.want !== want) { el.innerHTML = wantSvg(want); }

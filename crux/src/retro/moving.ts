@@ -18,7 +18,8 @@ import type { Puppet } from './people';
 import { PixelPenguin } from './pets';
 import { pic } from './pics';
 import { facing, type Room } from './room';
-import { GLASS, freezerTop, glint, words } from './walls';
+import { GLASS, freezerTop, glint } from './walls';
+import { words } from './paint';
 
 const NEON = [ink(255, 95, 138), ink(255, 211, 77), ink(77, 240, 192), ink(95, 183, 255), ink(192, 139, 255)], WHITE = ink(255, 255, 255), PANE = ink(206, 240, 255), V = new V3();
 interface Lamp { x: number; y: number; z: number; c: number }

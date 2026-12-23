@@ -5,10 +5,11 @@
 import { Mesh, Scene, TransformNode, VertexData } from '@babylonjs/core';
 import { Joinery } from './warehouse';
 import type { MatLib } from '../engine/materials';
+import { WALL_T, archAt, courseOf, lookOf, openings, type Run } from '../sim/site';
 
 type P3 = [number, number, number];
 export const TIMBER = '#917257', TIMBER_D = '#7d6049', IRON = '#4c5660', STONE = '#ddd3c4';
-export const WALL_T = 0.45;
+export { WALL_T, runsOf } from '../sim/site';
 export const ROOF_D = 4.4;
 const PITCH = 0.5;
 
@@ -57,46 +58,11 @@ export class Faces {
   }
 }
 
-/** What sets one building apart from the next: the colour of its brick and the shape of its windows. */
-interface Look { brick: P3; win: number; gap: number; spring: (H: number) => number; rise: number; pointed?: boolean; bars: number }
-const tall = (H: number) => Math.min(H - 2.2, 4.9 + Math.max(0, H - 11) * 0.9);
-const LOOKS: Record<string, Look> = {
-  industrial: { brick: [1, 1, 1], win: 2.4, gap: 2.4, spring: tall, rise: 0.62, bars: 4 },
-  // pale stone, and lancet windows most of the way up the nave
-  church: { brick: [1.16, 1.22, 1.26], win: 1.6, gap: 3.4, spring: (H) => H - 5, rise: 1.75, pointed: true, bars: 3 },
-  // whitewashed sheds
-  modern: { brick: [1.4, 1.62, 1.82], win: 3, gap: 2, spring: tall, rise: 0.02, bars: 3 },
-  scandi: { brick: [1.3, 1.46, 1.6], win: 2.4, gap: 2.4, spring: tall, rise: 0.3, bars: 3 },
-};
-
-export interface Run { a: number; b: number; line: number; dir: 0 | 1; side: number; doors: number[] }
-/** Join unit exterior edges into straight runs. */
-export function runsOf(edges: { x: number; z: number; dir: number; outsideSide: number; door?: boolean }[]) {
-  const by = new Map<string, { t: number; door: boolean }[]>();
-  for (const e of edges) {
-    const key = `${e.dir}|${e.dir === 0 ? e.z : e.x}|${e.outsideSide}`;
-    let l = by.get(key); if (!l) by.set(key, (l = []));
-    l.push({ t: e.dir === 0 ? e.x : e.z, door: !!e.door });
-  }
-  const runs: Run[] = [];
-  for (const [key, l] of by) {
-    const [dir, line, side] = key.split('|').map(Number);
-    l.sort((p, q) => p.t - q.t);
-    let cur: Run | null = null;
-    for (const e of l) {
-      if (!cur || e.t !== cur.b) { cur = { a: e.t, b: e.t, line, dir: dir as 0 | 1, side, doors: [] }; runs.push(cur); }
-      cur.b = e.t + 1;
-      if (e.door) cur.doors.push(e.t);
-    }
-  }
-  return runs;
-}
-
 export interface RunMeshes { nx: number; nz: number; always: Mesh[]; ends: { nx: number; nz: number; open: Mesh[]; mitred: Mesh[] }[]; solid: Mesh[]; holes: { t0: number; t1: number; y0?: number; spring?: number }[]; trusses: number[]; course: number }
 
 /** `blocked(t0,t1)` reports whether furniture or climbing walls hide a stretch of wall. */
 export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode, mats: MatLib, blocked: (t0: number, t1: number) => boolean, style = 'industrial'): RunMeshes {
-  const look = LOOKS[style] ?? LOOKS.industrial;
+  const look = lookOf(style);
   const nx = run.dir === 1 ? run.side : 0, nz = run.dir === 0 ? run.side : 0;
   // t along the run, d = depth into the building (negative = outside)
   const at = (t: number, y: number, d: number): P3 => (run.dir === 0 ? [t, y, run.line - nz * d] : [run.line - nx * d, y, t]);
@@ -108,15 +74,7 @@ export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode,
   };
   const T = WALL_T, len = run.b - run.a;
   // ---------- openings
-  type Opening = { t0: number; t1: number; y0: number; spring: number };
-  const holes: Opening[] = [];
-  if (run.doors.length) holes.push({ t0: Math.min(...run.doors), t1: Math.max(...run.doors) + 1, y0: 0, spring: 2.6 });
-  const W = look.win;
-  for (let t = run.a + 0.5; t + W < run.b - 0.4; t += 0.5) {
-    if (blocked(t - 0.2, t + W + 0.2) || holes.some((h) => t < h.t1 + look.gap && t + W > h.t0 - look.gap)) continue;
-    holes.push({ t0: t, t1: t + W, y0: 1.25, spring: look.spring(H) });
-  }
-  holes.sort((p, q) => p.t0 - q.t0);
+  const holes = openings(run, H, look, blocked);
   let t = run.a - (len ? T : 0);
   const end = run.b + T;
   for (const h of holes) {
@@ -125,8 +83,7 @@ export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode,
       box(brick, h.t0, h.t1, 0, h.y0, -T, 0);
       box(stone, h.t0 - 0.12, h.t1 + 0.12, h.y0 - 0.12, h.y0, -T - 0.09, 0.08);
       // segmental arch: voussoirs over a shallow curve
-      const N = 14, mid = (h.t0 + h.t1) / 2, half = (h.t1 - h.t0) / 2, rise = look.rise;
-      const yAt = (x: number) => { const q = Math.min(1, Math.abs(x - mid) / half); return h.spring + rise * (look.pointed ? Math.sqrt(Math.max(0, 1 - ((q + 1) / 2) ** 2)) / 0.866 : 1 - q * q); };
+      const N = 14, yAt = (x: number) => archAt(h, look, x);
       for (let j = 0; j < N; j++) {
         const x0 = h.t0 + ((h.t1 - h.t0) * j) / N, x1 = h.t0 + ((h.t1 - h.t0) * (j + 1)) / N;
         const y0 = yAt(x0), y1 = yAt(x1);
@@ -138,9 +95,7 @@ export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode,
         brick.poly([at(x0, y0, -T), at(x1, y1, -T), at(x1, y1, 0), at(x0, y0, 0)], [0, -1, 0], 0.5, 0.7);
         iron.rail(at(x0, y0 - 0.04, -0.2), at(x1, y1 - 0.04, -0.2), 0.09, 0.08, IRON);
       }
-      const top = h.spring + rise;
       glass.poly([at(h.t0, h.y0, -0.2), at(h.t1, h.y0, -0.2), ...Array.from({ length: 9 }, (_, j) => { const x = h.t1 - ((h.t1 - h.t0) * j) / 8; return at(x, yAt(x), -0.2); })], inward, 0.5);
-      void top;
       for (let j = 0; j <= look.bars; j++) { const x = h.t0 + 0.03 + ((h.t1 - h.t0 - 0.06) * j) / look.bars, e = j % look.bars ? 0.045 : 0.08; iron.rail(at(x, h.y0, -0.2), at(x, yAt(x) - 0.03, -0.2), e, e, IRON); }
       for (let y = h.y0 + 0.03; y < h.spring + 0.2; y += 0.68) iron.rail(at(h.t0, y, -0.2), at(h.t1, y, -0.2), 0.045, 0.045, IRON);
     } else box(brick, h.t0, h.t1, h.spring, H, -T, 0);
@@ -150,7 +105,7 @@ export function buildRun(run: Run, H: number, scene: Scene, root: TransformNode,
   // blue-brick plinth, a stone string course, and corbels stepping out under the eaves
   const clear = (f: (a: number, b: number) => void) => { let q = run.a; for (const h of holes) { if (h.y0 < 0.3) { f(q, h.t0); q = h.t1; } } f(q, run.b); };
   clear((a, b) => { box(brick, a, b, 0, 0.3, 0, 0.035, 0.5, 0.52); box(brick, a, b, 0.3, 0.33, 0, 0.02, 0.5, 0.62); });
-  const course = Math.max(...holes.filter((h) => h.y0).map((h) => h.spring + look.rise), 3) + 0.62;
+  const course = courseOf(holes, look);
   if (course < H - 1.2) { box(stone, run.a, run.b, course, course + 0.13, 0, 0.06); box(brick, run.a, run.b, course - 0.075, course, 0, 0.03, 0.5, 0.82); }
   for (let q = run.a + 0.14; q < run.b - 0.1; q += 0.45) box(brick, q, q + 0.21, H - 0.52, H - 0.34, 0, 0.1, 0.5, 0.88);
   // brick piers and the steel eaves beam

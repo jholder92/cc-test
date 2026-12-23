@@ -15,15 +15,11 @@ import { frontDir, surfaceLocal } from '../climbing/wallGeometry';
 import type { ClimbWall, GameState } from '../sim/types';
 import { RNG, V3, clamp } from '../util/math';
 import { HX, HY, KD, VY, dim, hex, ink, turnA, turnB, vivid } from './iso';
+import { I, mix, mod, noise, words, type Paint, type V } from './paint';
 import type { Room } from './room';
 
-export type V = [number, number, number];
-type Paint = number | ((u: number, v: number, at: number, x: number, y: number) => number);
-const I = (h: string) => ink(...hex(h)), mod = (a: number, n: number) => a - Math.floor(a / n) * n;
-const noise = (x: number, y: number) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /** darker the way timber goes darker: the red goes last */
 const shade = (c: number, k: number) => (k >= 1 ? dim(c, k) : ink((c & 255) * (k + (1 - k) * 0.16), ((c >> 8) & 255) * (k - (1 - k) * 0.02), ((c >> 16) & 255) * (k - (1 - k) * 0.1)));
-export const mix = (a: number, b: number, k: number) => { const q = 1 - k; return ink((a & 255) * q + (b & 255) * k, ((a >> 8) & 255) * q + ((b >> 8) & 255) * k, ((a >> 16) & 255) * q + ((b >> 16) & 255) * k); };
 /** the glint that crosses a sheet of glass, the same whether it's over the room or over somebody in it */
 export const GLASS = I('#cef0ff'), glint = (x: number, y: number) => { const g = mod(x * 2 + y * 3, 97); return g < 7 || (g > 11 && g < 14) ? 0.34 : 0.13; };
 /** the freezer's glass box: the top of the frame, and the rail across the middle */
@@ -49,7 +45,7 @@ export class Walls {
   draw(st: GameState, brands: Map<number, Brand>) {
     for (const w of st.walls) if (w.type) this.wall(w, st.walls, brands.get(w.id));
     // glass goes on last, over whatever stands behind it
-    for (const w of st.walls) if (w.type && wallFrame(w).def.room) { this.take(w); this.freezer(); }
+    for (const w of st.walls) if (w.type && wallFrame(w).def.room) { this.take(w); this.freezer(); if (!this.seen) this.shown(this.ice(), 0.55); }
   }
   private take(w: ClimbWall) { const d = frontDir(w.rot), R = this.R; this.w = w; this.f = wallFrame(w); this.id = -w.id - 2; this.W = w.width; this.seen = turnA(R.turn, d.x, d.z) + turnB(R.turn, d.x, d.z) > 0; }
 
@@ -66,29 +62,26 @@ export class Walls {
     const R = this.R; if (this.mark.length !== R.c.length) this.mark = new Int32Array(R.c.length); const n = ++this.stamp, m = this.mark; return (_u, _v, i, x, y) => { if (m[i] !== n) { m[i] = n; R.c[i] = mix(R.c[i], C, typeof k === 'number' ? k : k(x, y)); } return 0; };
   }
   private block(u0: number, u1: number, z0: number, z1: number, y0: number, y1: number, C: number) { this.R.block(this.at, u0, u1, z0, z1, y0, y1, C, this.id); }
-  /** a line between two places, `wide` pixels across */
-  private line(a: V, b: V, C: number, wide = 1, push = 0.03, under = 0) {
-    const R = this.R, p = R.px(...a), q = R.px(...b), n = Math.max(1, Math.ceil(Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)))), flat = Math.abs(p.x - q.x) > Math.abs(p.y - q.y);
-    for (let i = 0; i <= n; i++) { const t = i / n, x = p.x + (q.x - p.x) * t, y = p.y + (q.y - p.y) * t, d = p.d + (q.d - p.d) * t + push; for (let k = 0; k < wide; k++) R.dot(flat ? x : x + k, flat ? y + k : y, d, C, this.id); if (under) R.dot(flat ? x : x + wide, flat ? y + wide : y, d - 0.004, under, this.id); }
-  }
+  private line(a: V, b: V, C: number, wide = 1, push = 0.03, under = 0) { this.R.line(a, b, C, wide, push, under, this.id); }
   /** words along a wall: from u0 to u1 at height y, `z` out */
-  private print(text: string[], u0: number, u1: number, y: number, z: number, C: number, each = 0) {
-    const R = this.R, p = R.px(...this.at(u0, y, z)), q = R.px(...this.at(u1, y, z)), l = p.x < q.x ? p : q, r = p.x < q.x ? q : p, k = (r.y - l.y) / (r.x - l.x), long = r.x - l.x - 8;
-    const t = text.map(words).find((n) => n.w <= long); if (!t) return; const n = each ? Math.max(1, Math.floor(long / (t.w + each))) : 1, gap = (r.x - l.x) / n;
-    for (let i = 0; i < n; i++) { const x0 = Math.round(l.x + gap * (i + 0.5) - t.w / 2); for (const [x, yy] of t.at) { const X = x0 + x; if (X > l.x + 2 && X < r.x - 2) R.dot(X, Math.round(l.y + (X - l.x) * k) + yy, l.d + ((r.d - l.d) * (X - l.x)) / (r.x - l.x) + 0.1, C, this.id); } }
-  }
+  private print(text: string[], u0: number, u1: number, y: number, z: number, C: number, each = 0) { this.R.print(text, this.at(u0, y, z), this.at(u1, y, z), C, this.id, each); }
 
   private wall(w: ClimbWall, all: ClimbWall[], brand?: Brand) {
     this.take(w); this.brand = brand; const { f, W } = this, def = f.def; this.R.fronts.set(w.id, this.seen);
     this.base = def.tilts && /^#(c8a57a|c9b08c|d9b98a|e3c79a)$/i.test(w.color) ? I('#aeb4c4') : mix(ink(...vivid(hex(w.color), 1.5)), I('#fff4dc'), 0.16);
     if (def.landing) this.landing(); else if (f.matH > 0.1) this.mat(all);
-    if (def.tilts) { this.ram(); if (!this.seen) { this.sponsor(); return; } this.face(); } else { if (this.seen) this.face(); this.body(); }
+    if (!this.seen && !isSpecial(def)) this.set(); // from behind you see them through the panels
+    if (def.tilts) { this.ram(); if (!this.seen) { this.sponsor(); return; } this.face(); } else { if (this.seen) this.face(); this.body(); if (!this.seen && def.style === 'crack') this.shown(this.rock(), 0.42); }
     for (const e of def.tilts ? [] : [0, W]) this.corner(all, e);
     if (def.group === 'Roped' && !def.autoBelay && def.discipline !== 'autobelay') this.posts();
     if (!def.room && !def.landing && !def.tilts) this.upTop();
     this.sponsor(); if (!this.seen) return;
     this.gear();
-    if (isSpecial(def)) return;
+    if (!isSpecial(def)) this.set();
+  }
+  /** whatever there is to hold on to */
+  private set() {
+    const { w, W } = this, def = this.f.def;
     if (def.style === 'rungs') this.rungs(); else if (def.style !== 'free') for (const h of boardLayout(def, W, w.id)) this.grip(h.u, h.s, h.shape, h.size, h.rot, h.tone >= 10 ? HUES[SPRAY[h.tone - 10]] : TONES[h.tone]);
     else this.holds();
   }
@@ -122,7 +115,7 @@ export class Walls {
     this.block(0.06, u0 - 0.06, D + 0.02, D + 0.34, 0, f.matH * 0.5, I('#3b4254'));
     const rim = (C: number, y: number) => { this.block(u0, W, DECK, DECK + RIM * 0.5, 0, y, C); this.block(u0, u0 + RIM, DECK, D, 0, y, C); this.block(W - RIM, W, DECK, D, 0, y, C); this.block(u0, W, D - RIM, D, 0, y, C); }, floor = (y: number, paint: Paint, push = 0) => this.quad(at(u0 + RIM, y, DECK + RIM * 0.5), at(W - RIM, y, DECK + RIM * 0.5), at(W - RIM, y, D - RIM), at(u0 + RIM, y, D - RIM), paint, push), iw = W - u0 - RIM * 2, id = D - DECK - RIM * 1.5;
     // what it says on the side that faces the room
-    const label = (text: string, y: number, h: number, z: number) => { if (brand) this.quad(at(u0 + 0.3, y - h / 2, z), at(W - 0.3, y - h / 2, z), at(W - 0.3, y + h / 2, z), at(u0 + 0.3, y + h / 2, z), bg, 0.03); this.print(brand ? [brand.name, brand.short] : [text, text.split(' · ')[0]], u0 + 0.2, W - 0.2, y, z, fg, brand ? 26 : 0); };
+    const label = (text: string, y: number, h: number, z: number, fg = brand ? I(brand.ink) : I('#fff3dc')) => { if (brand) this.quad(at(u0 + 0.3, y - h / 2, z), at(W - 0.3, y - h / 2, z), at(W - 0.3, y + h / 2, z), at(u0 + 0.3, y + h / 2, z), bg, 0.03); this.print(brand ? [brand.name, brand.short] : [text, text.split(' · ')[0]], u0 + 0.2, W - 0.2, y, z, fg, brand ? 26 : 0); };
     if (kind === 'pit') {
       const C = I('#1f9088'); rim(C, e); floor(0.12, I('#1c2836')); if (this.seen) label('FOAM PIT', e / 2, e * 0.66, D);
       const a = 0.24, nu = Math.floor(iw / (a * 0.9)), nz = Math.floor(id / (a * 0.9)); // big enough at this scale to read as cubes
@@ -146,7 +139,7 @@ export class Walls {
       const lip = (a: number, b: number, c: number, d: number) => this.block(a, b, c, d, e - 0.06, e, cap); lip(u0 - 0.03, W + 0.03, DECK - 0.02, DECK + RIM * 0.5 + 0.03); lip(u0 - 0.03, u0 + RIM + 0.03, DECK, D); lip(W - RIM - 0.03, W + 0.03, DECK, D); lip(u0 - 0.03, W + 0.03, D - RIM - 0.03, D + 0.05);
       // light on the bottom: a net of bright lines
       floor(S, (a, b) => { const x = a * iw * 1.5, z = b * id * 1.5; let p = 9, q = 9; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const X = Math.floor(x) + i, Z = Math.floor(z) + j, e = Math.hypot(X + 0.15 + noise(X, Z) * 0.7 - x, Z + 0.15 + noise(Z + 40, X) * 0.7 - z); if (e < p) { q = p; p = e; } else q = Math.min(q, e); } return q - p < 0.09 ? wat[2] : noise(Math.floor(x * 0.6), Math.floor(z * 0.6)) > 0.7 ? wat[0] : wat[1]; });
-      if (this.seen) label('DEEP WATER · NO DIVING', e * 0.45, e * 0.6, D + 0.01);
+      if (this.seen) label('DEEP WATER · NO DIVING', e * 0.45, e * 0.6, D + 0.01, brand ? fg : I('#0b4f78'));
       // the way out
       const lu = W - 0.75, rail = I('#eef3fa'), rd = I('#7c8a9e'); for (const s of [-0.22, 0.22]) { const p = ([[e - 0.3, D - RIM - 0.12], [e + 0.7, D - RIM], [e + 0.7, D - 0.05], [0.02, D + 0.11]] as const).map(([y, z]) => at(lu + s, y, z)); for (let i = 0; i < 3; i++) this.line(p[i], p[i + 1], rail, 1, 0.08, rd); } for (const y of [0.2, 0.42]) this.line(at(lu - 0.22, y, D + 0.1), at(lu + 0.22, y, D + 0.1), rail, 1, 0.09, rd);
     }
@@ -183,6 +176,11 @@ export class Walls {
       const milk = clamp((b - 0.075) * 7 + 0.3 * Math.sin(u * 2.7 + Math.sin(s * 0.8) * 1.4), 0, 1), run = noise(x, Math.floor(s * 1.6 + noise(x, 3) * 5)); // water runs straight down, so the marks do too
       const t = 0.7 + milk * 2.9 - side * 26 + (run > 0.84 ? 0.9 : run < 0.12 ? -0.7 : 0) + (((x + y * 2) & 3) - 1.5) * 0.12; return ICES[clamp(Math.round(t), 0, 4)];
     });
+  }
+  /** what's on the front, faint through the panels from behind */
+  private shown(m: ReturnType<Walls['ice']>, k: number) {
+    const { W, f, at, R } = this, back = f.minZ - 0.3, H = this.on(0, f.length)[1], bays = Math.max(2, Math.round(W / 1.2)), bay = (W - 0.09) / bays, done = new Set<number>();
+    this.quad(at(0, 1, back), at(W, 1, back), at(W, H, back), at(0, H, back), (u, v, i) => { const a = u * W, h = 1 + v * (H - 1); if (mod(a, bay) < 0.09 || mod(h, 1.22) < 0.085 || done.has(i)) return 0; done.add(i); R.c[i] = mix(R.c[i], m.c[Math.min(m.h - 1, Math.floor(h * 34)) * m.w + Math.min(m.w - 1, Math.floor(a * 34))], k); return 0; }, 0.02);
   }
   /** brown sculpted rock, split from top to bottom up the middle of every line */
   private rock() {
@@ -281,10 +279,10 @@ export class Walls {
   // ---------- holds
   private holds() {
     const { f, w, W } = this, vols = placeVolumes(w, f), kind = f.def.discipline;
-    for (const r of w.routes) if (!r.slot) this.card(clamp(r.lane[0] + 0.3 + ((r.id * 7) % 5) * 0.12, 0.35, W - 0.35), f.matH + (kind === 'boulder' || kind === 'kids' ? 0.95 : 1.15), HUES[r.color % HUES.length]);
+    if (this.seen) for (const r of w.routes) if (!r.slot) this.card(clamp(r.lane[0] + 0.3 + ((r.id * 7) % 5) * 0.12, 0.35, W - 0.35), f.matH + (kind === 'boulder' || kind === 'kids' ? 0.95 : 1.15), HUES[r.color % HUES.length]);
     for (const g of gameHolds(w, f)) this.grip(g.u, g.s, g.shape, g.size, g.rot, HUES[g.color]);
     for (const r of w.routes) for (const h of r.holds) if (h.volume) { const v = vols.get(h); if (v) this.volume(v.u, v.s, v.k, v.kind, h.rot, VOLS[v.hue]); }
-    let n = 0; for (const r of w.routes) for (const h of r.holds) if (!h.volume) { this.grip(h.u, h.s, h.shape, h.size, h.rot, HUES[r.color % HUES.length]); if (!h.foot && ++n % 3 === 0) this.chalk(h.u, h.s + 0.1 * h.size, n); }
+    let n = 0; for (const r of w.routes) for (const h of r.holds) if (!h.volume) { this.grip(h.u, h.s, h.shape, h.size, h.rot, HUES[r.color % HUES.length]); if (this.seen && !h.foot && ++n % 3 === 0) this.chalk(h.u, h.s + 0.1 * h.size, n); }
   }
   /** Any hold: a rounded block turned the way it was set, seen from where you are. Dark round the edge, light along the top. */
   private grip(u: number, s: number, shape: string, k: number, rot: number, C: number) {
@@ -316,14 +314,15 @@ export class Walls {
     const facet = (a: V, b: V, c: V, d: V | null) => { const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], g = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]], l = Math.hypot(n[0], n[1], n[2]) || 1, k = (n[0] * N[0] + n[1] * N[1] + n[2] * N[2] < 0 ? -1 : 1) / l; if ((turnA(this.R.turn, n[0], n[2]) + turnB(this.R.turn, n[0], n[2])) * k * 0.612 + n[1] * k * 0.5 < 0) return; const col = dim(C, (0.35 + this.lit(n[0] * k, n[1] * k, n[2] * k) * 0.82)); if (d) this.quad(a, b, c, d, col, 0.09); else this.R.tri(a, b, c, [0, 0], [0, 0], [0, 0], col, this.id, 0.09); };
     for (let j = 0; j + 1 < rings.length; j++) for (let i = 0; i < sides; i++) { const n = (i + 1) % sides; facet(rings[j][i], rings[j][n], rings[j + 1][n], rings[j + 1][i]); }
     const cap = rings[rings.length - 1]; if (kind !== 1) for (let i = 1; i + 1 < sides; i++) facet(cap[0], cap[i], cap[i + 1], null);
-    const rim = dim(C, 0.36); rings[0].forEach((a, i) => this.line(a, rings[0][(i + 1) % sides], rim, 1, 0.085)); if (kind === 1) for (const a of rings[0]) this.line(a, rings[1][0], dim(C, 0.62), 1, 0.095);
+    if (!this.seen) for (let i = 1; i + 1 < sides; i++) this.R.tri(rings[0][0], rings[0][i], rings[0][i + 1], [0, 0], [0, 0], [0, 0], dim(C, 0.8), this.id, 0.08); // its flat back
+    const rim = dim(C, 0.36); rings[0].forEach((a, i) => this.line(a, rings[0][(i + 1) % sides], rim, 1, 0.085)); if (kind === 1 && this.seen) for (const a of rings[0]) this.line(a, rings[1][0], dim(C, 0.62), 1, 0.095);
   }
   /** the campus board: a ladder of wooden rungs, numbered, with finer ones either side and two to stand on */
   private rungs() {
     const wood = I('#a9692f'), pale = I('#cf9a58'), rung = (u: number, s: number, half: number, C: number, wide: number) => { this.line(this.on(u - half, s, 0.04), this.on(u + half, s, 0.04), dim(C, 1.28), wide, 0.12, dim(C, 0.4)); if (wide > 1) { const a = this.on(u - half, s, 0.04), b = this.on(u + half, s, 0.04), d = 1 / VY; this.line([a[0], a[1] - d, a[2]], [b[0], b[1] - d, b[2]], C, 1, 0.125); } };
     for (const r of this.w.routes) {
       const c = (r.lane[0] + r.lane[1]) / 2, half = (r.lane[1] - r.lane[0]) / 2;
-      for (let i = 0; i < RUNGS; i++) { rung(c, rungS(i), 0.32, wood, 2); if (half > 0.9) for (const k of [-1, 1]) rung(c + k * (half - 0.3), rungS(i), 0.23, pale, 1); const p = this.R.px(...this.on(c - 0.42, rungS(i), 0.01)); String(i + 1).split('').forEach((g, n, all) => tiny(g).forEach(([x, y]) => this.R.dot(p.x + x + n * 4 - all.length * 2, p.y + y - 2, p.d + 0.08, I('#4a3a2a'), this.id))); }
+      for (let i = 0; i < RUNGS; i++) { rung(c, rungS(i), 0.32, wood, 2); if (half > 0.9) for (const k of [-1, 1]) rung(c + k * (half - 0.3), rungS(i), 0.23, pale, 1); if (!this.seen) continue; const p = this.R.px(...this.on(c - 0.42, rungS(i), 0.01)); String(i + 1).split('').forEach((g, n, all) => tiny(g).forEach(([x, y]) => this.R.dot(p.x + x + n * 4 - all.length * 2, p.y + y - 2, p.d + 0.08, I('#4a3a2a'), this.id))); }
       for (const s of [0.62, 0.95]) rung(c, s, 0.5, wood, 2);
     }
   }
@@ -337,7 +336,7 @@ export class Walls {
       const ic = (u: number, s: number, h: number) => { const q = R.px(...on(u, s, iceBump(u, Math.min(s, f.length)))); for (let y = 0; y < h; y++) { const r = Math.floor(((h - y) / h) * 2.4); for (let x = -r; x <= r; x++) R.dot(q.x + x, q.y + y, q.d + 0.16, x < 0 || !r ? WHITE : x === r ? I('#6fb6de') : I('#c4e8fa'), id); } };
       for (let i = 0; i < W * 5; i++) ic(0.2 + noise(i, this.w.id) * (W - 0.4), f.length - 0.02, 8 + noise(i, 9) * 22); for (let i = 0; i < W * 2.4; i++) ic(0.3 + noise(i, 31) * (W - 0.6), 2.2 + noise(i, 32) * (f.length - 3), 6 + noise(i, 33) * 10);
     }
-    for (const k of [0.3, 0.7]) { this.block(W * k - 0.42, W * k + 0.42, -0.25, 0.3, f.height + 0.02, f.height + 0.74, I('#dbe6ee')); if (!seen) continue; const c = R.px(...at(W * k, f.height + 0.38, 0.32)); R.disc(c.x, c.y, c.d + 0.1, 7.5, [58, 74, 94], id); R.disc(c.x, c.y, c.d + 0.11, 6, [96, 118, 142], id); }
+    for (const k of [0.3, 0.7]) { for (const q of [-0.16, 0.2]) this.block(W * k - 0.52, W * k + 0.52, q - 0.05, q + 0.05, f.height - 0.04, f.height + 0.05, F); this.block(W * k - 0.42, W * k + 0.42, -0.25, 0.3, f.height + 0.02, f.height + 0.74, I('#dbe6ee')); if (!seen) { for (let y = 0; y < 4; y++) this.line(at(W * k - 0.3, f.height + 0.2 + y * 0.12, -0.25), at(W * k + 0.3, f.height + 0.2 + y * 0.12, -0.25), I('#7f93a8'), 1, 0.05); continue; } const c = R.px(...at(W * k, f.height + 0.38, 0.32)); R.disc(c.x, c.y, c.d + 0.1, 7.5, [58, 74, 94], id); R.disc(c.x, c.y, c.d + 0.11, 6, [96, 118, 142], id); }
     const d1 = T + ICE.door, bays = Math.max(1, Math.round((W - T - d1) / 1.35)), n = Math.max(1, Math.round((D - 0.1) / 1.5)), up = (u: number, z: number, y0: number, wide = 0.05) => this.block(u - wide / 2, u + wide / 2, z - wide / 2, z + wide / 2, y0, H, F), front = R.px(...at(W / 2, 0, D + 1)).d > R.px(...at(W / 2, 0, D)).d, glass = (a: V, b: V, c: V, d: V) => R.quad(a, b, c, d, this.veil(GLASS, glint), id, 0);
     const end = (u: number) => { const o = u ? W + 1 : -1, near = R.px(...at(o, 0, 1)).d > R.px(...at(u, 0, 1)).d, x = u ? W - T / 2 : T / 2; this.block(u ? W - T : 0, u ? W : T, 0.05, D, 0, 0.62, COLD); if (near) glass(at(x, 0.62, 0.1), at(x, 0.62, D - 0.05), at(x, H, D - 0.05), at(x, H, 0.1)); for (let i = 1; i < n; i++) up(x, 0.1 + ((D - 0.1) * i) / n, 0.62); for (const y of [mid, H]) this.block(x - 0.03, x + 0.03, 0.05, D, y - 0.05, y, F); }, face = () => {
       this.block(d1, W, D - T, D, 0, 0.62, COLD); const z = D - T / 2; if (front) { glass(at(d1, 0.62, z), at(W - 0.05, 0.62, z), at(W - 0.05, H, z), at(d1, H, z)); glass(at(0.05, ICE.doorH + 0.42, z), at(d1, ICE.doorH + 0.42, z), at(d1, H, z), at(0.05, H, z)); }
@@ -351,9 +350,3 @@ export class Walls {
 
 const TINY: Record<string, string> = { 0: '###|#.#|#.#|#.#|###', 1: '.#.|##.|.#.|.#.|###', 2: '###|..#|###|#..|###', 3: '###|..#|.##|..#|###', 4: '#.#|#.#|###|..#|..#', 5: '###|#..|###|..#|###', 6: '###|#..|###|#.#|###', 7: '###|..#|..#|.#.|.#.', 8: '###|#.#|###|#.#|###', 9: '###|#.#|###|..#|###' };
 const tiny = (c: string) => (TINY[c] ?? '').split('|').flatMap((r, y) => [...r].flatMap((q, x) => (q === '#' ? [[x, y] as [number, number]] : [])));
-/** a name as pixels, in the game's own pixel type */
-const said = new Map<string, { w: number; at: [number, number][] }>();
-export function words(s: string) {
-  const ready = document.fonts?.check?.("15px 'Jersey 15'") ?? true, key = s + ready, had = said.get(key); if (had) return had; const c = document.createElement('canvas'); c.width = 320; c.height = 24; const g = c.getContext('2d')!; g.font = "15px 'Jersey 15', monospace"; g.textBaseline = 'middle'; g.fillText(s.toUpperCase(), 2, 12);
-  const d = g.getImageData(0, 0, 320, 24).data, at: [number, number][] = []; let w = 0; for (let y = 0; y < 24; y++) for (let x = 0; x < 320; x++) if (d[4 * (y * 320 + x) + 3] > 120) { at.push([x - 2, y - 12]); w = Math.max(w, x - 1); } const out = { w, at }; said.set(key, out); return out;
-}
