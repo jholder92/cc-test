@@ -230,7 +230,9 @@ function decide() {
   // walls: grow while the floor allows and customers are coming
   const plots = st.lot.owned.filter(Boolean).length;
   const wantWalls = Math.ceil(plots * strat.wallsPerPlot * (st.lot.plotSize / 8) ** 2 * 0.9);
-  if (!roofGoal && st.walls.length < wantWalls && st.day - lastWallFail > 3) {
+  // only the championship left to host: everything goes towards its wall and its fee
+  const bigOne = strat.name === 'goals' && st.objectives.every((o) => o.done || o.param === 'lead_national') && st.objectives.some((o) => !o.done);
+  if (!roofGoal && !bigOne && st.walls.length < wantWalls && st.day - lastWallFail > 3) {
     const plan = process.env.WALLS ? process.env.WALLS.split(',') : WALL_PLAN[scen] ?? WALL_PLAN.local;
     for (let tries = 0; tries < plan.length; tries++) {
       const t = plan[(wallIdx + tries) % plan.length];
@@ -287,8 +289,8 @@ function decide() {
   if (!saving || avail() > 40000) for (const id of IMP_PLAN) { if (improvementBlock(sim, id)) continue; if (avail() < IMP_BY_ID[id].cost + 4000) break; if (buyImprovement(sim, id).ok) { log(`bought ${id}`); break; } }
   { const r = nextRoof(st); if (r && sim.has('r_ropes') && st.money > r.cost + 9000 && raiseRoof(sim).ok) { log(`roof ${r.to}`); lastWallFail = -99; } }
   // expand when the floor is full and the money is there
-  const crowded = occ > gymCapacity(sim) * 0.85 && st.walls.length >= wantWalls;
-  if ((st.day - lastWallFail <= 3 || crowded) && st.walls.length < wantWalls + 40) {
+  const crowded = !bigOne && occ > gymCapacity(sim) * 0.85 && st.walls.length >= wantWalls;
+  if (!bigOne && (st.day - lastWallFail <= 3 || crowded) && st.walls.length < wantWalls + 40) {
     const pw = plotsW(st), ph = Math.floor(st.lot.h / st.lot.plotSize);
     const opts: { px: number; pz: number; c: number }[] = [];
     for (let pz = 0; pz < ph; pz++) for (let px = 0; px < pw; px++) if (!st.lot.owned[pz * pw + px] && !st.lot.locked[pz * pw + px]) opts.push({ px, pz, c: st.lot.plotCost[pz * pw + px] });
@@ -336,6 +338,7 @@ function decide() {
   const booked = st.events.filter((e) => e.status === 'booked').length;
   if (!booked) {
     for (const t of ['lead_national', 'bloc_regional', 'guest_midtbo', 'bloc_local', 'social']) {
+      if (bigOne && t !== 'lead_national') continue;
       if (!A.eventRequirements(sim, t).ok) continue;
       const lastT = [...st.events].reverse().find((e) => e.type === t);
       if (lastT && st.day - lastT.day < (t === 'social' ? 21 : 28)) continue;
