@@ -64,7 +64,7 @@ function AgentInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         <Feelings ctx={ctx} s={sf} />
         <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{sf.traits.map((t) => <span key={t} className="tag" title={STAFF_TRAITS.find((x) => x.id === t)?.desc}>{STAFF_TRAITS.find((x) => x.id === t)?.name}</span>)}</div>
         {bondsOf(sim.st, sf).map((b) => <div key={b.s.id} className="row"><span className={`tag ${b.v > 0 ? 'good' : 'bad'}`}>{b.v > 0.75 ? 'Close friend' : b.v > 0 ? 'Friend' : 'Doesn’t get on with'}</span>{b.s.name}</div>)}
-        <div className="row"><span className="muted">{money(sf.salary)}/day · shift: {sf.shift}</span><span className="spacer" /><button className="btn small" onClick={() => ctx.carry(id)}>Pick up</button><button className="btn small" onClick={follow}>Follow</button><button className="btn small" onClick={() => ctx.openPanel('staff')}>Manage</button></div>
+        <div className="row"><span className="muted">{money(sf.salary)}/day · {{ all: 'works all day', early: 'works until 3pm', late: 'works from 2:30pm' }[sf.shift]}</span><span className="spacer" /><button className="btn small" onClick={() => ctx.carry(id)}>Pick up</button><button className="btn small" onClick={follow}>Follow</button><button className="btn small" onClick={() => ctx.openPanel('staff')}>Manage</button></div>
       </div>
     </>;
   }

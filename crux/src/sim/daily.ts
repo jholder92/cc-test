@@ -1,6 +1,6 @@
 // Day cycle: demand & arrivals, staff shifts, classes and events, and the
 // end-of-day close (economy, memberships, reputation, progression).
-import { TRAIN_GAIN, asks, teamTick, goingRate, moodDaily, skillGain } from './team';
+import { TRAIN_GAIN, asks, clockIn, working, teamTick, goingRate, moodDaily, skillGain } from './team';
 import { planSurprise } from './play';
 import { VISIT_CHANCE, friendVisits } from './friends';
 import type { Sim, Visit, ClassRT } from './sim';
@@ -182,11 +182,7 @@ export function startDay(sim: Sim, resume: boolean) {
   sim.classes = sim.classes.filter((c) => c.phase !== 'done');
   sim.events = [];
   // staff arrive
-  for (const s of st.staff) {
-    if (s.trainingUntil && s.trainingUntil > st.day) continue;
-    if (sim.agents.some((a) => a.staffId === s.id)) continue;
-    sim.spawnStaff(s);
-  }
+  clockIn(sim);
   if (!resume || st.flags.planned !== st.day) { st.flags.planned = st.day; planDay(sim); planSurprise(sim); }
   sim.arrivals = scheduleArrivals(sim, Math.max(DAY_OPEN, st.minute));
   // a party that was here when the game was saved comes back through the door
@@ -204,7 +200,7 @@ function avgAge(st: GameState, w: { routes: { setDay: number }[] }) {
 /** Called once per game minute. */
 export function minuteTick(sim: Sim) {
   const st = sim.st;
-  townTick(sim); teamTick(sim); paceTick(sim);
+  clockIn(sim); townTick(sim); teamTick(sim); paceTick(sim);
   const m = st.minute;
   const wd = weekday(st.day);
   // classes start ~20 minutes before their slot
@@ -231,7 +227,8 @@ function launchClass(sim: Sim, slotId: number) {
   const pool = sim.agents.filter((a) => a.kind === 'staff' && (a.ai as any).staff.role === def.role && !sim.classes.some((c) => c.instructor === a.id && c.phase !== 'done'));
   const inst = pool.find((a) => a.staffId === slot.instructorId) ?? pool[0];
   if (!inst) {
-    sim.notify('warn', `${def.name} cancelled`, `No ${def.role} was available to run the ${slot.hour}:00 class. Hire one or assign an instructor.`);
+    const other = st.staff.find((s) => s.role === def.role && !working(s, st.minute));
+    sim.notify('warn', `${def.name} cancelled`, other ? `${other.name} isn’t working at ${slot.hour}:00. Change their hours, or move the class.` : `No ${def.role} was available to run the ${slot.hour}:00 class. Hire one or assign an instructor.`);
     st.reputation = clamp(st.reputation - 0.01, 0, 5);
     return;
   }

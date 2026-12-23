@@ -6,7 +6,7 @@ import { ROLES, ROLE_BY_ID, STAFF_TRAITS } from '../../content/progression';
 import { COURSES, howToGet } from '../../content/growth';
 import { applicants } from '../../sim/create';
 import * as A from '../../sim/actions';
-import { TRAIN_GAIN, askingRate, asks, canImprove, goingRate, moodWord, skillDoes, skillGain } from '../../sim/team';
+import { TRAIN_GAIN, askingRate, asks, canImprove, goingRate, moodWord, skillDoes, skillGain, working } from '../../sim/team';
 import { audio } from '../../audio/audio';
 import { money, rgbCss } from '../common';
 import { Feelings, fixFor } from '../Feelings';
@@ -39,7 +39,7 @@ function Card({ ctx, s, open, toggle }: { ctx: Ctx; s: Staff; open: boolean; tog
   return <article className={`f-staff ${open ? 'open' : ''} ${ask ? 'asks' : ''}`}>
     <button className="top" aria-expanded={open} onClick={tap(toggle)}>
       <Portrait view={ctx.view} looks={s.appearance} mood={s.morale} color={rgbCss(role.color)} size={66} />
-      <span className="id"><b>{s.name}</b><small>{role.name}, level {s.level}</small><em style={{ color: moodColor(s.morale) }}>{away ? `Away on a course, back in ${away === 1 ? 'a day' : `${away} days`}` : moodWord(s.morale)}</em></span>
+      <span className="id"><b>{s.name}</b><small>{role.name}, level {s.level}</small><em style={{ color: moodColor(s.morale) }}>{away ? `Away on a course, back in ${away === 1 ? 'a day' : `${away} days`}` : !a && !working(s, st.minute) ? (s.shift === 'late' ? 'In from 2:30' : 'Finished for today') : moodWord(s.morale)}</em></span>
       <span className="rings"><Ring v={s.skill} icon="star" color="#b39bff" size={38} /><Ring v={1 - s.fatigue} icon="bolt" color="#4db5ff" size={38} /><Ring v={s.morale} icon="heart" color={moodColor(s.morale)} size={38} /></span>
     </button>
     {ask && <div className="ask"><span>“{{ pay: 'I could earn more somewhere else.', break: 'There’s nowhere to sit down on my break.', rest: 'I’m worn out by the end of the day.', clash: `${ask.text.replace('Doesn’t get on with ', '')} and I don’t get on.` }[ask.need!]}”</span>{fix && <button className="btn small primary" onClick={fix.go}>{fix.label}</button>}</div>}

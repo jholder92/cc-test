@@ -50,6 +50,14 @@ export function feelings(st: GameState, s: Staff): Feeling[] {
 /** Where their mood is heading if nothing changes. */
 export const moodAhead = (st: GameState, s: Staff) => clamp(BASE + feelings(st, s).reduce((m, f) => m + f.v, 0), 0, 1);
 /** The one thing they'd ask for, if there is one. */
+/** When people on a part day come in and go home. They set off for work a little early. */
+export const LATE_IN = 14 * 60 + 30, EARLY_OUT = 15 * 60;
+export const working = (s: Staff, minute: number) => (s.shift === 'late' ? minute >= LATE_IN - 10 : s.shift !== 'early' || minute < EARLY_OUT);
+/** Anybody whose hours have come round, and who isn't here or on a course, comes in. */
+export function clockIn(sim: Sim) {
+  const st = sim.st; if (st.minute > 22 * 60) return;
+  for (const s of st.staff) if (working(s, st.minute) && !(s.trainingUntil && s.trainingUntil > st.day) && !sim.staffAgent(s.id)) sim.spawnStaff(s);
+}
 export const asks = (st: GameState, s: Staff): Feeling | undefined => (s.trainingUntil && s.trainingUntil > st.day ? undefined : feelings(st, s).find((f) => f.need && f.v <= -0.07));
 export const moodWord = (m: number) => (m > 0.8 ? 'Loves it here' : m > 0.6 ? 'Happy' : m > 0.42 ? 'Getting by' : m > 0.3 ? 'Fed up' : 'Thinking of leaving');
 

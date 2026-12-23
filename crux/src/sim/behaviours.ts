@@ -1,6 +1,6 @@
 // Behaviour coroutines for customers, staff, classes and events. Each agent
 // runs a generator; `yield` hands control back for one simulation step.
-import { drive, handSkill, teachSkill, tookBreak, worked as putIn } from './team';
+import { drive, handSkill, teachSkill, tookBreak, worked as putIn, working } from './team';
 import { LID_OPEN, LID_SHUT } from '../content/laptop';
 import { PUT_DOWN, buzzing, shoutPaid, stoke } from './play';
 import { panAt } from './friends';
@@ -1618,15 +1618,13 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
   const s = ai.staff!;
   const ep = entrancePoints(sim.st);
   ai.task = 'Arriving for shift';
-  yield* walkTo(sim, a, ep.inside.x, ep.inside.z, 60);
+  yield* walkTo(sim, a, ep.inside.x, ep.inside.z, 60, 1.1); // a wide mark, so nobody waits for the exact spot
   ai.arrived = true;
   a.shoes = s.role === 'setter' || s.role === 'instructor' || s.role === 'coach' ? 'climb' : 'street';
   a.chalk = s.role === 'setter';
   let guard = 0;
   while (!ai.leaving && guard++ < 100000) {
-    const hour = sim.st.minute / 60;
-    if (s.shift === 'early' && hour > 15) break;
-    if (s.shift === 'late' && hour < 14.5) { yield* act(sim, a, 'idle', 5); continue; }
+    if (!working(s, sim.st.minute)) break; // home time, or their hours have been changed
     if ((s.fatigue > 0.85 || (s.fatigue > 0.6 && sim.rng.chance(0.02))) && !deskNeeds(sim, a, s.fatigue)) { yield* staffBreak(sim, a); continue; }
     const before = sim.time; (ai as any).free = true;
     try { switch (s.role) {
@@ -1652,8 +1650,8 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
   yield* leavePost(sim, a);
   ai.task = 'Going home';
   a.carry = 'none';
-  yield* walkTo(sim, a, ep.inside.x, ep.inside.z, 60);
-  yield* walkTo(sim, a, ep.outside.x, ep.outside.z, 30);
+  yield* walkTo(sim, a, ep.inside.x, ep.inside.z, 60, 1.1);
+  yield* walkTo(sim, a, ep.outside.x, ep.outside.z, 30, 0.6);
 }
 
 /** Nobody puts the kettle on while a line is building at their desk, or with a group due through the door. */
@@ -1741,7 +1739,7 @@ function* counterShift(sim: Sim, a: Agent, tag: string, anim: AnimKind): G {
     const cust = serving ? sim.byId.get(d.serving) : null;
     a.look = cust ? { x: cust.x, y: cust.y + 1.55, z: cust.z } : null;
     yield; t += sim.dt;
-    if (ai.staff!.fatigue > 0.85) break;
+    if (ai.staff!.fatigue > 0.85 && !deskNeeds(sim, a, ai.staff!.fatigue)) break; // one more, then a break
     // leave the till to refill shelves when it's quiet
     if (tag === 'buy' && t > 6 && !d.queue.length && sim.st.autoRestock !== false && sim.st.objects.some((q) => OBJ_BY_ID[q.type].sells && onShelf(q) < OBJ_BY_ID[q.type].sells!.slots * 0.55)) { d.staff = -1; break; }
     if (serving) ai.staff!.experience += sim.dt * 0.02;

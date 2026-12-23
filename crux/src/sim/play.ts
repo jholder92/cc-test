@@ -71,7 +71,8 @@ export function canLift(sim: Sim, a: Agent): string | null {
   if (a.guest || a.star || ai.visit?.event || ai.visit?.classId !== undefined || ai.visit?.party) return `${name} is busy with something special.`;
   if (a.swim || a.curtain || !a.visible) return 'They’d like some privacy.';
   if (ai.settingWall !== undefined || sim.classes.some((c) => c.instructor === a.id && c.phase !== 'done')) return `${name} is in the middle of a job.`;
-  if (!ai.free || ai.leaving) return `${name} is ${a.kind === 'staff' ? 'still arriving' : 'on their way in or out'}.`;
+  if (a.kind === 'staff' && (!ai.free || ai.leaving)) return `${name} is ${ai.leaving || ai.task === 'Going home' ? 'on their way home' : ai.task === 'Arriving for shift' ? 'just arriving' : 'having a breather'}.`;
+  if (!ai.free || ai.leaving) return `${name} is on their way in or out.`;
   return null;
 }
 export const whoIs = (sim: Sim, a: Agent) => (a.kind === 'staff' ? sim.st.staff.find((s) => s.id === a.staffId)?.name : sim.persons.get(a.personId)?.name) ?? 'They';
