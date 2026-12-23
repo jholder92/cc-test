@@ -62,7 +62,7 @@ export class Town {
     const grass = (c: number, X: number, Z: number, x: number, y: number) => { if (sky === 'dry') return c; if (sky === 'wet') return dim(c, 0.88); const s = soft(X * 0.5, Z * 0.5); return sky === 'snow' ? SNOW[s > 0.9 ? 0 : s < -1.2 ? 2 : 1] : mix(c, SNOW[1], s > 0.4 ? 0.6 : noise(x >> 1, y) > 0.8 ? 0.66 : 0.48); };
     /** paving and tarmac; `trod` is how much feet and wheels have cleared */
     const hard = (c: number, X: number, Z: number, x: number, y: number, trod: number) => {
-      if (sky === 'dry') return c; if (sky === 'frost') return noise(x, y) > 0.94 ? mix(c, SNOW[0], 0.5) : c; const s = soft(X * 0.6, Z * 0.6);
+      if (sky === 'dry') return c; if (sky === 'frost') return noise(x, y) > 0.965 ? mix(c, SNOW[0], 0.42) : c; const s = soft(X * 0.6, Z * 0.6);
       if (sky === 'wet') return s > 1.8 ? mix(c, POOL, s > 1.84 ? 0.55 : 0.32) : dim(c, 0.8); const q = trod + (noise(x >> 1, y) - 0.5) * 0.3; return q > 0.8 ? mix(c, SNOW[2], 0.22) : q > 0.45 ? mix(c, SNOW[1], 0.6) : SNOW[s > 1 ? 0 : 1];
     };
     const flags = (X: number, Z: number) => { const u = X / 1.2, v = Z / 0.8, i = Math.floor(u), j = Math.floor(v); return u - i < 0.05 || v - j < 0.075 ? PAVING[2] : (i * 7 + j * 3) % 4 ? PAVING[0] : PAVING[1]; };
@@ -386,14 +386,17 @@ export class Outskirts {
   private sq = new Map<string, { k: HTMLCanvasElement; night: HTMLCanvasElement | null; at: number }>(); private P = new Painter(); private n = 0;
   constructor(private town: Town) { this.P.w = this.P.h = SQ; this.P.c = new Uint32Array(SQ * SQ); this.P.d = new Float32Array(SQ * SQ); this.P.id = new Int32Array(SQ * SQ); }
   clear() { this.sq.clear(); }
+  /** morning: what night looked like isn't needed until the next one */
+  day() { for (const s of this.sq.values()) s.night = null; }
   /** draw whatever of it shows round the edge of the gym's picture; `dark` draws how night changes it instead */
   draw(g: CanvasRenderingContext2D, turn: number, x0: number, y0: number, W: number, H: number, R: { x0: number; y0: number; x1: number; y1: number }, dark = false) {
     let fresh = 0; this.n++; if (dark) { g.save(); g.beginPath(); g.rect(0, 0, W, H); g.rect(R.x0 - x0, R.y0 - y0, R.x1 - R.x0, R.y1 - R.y0); g.clip('evenodd'); } // the gym's own picture brings its own night
     for (let j = Math.floor(y0 / SQ); j * SQ < y0 + H; j++) for (let i = Math.floor(x0 / SQ); i * SQ < x0 + W; i++) {
       const X = i * SQ, Y = j * SQ; if (Math.max(X, x0) >= R.x0 && Math.max(Y, y0) >= R.y0 && Math.min(X + SQ, x0 + W) <= R.x1 && Math.min(Y + SQ, y0 + H) <= R.y1) continue;
       const key = `${i}|${j}`; let s = this.sq.get(key);
-      if (!s) { if (fresh > 2 && this.sq.size > 24) { g.fillStyle = '#9cc7a4'; g.fillRect(X - x0, Y - y0, SQ, SQ); continue; } fresh++; const P = this.P, k = document.createElement('canvas'); k.width = k.height = SQ; P.turn = turn; P.ox = -X; P.oy = -Y; this.town.paint(P); k.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(P.c.buffer.slice(0) as ArrayBuffer), SQ, SQ), 0, 0); s = { k, night: after(P, this.town), at: 0 }; this.sq.set(key, s); if (this.sq.size > 90) { let old = '', m = 1e9; for (const [q, v] of this.sq) if (v.at < m && q !== key) { m = v.at; old = q; } this.sq.delete(old); } }
-      s.at = this.n; g.drawImage(dark ? s.night! : s.k, X - x0, Y - y0);
+      if (!s) { if (fresh > 2 && this.sq.size > 24) { if (dark) continue; g.fillStyle = '#9cc7a4'; g.fillRect(X - x0, Y - y0, SQ, SQ); continue; } fresh++; const P = this.P, k = document.createElement('canvas'); k.width = k.height = SQ; P.turn = turn; P.ox = -X; P.oy = -Y; this.town.paint(P); k.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(P.c.buffer.slice(0) as ArrayBuffer), SQ, SQ), 0, 0); s = { k, night: dark ? after(P, this.town) : null, at: 0 }; this.sq.set(key, s); if (this.sq.size > 60) { let old = '', m = 1e9; for (const [q, v] of this.sq) if (v.at < m && q !== key) { m = v.at; old = q; } this.sq.delete(old); } }
+      s.at = this.n; if (dark && !s.night) { if (fresh > 2) continue; fresh++; const P = this.P; P.turn = turn; P.ox = -X; P.oy = -Y; this.town.paint(P); s.night = after(P, this.town); }
+      g.drawImage(dark ? s.night! : s.k, X - x0, Y - y0);
     }
     if (dark) g.restore();
   }

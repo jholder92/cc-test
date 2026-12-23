@@ -76,7 +76,7 @@ function draw(ts: ReturnType<typeof tris>, cx: number, cz: number, turn: number)
     for (let k = 0; k < 9; k += 3) { const lx = t.p[k] - cx, lz = t.p[k + 2] - cz, x = lx * cs - lz * sn, z = lx * sn + lz * cs, a = x, b = -z, y = t.p[k + 1]; const sx = (a - b) * HX, sy = (a + b) * HY - y * VY; q.push(sx, sy, KD * (a + b) + KY * y); x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
     // which way round the triangles are wound differs between makers, so light whichever side faces the viewer
     const face = na * 0.612 + t.n[1] * 0.5 + nb * 0.612 < 0 ? -1 : 1, li = 0.6 + 0.46 * Math.max(0, face * (na * L[0] + t.n[1] * L[1] + nb * L[2]));
-    T.push({ p: q, c: t.c.map((v) => v * li), uv: t.uv, skin: t.skin });
+    const up = Math.max(0, 0.15 - Math.max(...t.c) * 0.6) * (0.25 + Math.max(0, li - 0.6) * 2.6); /* near-black things would lose their shape at this size */ T.push({ p: q, c: t.c.map((v, i) => (v + up * (i === 2 ? 1.35 : 1)) * li), uv: t.uv, skin: t.skin });
   }
   const ox = Math.floor(x0) - 2, oy = Math.floor(y0) - 2, w = Math.ceil(x1) + 2 - ox, h = Math.ceil(y1) + 2 - oy, W = w * SS, H = h * SS;
   const C = new Float32Array(W * H * 3), Z = new Float32Array(W * H).fill(-1e9), K = new Array<Skin | undefined>(W * H), U = new Float32Array(W * H * 2);

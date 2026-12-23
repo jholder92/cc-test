@@ -20,7 +20,7 @@ import type { Person } from '../sim/types';
 import { findGold, shoo } from '../sim/play';
 import { V3, clamp } from '../util/math';
 import { RetroCam } from './cam';
-import { HX, HY, VY, turnA, turnB } from './iso';
+import { HX, HY, KD, VY, turnA, turnB } from './iso';
 import { Live } from './live';
 import { Bits } from './bits';
 import { bustUrl } from './bust';
@@ -103,11 +103,21 @@ export class RetroView {
   }
   /** a floor area as a path on the picture */
   private area(x0: number, z0: number, x1: number, z1: number, y = 0) { const g = this.g; g.beginPath(); ([[x0, z0], [x1, z0], [x1, z1], [x0, z1]] as const).forEach(([x, z], i) => { const p = this.room.px(x, y, z); if (i) g.lineTo(p.x - this.X, p.y - this.Y); else g.moveTo(p.x - this.X, p.y - this.Y); }); g.closePath(); }
+  /** The metre grid, with the zones or the plots for sale if you're looking at those. It lies on the ground: anything standing up is in front of it. */
+  private sheet: { key: string; k: HTMLCanvasElement } | null = null;
+  private laidOut() {
+    const R = this.room, st = this.sim.st, mode = this.overlayMode, key = `${this.seen}|${mode}|${mode === 'zones' ? st.zones.join('') : ''}|${st.lot.owned.map(Number).join('')}`; if (this.sheet?.key === key) return this.sheet.k;
+    const k = this.sheet?.k ?? document.createElement('canvas'); k.width = R.w; k.height = R.h; const under = k.getContext('2d')!;
+    const bare = new ImageData(R.w, R.h), a = new Uint32Array(bare.data.buffer); for (let y = 0, i = 0; y < R.h; y++) { const z = (KD * (y + 0.5 - R.oy)) / HY; for (let x = 0; x < R.w; x++, i++) { const id = R.id[i]; if (R.d[i] < z + (id < 0 && id > -1e9 ? 0.75 : 0.1)) a[i] = 0xffffffff; } } under.putImageData(bare, 0, 0); under.globalCompositeOperation = 'source-in';
+    const top = document.createElement('canvas'); top.width = R.w; top.height = R.h; const g = top.getContext('2d')!, area = (x0: number, z0: number, x1: number, z1: number) => { g.beginPath(); for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { const p = R.px(x, 0, z); g.lineTo(p.x, p.y); } g.closePath(); };
+    if (mode === 'zones') { g.globalAlpha = 0.5; for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (isOwned(st, x, z)) { g.fillStyle = ZONE_BY_ID[st.zones[z * st.lot.w + x]]?.color ?? '#999'; area(x, z, x + 1, z + 1); g.fill(); } g.globalAlpha = 1; }
+    if (mode === 'plots') { const n = st.lot.plotSize, w = plotsW(st); g.fillStyle = 'rgba(255,236,120,.5)'; g.strokeStyle = '#fff'; g.lineWidth = 2; for (let i = 0; i < st.lot.owned.length; i++) if (!st.lot.owned[i] && !st.lot.locked[i]) { const x = (i % w) * n, z = Math.floor(i / w) * n; area(x + 0.15, z + 0.15, x + n - 0.15, z + n - 0.15); g.fill(); g.stroke(); } }
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 1; g.beginPath(); const { x0, x1, z0, z1 } = this.home, l = (a: number, b: number, c: number, d: number) => { const p = R.px(a, 0, b), q = R.px(c, 0, d); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); }; for (let x = x0; x <= x1; x++) l(x, z0, x, z1); for (let z = z0; z <= z1; z++) l(x0, z, x1, z); g.stroke();
+    under.drawImage(top, 0, 0); under.globalCompositeOperation = 'source-over'; this.sheet = { key, k }; return k;
+  }
   private floorMarks() {
     const { g, sim } = this, st = sim.st;
-    if (this.overlayMode === 'zones') { g.globalAlpha = 0.5; for (let z = 0; z < st.lot.h; z++) for (let x = 0; x < st.lot.w; x++) if (isOwned(st, x, z)) { g.fillStyle = ZONE_BY_ID[st.zones[z * st.lot.w + x]]?.color ?? '#999'; this.area(x, z, x + 1, z + 1); g.fill(); } g.globalAlpha = 1; }
-    if (this.overlayMode === 'plots') { const n = st.lot.plotSize, w = plotsW(st); g.fillStyle = 'rgba(255,236,120,.5)'; g.strokeStyle = '#fff'; g.lineWidth = 1; for (let i = 0; i < st.lot.owned.length; i++) if (!st.lot.owned[i] && !st.lot.locked[i]) { const x = (i % w) * n, z = Math.floor(i / w) * n; this.area(x + 0.15, z + 0.15, x + n - 0.15, z + n - 0.15); g.fill(); g.stroke(); } }
-    if (this.overlayMode !== 'none' || this.ghost || this.plan || this.rectPreview) { g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 1; g.beginPath(); const { x0, x1, z0, z1 } = this.home, l = (a: number, b: number, c: number, d: number) => { const p = this.room.px(a, 0, b), q = this.room.px(c, 0, d); g.moveTo(p.x - this.X, p.y - this.Y); g.lineTo(q.x - this.X, q.y - this.Y); }; for (let x = x0; x <= x1; x++) l(x, z0, x, z1); for (let z = z0; z <= z1; z++) l(x0, z, x1, z); g.stroke(); }
+    const grid = this.overlayMode !== 'none' || !!this.ghost || !!this.plan || !!this.rectPreview; if (grid) g.drawImage(this.laidOut(), -this.X, -this.Y);
     const s = this.selection ?? this.hover; if (s && s.kind !== 'agent') { const r = this.rectOf(s.kind, s.id); if (r) { g.setLineDash([4, 4]); g.lineDashOffset = -Math.floor(this.time * 8) % 8; g.lineWidth = 2; g.strokeStyle = this.selection ? '#ffef5a' : '#ffffff'; this.area(r.x0 - 0.05, r.z0 - 0.05, r.x1 + 0.05, r.z1 + 0.05); g.stroke(); g.setLineDash([]); } }
   }
   private rectOf(kind: 'object' | 'wall', id: number) { const st = this.sim.st; if (kind === 'object') { const o = st.objects.find((q) => q.id === id); return o ? objWorldRect(o, OBJ_BY_ID[o.type]) : null; } const w = this.sim.wall(id); return w ? wallWorldRect(w) : null; }
@@ -174,8 +184,9 @@ export class RetroView {
     const p = this.rectPreview; if (p) { g.fillStyle = p.ok ? 'rgba(255,240,110,.5)' : 'rgba(255,70,60,.5)'; g.strokeStyle = '#fff'; g.lineWidth = 1; this.area(p.x0, p.z0, p.x1, p.z1); g.fill(); g.stroke(); if (p.h) { for (const [a, b, c, d] of [[p.x0, p.z0, p.x1, p.z1]] as const) { const q = [this.room.px(a, 0, b), this.room.px(c, 0, d), this.room.px(c, 1.45, d), this.room.px(a, 1.45, b)]; g.beginPath(); q.forEach((k, i) => (i ? g.lineTo(k.x - this.X, k.y - this.Y) : g.moveTo(k.x - this.X, k.y - this.Y))); g.closePath(); g.fill(); g.stroke(); } } }
   }
   /** dark comes down outside and the lamps, the windows across the road and the gym's own lights take over */
+  private dusk = false;
   private evening(m: number) {
-    const k = Math.min(1, clamp((m - 18.5 * 60) / 150, 0, 1) + clamp((7.2 * 60 - m) / 60, 0, 1)); if (k <= 0) return; const { g, room: R, W, H } = this; g.globalAlpha = k;
+    const k = Math.min(1, clamp((m - 18.5 * 60) / 150, 0, 1) + clamp((7.2 * 60 - m) / 60, 0, 1)); if (k <= 0) { if (this.dusk) { this.dusk = false; this.far.day(); this.room.day(); } return; } this.dusk = true; const { g, room: R, W, H } = this; g.globalAlpha = k;
     this.far.draw(g, this.cam.rot, this.X - R.ox, this.Y - R.oy, W, H, { x0: -R.ox, y0: -R.oy, x1: R.w - R.ox, y1: R.h - R.oy }, true); g.drawImage(R.night, -this.X, -this.Y); g.globalAlpha = 1;
   }
 

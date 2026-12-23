@@ -7,7 +7,7 @@ import { bagSpots, isOwned, objWorldRect } from '../sim/layout';
 import { shellHeight } from '../sim/site';
 import { wallBrands } from '../sim/sponsors';
 import { HX, HY, VY, dim, hex, turnA, turnB } from './iso';
-import { Flat, I, OUT, Painter, mod, noise, type V } from './paint';
+import { Flat, I, LIT, OUT, PANE, Painter, mod, noise, type V } from './paint';
 import { pic } from './pics';
 import { Shell } from './shell';
 import { Town, after, facingOf, type Season } from './town';
@@ -34,12 +34,13 @@ const FLOORS: Record<string, Floor> = {
 /** the bare floor: big slabs of polished concrete */
 const slabs: Floor = (() => { const A = I('#dcdad3'), B = I('#d6d4cc'), J = I('#c3c0b6'); return (x, z) => { if (mod(x, 2) < 0.05 || mod(z, 2) < 0.05) return J; return noise(Math.floor(x / 2), Math.floor(z / 2)) > 0.6 ? B : A; }; })();
 
+const KINDS = [0, OUT, LIT, PANE];
 export class Room extends Painter {
   canvas = document.createElement('canvas'); private g = this.canvas.getContext('2d')!; private img: ImageData | null = null;
   /** which walls show their climbing side */
   readonly fronts = new Map<number, boolean>(); private walls = new Walls(this); private shell = new Shell(this); readonly town = new Town();
   /** the part of the picture the building covers, and what's behind it: all that needs doing again when something is built */
-  private inner = { x: 0, y: 0, w: 0, h: 0, c: new Uint32Array(0), d: new Float32Array(0), id: new Int32Array(0) };
+  private inner = { x: 0, y: 0, w: 0, h: 0, c: new Uint32Array(0), d: new Uint16Array(0), id: new Uint8Array(0) }; // packed small, for phones: how far back to a third of a centimetre, and which of the four kinds of outside it is
   private late: HTMLCanvasElement | null = null;
   /** goes up whenever the street is laid out afresh */
   laid = 0;
@@ -51,9 +52,9 @@ export class Room extends Painter {
       const o = box(p.x0 - 2.3 - MARGIN, p.z0 - 2.3 - MARGIN, p.x1 + 2.3 + MARGIN, p.z1 + 2.3 + MARGIN), w = Math.ceil(o.x1 - o.x0), h = Math.ceil(o.y1 - o.y0) + head; this.ox = Math.round(-o.x0); this.oy = Math.round(-o.y0) + head;
       if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.c = new Uint32Array(w * h); this.d = new Float32Array(w * h); this.id = new Int32Array(w * h); this.canvas.width = w; this.canvas.height = h; this.img = new ImageData(new Uint8ClampedArray(this.c.buffer), w, h); }
       this.town.paint(this);
-      const S = p.slab, q = box(S.x0 - 1.6, S.z0 - 1.6, S.x1 + 1.6, S.z1 + 1.6); n.x = Math.max(0, Math.floor(q.x0) + this.ox); n.y = Math.max(0, Math.floor(q.y0 - H * VY) + this.oy); n.w = Math.min(w, Math.ceil(q.x1) + this.ox) - n.x; n.h = Math.min(h, Math.ceil(q.y1) + this.oy) - n.y; const m = n.w * n.h; if (m !== n.c.length) { n.c = new Uint32Array(m); n.d = new Float32Array(m); n.id = new Int32Array(m); }
-      for (let y = 0; y < n.h; y++) { const a = (y + n.y) * w + n.x; n.c.set(this.c.subarray(a, a + n.w), y * n.w); n.d.set(this.d.subarray(a, a + n.w), y * n.w); n.id.set(this.id.subarray(a, a + n.w), y * n.w); }
-    } else for (let y = 0; y < n.h; y++) { const a = (y + n.y) * this.w + n.x, b = y * n.w; this.c.set(n.c.subarray(b, b + n.w), a); this.d.set(n.d.subarray(b, b + n.w), a); this.id.set(n.id.subarray(b, b + n.w), a); }
+      const S = p.slab, q = box(S.x0 - 1.6, S.z0 - 1.6, S.x1 + 1.6, S.z1 + 1.6); n.x = Math.max(0, Math.floor(q.x0) + this.ox); n.y = Math.max(0, Math.floor(q.y0 - H * VY) + this.oy); n.w = Math.min(w, Math.ceil(q.x1) + this.ox) - n.x; n.h = Math.min(h, Math.ceil(q.y1) + this.oy) - n.y; const m = n.w * n.h; if (m !== n.c.length) { n.c = new Uint32Array(m); n.d = new Uint16Array(m); n.id = new Uint8Array(m); }
+      for (let y = 0; y < n.h; y++) { const a = (y + n.y) * w + n.x, b = y * n.w; n.c.set(this.c.subarray(a, a + n.w), b); for (let x = 0; x < n.w; x++) { n.d[b + x] = (this.d[a + x] + 100) * 300; n.id[b + x] = Math.max(0, KINDS.indexOf(this.id[a + x])); } }
+    } else for (let y = 0; y < n.h; y++) { const a = (y + n.y) * this.w + n.x, b = y * n.w; this.c.set(n.c.subarray(b, b + n.w), a); for (let x = 0; x < n.w; x++) { this.d[a + x] = n.d[b + x] / 300 - 100; this.id[a + x] = KINDS[n.id[b + x]]; } }
     this.fronts.clear(); this.floors(st); this.shell.draw(st, sky); this.rooms(st);
     for (const o of st.objects) this.object(o.type, o.x, o.z, o.rot, o.id, dirty(o.id));
     for (const b of bagSpots(st)) { const q = this.px(b.x, b.y, b.z); this.stamp(pic(['bagA', 'bagB', 'bagC'][b.k % 3], b.k & 3), q.x, q.y, q.d, 0); }
@@ -61,6 +62,7 @@ export class Room extends Painter {
     if (fresh) this.g.putImageData(this.img!, 0, 0); else this.g.putImageData(this.img!, 0, 0, n.x, n.y, n.w, n.h);
   }
   /** the same picture's night: made the first time it's wanted */
+  day() { this.late = null; }
   get night() { return (this.late ??= after(this, this.town)); }
 
   private floors(st: GameState) {

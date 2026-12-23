@@ -46,6 +46,7 @@ export class Walls {
     for (const w of st.walls) if (w.type) this.wall(w, st.walls, brands.get(w.id));
     // glass goes on last, over whatever stands behind it
     for (const w of st.walls) if (w.type && wallFrame(w).def.room) { this.take(w); this.freezer(); if (!this.seen) this.shown(this.ice(), 0.55); }
+    this.mark = new Int32Array(0); // as big as the picture, so not kept
   }
   private take(w: ClimbWall) { const d = frontDir(w.rot), R = this.R; this.w = w; this.f = wallFrame(w); this.id = -w.id - 2; this.W = w.width; this.seen = turnA(R.turn, d.x, d.z) + turnB(R.turn, d.x, d.z) > 0; }
 
@@ -70,7 +71,7 @@ export class Walls {
     this.take(w); this.brand = brand; const { f, W } = this, def = f.def; this.R.fronts.set(w.id, this.seen);
     this.base = def.tilts && /^#(c8a57a|c9b08c|d9b98a|e3c79a)$/i.test(w.color) ? I('#aeb4c4') : mix(ink(...vivid(hex(w.color), 1.5)), I('#fff4dc'), 0.16);
     if (def.landing) this.landing(); else if (f.matH > 0.1) this.mat(all);
-    if (!this.seen && !isSpecial(def)) this.set(); // from behind you see them through the panels
+    if (!this.seen && !isSpecial(def)) this.faint(() => this.set(), 0.5); // from behind they show through the panels, with whoever's climbing in front
     if (def.tilts) { this.ram(); if (!this.seen) { this.sponsor(); return; } this.face(); } else { if (this.seen) this.face(); this.body(); if (!this.seen && def.style === 'crack') this.shown(this.rock(), 0.42); }
     for (const e of def.tilts ? [] : [0, W]) this.corner(all, e);
     if (def.group === 'Roped' && !def.autoBelay && def.discipline !== 'autobelay') this.posts();
@@ -78,6 +79,12 @@ export class Walls {
     this.sponsor(); if (!this.seen) return;
     this.gear();
     if (!isSpecial(def)) this.set();
+  }
+  /** draw something as a tint over what's there already, no nearer than it was */
+  private faint(draw: () => void, k: number) {
+    const { R, f, W, at } = this, q = [0, W].flatMap((u) => [0, f.height + 0.3].flatMap((y) => [f.minZ - 0.3, f.maxZ + 0.5].map((z) => R.px(...at(u, y, z))))), x0 = Math.max(0, Math.floor(Math.min(...q.map((p) => p.x))) - 12), x1 = Math.min(R.w, Math.ceil(Math.max(...q.map((p) => p.x))) + 12), y0 = Math.max(0, Math.floor(Math.min(...q.map((p) => p.y))) - 12), y1 = Math.min(R.h, Math.ceil(Math.max(...q.map((p) => p.y))) + 12), w = x1 - x0; if (w <= 0 || y1 <= y0) return;
+    const c = new Uint32Array(w * (y1 - y0)), d = new Float32Array(c.length), id = new Int32Array(c.length); for (let y = y0; y < y1; y++) { const a = y * R.w + x0, o = (y - y0) * w; c.set(R.c.subarray(a, a + w), o); d.set(R.d.subarray(a, a + w), o); id.set(R.id.subarray(a, a + w), o); }
+    draw(); for (let y = y0; y < y1; y++) { const a = y * R.w + x0, o = (y - y0) * w; for (let x = 0; x < w; x++) if (R.c[a + x] !== c[o + x]) R.c[a + x] = mix(c[o + x], R.c[a + x], k); R.d.set(d.subarray(o, o + w), a); R.id.set(id.subarray(o, o + w), a); }
   }
   /** whatever there is to hold on to */
   private set() {

@@ -79,7 +79,7 @@ export class Painter {
   print(text: string[], a: V, b: V, C: number, id = 0, each = 0) {
     const p = this.px(...a), q = this.px(...b), l = p.x < q.x ? p : q, r = p.x < q.x ? q : p, k = (r.y - l.y) / (r.x - l.x), long = r.x - l.x - 8, t = text.map(words).find((n) => n.w <= long); if (!t) return;
     const n = each ? Math.max(1, Math.floor(long / (t.w + each))) : 1, gap = (r.x - l.x) / n;
-    for (let i = 0; i < n; i++) { const x0 = Math.round(l.x + gap * (i + 0.5) - t.w / 2); for (const [x, yy] of t.at) { const X = x0 + x; if (X > l.x + 2 && X < r.x - 2) this.dot(X, Math.round(l.y + (X - l.x) * k) + yy, l.d + ((r.d - l.d) * (X - l.x)) / (r.x - l.x) + 0.1, C, id); } }
+    for (let i = 0; i < n; i++) { const x0 = Math.round(l.x + gap * (i + 0.5) - t.w / 2); for (const [x, yy] of t.at) { const X = x0 + x; if (X > l.x + 2 && X < r.x - 2) this.dot(X, Math.round(l.y + (X - l.x) * k) + yy, l.d + ((r.d - l.d) * (X - l.x)) / (r.x - l.x) - (yy / VY) * KY + 0.1, C, id); } }
   }
 }
 
