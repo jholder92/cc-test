@@ -1,12 +1,12 @@
-// Little one-off visitors and decorations: the lamb that follows somebody about, the enormous
-// paella outside the door, and the bunting and balloons on opening day.
+// Little one-off visitors and decorations: the lamb that follows somebody about,
+// and the bunting and balloons on opening day.
 import { MeshBuilder, TransformNode, type Mesh, type Scene, type ShadowGenerator } from '@babylonjs/core';
 import { PB, type C } from './props';
 import type { MatLib } from '../engine/materials';
 import type { Sim } from '../sim/sim';
 import type { Agent } from '../sim/agentTypes';
 import { entrancePoints } from '../sim/layout';
-import { friendAgent, panAt } from '../sim/friends';
+import { friendAgent } from '../sim/friends';
 import { town } from '../sim/town';
 import { gearMetal } from './models';
 import { clamp } from '../util/math';
@@ -67,11 +67,6 @@ class Lamb {
   dispose() { this.root.dispose(false, false); }
 }
 
-/** paella for forty, over a gas ring, with a table of plates beside it */
-function pan(scene: Scene, mats: MatLib, shadow?: ShadowGenerator) {
-  const root = new TransformNode('paella', scene); maker(scene, mats, shadow)((pb) => { pb.model('paella', 0, 0, 0); pb.model('paella_rice', 0, 0, 0); }, root); return root;
-}
-
 const PARTY: C[] = [[0.91, 0.63, 0.23], [0.25, 0.56, 0.58], [0.85, 0.35, 0.24], [0.96, 0.92, 0.85], [0.3, 0.53, 0.75], [0.56, 0.72, 0.35]];
 interface Balloon { node: TransformNode; at: number }
 function opening(scene: Scene, mats: MatLib, sim: Sim, shadow?: ShadowGenerator) {
@@ -108,8 +103,8 @@ function opening(scene: Scene, mats: MatLib, sim: Sim, shadow?: ShadowGenerator)
 }
 
 export class Occasions {
-  private lamb: Lamb | null = null; private pan: TransformNode | null = null; private party: ReturnType<typeof opening> | null = null; private t = 0; private puff = 0; private laid = -1;
-  constructor(private scene: Scene, private mats: MatLib, private shadow: ShadowGenerator, private smoke: (x: number, y: number, z: number) => void) {}
+  private lamb: Lamb | null = null; private party: ReturnType<typeof opening> | null = null; private t = 0; private laid = -1;
+  constructor(private scene: Scene, private mats: MatLib, private shadow: ShadowGenerator) {}
   get lambAt() { return this.lamb?.at ?? null; }
   step(dt: number, sim: Sim) {
     const st = sim.st, t = town(st); this.t += dt;
@@ -117,14 +112,10 @@ export class Occasions {
     if (here && !this.lamb) { const e = entrancePoints(st).inside; this.lamb = new Lamb(this.scene, this.mats, lead && lead.anim !== 'climb' ? { x: lead.x + 0.5, z: lead.z + 0.5 } : e, this.shadow); }
     if (!here && this.lamb) { this.lamb.dispose(); this.lamb = null; }
     this.lamb?.step(dt, lead, (x, z) => sim.nav.heightAt(x, z), () => { const a = this.lamb!.at; sim.sound('baa', a.x, a.z); });
-    const cooking = t.paella === st.day;
-    if (cooking && !this.pan) { const m = this.pan = pan(this.scene, this.mats, this.shadow), p = panAt(st); m.position.set(p.x, 0, p.z); }
-    if (!cooking && this.pan) { this.pan.dispose(); this.pan = null; }
-    if (this.pan && dt > 0 && (this.puff -= dt) < 0) { this.puff = 0.22; const p = this.pan.position; this.smoke(p.x + (Math.random() - 0.5) * 0.6, 0.85, p.z + (Math.random() - 0.5) * 0.6); }
     // bunting stays up for the first two days, and is hung again if the room changes shape
     const fresh = st.day < 2 && st.walls.length > 0; if (this.party && (!fresh || this.laid !== sim.layoutVersion)) { this.party.root.dispose(); this.party = null; }
     if (fresh && !this.party) { this.party = opening(this.scene, this.mats, sim, this.shadow); this.laid = sim.layoutVersion; }
     this.party?.step(this.t);
   }
-  reset() { this.lamb?.dispose(); this.lamb = null; this.pan?.dispose(); this.pan = null; this.party?.root.dispose(); this.party = null; }
+  reset() { this.lamb?.dispose(); this.lamb = null; this.party?.root.dispose(); this.party = null; }
 }

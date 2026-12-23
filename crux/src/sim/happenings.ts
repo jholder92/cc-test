@@ -2,7 +2,6 @@
 // a price or a pay-off; none of them can sink you.
 import { buzz, snap } from './play';
 import { friend, friendAgent, friendName } from './friends';
-import { entrancePoints } from './layout';
 import type { Sim } from './sim';
 import type { Dilemma } from './types';
 import { BRAND_BY_ID, NEWS } from '../content/brands';
@@ -114,24 +113,6 @@ export const HAPPENINGS: Happening[] = [
       const d = how === 'job' ? 4 : 2; town(s.st).lamb = s.st.day + d - 1; s.st.floorDirt = clamp(s.st.floorDirt + 0.02, 0, 1); mod(s, 'lamb', 'There’s a lamb', d + 1, how === 'job' ? 1.14 : 1.1);
       s.notify('good', how === 'job' ? 'Meet your new Head of Morale' : 'The lamb is staying', `It follows ${n} everywhere and waits at the edge of the mat while they climb.`);
       post(s, { who: n, pid: friend(s.st, 'puffer')?.id, text: 'I went out for milk and now I have a lamb. Everyone at the gym is being very calm about it.', tone: 1, likes: 214 });
-    },
-  },
-  {
-    id: 'paella', weight: (s) => (friendAgent(s, 'flight') ? 0.7 : 0),
-    make: (s) => { const n = friendName(s.st, 'flight'); return { title: `${n} has brought a very large pan`, body: `It’s a metre across and there are prawns. ${n} would like to set it up outside the door and cook paella for the whole gym, and is already holding the spoon.`, options: [
-      { label: 'Light the burner, it’s on us', effect: 'free', detail: '£140. Everybody eats, and everybody tells somebody.' },
-      { label: 'Sell it by the plate', effect: 'sell', detail: '+£240 or so, depending on who’s in' },
-      { label: 'Could it be sandwiches?', effect: 'no', detail: `Free. ${n} will be brave about it.` },
-    ] }; },
-    answer: (s, how) => {
-      const n = friendName(s.st, 'flight'), who = friend(s.st, 'flight')?.id;
-      if (how === 'no') { s.notify('info', 'There were sandwiches', `They were good sandwiches. ${n} cut them into the shape of prawns.`); return; }
-      town(s.st).paella = s.st.day; const ep = entrancePoints(s.st); let ate = 0;
-      for (const a of s.agents) { const v = (a.ai as any).visit; if (a.kind !== 'customer' || !v) continue; ate++; v.hunger = 0; v.energy = Math.min(1, v.energy + 0.25); v.sat.food = Math.min(0.3, (v.sat.food ?? 0) + (how === 'free' ? 0.12 : 0.06)); if (!a.climb) { a.bubble = 'love'; a.bubbleT = 6; } }
-      if (how === 'free') { s.expense('Stock', 140); rep(s, 0.05); mod(s, 'paella', 'That paella', 5, 1.12); } else { s.income('Café', 180 + ate * 9); rep(s, 0.02); }
-      s.party = { x: ep.inside.x - ep.normal.x, z: ep.inside.z - ep.normal.z, n: (s.party?.n ?? 0) + 1 };
-      s.notify('good', `Lunch for ${Math.max(2, ate)} is served`, how === 'free' ? `${n} counted the prawns out personally. People you’ve never met are asking when you do this again.` : 'It sold out in eleven minutes. Somebody has asked to buy the pan.', { x: ep.outside.x, z: ep.outside.z });
-      post(s, { who: n, pid: who, text: 'THE PAN. THE PRAWNS. I cannot stress enough how big the pan was.', tone: 1, likes: 482 });
     },
   },
   {

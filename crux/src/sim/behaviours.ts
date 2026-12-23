@@ -3,7 +3,6 @@
 import { drive, handSkill, teachSkill, tookBreak, worked as putIn, working } from './team';
 import { LID_OPEN, LID_SHUT } from '../content/laptop';
 import { PUT_DOWN, buzzing, shoutPaid, stoke } from './play';
-import { panAt } from './friends';
 import { onJoin, onTop } from './pace';
 import { dressAgain, spa } from './spa';
 import { sponsoredBy } from './sponsors';
@@ -346,7 +345,6 @@ export function* customerLife(sim: Sim, a: Agent): Gen {
         while (t < 1.5) { yield; t += sim.dt; if (ai.resumed) { ai.resumed = false; break; } }
         (ai as any).interruptible = false;
       }
-      if (sim.st.town?.paella === sim.st.day && !(v as any).lunch && p.age > 5 && !v.party) yield* lunchOutside(sim, a, p, v);
       // hungry with nothing to eat: a vending machine will do, otherwise they start dreaming of lunch
       if (v.hunger > 0.72 && !sim.hasService('coffee') && !sim.hasService('pizza')) yield* snack(sim, a, v);
       const choice = chooseActivity(sim, a, p, v);
@@ -1451,22 +1449,6 @@ export function joinMembership(sim: Sim, p: Person) {
   st.today.newMembers++;
   p.lapsed = false;
   const me = sim.agents.find((a) => a.personId === p.id); onJoin(sim, p, me && { x: me.x, z: me.z });
-}
-
-/** The big pan is on outside: the cook looks after it, and people wander out for a plate. */
-function* lunchOutside(sim: Sim, a: Agent, p: Person, v: Visit): G {
-  const cook = p.friend === 'flight', pan = panAt(sim.st);
-  if (!cook && !p.friend && !sim.rng.chance(0.6)) { (v as any).lunch = true; return; }
-  let i = 0; if (!cook) { i = 1; while (i < 7 && !sim.reserve(`pan:${i}`, a.id)) i++; if (i >= 7) return; }
-  (v as any).lunch = true; const at = pan.place(i), shoes = a.shoes; a.ai.task = cook ? 'Stirring the paella' : 'Going for paella';
-  if (yield* walkTo(sim, a, at.x, at.z, 40, 0.25)) {
-    a.shoes = 'street'; yield* stepTo(sim, a, at.x, at.z, at.yaw, 0);
-    const look = () => (cook || sim.rng.chance(0.5) ? { x: pan.x, y: 0.8, z: pan.z } : null);
-    if (cook) for (let k = 0; k < 7; k++) { yield* act(sim, a, 'clean', 5, { variant: 2, look, task: 'Stirring the paella' }); yield* act(sim, a, 'talk', 4, { task: 'Handing out prawns' }); }
-    else for (let k = 0; k < 3; k++) { yield* act(sim, a, 'idle', sim.rng.range(4, 7), { look, carry: 'plate', task: 'Eating paella' }); yield* act(sim, a, 'talk', sim.rng.range(3, 5), { carry: 'plate', task: 'Eating paella' }); }
-    v.hunger = 0; v.energy = Math.min(1, v.energy + 0.2); sat(v, 'food', 0.06); sat(v, 'social', 0.04); a.bubble = 'love'; a.bubbleT = 4;
-  }
-  a.carry = 'none'; if (!cook) sim.release(`pan:${i}`, a.id); a.shoes = shoes;
 }
 
 export function gymCapacity(sim: Sim) {

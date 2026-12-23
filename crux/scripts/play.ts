@@ -10,7 +10,7 @@ const days = +(process.argv[2] ?? 6), errs: string[] = [], ce = console.error; c
 const asked = new Set<string>(); let visits = 0, friendDays = 0, total = 0;
 for (const [scen, seed] of [['arch', 5], ['hackney', 11], ['arch', 23]] as [string, number][]) {
   const sim = new Sim(newGame(scen, { seed }).st), st = sim.st, c: Record<string, number> = {}, n = (k: string) => (c[k] = (c[k] ?? 0) + 1), seen: string[] = []; const dropped: { a: (typeof sim.agents)[number]; x: number; z: number; t: number }[] = [];
-  sim.listeners.push({ message: (m: { title: string }) => { if (/buzzing|day$|trip|pigeon|golden|dropped in|Lamb|lamb|paella|Paella/i.test(m.title)) seen.push(`d${st.day} ${m.title}`); } } as never);
+  sim.listeners.push({ message: (m: { title: string }) => { if (/buzzing|day$|trip|pigeon|golden|dropped in|Lamb|lamb/i.test(m.title)) seen.push(`d${st.day} ${m.title}`); } } as never);
   if (seed === 23) town(st).cat = { name: 'Smear', since: 0 };
   let t = 0, day = st.day, met = false;
   while (st.day < days && t < 4e6) {

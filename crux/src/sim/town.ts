@@ -44,7 +44,7 @@ export interface TownState {
   roof?: { patched?: boolean; sound: number };
   /** the plastic-holds protest, the nature channel, and the day the holds went plant-based */
   protest?: { minute: number; until: number; on?: number; told?: boolean; convert?: boolean }; quiet?: number; plant?: number;
-  sponsors?: SponsorState; /** the penguin goes home on this day */ penguin?: number; /** the lamb stays until this day; lunch is outside on this one */ lamb?: number; paella?: number;
+  sponsors?: SponsorState; /** the penguin goes home on this day */ penguin?: number; /** the lamb stays until this day */ lamb?: number;
   tv?: { day: number; fee: number; on?: boolean; done?: boolean };
   /** today's surprise, the last few, and the cat */
   surprise?: { id: string; day: number; minute: number; told?: boolean }; had?: string[]; cat?: { name: string; since: number; pet?: number };

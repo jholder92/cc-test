@@ -131,7 +131,7 @@ export class GameView {
     this.heat = new HeatMap(scene); this.falling = new Falling(scene); this.leak = new LeakView(scene, this.rig.shadow);
     this.dressing = new EventDressing(scene, this.mats, this.rig.shadow);
     this.toys = new Toys(scene, this.mats, this.rig.shadow, (x, y, z) => this.fx.puff(x, y, z, 4, 0.12, 0.5));
-    this.occasions = new Occasions(scene, this.mats, this.rig.shadow, (x, y, z) => this.fx.puff(x, y, z, 3, 0.25, 0.7));
+    this.occasions = new Occasions(scene, this.mats, this.rig.shadow);
     this.walls.brandFor = (id) => wallBrands(this.sim.st).get(id) ?? null;
     this.walls.onHit = (kind, x, y, z, k) => { if (kind === 'pool') this.fx.splash(x, y, z, k); else if (kind === 'pit') this.fx.puff(x, y + 0.2, z, 10, 0.8, 0.4); };
     this.props.lid = (id, side) => {

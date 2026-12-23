@@ -1,7 +1,7 @@
 // Persistent saves in localStorage (compressed via a compact JSON form of
 // routes) with an autosave slot and manual slots.
 import { pack, unpack } from './pack';
-import { addFriends } from './friends';
+import { addFriends, updateNames } from './friends';
 import type { GameState } from './types';
 import { SAVE_VERSION, leadChance } from './create';
 import { GYM_GRADES, gradeGives } from '../content/growth';
@@ -62,6 +62,9 @@ export function migrate(st: any): GameState {
   }
   // your two friends join any gym that was started before they turned up
   if (!st.flags.friends1) { addFriends(st, new RNG(st.seed + 91)); st.flags.friends1 = 1; }
+  updateNames(st);
+  // the lunch event was taken out: forget one that was waiting for an answer
+  st.dilemmas = (st.dilemmas ?? []).filter((d: { defId: string }) => d.defId !== 'paella'); st.modifiers = (st.modifiers ?? []).filter((m: { label: string }) => m.label !== 'That paella');
   // land next to the railway arch got much cheaper
   if (st.scenarioId === 'arch' && !st.flags.land1) { st.lot.plotCost = st.lot.plotCost.map((c: number) => Math.min(c, Math.max(1000, Math.round((c * 0.34) / 500) * 500))); st.flags.land1 = 1; }
   st.version = SAVE_VERSION;

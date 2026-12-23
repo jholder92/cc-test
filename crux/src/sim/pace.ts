@@ -89,7 +89,7 @@ function lookAround(sim: Sim) {
   if (newbie) ways.push(() => moment(sim, 'newbie', `${sim.persons.get(newbie.personId)!.name} has never climbed before`, sim.rng.pick(['They’re very excited, and their shoes are on the wrong feet.', 'They’ve read the safety sign twice and photographed it once.', 'They asked which wall is “the easy one”. Somebody kind showed them.']), { x: newbie.x, z: newbie.z }, 700));
   const kids = people.filter((a) => (sim.persons.get(a.personId)?.age ?? 99) < 13); if (kids.length > 1) ways.push(() => moment(sim, 'kids', 'The small people have taken over', `${kids.length} children, one wall, no fear at all.`, { x: kids[0].x, z: kids[0].z }, 900));
   const a = friendAgent(sim, 'puffer'), b = friendAgent(sim, 'flight');
-  if (a && b) ways.push(() => moment(sim, 'pals', ...sim.rng.pick<[string, string]>([[`${friendName(st, 'flight')} is telling a story`, 'It involves a prawn the size of a shoe.'], [`${friendName(st, 'puffer')} has made a new friend`, 'It’s a dog, outside. They’re very happy together.'], ['Your friends are having a lovely time', 'They’ve been here for ages and show no sign of leaving.'], [`${friendName(st, 'puffer')} and ${friendName(st, 'flight')} have a bet on`, 'Whoever falls off first is buying lunch.']]), { x: a.x, z: a.z }, 500));
+  if (a && b) ways.push(() => moment(sim, 'pals', ...sim.rng.pick<[string, string]>([[`${friendName(st, 'flight')} is telling a story`, 'It has been going for an hour and there’s a boat in it now.'], [`${friendName(st, 'puffer')} has made a new friend`, 'It’s a dog, outside. They’re very happy together.'], ['Your friends are having a lovely time', 'They’ve been here for ages and show no sign of leaving.'], [`${friendName(st, 'puffer')} and ${friendName(st, 'flight')} have a bet on`, 'Whoever falls off first is buying lunch.']]), { x: a.x, z: a.z }, 500));
   const up = people.filter((q) => q.climb && q.anim === 'climb').map((q) => ({ q, r: sim.routeById(q.climb!.routeId)?.r })).filter((x) => x.r).sort((x, y) => y.r!.grade - x.r!.grade)[0];
   if (up && up.r!.grade > 3) ways.push(() => moment(sim, 'watch', `${sim.persons.get(up.q.personId)?.name ?? 'Somebody'} is on ${up.r!.name}`, `${gradeLabel(up.r!.grade, up.r!.discipline)}, and the whole mat has gone quiet to watch.`, { x: up.q.x, z: up.q.z }, 420));
   const desk = sim.staffOnDuty('reception')[0]; if (desk && people.length > 3) ways.push(() => moment(sim, 'desk', `${st.staff.find((x) => x.id === desk.staffId)?.name ?? 'Reception'} has learned another ${sim.rng.int(4, 9)} names`, 'Regulars have started leaving biscuits on the desk.', undefined, 1600));
@@ -126,7 +126,7 @@ function decisionTick(sim: Sim) {
   st.flags.dlMin = again ? Math.round(sim.rng.range(14.5 * 60, 17 * 60)) : 0; raiseDilemma(sim);
 }
 
-/** The lamb is petted by whoever is near it; lunch is eaten by everybody. */
+/** The lamb is petted by whoever is near it. */
 function visitors(sim: Sim) {
   const st = sim.st, t = town(st);
   for (const id of ['puffer', 'flight'] as const) {

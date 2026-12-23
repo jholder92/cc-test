@@ -1,6 +1,5 @@
 // Two friends who drop into your gyms now and then. How often is up to you,
 // and you can call them whatever you like: the names are remembered between games.
-import { entrancePoints } from './layout';
 import type { RNG } from '../util/math';
 import type { Sim } from './sim';
 import type { GameState, Person } from './types';
@@ -9,14 +8,16 @@ import { makePerson } from './create';
 export type FriendId = 'puffer' | 'flight';
 export interface FriendDef { id: FriendId; name: string; about: string }
 export const FRIENDS: FriendDef[] = [
-  { id: 'puffer', name: 'Puffer', about: 'The black puffer jacket, the round glasses and the big grin. Good with animals.' },
-  { id: 'flight', name: 'Ace', about: 'The leather flight jacket and the bold glasses. Can smell lunch from the car park.' },
+  { id: 'puffer', name: 'Ash', about: 'The black puffer jacket, the round glasses and the big grin. Good with animals.' },
+  { id: 'flight', name: 'Sam', about: 'The leather flight jacket and the bold glasses. Can smell lunch from the car park.' },
 ];
+/** what they were called at first: a game or a browser that still has these gets the new ones */
+const WAS: Record<FriendId, string> = { puffer: 'Puffer', flight: 'Ace' };
 const KEY = 'crux.friends';
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 24);
 export function friendNames(): Record<FriendId, string> {
   const out = Object.fromEntries(FRIENDS.map((f) => [f.id, f.name])) as Record<FriendId, string>;
-  try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}'); for (const f of FRIENDS) if (typeof s[f.id] === 'string' && tidy(s[f.id])) out[f.id] = tidy(s[f.id]); } catch { /* storage unavailable */ }
+  try { const s = JSON.parse(localStorage.getItem(KEY) ?? '{}'); for (const f of FRIENDS) if (typeof s[f.id] === 'string' && tidy(s[f.id]) && tidy(s[f.id]) !== WAS[f.id]) out[f.id] = tidy(s[f.id]); } catch { /* storage unavailable */ }
   return out;
 }
 /** Remember a name for every gym, and use it in this one straight away. */
@@ -45,13 +46,7 @@ export function addFriends(st: GameState, rng: RNG) {
     st.people.push(p);
   }
 }
+/** Games saved under their old names pick up the new ones. */
+export function updateNames(st: GameState) { const names = friendNames(); for (const f of FRIENDS) { const p = friend(st, f.id); if (p && p.name === WAS[f.id]) p.name = names[f.id]; } }
 /** Both of them in the gym right now, if they are. */
 export const friendAgent = (sim: Sim, id: FriendId) => { const p = friend(sim.st, id); return p && sim.agents.find((a) => a.personId === p.id); };
-
-/** Where the big pan stands, just outside the door, and the places around it. */
-export function panAt(st: GameState) {
-  const e = entrancePoints(st), side = Math.abs(e.normal.x) > 0, x = e.door.x + e.normal.x * 4.2 + (side ? 0 : 2.3), z = e.door.z + e.normal.z * 4.2 + (side ? 2.3 : 0);
-  // the cook has their back to the building, everybody else stands on the street side
-  const out = Math.atan2(e.normal.x, e.normal.z);
-  return { x, z, place: (i: number) => { const a = i ? out + (i - 3.5) * 0.5 : out + Math.PI - 0.35, r = i ? 1.3 : 0.95; return { x: x + Math.sin(a) * r, z: z + Math.cos(a) * r, yaw: a + Math.PI }; } };
-}
