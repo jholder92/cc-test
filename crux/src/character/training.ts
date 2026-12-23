@@ -116,6 +116,8 @@ export function poseWeights(rig: Rig, c: PoseCtx) {
   const s = rig.layout.scaleY, v = c.variant % 3, T = 17, t = c.t % T, set = clamp(Math.min(t / 0.8, (12.6 - t) / 0.8), 0, 1);
   if (v === 2) {
     sitBase(rig, c, -0.02);
+    // astride the bench, a foot planted either side
+    for (const side of [-1, 1]) rig.legIK(side, new V3(side * 0.31 * s, 0.085 * s, rig.pelvisPos.z + 0.2 * s), new V3(side * 0.95, 0.75, 0.75).normalize(), new V3(side * 0.4, 0, 1).normalize());
     const u = (t % 2.5) / 2.5, k = set * (u < 0.38 ? smoother(u / 0.38) : u < 0.48 ? 1 : 1 - smooth((u - 0.48) / 0.46));
     const py = rig.pelvisPos.y, up = shoulderUp(rig);
     for (const side of [-1, 1]) {
