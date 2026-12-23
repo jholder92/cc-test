@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import type { GameMessage, GameState, Settings, ZoneType } from '../sim/types';
 import { Sim } from '../sim/sim';
 import { GameView, type Selection } from '../game/view';
+import { RetroView } from '../retro/view';
+import '../retro/retro.css';
 import { OBJ_BY_ID } from '../content/objects';
 import { WALL_BY_ID } from '../content/walls';
 import { canPlaceObject, canPlaceWall, objWorldRect, isOwned, plotsW } from '../sim/layout';
@@ -101,6 +103,9 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   // swapping menus leaves you looking at the same setting in the other set
   useEffect(() => { if (wasFresh.current === fresh) return; wasFresh.current = fresh; setDrawer(null); setMore(false); setPanel(fresh ? null : { id: 'settings' }); setOpen(fresh ? { id: 'gym', tab: 'settings' } : null); }, [fresh]);
   const [armed, setArmed] = useState(false); // there's something valid to confirm
+  // swapping between 3D and pixel art starts the picture again from exactly where the gym is
+  const look = settings.look ?? '3d', wasLook = useRef(look);
+  useEffect(() => { if (wasLook.current === look) return; wasLook.current = look; const s = simRef.current; if (s) onLost(s.st, false); }, [look]);
   const lastSpot = useRef<{ x: number; y: number } | null>(null);
   const tapRef = useRef<{ x: number; y: number; id: number; live: boolean } | null>(null);
   const settingsRef = useRef(settings); settingsRef.current = settings;
@@ -114,7 +119,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
     let disposed = false;
     const sim = new Sim(initial);
     simRef.current = sim;
-    const view = new GameView();
+    const flat = settings.look === 'pixel', view = flat ? new RetroView() as unknown as GameView : new GameView();
     viewRef.current = view;
     (window as any).__sim = sim; (window as any).__view = view; (window as any).__pick = (s: Selection) => { setOpen(null); select(s); };
     sim.listeners.push({
@@ -559,7 +564,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   } : null;
 
   return (
-    <div className={`game ${fresh ? 'fresh' : 'classic'} ${compact ? 'compact' : ''} ${byTouch ? 'touch' : ''}`}>
+    <div className={`game ${look === 'pixel' ? 'pixel' : ''} ${fresh ? 'fresh' : 'classic'} ${compact ? 'compact' : ''} ${byTouch ? 'touch' : ''}`}>
       <canvas ref={canvasRef} className="main" onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { tapRef.current = null; dragRef.current = null; }} onPointerLeave={(e) => { if (e.pointerType !== 'touch') showTip(0, 0, null); }} />
       <div className="hud" style={{ pointerEvents: 'none' }}>
         <div ref={labelsRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />

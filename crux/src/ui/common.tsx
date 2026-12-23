@@ -56,7 +56,7 @@ export const Icon = ({ name }: { name: string }) => <svg viewBox="0 0 24 24">{IC
 
 // ------------------------------------------------------------------ settings
 const SKEY = 'crux.settings';
-export const defaultSettings: Settings = { music: 0.45, sfx: 0.7, ambience: 0.6, quality: 'high', edgeScroll: false, autosave: true, showGrid: false, renderer: 'auto' };
+export const defaultSettings: Settings = { music: 0.45, sfx: 0.7, ambience: 0.6, quality: 'high', edgeScroll: false, autosave: true, showGrid: false, renderer: 'auto', ...(document.documentElement.dataset.look === 'pixel' ? { look: 'pixel' as const } : {}) }; // a page marked data-look="pixel" opens as pixel art
 /** High graphics until somebody picks something else. Settings saved before `picked` existed only held the old default. */
 export function loadSettings(): Settings { try { const s = { ...defaultSettings, ...JSON.parse(localStorage.getItem(SKEY) ?? '{}') }; return s.picked ? s : { ...s, quality: defaultSettings.quality }; } catch { return { ...defaultSettings }; } }
 export function saveSettings(s: Settings) { try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch { /* storage unavailable */ } }

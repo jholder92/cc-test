@@ -995,3 +995,16 @@ export function doubleDecker(scene:Scene,mats:MatLib) {
   bus.receiveShadows=true;
   return bus;
 }
+
+/** Everything one item is made of, as plain meshes, for drawing its flat pictures (scripts/sprites.ts). Lit screens and lettering come back as coloured panels. */
+export function propMeshes(scene: Scene, mats: MatLib, type: string): Mesh[] {
+  const pb = new PB(scene); model(pb, type);
+  const out = [pb.build('prop')], def = OBJ_BY_ID[type];
+  for (const [x, y, z, k] of slotsFor(type)) { const g = new PB(scene); goods(g, `${def.sells!.item}:${k}`); const m = g.build('good'); m.position.set(x, y, z); out.push(m); }
+  const panel = (w: number, h: number, c: C) => { const q = new PB(scene); q.box(-w / 2, -h / 2, -0.01, w / 2, h / 2, 0.01, c); return q.build('panel'); };
+  const LIT: Record<string, C> = { vending: [0.6, 0.86, 0.95], reef: [0.16, 0.62, 0.84], arcade: [0.3, 0.42, 0.95], header: [1, 0.66, 0.25], neon: [0.12, 0.1, 0.2], taproom: [0.1, 0.35, 0.4], shop_counter: [0.55, 0.85, 0.9] };
+  for (const key of type === 'arcade' ? ['arcade', 'header'] : [type]) { const g = GLOWS[key]; if (!g || key === 'desk') continue; const m = panel(g.w, g.h, LIT[key] ?? [0.6, 0.8, 0.9]); m.position.set(g.x, g.y, g.z); m.rotation.set(g.pitch ?? 0, g.yaw ?? 0, 0); out.push(m); }
+  const sg = SIGNS[type]; if (sg) { const m = panel(sg[4], sg[5] * 0.7, rgb(sg[6])); m.position.set(sg[1], sg[2], sg[3]); out.push(m); }
+  const root = new Mesh('root', scene), had = new Set(scene.meshes); extraParts(scene, mats, type, root); for (const m of scene.meshes) if (!had.has(m) && m instanceof Mesh && !m.hasThinInstances) out.push(m);
+  return out;
+}

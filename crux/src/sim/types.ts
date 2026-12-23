@@ -195,6 +195,8 @@ export interface Modifier { id: string; label: string; until: number; demand?: n
 export interface Objective { id: string; label: string; kind: string; target: number; param?: string; done?: boolean; star: number }
 
 export interface Settings {
+  /** how the gym is drawn: in 3D, or flat like the management games of the nineties */
+  look?: '3d' | 'pixel';
   /** which menus to show; anything but 'classic' means the new ones */
   ui?: 'new' | 'classic';
   music: number; sfx: number; ambience: number; quality: 'low' | 'medium' | 'high'; /** the player (or a struggling phone) chose the graphics quality */ picked?: boolean;

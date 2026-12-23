@@ -1,0 +1,29 @@
+/* Pixel art mode: the same menus, squared off and bevelled, in a pixel typeface. */
+@font-face { font-family: 'Jersey 15'; src: url('/ui/jersey15.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+.game.pixel { --lit: #8fe0e6; --face: #2f8fa8; --face-2: #267a94; --low: #0f3b52; --hole: #123349; --font: 'Jersey 15', 'Courier New', monospace; --head: 'Jersey 15', 'Courier New', monospace;
+  --deep: #0b2536; --panel: #1f5f7c; --panel-2: #2a7896; --panel-3: #3b93b0; --line: rgba(190, 240, 255, .2); --text-2: #d3eef6; --text-3: #b5dbe8; --bolts: linear-gradient(transparent, transparent); --f-track: #123349;
+  --card: inset 2px 2px 0 #4fb0c8, inset -2px -2px 0 #174d66; --f-shadow: 0 0 0 2px #0b2536; --go: #ffd83a; --go-2: #b07c00; overflow: hidden; }
+.game.pixel canvas.main { image-rendering: pixelated; }
+.game.pixel, .game.pixel :is(button, input, select, b, span, h2, h3, h4, small, p, u) { font-family: 'Jersey 15', 'Courier New', monospace !important; letter-spacing: .4px; font-weight: 400 !important; font-synthesis: none; }
+.game.pixel :is(.hud, .modal) :is(div, button, span, aside, nav, section, i, u, em, small, input, select, label, img) { border-radius: 0 !important; }
+.game.pixel .hud img, .game.pixel .portrait img { image-rendering: pixelated; }
+/* plates and keys: light on the top left, dark on the bottom right */
+.game.pixel :is(.f-money, .f-chip, .f-timebar, .f-tick, .f-wants, .f-dock, .f-place, .f-cam > button, .f-news .tab, .f-news .lines button, .toast) { background: var(--face); box-shadow: inset 2px 2px 0 var(--lit), inset -2px -2px 0 var(--low), 0 0 0 2px var(--deep); text-shadow: 1px 1px 0 var(--low); }
+.game.pixel :is(.f-money, .f-chip, .f-clock b, .f-speed button) { font-size: 20px; }
+.game.pixel :is(.f-speed button, .f-seg, .tabs, .f-step, .f-find, .namebox) { background: var(--hole) !important; box-shadow: inset 2px 2px 0 #081d2b, inset -2px -2px 0 #3f9db6; }
+.game.pixel .f-speed button.on, .game.pixel :is(.tabs, .f-seg, .vseg) button.on { background: var(--go) !important; color: #3a2600 !important; box-shadow: inset 2px 2px 0 #fff3a8, inset -2px -2px 0 #b07c00; text-shadow: none; }
+.game.pixel .f-foot { bottom: 0; } .game.pixel .f-dock { padding: 6px; gap: 4px; }
+.game.pixel .f-dock button { background: var(--face-2); box-shadow: inset 2px 2px 0 #5cbccd, inset -2px -2px 0 var(--low); font-size: 14px; } .game.pixel .f-dock button.on { background: var(--c); box-shadow: inset 2px 2px 0 var(--low), inset -2px -2px 0 rgba(255, 255, 255, .5); }
+.game.pixel .f-dock .f-ico { top: 1px; width: 44px; height: 44px; margin-left: -22px; filter: none; }
+.game.pixel .f-sheet { box-shadow: 0 0 0 2px var(--deep), inset 2px 2px 0 var(--lit), inset -2px -2px 0 var(--low); background: var(--panel); bottom: 100px; } .game.pixel .f-sheet .bar, .game.pixel .mgrab { background: var(--c); box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .5), inset -2px -2px 0 rgba(0, 0, 0, .35); min-height: 54px; }
+.game.pixel .btn { background: #3f9db6; box-shadow: inset 2px 2px 0 var(--lit), inset -2px -2px 0 var(--low); padding-bottom: 0; } .game.pixel :is(.btn.primary, .btn.active, .f-big.go, .f-tick u) { background: var(--go); color: #3a2600; box-shadow: inset 2px 2px 0 #fff3a8, inset -2px -2px 0 #b07c00; text-shadow: none; }
+.game.pixel :is(.f-tile, .f-row, .card, .item, .opt, .f-want, .f-staff, .f-app, .kpi) { box-shadow: var(--card); } .game.pixel .f-tile.on { box-shadow: 0 0 0 3px var(--go); }
+.game.pixel .modal { background: var(--panel); box-shadow: 0 0 0 3px var(--deep), inset 3px 3px 0 var(--lit), inset -3px -3px 0 var(--low); }
+/* speech bubbles over people's heads */
+.game.pixel .want3d { background: #fff; box-shadow: 0 0 0 2px #1b2433; width: 32px; height: 28px; } .game.pixel .want3d::after { width: 8px; height: 8px; bottom: -5px; margin-left: -4px; box-shadow: 2px 2px 0 #1b2433; }
+.game.pixel .want3d svg { width: 22px; height: 22px; } .game.pixel .label3d { background: #fffbe6; color: #1b2433; box-shadow: 0 0 0 2px #1b2433; font-size: 14px; text-shadow: none; } .game.pixel .label3d.guest { background: #ffb43c; } .game.pixel .pop3d { font-size: 18px; }
+.game.pixel .cheerbtn { box-shadow: inset 2px 2px 0 #fff3a8, inset -2px -2px 0 #b07c00, 0 0 0 2px #1b2433; }
+.game.pixel :is(.f-sheet, .toast, .f-tick, .modal, .want3d) { animation: none; } .game.pixel * { backdrop-filter: none !important; }
+.game.pixel .tannoy { background: #fffbe6; color: #1b2433; box-shadow: 0 0 0 2px #1b2433, inset -2px -2px 0 #d8cfa6; text-shadow: none; }
+.game.pixel :is(.f-clock, .toast) { background: var(--face) !important; } .game.pixel .toast { box-shadow: inset 2px 2px 0 var(--lit), inset -2px -2px 0 var(--low), 0 0 0 2px var(--deep) !important; } .game.pixel.compact .f-clock { box-shadow: inset 2px 2px 0 var(--lit), inset -2px -2px 0 var(--low), 0 0 0 2px var(--deep); }
+.game.pixel .f-foot .f-place { margin-bottom: 8px; } .game.pixel.compact .f-foot .f-place { margin: 0; }

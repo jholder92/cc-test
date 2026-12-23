@@ -26,13 +26,11 @@ import { Effects } from '../world/fx';
 import { EventDressing } from '../world/eventDressing';
 import { Occasions } from '../world/occasions';
 import { Toys } from '../world/toys';
-import { theme } from '../sim/play';
 import { WallRenderer } from '../world/wallRenderer';
 import { BuildingRenderer } from '../world/building';
 import { PropRenderer, clutter } from '../world/props';
 import { Studio } from './studio';
 import { CharacterView } from '../character/characterView';
-import { dressUp, hiVis, friendAppearance, generateAppearance, swimwear } from '../character/appearance';
 import type { Sim } from '../sim/sim';
 import type { Person } from '../sim/types';
 import { GROUND_PHASES, type Agent } from '../sim/agentTypes';
@@ -48,9 +46,9 @@ import { bagSpots, canPlaceObject, canPlaceWall, isOwned, objWorldRect, wallWorl
 import { DAY_CLOSE } from '../sim/types';
 import { V3 } from '../util/math';
 import { lampsOf, glossOf, voxelise } from '../world/lightScene';
-import { ACT_BY_ID, actFiles, axeKey, playerOf, starAppearance } from '../content/acts';
+import { ACT_BY_ID, actFiles, axeKey, playerOf } from '../content/acts';
 import { loadStars, starKit } from '../character/starParts';
-import { GUESTS, ROLE_BY_ID } from '../content/progression';
+import { looksOf, looksOfPerson, outdoors } from './looks';
 
 export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: number } | { kind: 'wall'; id: number } | null;
 
@@ -58,9 +56,6 @@ export interface Ghost { kind: 'object' | 'wall'; type: string; x: number; z: nu
 
 const HERO_TILT = 1.2;
 
-/** still dressed for the street: jackets come off with the shoes */
-/** friends and famous climbers keep their jackets on until it is time to climb */
-const outdoors = (a: Agent) => !!((a.ai as any).person?.friend || (a.guest && GUESTS[a.guest])) && a.shoes === 'street' && !a.climb;
 
 export class GameView {
   engine!: AbstractEngine;
@@ -373,21 +368,8 @@ export class GameView {
     v.ability = ai.person ? Math.min(1, ai.person.ability / 12) : 0.6;
     return v;
   }
-  looksOfPerson(p: Person, out = false) { return p.friend ? friendAppearance(p.friend, out) : generateAppearance(p.appearanceSeed, { female: p.female, age: p.age }); }
-  /** What somebody in the gym looks like today. */
-  looksOf(a: Agent) {
-    const sim = this.sim, ai = a.ai as any;
-    let ap;
-    const famous = a.guest ? starAppearance(a.guest, outdoors(a)) : null;
-    if (famous) ap = famous;
-    else if (ai.staff) ap = ai.staff.appearance ?? generateAppearance(ai.staff.id * 13 + 5, { staffColor: ROLE_BY_ID[ai.staff.role].color });
-    else ap = this.looksOfPerson(ai.person, outdoors(a));
-    const day = a.kind === 'customer' && !a.guest && !ai.person?.friend ? theme(sim.st) : undefined;
-    if (day) ap = dressUp(ap, day, ai.person?.age ?? 30);
-    if (ai.visit?.trip && (ai.person?.age ?? 99) < 13) ap = hiVis(ap);
-    if (a.swim) ap = swimwear(ap);
-    return ap;
-  }
+  looksOfPerson(p: Person, out = false) { return looksOfPerson(p, out); }
+  looksOf(a: Agent) { return looksOf(this.sim, a); }
 
   /** kit left lying at the front corners of each mat */
   private mess: Mesh | null = null;

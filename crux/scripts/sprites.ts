@@ -1,0 +1,98 @@
+// Draws the flat pictures the pixel look uses: every item from four sides, with how near each pixel is.
+// node scripts/sprites.mjs   →  src/retro/sprites.png, src/retro/sprites-depth.png, src/retro/sprites.json
+import { NullEngine, Scene, Mesh, StandardMaterial, type AbstractMesh } from '@babylonjs/core';
+import { deflateSync, crc32 } from 'node:zlib';
+import { writeFileSync } from 'node:fs';
+import { propMeshes } from '../src/world/props';
+import { sculpted } from '../src/world/models';
+import { OBJECTS } from '../src/content/objects';
+import { CarPark } from '../src/world/cars';
+
+const HX = 24, HY = 12, VY = 29.4, SS = 4, KD = 0.612, KY = 0.5;
+const engine = new NullEngine(), scene = new Scene(engine);
+const made = new Map<string, StandardMaterial>();
+const mats = { get: (n: string) => { let m = made.get(n); if (!m) { m = new StandardMaterial(n, scene); made.set(n, m); } return m; }, wall: () => null, floor: () => null } as any;
+const BY: Record<string, number[]> = { gold: [0.98, 0.75, 0.2], rope: [0.9, 0.85, 0.7], orange: [0.95, 0.45, 0.15], curtainA: [0.2, 0.65, 0.65], curtainB: [0.95, 0.55, 0.3], carPaint: [1, 1, 1], carGlass: [0.18, 0.3, 0.42], carRubber: [0.13, 0.13, 0.15], carAlloy: [0.75, 0.77, 0.8], carHead: [1, 0.97, 0.75], carTail: [0.85, 0.12, 0.12] };
+const gam = (x: number) => Math.pow(Math.max(0, x), 1 / 2.2);
+type Tri = { p: number[]; c: number[] };
+const L = [0.12, 0.8, 0.58];
+
+/** triangles in the item's own space, coloured flat */
+function tris(meshes: AbstractMesh[], paint?: number[]): { p: number[]; n: number[]; c: number[] }[] {
+  const out: { p: number[]; n: number[]; c: number[] }[] = [];
+  for (const m of meshes) {
+    const pos = m.getVerticesData('position'), idx = m.getIndices(); if (!pos || !idx) continue;
+    const col = m.getVerticesData('color'), w = m.computeWorldMatrix(true).asArray(), mat = m.material?.name ?? '', base = mat === 'carPaint' && paint ? paint : col ? null : BY[mat] ?? [0.8, 0.8, 0.8];
+    const P = (i: number) => { const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2]; return [x * w[0] + y * w[4] + z * w[8] + w[12], x * w[1] + y * w[5] + z * w[9] + w[13], x * w[2] + y * w[6] + z * w[10] + w[14]]; };
+    for (let f = 0; f < idx.length; f += 3) {
+      const a = P(idx[f]), b = P(idx[f + 1]), c = P(idx[f + 2]);
+      const n = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])], l = Math.hypot(n[0], n[1], n[2]); if (l < 1e-12) continue;
+      const cc = base ?? [0, 1, 2].map((k) => gam((col![4 * idx[f] + k] + col![4 * idx[f + 1] + k] + col![4 * idx[f + 2] + k]) / 3));
+      out.push({ p: [...a, ...b, ...c], n: n.map((q) => q / l), c: cc });
+    }
+  }
+  return out;
+}
+interface Pic { w: number; h: number; ax: number; ay: number; c: Uint8Array; d: Uint8Array }
+/** richer, in fewer steps, the way a small palette would have it */
+function poster(r: number, g: number, b: number) {
+  const m = (r + g + b) / 3, s = 1.42, q = (x: number) => Math.max(0, Math.min(255, Math.round(Math.round(((m + (x - m) * s - 0.5) * 1.12 + 0.54) * 13) / 13 * 255)));
+  return [q(r), q(g), q(b)];
+}
+function draw(ts: ReturnType<typeof tris>, cx: number, cz: number, turn: number): Pic {
+  const cs = [1, 0, -1, 0][turn], sn = [0, 1, 0, -1][turn]; // same turns as localToWorldXZ
+  const T: Tri[] = []; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const t of ts) {
+    const q: number[] = []; const rn = [t.n[0] * cs - t.n[2] * sn, t.n[1], t.n[0] * sn + t.n[2] * cs], na = rn[0], nb = -rn[2];
+    for (let k = 0; k < 9; k += 3) { const lx = t.p[k] - cx, lz = t.p[k + 2] - cz, x = lx * cs - lz * sn, z = lx * sn + lz * cs, a = x, b = -z, y = t.p[k + 1]; const sx = (a - b) * HX, sy = (a + b) * HY - y * VY; q.push(sx, sy, KD * (a + b) + KY * y); x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
+    // which way round the triangles are wound differs between makers, so light whichever side faces the viewer
+    const face = na * 0.612 + t.n[1] * 0.5 + nb * 0.612 < 0 ? -1 : 1, li = 0.6 + 0.46 * Math.max(0, face * (na * L[0] + t.n[1] * L[1] + nb * L[2]));
+    T.push({ p: q, c: t.c.map((v) => v * li) });
+  }
+  const ox = Math.floor(x0) - 2, oy = Math.floor(y0) - 2, w = Math.ceil(x1) + 2 - ox, h = Math.ceil(y1) + 2 - oy, W = w * SS, H = h * SS;
+  const C = new Float32Array(W * H * 3), Z = new Float32Array(W * H).fill(-1e9);
+  for (const { p, c } of T) {
+    const X = [0, 3, 6].map((k) => (p[k] - ox) * SS), Y = [1, 4, 7].map((k) => (p[k] - oy) * SS), area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]); if (Math.abs(area) < 1e-9) continue;
+    const a0 = Math.max(0, Math.floor(Math.min(...X))), a1 = Math.min(W - 1, Math.ceil(Math.max(...X))), b0 = Math.max(0, Math.floor(Math.min(...Y))), b1 = Math.min(H - 1, Math.ceil(Math.max(...Y)));
+    for (let y = b0; y <= b1; y++) for (let x = a0; x <= a1; x++) {
+      const px = x + 0.5, py = y + 0.5, u = ((X[1] - px) * (Y[2] - py) - (X[2] - px) * (Y[1] - py)) / area, v = ((X[2] - px) * (Y[0] - py) - (X[0] - px) * (Y[2] - py)) / area, s = 1 - u - v;
+      if (u < 0 || v < 0 || s < 0) continue; const z = u * p[2] + v * p[5] + s * p[8], i = y * W + x; if (z <= Z[i]) continue; Z[i] = z; C[3 * i] = c[0]; C[3 * i + 1] = c[1]; C[3 * i + 2] = c[2];
+    }
+  }
+  const out = new Uint8Array(w * h * 4), dep = new Uint8Array(w * h), D = new Float32Array(w * h).fill(-1e9);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let n = 0, r = 0, g = 0, b = 0, z = -1e9;
+    for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) { const k = (y * SS + j) * W + x * SS + i; if (Z[k] < -1e8) continue; n++; r += C[3 * k]; g += C[3 * k + 1]; b += C[3 * k + 2]; z = Math.max(z, Z[k]); }
+    if (n < SS * SS * 0.42) continue; const k = y * w + x, q = poster(r / n, g / n, b / n); out[4 * k] = q[0]; out[4 * k + 1] = q[1]; out[4 * k + 2] = q[2]; out[4 * k + 3] = 255; D[k] = z;
+  }
+  // creases: where something stands well in front of what's behind it, a darker line on the far side
+  const src = out.slice();
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const k = y * w + x; if (!src[4 * k + 3]) continue; for (const o of [k - 1, k + 1, k + w]) if (src[4 * o + 3] && D[o] - D[k] > 0.3) { for (let q = 0; q < 3; q++) out[4 * k + q] = src[4 * k + q] * 0.6; break; } }
+  // and a dark line all round the outside
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (src[4 * k + 3]) continue; let best = -1; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = x + i, b = y + j; if (a < 0 || b < 0 || a >= w || b >= h) continue; const o = b * w + a; if (src[4 * o + 3] && (best < 0 || D[o] > D[best])) best = o; } if (best < 0) continue; for (let q = 0; q < 3; q++) out[4 * k + q] = src[4 * best + q] * 0.3; out[4 * k + 3] = 255; D[k] = D[best]; }
+  for (let k = 0; k < w * h; k++) dep[k] = Math.max(1, Math.min(255, Math.round(((D[k] + 5) / 11) * 255)));
+  return { w, h, ax: -ox, ay: -oy, c: out, d: dep };
+}
+function png(w: number, h: number, ch: 1 | 4, data: Uint8Array) {
+  const raw = Buffer.alloc((w * ch + 1) * h); for (let y = 0; y < h; y++) { raw[y * (w * ch + 1)] = 0; Buffer.from(data.buffer, data.byteOffset + y * w * ch, w * ch).copy(raw, y * (w * ch + 1) + 1); }
+  const chunk = (t: string, d: Buffer) => { const b = Buffer.concat([Buffer.from(t), d]), l = Buffer.alloc(4), c = Buffer.alloc(4); l.writeUInt32BE(d.length); c.writeUInt32BE(crc32(b)); return Buffer.concat([l, b, c]); };
+  const hd = Buffer.alloc(13); hd.writeUInt32BE(w, 0); hd.writeUInt32BE(h, 4); hd[8] = 8; hd[9] = ch === 4 ? 6 : 0;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', hd), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+}
+
+const pics: { key: string; turn: number; p: Pic }[] = [];
+for (const o of OBJECTS) {
+  try { const ms = propMeshes(scene, mats, o.id), ts = tris(ms); for (let t = 0; t < 4; t++) pics.push({ key: o.id, turn: t, p: draw(ts, o.w / 2, o.d / 2, t) }); for (const m of ms) m.dispose(); } catch (e) { console.log('missing', o.id, String(e).slice(0, 120)); }
+}
+try {
+  const cars = new CarPark(scene) as any, hue = [[0.86, 0.2, 0.16], [0.2, 0.42, 0.85], [0.95, 0.78, 0.2], [0.9, 0.9, 0.92]];
+  cars.built.forEach((b: any, i: number) => { const ts = tris([b.body, b.glass, b.dark, b.rims, b.head, b.tail], hue[i]); for (let t = 0; t < 4; t++) pics.push({ key: 'car' + i, turn: t, p: draw(ts, 0, 0, t) }); });
+} catch (e) { console.log('no cars', e); }
+for (const [k, tint] of [['bagA', [0.95, 0.35, 0.25]], ['bagB', [0.25, 0.6, 0.95]], ['bagC', [0.98, 0.8, 0.25]]] as const) { const ts = tris([sculpted(scene, 'backpack', [...tint] as any)]); for (let t = 0; t < 4; t++) pics.push({ key: k, turn: t, p: draw(ts, 0, 0, t) }); }
+
+const W = 1024, meta: Record<string, number[][]> = {}; let x = 0, y = 0, row = 0; const order = [...pics].sort((a, b) => b.p.h - a.p.h), at = new Map<Pic, [number, number]>();
+for (const { p } of order) { if (x + p.w > W) { x = 0; y += row; row = 0; } at.set(p, [x, y]); x += p.w; row = Math.max(row, p.h); }
+const H = y + row, C = new Uint8Array(W * H * 4), D = new Uint8Array(W * H);
+for (const { key, turn, p } of pics) { const [X, Y] = at.get(p)!; (meta[key] ??= [])[turn] = [X, Y, p.w, p.h, p.ax, p.ay]; for (let j = 0; j < p.h; j++) { C.set(p.c.subarray(j * p.w * 4, (j + 1) * p.w * 4), ((Y + j) * W + X) * 4); D.set(p.d.subarray(j * p.w, (j + 1) * p.w), (Y + j) * W + X); } }
+writeFileSync('src/retro/sprites.png', png(W, H, 4, C)); writeFileSync('src/retro/sprites-depth.png', png(W, H, 1, D)); writeFileSync('src/retro/sprites.json', JSON.stringify(meta));
+console.log(`${pics.length} pictures, ${W}×${H}`);

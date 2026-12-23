@@ -21,6 +21,13 @@ export function SettingsBody({ settings: s, setSettings, st }: { settings: Setti
         </div>
       </div>
       <div className="card col">
+        <h4>Pixel art mode</h4>
+        <div className="row"><span className="muted">How the gym is drawn</span><span className="spacer" />
+          <div className="tabs" style={{ width: 200 }}>{([['3d', '3D'], ['pixel', 'Pixel art']] as const).map(([k, l]) => <button key={k} className={(s.look ?? '3d') === k ? 'on' : ''} onClick={() => set({ look: k })}>{l}</button>)}</div>
+        </div>
+        <span className="dim" style={{ fontSize: 11 }}>A little throwback to nineties management games. Everything you have built stays exactly as it is, and you can swap back whenever you like.</span>
+      </div>
+      <div className="card col">
         <h4>Gameplay</h4>
         <div className="row desktop-only"><span className="muted">Two-finger scroll or wheel</span><span className="spacer" />
           <div className="tabs" style={{ width: 240 }}>{([['auto', 'Automatic'], ['pan', 'Move'], ['zoom', 'Zoom']] as const).map(([k, l]) => <button key={k} className={(s.scroll ?? 'auto') === k ? 'on' : ''} onClick={() => set({ scroll: k })}>{l}</button>)}</div>
