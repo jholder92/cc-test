@@ -182,3 +182,4 @@
 @media (prefers-reduced-motion: reduce) { .fresh *, .fresh *::before { animation: none !important; transition: none !important; } }
 @media (max-width: 380px) { .f-roles b, .f-classes b { font-size: 11px; } .f-top.phone .f-chip small { display: none; } .f-staff .top { gap: 7px; } .f-poster { height: 172px; } .f-staff .portrait { width: 54px !important; height: 54px !important; } .f-money { font-size: 17px; } }
 .fresh .namebox { width: 100%; min-height: 44px; padding: 8px 12px !important; border: 0 !important; border-radius: 12px !important; background: rgba(8, 12, 28, .42) !important; }
+.f-poster .pics img { height: 100%; max-width: 100%; object-fit: contain; object-position: 50% 0; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .25)); } .f-poster .pics:has(img) { inset: 10px 0 30px; } .f-poster.wide .pics:has(img) { inset: 8px 8px 0 0; } .f-poster.notyet .pics img { filter: grayscale(.35); }

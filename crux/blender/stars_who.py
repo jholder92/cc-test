@@ -1,4 +1,4 @@
-"""Who they are: a face, a head of hair and an outfit for each."""
+"""Who they are: a face, a head of hair and an outfit for each. Ten pop stars and three climbers."""
 from stars import *
 J = lambda M, k: float(M.rng.uniform(-k, k))
 tone = lambda M, c, k=.12: np.array(hexc(c)) * (1 + J(M, k))
@@ -105,7 +105,55 @@ def freeze():
     tufts(M, ((-.75, 8, .035, 1.1), (-.35, 8, .045, 1.25), (.1, 8, .055, 1.4), (.45, 10, .066, 1.3), (.75, 11, .074, 1.12), (1.0, 12, .07, 1.0)), move, (K, K, L), .028, .015, .15)
     hair(M, K, line=1.04, side=1.58, temple=.06); return meta
 
-WHO = dict(woodworker=woodworker, wontiams=wontiams, nosea=nosea, lessissey=lessissey, squirrel0=squirrel0, squirrel1=squirrel1, squirrel2=squirrel2, squirrel3=squirrel3, gallaghim=gallaghim, freeze=freeze)
+# ---- the three climbers who come and give talks
+def bristles(M, fine, shades, n, ln=.0085, low=-.236, cheek=-.066, lip=-.127, wide=.056, thin=.0017, dense=1.):
+    """a short beard, hair by hair: over the jaw, round the mouth and up to the ears"""
+    r = np.linspace(.26, .02, 170)
+    for i in range(n):
+        az = float(M.rng.uniform(-1.62, 1.62)); y = float(M.rng.uniform(low, -.02)); side = abs(az)
+        top = np.interp(side, [0, .22, .34, .62, 1.0, 1.35, 1.62], [-.1, -.103, -.112, -.112, cheek - .02, cheek + .03, cheek + .045]) + J(M, .006)
+        d = np.array([math.sin(az), 0, math.cos(az)]); o = np.array([0, y, .02]); g = o + d * r[:, None]; h = field(g, fine, .0048) < 0
+        if y > top or not h.any(): continue
+        p = g[int(np.argmax(h))]; q = math.hypot(p[0] / wide, (p[1] - lip) / .0165)
+        if q < 1 or (abs(p[0]) < .012 and p[1] > lip): continue
+        if side > 1.25 and y < -.14: continue
+        e = p + d * ln * .55 + np.array([J(M, .003), -ln * .8, 0]); M.lock([p - d * .002, (p + e) / 2 + d * ln * .22, e], [.9, 1, .3], thin * 1.5, thin, tone(M, shades[int(M.rng.integers(len(shades)))], .12), out=lambda c, d=d: d, segs=2, ring=3, streak=0, root=.85, tip=1.05)
+
+def topbo():
+    meta, fine = face(0xf0bd9c, wide=.97, jaw=.103, jawy=-.153, chin=.045, chiny=-.218, long=.012, cheek=1.12, cheeky=-.048, brow=.008, nose=1.04, nosew=1.1, bridge=1.06, ear=1.16, flare=.006, eye=(.0585, -.013, .1418, .0302), blush=.2, browc=0xa8743f, browp=((.021, .03), (.062, .0375), (.107, .03)), browt=.0112, stubble=.3, stubc=0xa8683a, lines=.75, contour=.24)
+    lips(0xc4786a, .0555, .86, .75, .9, .003, .0125, grin=.0185, y=-.13)
+    reset(); M = Locks(91); K, L, D = 0xb98a50, 0xd9b274, 0x94683a; crop_sides(M, 0xa87a48, .97, .0055, thick=.0042, line=1.1)      # clipped short round the sides
+    def move(x, r): w = .046 + .01 * x; k = .3 + .14 * r; return [(0, 0, 0), (.006, .6, .022 * k), (-w * .45, .98, .02 * k), (-w * 1.25, 1.02, -.004), (-w * 2.0, .72, -.03), (-w * 2.45, .36, -.052)]     # a long top swept up off the forehead and over
+    tufts(M, ((-.6, 8, .03, 1.1), (-.2, 9, .045, 1.25), (.2, 10, .06, 1.35), (.5, 11, .074, 1.2), (.76, 12, .086, 1.06), (.98, 14, .09, .98), (1.08, 14, .074, .92)), move, (K, L, K, D, L), .0195, .0115, .12, segs=14)
+    hair(M, 0x9a7040, cap=.0025, line=1.1, side=1.58, temple=.07, capk=.9); return meta
+
+def honnyoung():
+    meta, fine = face(0xe9b390, wide=.955, jaw=.096, jawy=-.154, chin=.042, chiny=-.219, long=.014, cheek=1.1, cheeky=-.05, brow=.006, nose=1.1, nosew=1.12, bridge=1.02, tipz=.005, tipy=-.003, ear=1.3, flare=.017, eye=(.0575, -.011, .1428, .0334), blush=.1, browc=0x30211a, browp=((.02, .034), (.06, .0455), (.106, .035)), browt=.0128, stubble=.2, lines=.45, contour=.24)
+    lips(0xc67d74, .0565, .88, .78, 1.0, .002, .0125)
+    reset(); M = Locks(101); K, L = 0x261a13, 0x3d2a1e
+    for ring, (p0, ln, n, lift) in enumerate(((.05, .6, 8, .034), (.34, .6, 13, .036), (.62, .58, 17, .03), (.92, .52, 19, .022), (1.22, .5, 19, .015), (1.55, .5, 17, .012), (1.9, .5, 13, .011))):
+        for i in range(n):          # never knowingly combed
+            az = (i + .5 * (ring % 2)) / n * 6.283 + J(M, .12); a1 = (az + 3.1416) % 6.2832 - 3.1416; end = min(p0 + ln * (1 + J(M, .14)), float(edge_at(a1, 1.12, 1.56)) + .03 + J(M, .07))
+            if end < p0 + .12: continue
+            up = 1 + .3 * M.rng.random() * (ring < 3); M.lock(over((az, p0), (az + J(M, .32), end), [lift * .6, lift * 1.25 * up, lift * 1.05 * up, lift * .5 * up + .003]), [.75, 1, .8, .08], .0185 + J(M, .004), .0088, tone(M, K if i % 3 else L, .14), segs=8, streak=.24, root=.72, tip=1.18)
+    for j, (x, end, w) in enumerate(((-.62, 1.24, .02), (-.44, 1.34, .02), (-.29, 1.27, .018), (-.14, 1.36, .02), (.02, 1.43, .021), (.17, 1.33, .02), (.31, 1.3, .018), (.46, 1.36, .02), (.64, 1.25, .02))):      # a fringe in points, cut some time ago, possibly by himself
+        M.lock(over((x * .55, .55), (x + J(M, .05), end), [.026, .036, .031, .024, .012]), [.8, 1, 1, .7, .05], w, .0085, tone(M, K if j % 3 else L, .12), segs=11, streak=.24, root=.74, tip=1.15)
+    for s in S2:
+        for j in range(4): M.lock(over((s * (1.02 + .12 * j), .95), (s * (1.16 + .11 * j), 1.66 - .05 * j), [.018, .019, .012, .006]), [.8, 1, .8, .1], .0145, .0066, tone(M, K, .15), segs=8, streak=.2)
+    hair(M, K, line=1.1, side=1.55, temple=.03); return meta
+
+def caldbad():
+    meta, fine = face(0xecb397, wide=.965, jaw=.1, jawy=-.153, chin=.042, chiny=-.218, long=.012, cheek=1.14, cheeky=-.047, brow=.009, nose=1.08, nosew=1.06, bridge=1.08, tipz=.005, tipy=-.002, ear=1.24, flare=.011, eye=(.0575, -.013, .1418, .0302), blush=.24, browc=0x9a7550, browp=((.02, .031), (.06, .0385), (.105, .029)), browt=.0108, stubble=.7, stubc=0xb39272, lines=1., contour=.25)
+    lips(0xbd7466, .053, .8, .72, .86, .003, .0125, grin=.018, y=-.13)
+    reset(); M = Locks(111); G, W, D = 0xa59b8b, 0xbdb3a2, 0x8c8171; crop_sides(M, 0x9c9282, 1.0, .01, line=1.0)
+    for ring, (p0, ln, n, lift) in enumerate(((.04, .42, 9, .03), (.24, .42, 15, .033), (.44, .4, 19, .035), (.62, .36, 21, .034), (.8, .3, 21, .031), (.92, .24, 19, .026))):
+        for i in range(n):          # short, pushed forward and about by the wind
+            az = (i / n * 6.283 + J(M, .15)) if ring < 2 else ((i + .5) / n * 2 - 1) * (1.75 - .13 * ring) + J(M, .08); end = min(p0 + ln * (1 + J(M, .2)), 1.13 + J(M, .05)); kick = .5 + .9 * float(M.rng.random())
+            M.lock(over((az, p0), (az * .9 - .16 + J(M, .3), end), [lift * .5, lift * 1.05, lift * 1.05, lift * (.75 + .4 * kick)]), [.7, 1, .8, .08], .0155 + J(M, .003), .0085, tone(M, (G, W, G, D)[int(M.rng.integers(4))], .09), segs=8, streak=.22, root=.78, tip=1.14)
+    bristles(M, fine, (0xb08c68, 0xbba488, 0xa98460, 0xc6b7a0), 2300, ln=.0095, thin=.00125)
+    hair(M, 0x8f8575, line=1.0, side=1.58, temple=.08); return meta
+
+WHO = dict(topbo=topbo, honnyoung=honnyoung, caldbad=caldbad, woodworker=woodworker, wontiams=wontiams, nosea=nosea, lessissey=lessissey, squirrel0=squirrel0, squirrel1=squirrel1, squirrel2=squirrel2, squirrel3=squirrel3, gallaghim=gallaghim, freeze=freeze)
 def build(*names):
     import outfits
     os.makedirs(OUT_DIR, exist_ok=True)

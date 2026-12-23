@@ -83,7 +83,48 @@ def halter():
     bare_body('outfit', 6400, region, [trunk(.003)] + [Blob((s * .07, 1.265, .072), (.072, .05, .034), TOP) for s in S2], folds(*[((s * .12, .96, z), (s * .35, 1, .1), .042, .1, .003) for s in S2 for z in (.08, -.1)]), [Ring((0, .885, -.001), .1945, .1455, .0075, TRIM, 0, .013), Ring((0, 1.443, -.012), .079, .078, .009, TRIM, .2, .018)], hem=.005)
     kit.MODELS['outfit']; PARTS['outfit'] = kit.MODELS.pop('outfit')
 
-WEAR = dict(lessissey=jumper, gallaghim=track, freeze=big_suit, squirrel1=button_up, nosea=halter,
+def rimmed(r, y0, y1, a0, color, back=-.004, tube=.0058):
+    """a cord round the top of an open collar, from one side of the opening to the other"""
+    a = np.linspace(a0, 6.2832 - a0, 26); q = [np.array([r * math.sin(t), y0 + (y1 - y0) * (1 - math.cos(t)) / 2, r * math.cos(t) + back]) for t in a]; return [limb(u, v, tube, tube, color) for u, v in zip(q, q[1:])]
+def fleece():
+    """a dark technical fleece, unzipped over a rust tee, with a bright edge to the collar"""
+    base = [trunk(.014)] + yoke(.006) + sleeves(LNG, .007); stand = [Loft((0, 1.38, -.012), (0, 1.5, -.006), [(0, .13, .12), (.35, .113, .108), (.75, .112, .11), (1, .117, .114)], TOP)]; J4 = base + stand; gap = lambda y: np.interp(y, [1.21, 1.3, 1.4, 1.5], [0, .026, .058, .074]); inner = shirt()
+    zipper = outline(J4, .014, [(0, y) for y in np.linspace(.92, 1.21, 8)], .0042, LACE, -.0006) + [c for s in S2 for c in outline(J4, .014, [(s * (gap(y) + .003), y) for y in np.linspace(1.21, 1.4, 7)], .0038, LACE, -.0002)] + [limb(q.at + np.array([0, .01, .0035]), q.at + np.array([.001, -.022, .004]), .0036, .0052, PALE) for q in outline(J4, .014, [(0, 1.2), (0, 1.18)], .004, PALE, .001)]
+    bright = [c for s in S2 for c in outline(J4, .014, [(s * (gap(y) + .003), y) for y in np.linspace(1.4, 1.494, 5)], .0056, TOE, -.0006)] + rimmed(.115, 1.497, 1.5, .7, TOE, -.007)
+    seam = lambda g: -.0022 * (np.exp(-((np.abs(g[:, 0]) - .1 - (1.4 - g[:, 1]) * .55) / .0036) ** 2) * (g[:, 1] > 1.2) * (np.abs(g[:, 0]) < .2) + np.exp(-((np.abs(g[:, 0]) - .118) / .0036) ** 2) * (g[:, 1] < 1.2))
+    wear('outfit', J4, 4400, [Loft((0, 1.39, -.006), (0, 1.56, .0), [(0, .074, .076), (.4, .1, .1), (1, .112, .112)]), Where(lambda g: np.minimum(gap(g[:, 1]) - np.abs(g[:, 0]), np.minimum(g[:, 2], g[:, 1] - 1.21)))], blend=.011, creases=lambda g: creased(.0052)(g) + seam(g), edges=[Ring((0, .889, -.001), .199, .151, .0095, TRIM, 0, .02)] + wrists(.042, .0085, .02, 0) + zipper + bright, shells=[under(inner, 800, 1.15)], reach=.09)
+    tint('outfit', cloths({TOP: 0x352b27, TRIM: 0x2a221f, LACE: 0x17130f, PALE: 0xb4b6ba, COLLAR: 0xb5482f, TOE: 0xf0522a}))
+def loose_tee():
+    """a roomy heavyweight tee, plain as they come"""
+    base = [trunk(.0085)] + yoke(.003) + sleeves([(t, x + .006, z + .006) for t, x, z in SHORT], .003); hem = turned([Ring(armed(jt('arm', s) + (jt('fore', s) - jt('arm', s)) * .6, s), .081, .082, .0055, TRIM, 0, .014) for s in S2])
+    band = [Ring((0, 1.437, -.006), .0865, .0865, .0072, TRIM, .2, .0125, 70)]
+    wear('outfit', base, 3400, [Blob((0, 1.475, .004), (.086, .056, .084), 0)], blend=.013, creases=creased(.0056), edges=[Ring((0, .872, -.001), .199, .151, .0055, TRIM, 0, .014)] + hem + band); tint('outfit', cloths({TOP: 0xdfc0a0, TRIM: 0xd6b594}))
+def halfzip(grow=0.):
+    stand = [Loft((0, 1.4, -.01), (0, 1.492, -.004), [(0, .112, .106), (.4, .1, .098), (.8, .097, .097), (1, .098, .098)], TOE)]; return stand, (lambda y: np.interp(y, [1.36, 1.42, 1.5], [0, .022, .05]))
+def layers():
+    """a scarlet down jacket hanging open over a blue half-zip with a grey hood. The jacket comes off to climb"""
+    quilted = lambda g: quilting(g); stand, v = halfzip(); base = [trunk(.006)] + yoke() + sleeves(LNG, .003); A = base + stand; opening = [Loft((0, 1.42, -.004), (0, 1.56, .004), [(0, .07, .072), (.5, .082, .084), (1, .09, .092)]), Where(lambda g: np.minimum(v(g[:, 1]) - np.abs(g[:, 0]), np.minimum(g[:, 2], g[:, 1] - 1.36)))]
+    zips = lambda B: outline(B, .014, [(0, y) for y in np.linspace(1.16, 1.36, 6)], .0036, LACE, -.0002) + [c for s in S2 for c in outline(B, .014, [(s * (v(y) + .003), y) for y in np.linspace(1.36, 1.485, 7)], .0042, LACE, 0.)] + [limb(q.at + np.array([0, .008, .003]), q.at + np.array([.001, -.02, .0035]), .0032, .0044, PALE) for q in outline(B, .014, [(0, 1.35), (0, 1.33)], .004, PALE, .001)]
+    folded = [limb((s * .098, 1.436, -.05), (s * .05, 1.448, -.106), .03, .032, TOE) for s in S2] + [limb((.05, 1.448, -.106), (-.05, 1.448, -.106), .032, .032, TOE)]
+    collar = lambda C, n: ((C, lambda g: 1.4 - .03 * np.clip(np.hypot(g[:, 0], g[:, 2]) / .1 - .9, 0, 1) - g[:, 1], opening), n)      # its own piece of cloth, so the two colours meet cleanly
+    wear('outfit', base, 3400, opening, blend=.011, creases=creased(.0048), edges=[Ring((0, .886, -.001), .199, .151, .0065, TRIM, 0, .014)] + wrists(.04, .0065, .016, 0) + zips(A), shells=[collar(stand + folded, 1100)], reach=.09)
+    look = {TOP: 0x1d5876, LEGS: 0x596068, TRIM: 0x184b65, LACE: 0x2f86ad, PALE: 0xc9ccd0, TOE: 0x6d747c, COLLAR: 0x1d5876}; tint('outfit', cloths(look)); PARTS['light'] = PARTS.pop('outfit')
+    gap = lambda y: np.interp(y, [.88, .95, 1.1, 1.25, 1.36, 1.46], [.03, .042, .052, .062, .078, .094]); hood = [Blob((0, 1.42, -.124), (.136, .066, .084), TOP, (.3, 0, 0)), Blob((0, 1.365, -.146), (.098, .066, .052), TOP)] + [limb((s * .122, 1.43, -.07), (s * .112, 1.4, .055), .044, .03, TOP) for s in S2]
+    J5 = [trunk(.026)] + yoke(.016) + sleeves(PUFF, .0) + hood; B0 = [trunk(.004, color=COLLAR)]; B = B0 + stand; front = [trunk(.026)]
+    lining = [c for s in S2 for c in outline(front + hood, .014, [(s * (gap(y) + .004), y) for y in np.linspace(.915, 1.385, 10)], .0098, DARK, -.0125)]
+    hem = [limb(u, v, .0105, .0105, TRIM) for q in [[np.array([.2 * math.sin(t), .89, .152 * math.cos(t)]) for t in np.linspace(.2, 6.083, 40)]] for u, v in zip(q, q[1:])]
+    wear('outfit', J5, 6200, [Loft((0, 1.4, -.004), (0, 1.56, .004), [(0, .1, .1), (1, .112, .112)]), Where(lambda g: np.minimum(gap(g[:, 1]) - np.abs(g[:, 0]), g[:, 2] + .01))], blend=.014, voxel=.0056, creases=quilted, edges=hem + turned([Ring(armed(jt('fore', s) + (jt('hand', s) - jt('fore', s)) * .91, s), .045, .047, .009, TRIM, 0, .013) for s in S2]) + lining + zips(B),
+         shells=[((B0, lambda g: np.maximum(np.abs(g[:, 0]) - .108, .0 - g[:, 2]), opening), 900), collar(stand, 700)], reach=.08)
+    tint('outfit', cloths({**look, TOP: 0xc31d2f, TRIM: 0xa81828, DARK: 0x4a1420}))
+PUFF = [(-.1, .052, .066), (.04, .072, .084), (.18, .079, .087), (.4, .081, .085), (.8, .078, .08), (1.2, .076, .077), (1.6, .071, .072), (1.91, .066, .067)]
+def quilting(g):
+    """rolls of down, sewn across"""
+    v = (g[:, 1] - .905) / .05; body = trunk().dist(g)
+    for s in S2:
+        a, h = joint('arm', s), joint('hand', s); d = (h - a) / np.linalg.norm(h - a); t = (g - a) @ d; off = np.linalg.norm(g - a - t[:, None] * d, axis=1); v = np.where((off < .115) & (t > .055) & (g[:, 0] * s > 0) & (off - .075 < body), t / .05 + .3, v)
+    line = 1 - np.abs(np.sin(v * math.pi)) ** .55; k = 1 - .75 * smooth((g[:, 1] - 1.335) / .05) * smooth((np.abs(g[:, 0]) - .1) / .05); k *= 1 - .62 * smooth((g[:, 1] - 1.4) / .03); return .0155 * line * k + .0014 * np.sin(g[:, 0] * 95 + g[:, 1] * 40) * np.sin(g[:, 2] * 80 + g[:, 1] * 55)
+
+WEAR = dict(topbo=loose_tee, honnyoung=fleece, caldbad=layers, lessissey=jumper, gallaghim=track, freeze=big_suit, squirrel1=button_up, nosea=halter,
     squirrel2=lambda: jacket(0x97683f, 0x8a5c36, 0x8a5c36, 0x2a2927, 0x4a3524, 0x7d5230, stitch=0xa97a4e),
     squirrel3=lambda: jacket(0x55779f, 0x4b6b93, 0x4b6b93, 0xc02c2c, 0xc89a5a, 0x5f82aa, stitch=0x7f9fc4, pattern=flowers))
 def dress(who):

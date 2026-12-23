@@ -58,6 +58,8 @@ export interface Appearance {
   /** made up for the stage: fine arched brows, long lashes and a little blusher */
   glam?: boolean;
   /** one of the visiting acts, with a head, hair and clothes modelled just for them */
+  /** in their own lighter top, with the jacket off */
+  light?: boolean;
   star?: StarId; eyes?: EyeLook;
   /** a pom-pom on the beanie */
   bobble?: RGB;
@@ -197,14 +199,15 @@ export function backingAppearance(kind: 'player' | 'dancer', seed: number, color
   const common = { ...base, exact: true, headwear: 'none' as Headwear, glasses: kind === 'player' && seed % 4 === 0, topAccent: hex(color) };
   return kind === 'player' ? { ...common, top: 'tee', topColor: hex(0x202228), bottom: 'trousers', bottomColor: hex(0x25272d), streetShoe: hex(0x26262a) } : { ...common, top: 'tank', topColor: hex(color), bottom: 'joggers', bottomColor: hex(0x2a2c33), streetShoe: hex(0xf3f0ea) };
 }
-export function guestAppearance(look: GuestLook): Appearance {
+/** `out` is in what they arrived in: jackets come off to climb */
+export function guestAppearance(look: GuestLook, out = true): Appearance {
   if (look in STARS) return { ...STARS[look as Star](), star: look as StarId };
   const base = generateAppearance(look === 'topbo' ? 613 : look === 'caldbad' ? 815 : 714, { female: false, age: 38 });
   const body = (height: number, muscle: number, build: number, ape: number, shoulder: number): BodyParams => ({ height, female: false, build, muscle, shoulder, hip: 0.96, ape, legRatio: 1.01, headScale: 1, age: 38 });
-  const common = { ...base, exact: true, headwear: 'none' as Headwear, glasses: false, topAccent: hex(0xe9e6df) };
-  if (look === 'honnyoung') return { ...common, seed: 1, body: body(1.8, 0.55, 0.16, 1.03, 1.02), skin: hex(0xdba883), hair: hex(0x2a1d14), hairStyle: 'short', facialHair: 'none', top: 'tee', topColor: hex(0xc8472f), bottom: 'climbpants', bottomColor: hex(0x55585a), climbShoe: hex(0xe2b13c), chalkBag: hex(0x2f6f73) };
-  if (look === 'topbo') return { ...common, seed: 9, body: body(1.76, 1, 0.3, 1.02, 1.1), skin: hex(0xe6b894), hair: hex(0xc79a5a), hairStyle: 'short', facialHair: 'stubble', top: 'tank', topColor: hex(0x2c3138), bottom: 'shorts', bottomColor: hex(0x3f6f78), climbShoe: hex(0x2f80ed), chalkBag: hex(0xc7653b) };
-  return { ...common, seed: 25, body: body(1.78, 0.62, 0.22, 1.01, 1.03), skin: hex(0xdfae8a), hair: hex(0x8c6640), hairStyle: 'crop', facialHair: 'stubble', top: 'longsleeve', topColor: hex(0x3f6d8f), bottom: 'climbpants', bottomColor: hex(0x7d6a4c), climbShoe: hex(0xd0563a), chalkBag: hex(0x46523a) };
+  const common = { ...base, exact: true, headwear: 'none' as Headwear, glasses: false, facialHair: 'none' as const, topAccent: hex(0xe9e6df), star: look as StarId };
+  if (look === 'honnyoung') return { ...common, seed: 1, body: body(1.8, 0.55, 0.16, 1.03, 1.02), eyes: { up: 0.6, low: -0.52 }, skin: hex(0xe9b390), lip: hex(0xc67d74), eye: hex(0x4a3420), hair: hex(0x261a13), brow: hex(0x30211a), hairStyle: 'short', top: 'tee', coat: out ? 'flight' : undefined, cloth: true, topColor: hex(out ? 0x352b27 : 0xb5482f), topAccent: hex(out ? 0xb5482f : 0x9c3c27), bottom: 'climbpants', bottomColor: hex(0x55585a), climbShoe: hex(0xe2b13c), chalkBag: hex(0x2f6f73) };
+  if (look === 'topbo') return { ...common, seed: 9, body: body(1.76, 1, 0.34, 1.02, 1.12), eyes: { up: 0.34, low: -0.36, lid: hex(0xdca084) }, skin: hex(0xf0bd9c), lip: hex(0xc4786a), eye: hex(0x6a4526), hair: hex(0xb98a50), brow: hex(0xa8743f), hairStyle: 'short', smile: 'open', top: 'tee', topColor: hex(0xe3c3a0), topAccent: hex(0xd3b08c), bottom: 'shorts', bottomColor: hex(0x3f6f78), climbShoe: hex(0x2f80ed), chalkBag: hex(0xc7653b) };
+  return { ...common, seed: 25, body: body(1.78, 0.62, 0.22, 1.01, 1.03), eyes: { up: 0.34, low: -0.36, tilt: -0.05, lid: hex(0xd89a80) }, skin: hex(0xecb397), lip: hex(0xbd7466), eye: hex(0x4d7fa8), hair: hex(0xa39a8c), brow: hex(0x9a7550), hairStyle: 'crop', smile: 'open', top: 'longsleeve', coat: out ? 'puffer' : undefined, cloth: true, light: !out, topColor: hex(out ? 0xc31d2f : 0x1d5876), topAccent: hex(0x1d5876), bottom: 'climbpants', bottomColor: hex(0x7d6a4c), climbShoe: hex(0xd0563a), chalkBag: hex(0x46523a) };
 }
 
 const NEON = [0xe8f03c, 0xff5fa8, 0x35e0c8, 0xff8a2a, 0x7cf04a, 0xb06bff].map(hex);

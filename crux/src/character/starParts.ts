@@ -1,9 +1,9 @@
-// The visiting pop acts, modelled one at a time (see /blender/stars.py), and their guitars. They
+// The visiting pop acts and famous climbers, modelled one at a time (see /blender/stars.py), and their guitars. They
 // turn up now and then, so nothing here is fetched until one is on the way.
 import type { RGB } from './appearance';
 import { unpack, type Cut, type Packed } from './figure';
 
-export type StarId = 'woodworker' | 'wontiams' | 'nosea' | 'lessissey' | 'squirrel0' | 'squirrel1' | 'squirrel2' | 'squirrel3' | 'gallaghim' | 'freeze';
+export type StarId = 'woodworker' | 'wontiams' | 'nosea' | 'lessissey' | 'squirrel0' | 'squirrel1' | 'squirrel2' | 'squirrel3' | 'gallaghim' | 'freeze' | 'honnyoung' | 'topbo' | 'caldbad';
 interface File { meta: { eye: [number, number, number, number]; mouth: number[] }; [part: string]: unknown }
 /** everything of theirs, unpacked: eyes are [x, y, z, radius] */
 export interface StarKit { eye: [number, number, number, number]; /** how far forward the face is across the mouth */ mouth: number[]; parts: Record<string, Cut> }

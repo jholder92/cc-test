@@ -302,7 +302,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   // in the spa: trunks and a bare chest, or a one-piece under swim shorts
   const vest = body.female || !['short', 'crop', 'buzz', 'curly', 'bald'].includes(ap.hairStyle);
   const edges = accentTrim ? accent : shade(shirt, 0.82);
-  const outfit = star?.parts.outfit;
+  const outfit = ap.light ? star?.parts.light : ap.star === 'honnyoung' && !ap.coat ? undefined : star?.parts.outfit; // jackets come off to climb
   if (!ap.coat) {
     const garment = ap.swim && !vest ? 'bare' : ap.swim || ap.top === 'tank' ? 'tank' : ap.top === 'sportsbra' ? 'bra' : ap.top === 'hoodie' ? 'hoodie' : ap.top === 'longsleeve' ? 'long' : 'tee';
     const g0 = put(outfit ?? garment, { trim: edges }), g1 = bd.count;

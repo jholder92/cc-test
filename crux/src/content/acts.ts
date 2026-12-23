@@ -36,8 +36,8 @@ export const playerOf = (tag?: string): Player | undefined => { const [kind, id,
 export const ACT_BY_ID: Record<string, PopAct> = Object.fromEntries(POP_ACTS.map((a) => [a.id, a]));
 
 /** How a visiting star looks. Agents carry a short tag: a climber's id, `act:<act>:<which player>`, and that's enough to dress them. */
-export function starAppearance(tag: string): Appearance | null {
-  if (GUESTS[tag]) return guestAppearance(GUESTS[tag].look);
+export function starAppearance(tag: string, out = true): Appearance | null {
+  if (GUESTS[tag]) return guestAppearance(GUESTS[tag].look, out);
   const [kind, id, i] = tag.split(':'), act = ACT_BY_ID[id], p = act?.players[+i];
   if (kind !== 'act' || !p) return null;
   if (p.look) return guestAppearance(p.look);

@@ -22,7 +22,7 @@ def pack(name, p, n, tri, cls, rgb, W, tone):
     PARTS[name] = dict(n=len(p), lo=[round(float(x), 5) for x in lo], hi=[round(float(x), 5) for x in hi], p=b(np.round((p - lo) / np.maximum(hi - lo, 1e-9) * 65535).astype('<u2')), m=b(np.round(n * 127).astype('i1')), c=b(np.stack([np.clip(np.round(tone * 200), 0, 255), cls], 1).astype('u1')), i=b(tri.reshape(-1).astype('<u2')), b=b(o.astype('u1')), w=b(np.round(w * 255).astype('u1')), **({} if rgb is None else dict(t=b(np.round(np.clip(rgb, 0, 1) * 255).astype('u1'))))); print(f'  {name}: {len(p)} points, {len(tri)} triangles')
 
 # ---------------------------------------------------------------- faces
-def face(skin, wide=1., jaw=.098, jawy=-.15, chin=.04, chiny=-.212, chinz=.112, cheek=1., cheeky=-.045, brow=.0, fore=1., nose=1., nosew=1., bridge=1., tipz=0., tipy=0., long=0., ear=1., eye=(.0585, -.012, .1425, .0305), blush=.0, shadow=None, tan=0., stubble=0., stubc=0x2a1c14, lines=0., cleft=0., browc=0x2a1c14, browp=((.026, .034), (.06, .046), (.1, .036)), browt=.008, contour=0., nostril=1.):
+def face(skin, wide=1., jaw=.098, jawy=-.15, chin=.04, chiny=-.212, chinz=.112, cheek=1., cheeky=-.045, brow=.0, fore=1., nose=1., nosew=1., bridge=1., tipz=0., tipy=0., long=0., ear=1., flare=0., eye=(.0585, -.012, .1425, .0305), blush=.0, shadow=None, tan=0., stubble=0., stubc=0x2a1c14, lines=0., cleft=0., browc=0x2a1c14, browp=((.026, .034), (.06, .046), (.1, .036)), browt=.008, contour=0., nostril=1.):
     """One head. `eye` is where the eyeball sits (x, y, z, radius); the eyes themselves are drawn by the game, so they can blink and look about."""
     ex, ey, ez, er = eye; reset(); w = wide
     big = [Blob((0, .048, -.02), (.153 * w, .188, .182), SKIN), Blob((0, .078 * fore, .055), (.122 * w, .092, .102), SKIN), Blob((0, -.05, .035), (.127 * w, .13, .12), SKIN), Blob((0, -.118 - long * .5, .06), (jaw * .92 * w, .092 + long * .5, .1), SKIN), Blob((0, -.1, -.032), (.084 * w, .12, .082), SKIN)]
@@ -34,8 +34,8 @@ def face(skin, wide=1., jaw=.098, jawy=-.15, chin=.04, chiny=-.212, chinz=.112, 
     fine = [head, limb((0, .022, .150 + brow * .6), (0, -.05 + tipy * .6, .186 + tipz * .7), .0105 * bridge, .0135 * bridge, SKIN), Blob((0, -.0655 + tipy, .1955 + tipz), (.0185 * nw, .0165 * nose, .0185 * nose), SKIN), Blob((0, -.0835 + tipy * .8, .182 + tipz * .6), (.0085, .01, .017), SKIN)] + [Blob((s * .0205 * nw, -.0735 + tipy * .8, .1785 + tipz * .5), (.0125 * nw, .0125, .016), SKIN, (0, s * .3, 0)) for s in S2]
     fine += [limb((s * .007, -.095 + tipy * .5, .171), (s * .0085, -.112, .1735), .0036, .0042, SKIN) for s in S2]
     fine += [limb((s * (ex - er * .9), ey + er * .62, ez + er * .72), (s * (ex + er * .95), ey + er * .5, ez + er * .5), .0075, .0065, SKIN) for s in S2]           # the fold above each eye
-    e = [Blob((s * .155 * w, -.028, -.012), (.0165 * ear, .05 * ear, .034 * ear), SKIN, (0, s * -.5, s * -.12)) for s in S2] + [Blob((s * .15 * w, -.07, -.004), (.012 * ear, .017, .015), SKIN) for s in S2]
-    cup = [Blob((s * (.155 * w + .016 * ear), -.024, .002), (.0085, .033 * ear, .02 * ear), 0, (0, s * -.5, s * -.12)) for s in S2]
+    e = [Blob((s * (.155 * w + flare), -.028, -.012), (.0165 * ear, .05 * ear, .034 * ear), SKIN, (0, s * (-.5 - flare * 32), s * -.12)) for s in S2] + [Blob((s * .15 * w, -.07, -.004), (.012 * ear, .017, .015), SKIN) for s in S2]
+    cup = [Blob((s * (.155 * w + .016 * ear + flare * .7), -.024, .002 + flare * .8), (.0085, .033 * ear, .02 * ear), 0, (0, s * (-.5 - flare * 32), s * -.12)) for s in S2]
     nos = [limb((s * .0105 * nw, -.0855 + tipy * .8, .1885 + tipz * .6), (s * .0095 * nw, -.077 + tipy * .8, .184 + tipz * .6), .0044 * nostril, .003, 0) for s in S2]
     balls = [Blob((s * ex, ey, ez), er + .0026, 0) for s in S2]
     crease = [limb((s * (.034), -.082, .168), (s * .062, -.118, .152), .0022 * lines, .0016 * lines, 0) for s in S2] if lines else []

@@ -50,7 +50,7 @@ import { V3 } from '../util/math';
 import { lampsOf, glossOf, voxelise } from '../world/lightScene';
 import { ACT_BY_ID, actFiles, axeKey, playerOf, starAppearance } from '../content/acts';
 import { loadStars, starKit } from '../character/starParts';
-import { ROLE_BY_ID } from '../content/progression';
+import { GUESTS, ROLE_BY_ID } from '../content/progression';
 
 export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: number } | { kind: 'wall'; id: number } | null;
 
@@ -59,7 +59,8 @@ export interface Ghost { kind: 'object' | 'wall'; type: string; x: number; z: nu
 const HERO_TILT = 1.2;
 
 /** still dressed for the street: jackets come off with the shoes */
-const outdoors = (a: Agent) => !!(a.ai as any).person?.friend && a.shoes === 'street' && !a.climb;
+/** friends and famous climbers keep their jackets on until it is time to climb */
+const outdoors = (a: Agent) => !!((a.ai as any).person?.friend || (a.guest && GUESTS[a.guest])) && a.shoes === 'street' && !a.climb;
 
 export class GameView {
   engine!: AbstractEngine;
@@ -300,6 +301,7 @@ export class GameView {
     // everyone moves every frame unless the gym is very busy or the machine is struggling
     const far = (this.quality === 'low' ? 34 : this.fps < 38 ? 30 : sim.agents.length > 110 ? 45 : 70) * DOLLY;
     this.walls.lookFrom(camPos.x, camPos.y, camPos.z, this.fullDetail);
+    for (const e of sim.events) if (e.guestId) void loadStars([e.guestId]);
     for (const e of sim.events) if (e.act && ACT_BY_ID[e.act]) void loadStars(actFiles(ACT_BY_ID[e.act])); // tonight's act: fetched once, while the doors open
     const seen = new Set<number>();
     for (const a of sim.agents) {
@@ -376,7 +378,7 @@ export class GameView {
   looksOf(a: Agent) {
     const sim = this.sim, ai = a.ai as any;
     let ap;
-    const famous = a.guest ? starAppearance(a.guest) : null;
+    const famous = a.guest ? starAppearance(a.guest, outdoors(a)) : null;
     if (famous) ap = famous;
     else if (ai.staff) ap = ai.staff.appearance ?? generateAppearance(ai.staff.id * 13 + 5, { staffColor: ROLE_BY_ID[ai.staff.role].color });
     else ap = this.looksOfPerson(ai.person, outdoors(a));
