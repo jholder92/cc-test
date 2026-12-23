@@ -34,6 +34,7 @@ import {
 import { ShaderStore } from '@babylonjs/core';
 import { geometryVertexShader } from '@babylonjs/core/Shaders/geometry.vertex';
 import { bounceLight, room } from './bounce';
+import { cullCasters } from './casters';
 import { finish } from './finish';
 import { handheld } from './device';
 import { GlobalLight, installGI, type Lamp, type Voxels, ground } from './gi';
@@ -67,6 +68,8 @@ export interface SceneRig {
   beam: Color3;
   /** render scale the quality setting asks for */
   baseScale: number;
+  /** leaves casters out of the shadow maps they can't reach; off only to compare */
+  culling?: { on: boolean };
   frameShadows(x: number, z: number, span: number): void;
   /** Keep the cascades sized to what the camera can see. */
   fitShadows(cameraDistance: number): void;
@@ -139,7 +142,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
   const centre = new Vector3(10, 2, 8);
 
   const csm = caps.cascadedShadows;
-  let shadow: ShadowGenerator;
+  let shadow: ShadowGenerator, culling: { on: boolean } | undefined;
   if (csm) {
     const g = new CascadedShadowGenerator(2048, sun);
     g.numCascades = 3;
@@ -148,7 +151,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
     g.depthClamp = true;
     g.cascadeBlendPercentage = 0.12;
     g.shadowMaxZ = 120;
-    shadow = g;
+    shadow = g; culling = cullCasters(g);
   } else {
     shadow = new ShadowGenerator(2048, sun);
   }
@@ -176,7 +179,7 @@ export function setupScene(engine: AbstractEngine): SceneRig {
     sky: dome,
     night: 0, grey: 0,
     beam: new Color3(1, 1, 1),
-    baseScale: 1,
+    baseScale: 1, culling,
     relight(v, lamps) {
       gi?.start(v, { dir: [SUN.x, SUN.y, SUN.z], sun: [1.7, 1.52, 1.24], sky: [0.86, 0.94, 1.06], horizon: [0.9, 0.89, 0.86] }, lamps);
     },

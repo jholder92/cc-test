@@ -2,7 +2,7 @@
 // shops on the far side, front gardens, trees, lamps and traffic, and the gym's own car park.
 // Ground level always shows. Houses and trees on the camera's side step out of the way.
 // Everything is laid out from one rectangle (the plot) and only rebuilt when that changes.
-import { Color3, DynamicTexture, InstancedMesh, Mesh, MeshBuilder, StandardMaterial, TransformNode, VertexData, type AbstractMesh, type Scene, type ShadowGenerator, Effect, ShaderMaterial, type Material } from '@babylonjs/core';
+import { Color3, DynamicTexture, InstancedMesh, Matrix, Mesh, MeshBuilder, Quaternion, Vector3, StandardMaterial, TransformNode, VertexData, type AbstractMesh, type Scene, type ShadowGenerator, Effect, ShaderMaterial, type Material } from '@babylonjs/core';
 import type { MatLib } from '../engine/materials';
 import { RNG, hash2 } from '../util/math';
 import { Contact } from '../engine/contact';
@@ -240,9 +240,26 @@ export class Neighbourhood {
     return m;
   }
   private put(src: Mesh, x: number, y: number, z: number, scale: number, yaw: number, side?: [number, number], squash = 1, cast = true) {
+    if (src === this.foliage.hedge || src === this.foliage.shrub || src === this.foliage.far) return this.plant(src, x, y, z, scale, yaw, side, squash, cast);
     const i: InstancedMesh = src.createInstance(src.name); i.position.set(x, y, z); i.rotation.y = yaw; i.scaling.set(scale, scale * squash, scale); i.isPickable = false; i.parent = this.root;
     this.meshes.push(i); if (cast) this.shadow?.addShadowCaster(i); if (side) this.screens.push({ m: i, nx: side[0], nz: side[1] });
     return i;
+  }
+
+  private beds = new Map<string, { src: Mesh; side?: [number, number]; cast: boolean; m: number[] }>();
+  /** hedges, shrubs and far trees: hundreds of them and none ever moves, so each patch of street is planted as one */
+  private plant(src: Mesh, x: number, y: number, z: number, scale: number, yaw: number, side: [number, number] | undefined, squash: number, cast: boolean) {
+    const key = `${src.name}|${side ?? ''}|${cast}|${Math.floor(x / 40)}|${Math.floor(z / 40)}`; let b = this.beds.get(key); if (!b) this.beds.set(key, (b = { src, side, cast, m: [] }));
+    Matrix.Compose(new Vector3(scale, scale * squash, scale), Quaternion.RotationYawPitchRoll(yaw, 0, 0), new Vector3(x, y, z)).copyToArray(b.m, b.m.length);
+  }
+  private growBeds() {
+    for (const { src, side, cast, m } of this.beds.values()) {
+      const bed = new Mesh(src.name, this.scene); // where they stand is stored with the shape, so each bed keeps its own
+      for (const k of src.getVerticesDataKinds()) bed.setVerticesData(k, src.getVerticesData(k, false)!); bed.setIndices(src.getIndices(false)!); bed.material = src.material; bed.receiveShadows = src.receiveShadows; bed.isPickable = false; bed.parent = this.root; bed.thinInstanceEnablePicking = false;
+      bed.thinInstanceSetBuffer('matrix', new Float32Array(m), 16, true); bed.thinInstanceRefreshBoundingInfo(false); bed.metadata = { tight: true };
+      this.meshes.push(bed); if (cast) this.shadow?.addShadowCaster(bed); if (side) this.screens.push({ m: bed, nx: side[0], nz: side[1] });
+    }
+    this.beds.clear();
   }
 
   /** Lay the streets out around the plot. Cheap to call: does nothing unless the plot moved. */
@@ -441,6 +458,9 @@ export class Neighbourhood {
     // cars sharing a lane keep their distance
     for (const c of this.traffic) for (const o of this.traffic) if (o !== c && o.axis === c.axis && o.line === c.line) o.pos = c.from + ((c.pos - c.from + (c.to - c.from) * 0.45) % (c.to - c.from));
     this.night = -1; this.update(0);
+    this.growBeds();
+    // nothing out here moves until the plot does
+    this.root.computeWorldMatrix(true); for (const m of this.meshes) if (!m.parent || m.parent === this.root) m.freezeWorldMatrix();
   }
 
   private planter(j: Joinery, x: number, z: number) {

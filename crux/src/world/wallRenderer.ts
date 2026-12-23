@@ -19,6 +19,7 @@ import type { MatLib } from '../engine/materials';
 import { dyed, gearMetal, mould, sculpted } from './models';
 import { beam } from './timber';
 import { dressTop } from './wallTops';
+import { fuse } from './fuse';
 import { tiltBoard, type TiltBoard } from './tiltBoard';
 import { CELLS, farFor, lighterCopies, withFar } from './thin';
 import { GATE, gatePose, onGate } from '../climbing/belayGate';
@@ -97,7 +98,7 @@ export class WallRenderer {
       m.isPickable = false;
       m.thinInstanceEnablePicking = false;
       m.receiveShadows = true;
-      const all = [m, ...(m.getTotalIndices() > 1500 ? lighterCopies(m) : [])];
+      const all = [m, ...(m.getTotalIndices() > 900 ? lighterCopies(m) : [])];
       this.holdSrc.set(s, all);
       for (const h of all) { h.thinInstanceEnablePicking = false; shadow?.addShadowCaster(h); }
     }
@@ -458,6 +459,7 @@ export class WallRenderer {
     sides.isPickable = true;
     sides.metadata = { kind: 'wall', id: w.id };
     this.grime(w, f, root);
+    if (!f.def.room && !f.def.game && !f.def.landing) fuse(root, this.shadow);
     return { root, key, pick: panel };
   }
 
