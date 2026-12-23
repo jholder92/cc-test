@@ -1,6 +1,7 @@
 import { leanOf } from '../climbing/wallFrame';
 import { FRIENDS } from '../sim/friends';
 import { NameBox } from './NameBox';
+import { Feelings } from './Feelings';
 import { BRANDS, OWN_LABEL } from '../content/brands';
 import { rangeOf } from '../sim/sponsors';
 import { markUrl } from '../world/logos';
@@ -57,8 +58,9 @@ function AgentInspector({ ctx, id }: { ctx: Ctx; id: number }) {
         <div className="thought" style={{ fontStyle: 'normal' }}>{ai.task || 'Working'}</div>
         <StatLine label="Skill" v={sf.skill} />
         <StatLine label="Speed" v={sf.speed} />
-        <StatLine label="Morale" v={sf.morale} />
         <StatLine label="Energy" v={1 - sf.fatigue} />
+        <StatLine label="Mood" v={sf.morale} text={`${pct(sf.morale)}`} />
+        <Feelings ctx={ctx} s={sf} />
         <div className="row" style={{ flexWrap: 'wrap', gap: 4 }}>{sf.traits.map((t) => <span key={t} className="tag" title={STAFF_TRAITS.find((x) => x.id === t)?.desc}>{STAFF_TRAITS.find((x) => x.id === t)?.name}</span>)}</div>
         {bondsOf(sim.st, sf).map((b) => <div key={b.s.id} className="row"><span className={`tag ${b.v > 0 ? 'good' : 'bad'}`}>{b.v > 0.75 ? 'Close friend' : b.v > 0 ? 'Friend' : 'Doesn’t get on with'}</span>{b.s.name}</div>)}
         <div className="row"><span className="muted">{money(sf.salary)}/day · shift: {sf.shift}</span><span className="spacer" /><button className="btn small" onClick={() => ctx.carry(id)}>Pick up</button><button className="btn small" onClick={follow}>Follow</button><button className="btn small" onClick={() => ctx.openPanel('staff')}>Manage</button></div>

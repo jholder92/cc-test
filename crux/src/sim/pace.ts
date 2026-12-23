@@ -14,17 +14,17 @@ import { giveClips, needScore, town } from './town';
 import { objectsProviding } from './layout';
 
 // ---------------------------------------------------------------- first steps
-export interface Step { id: string; label: string; tip: string; pay: number; done: (s: Sim) => boolean }
+export interface Step { id: string; label: string; tip: string; /** the same in the words of the classic menus */ old?: string; pay: number; done: (s: Sim) => boolean }
 export const STEPS: Step[] = [
   { id: 'top', label: 'Watch a climber top out', tip: 'Follow a climber up. They’ll get there.', pay: 100, done: (s) => s.st.stats.totalSends > 0 },
-  { id: 'drink', label: 'Give people a drink', tip: 'Build, then Services: a water fountain is the quickest answer.', pay: 250, done: (s) => objectsProviding(s.st, 'water').length + objectsProviding(s.st, 'coffee').length > 0 },
+  { id: 'drink', label: 'Give people a drink', tip: 'A water fountain is the quickest answer.', old: 'Build, then Services: a water fountain is the quickest answer.', pay: 250, done: (s) => objectsProviding(s.st, 'water').length + objectsProviding(s.st, 'coffee').length > 0 },
   { id: 'routes', label: 'Set some fresh routes', tip: 'Click a wall and choose “Reset”. Your setter does the rest.', pay: 300, done: (s) => s.st.stats.routesSet > 0 || s.st.setterQueue.length > 0 },
-  { id: 'clean', label: 'Hire a cleaner', tip: 'Staff, then Hire. Chalk gets everywhere.', pay: 250, done: (s) => s.st.staff.some((x) => x.role === 'cleaner') },
+  { id: 'clean', label: 'Hire a cleaner', tip: 'Chalk gets everywhere.', old: 'Staff, then Hire. Chalk gets everywhere.', pay: 250, done: (s) => s.st.staff.some((x) => x.role === 'cleaner') },
   { id: 'v25', label: 'Welcome 25 visitors', tip: 'They’ll come. Keep the doors open.', pay: 300, done: (s) => s.st.stats.totalVisitors >= 25 },
-  { id: 'wall', label: 'Build another wall', tip: 'Wall Editor, bottom left.', pay: 600, done: (s) => s.st.walls.length > (s.st.flags.startWalls ?? 0) },
-  { id: 'reply', label: 'Reply to a complaint on Instagrip', tip: 'Open Your town, then the Instagrip tab, and press Reply on a complaint. If there isn’t one yet, check back later.', pay: 150, done: (s) => (s.st.counters.replies ?? 0) > 0 },
+  { id: 'wall', label: 'Build another wall', tip: 'More walls, more climbing, happier people.', old: 'Wall Editor, bottom left.', pay: 600, done: (s) => s.st.walls.length > (s.st.flags.startWalls ?? 0) },
+  { id: 'reply', label: 'Reply to a complaint on Instagrip', tip: 'Press Reply under a grumble. If there isn’t one yet, check back later.', old: 'Open Your town, then the Instagrip tab, and press Reply on a complaint. If there isn’t one yet, check back later.', pay: 150, done: (s) => (s.st.counters.replies ?? 0) > 0 },
   { id: 's100', label: 'See 100 routes finished', tip: 'More walls means more climbing.', pay: 400, done: (s) => s.st.stats.totalSends >= 100 },
-  { id: 'class', label: 'Book a class or an event', tip: 'Manage, then Classes or Events.', pay: 400, done: (s) => s.st.classes.length + s.st.events.length > 0 },
+  { id: 'class', label: 'Book a class or an event', tip: 'Classes turn visitors into members. Events fill the room.', old: 'Manage, then Classes or Events.', pay: 400, done: (s) => s.st.classes.length + s.st.events.length > 0 },
   { id: 'join', label: 'Sign up 5 new members', tip: 'Happy visitors join on their way out.', pay: 500, done: (s) => activeMembers(s.st) >= (s.st.flags.startMembers ?? 0) + 5 },
 ];
 export const STEP_BY_ID: Record<string, Step> = Object.fromEntries(STEPS.map((s) => [s.id, s]));

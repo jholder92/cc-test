@@ -13,6 +13,11 @@ import { audio } from '../audio/audio';
 
 const s = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 const ART: Record<string, [string, string]> = {
+  // staff: what's bothering somebody on the team
+  s_pay: ['#1c8a4c', `<circle cx="12" cy="12" r="9" fill="currentColor"/><path d="M15.300 8.800c-.5-1.300-1.500-1.900-2.800-1.900-1.800 0-2.900 1.200-2.900 2.900 0 2 1.200 2.900 0 5.700-.2.500-.4.900-.7 1.200h6.700M9 12.500h4.500" fill="none" stroke="#fff" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/>`],
+  s_break: ['#8a5a2b', `<path d="M4 9h12v5.500a5 5 0 01-5 5H9a5 5 0 01-5-5z" fill="currentColor"/><path d="M16 11h1.500a2.300 2.300 0 010 4.600H16M8 3v3M12 3v3" ${s}/>`],
+  s_rest: ['#4b57b8', `<path d="M4 8h6l-6 7h6M13 4h5l-5 6h5M14.500 15h4l-4 5h4" ${s}/>`],
+  s_clash: ['#c23a34', `<path d="M13.500 2L5 13.500h5.500L9 22l9.500-12.500H13z" fill="currentColor"/>`],
   food: ['#b5541c', `<path d="M4 9h11v5a5 5 0 01-5 5H9a5 5 0 01-5-5z" fill="currentColor"/><path d="M15 10.500h1.800a2.400 2.400 0 010 4.800H15" ${s}/><path d="M7.500 3.200c-.8 1 .8 1.700 0 3M11.300 3.200c-.8 1 .8 1.700 0 3" ${s}/><path d="M3 21.500h13" ${s}/>`],
   water: ['#1f7fc4', `<path d="M12 2.800c3.400 4.200 5.800 7.200 5.800 10.700a5.800 5.800 0 11-11.600 0C6.200 10 8.600 7 12 2.800z" fill="currentColor"/>`],
   toilet: ['#5b4bb5', `<path d="M5.500 3h4v8h-4z" fill="currentColor"/><path d="M4.500 12h14c0 3.600-2 5.700-4.600 6.500V21.500H8.600v-3.300C6 17 4.500 15 4.500 12z" fill="currentColor"/>`],

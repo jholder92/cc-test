@@ -1,5 +1,6 @@
 // Day cycle: demand & arrivals, staff shifts, classes and events, and the
 // end-of-day close (economy, memberships, reputation, progression).
+import { TRAIN_GAIN, asks, teamTick, goingRate, moodDaily, skillGain } from './team';
 import { planSurprise } from './play';
 import { VISIT_CHANCE, friendVisits } from './friends';
 import type { Sim, Visit, ClassRT } from './sim';
@@ -18,7 +19,7 @@ import { gymCapacity } from './behaviours';
 import { launchEvent } from './events';
 import { dailyProgress } from './progress';
 import { paceTick, planDay } from './pace';
-import { bondMorale, town, townDaily, townDemand, townTick } from './town';
+import { town, townDaily, townDemand, townTick } from './town';
 import { wallLanes, settingCost, setWall } from './setting';
 import { RNG } from '../util/math';
 
@@ -203,7 +204,7 @@ function avgAge(st: GameState, w: { routes: { setDay: number }[] }) {
 /** Called once per game minute. */
 export function minuteTick(sim: Sim) {
   const st = sim.st;
-  townTick(sim); paceTick(sim);
+  townTick(sim); teamTick(sim); paceTick(sim);
   const m = st.minute;
   const wd = weekday(st.day);
   // classes start ~20 minutes before their slot
@@ -401,30 +402,23 @@ function updateReputation(sim: Sim, satToday: number, n: number) {
 
 function staffDaily(sim: Sim) {
   const st = sim.st;
-  const hasRoom = sim.hasService('staffrest');
-  const manager = st.staff.some((s) => s.role === 'manager');
   const hr = sim.has('r_hr');
   for (const s of [...st.staff]) {
-    const market = 0.75 + s.skill * 0.6 + (s.level - 1) * 0.08;
-    const pay = s.salary / (ROLE_BY_ID[s.role].baseSalary * market);
-    let dm = (pay - 1) * 0.04 + (hasRoom ? 0.004 : -0.0065) + (manager ? 0.006 : 0) + (hr ? 0.006 : 0) - Math.max(0, s.fatigue - 0.6) * 0.03 + (st.reputation - 2.5) * 0.002 + (0.68 - s.morale) * 0.015 + bondMorale(st, s);
-    if (s.traits.includes('laidback')) dm = dm > 0 ? dm : dm * 0.5;
-    if (s.traits.includes('ambitious') && pay < 1.05) dm -= 0.006;
-    s.morale = clamp(s.morale + dm, 0, 1);
+    moodDaily(sim, s);
     s.fatigue = clamp(s.fatigue * 0.3, 0, 1);
     const xpRate = (hr ? 1.3 : 1) * (s.traits.includes('ambitious') ? 1.25 : 1);
     s.experience += 6 * xpRate;
     const need = 120 * s.level * s.level;
     if (s.level < 5 && s.experience >= need) {
       s.level++;
-      s.skill = clamp(s.skill + 0.06, 0, 1);
-      sim.notify('good', `${s.name} levelled up`, `Now level ${s.level}. They may expect a raise.`);
+      const was = s.skill; s.skill = clamp(s.skill + 0.06, 0, 1);
+      sim.notify('good', `${s.name} is getting better`, `Now level ${s.level}: ${skillGain(s.role, was, s.skill)}. The going rate for them is £${goingRate(s)} a day; you pay £${s.salary}.`);
     }
-    if (s.trainingUntil && s.trainingUntil <= st.day) { s.trainingUntil = undefined; s.skill = clamp(s.skill + 0.1, 0, 1); if (!finishCourse(sim, s)) sim.notify('good', 'Training complete', `${s.name} finished their course (+skill).`); }
-    if (s.morale < 0.3 && !s.quitWarning) { s.quitWarning = true; sim.notify('warn', `${s.name} is unhappy`, 'Low morale: consider a raise, a staff room, or fewer hours. They may quit.'); }
+    if (s.trainingUntil && s.trainingUntil <= st.day) { const was = s.skill; s.trainingUntil = undefined; s.skill = clamp(s.skill + TRAIN_GAIN, 0, 1); if (!finishCourse(sim, s)) sim.notify('good', `${s.name} is back from training`, `Now ${skillGain(s.role, was, s.skill)}. The going rate for them is £${goingRate(s)} a day; you pay £${s.salary}.`); }
+    if (s.morale < 0.3 && !s.quitWarning) { s.quitWarning = true; const q = asks(st, s); sim.notify('warn', `${s.name} is thinking of leaving`, q ? `${q.text}. Open Team to put it right.` : 'Open Team to see why.'); }
     if (s.morale < 0.18 && sim.rng.chance(0.25)) {
       st.staff.splice(st.staff.indexOf(s), 1);
-      sim.notify('bad', `${s.name} quit`, `Your ${s.role} has left the gym.`);
+      sim.notify('bad', `${s.name} quit`, `${asks(st, s)?.text ?? 'They’d had enough'}. You’ve lost your ${ROLE_BY_ID[s.role].name.toLowerCase()}.`);
       if (s.role === 'setter') st.setterQueue = st.setterQueue.slice(0, st.staff.filter((x) => x.role === 'setter').length);
     }
     if (s.morale > 0.4) s.quitWarning = false;

@@ -49,6 +49,9 @@ export class CameraController {
   scroll: 'auto' | 'pan' | 'zoom' = 'auto';
   private wheelKind: 'pad' | 'mouse' = 'mouse'; private wheelAt = 0;
   private gesturing = false;
+  /** how far the middle of the clear part of the screen is from the middle of the canvas, in pixels: an open menu pushes the gym into view beside it */
+  private shift = { x: 0, y: 0 }; private shiftNow = { x: 0, y: 0 };
+  setShift(x: number, y: number) { this.shift.x = x; this.shift.y = y; }
   blockInput = () => false;
   static readonly MIN_R = 3.5;
   static readonly MAX_R = 160;
@@ -195,11 +198,12 @@ export class CameraController {
     const ca = Math.cos(this.alpha), sa = Math.sin(this.alpha), cb = Math.cos(this.beta), sb = Math.sin(this.beta);
     // camera axes: d points from the target to the eye
     const dx = ca * sb, dy = cb, dz = sa * sb, rx = -sa, rz = ca, ux = -ca * cb, uy = sb, uz = -sa * cb;
-    const R = this.radius * DOLLY, oy = this.lookHeight() + dy * R;
+    const R = this.radius * DOLLY;
+    const q = 2 * t / h * R, ex = -this.shift.x * q, ey = this.shift.y * q; // the eye steps aside by as much
     const vx = -dx + rx * sx + ux * sy, vy = -dy + uy * sy, vz = -dz + rz * sx + uz * sy;
     if (vy > -0.04) return null;
-    const k = Math.min(-oy / vy, R * 3.2);
-    return { x: this.target.x + dx * R + vx * k, z: this.target.z + dz * R + vz * k };
+    const k = Math.min(-(this.lookHeight() + dy * R + uy * ey) / vy, R * 3.2);
+    return { x: this.target.x + dx * R + rx * ex + ux * ey + vx * k, z: this.target.z + dz * R + rz * ex + uz * ey + vz * k };
   }
   private lookHeight() { return this.target.y + this.closeHeight + (this.focusHeight - this.closeHeight) * clamp((this.radius - 8) / 12, 0, 1); }
 
@@ -312,6 +316,8 @@ export class CameraController {
     tgt.y = damp(tgt.y, this.lookHeight(), rate, dt);
     tgt.z = damp(tgt.z, this.target.z, rate, dt);
     c.target = tgt;
+    const s = this.shiftNow; s.x = damp(s.x, this.shift.x, 9, dt); s.y = damp(s.y, this.shift.y, 9, dt);
+    const px = 2 * Math.tan(c.fov / 2) / Math.max(1, this.canvas.clientHeight) * c.radius; c.targetScreenOffset.set(s.x * px, -s.y * px);
   }
 
   /** Portrait screens get a taller field of view so the room isn't seen through a letterbox. */

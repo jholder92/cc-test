@@ -1,3 +1,4 @@
+import { canShow, showStep } from '../fresh/steps';
 import { stepsNow } from '../../sim/pace';
 import { useState } from 'react';
 import type { Ctx } from '../GameScreen';
@@ -16,13 +17,14 @@ import { GrowPanel, MoveOnCard } from './Grow';
 import { tooLow } from '../../sim/growth';
 import { WallSteps } from '../BuildDrawer';
 import { TownPanel } from './Town';
-import { SettingsBody } from './SettingsPanel';
+import { SettingsBody, UiCard } from './SettingsPanel';
 
 const TITLES: Record<PanelId, string> = { town: 'Your town', finance: 'Finances', staff: 'Staff', people: 'Climbers & members', grow: 'Grow your gym', contracts: 'Contracts', routes: 'Route setting', rep: 'Reputation & satisfaction', programme: 'Classes & events', goals: 'Goals & milestones', messages: 'Messages', settings: 'Settings', save: 'Save & load' };
 const WIDE = new Set<PanelId>(['finance', 'staff', 'people', 'routes', 'town']);
 
-export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: string; close: () => void }) {
-  let body;
+/** What's inside a panel, without its frame, so either set of menus can use it. */
+export function PanelBody({ ctx, id, tab }: { ctx: Ctx; id: PanelId; tab?: string }) {
+  let body = null;
   switch (id) {
     case 'town': body = <TownPanel key={tab} ctx={ctx} tab={tab} />; break;
     case 'finance': body = <FinancePanel ctx={ctx} />; break;
@@ -36,6 +38,7 @@ export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: st
     case 'goals': body = <GoalsPanel ctx={ctx} />; break;
     case 'messages': body = <MessagesPanel ctx={ctx} />; break;
     case 'settings': body = <><SettingsBody settings={ctx.settings} setSettings={ctx.setSettings} st={ctx.sim.st} />
+      <UiCard settings={ctx.settings} setSettings={ctx.setSettings} />
       <div className="card col">
         <h4>Testing</h4>
         <label className="row"><input type="checkbox" checked={!!ctx.sim.st.cheatMoney} onChange={(e) => { ctx.sim.st.cheatMoney = e.target.checked; if (e.target.checked) ctx.sim.st.cheated = true; }} /> Unlimited money</label>
@@ -44,11 +47,14 @@ export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: st
       <div className="row"><span className="spacer" /><button className="btn danger" onClick={ctx.exit}>Save & quit to menu</button></div></>; break;
     case 'save': body = <SavePanel ctx={ctx} />; break;
   }
-  void tab;
+  return body;
+}
+
+export function Panel({ ctx, id, tab, close }: { ctx: Ctx; id: PanelId; tab?: string; close: () => void }) {
   return (
     <div className={`panel ${WIDE.has(id) ? 'wide' : ''}`}>
       <div className="phead"><h2>{TITLES[id]}</h2><span className="spacer" /><button className="btn small ghost" onClick={close}>✕</button></div>
-      <div className="pbody">{body}</div>
+      <div className="pbody"><PanelBody ctx={ctx} id={id} tab={tab} /></div>
     </div>
   );
 }
@@ -167,10 +173,10 @@ function GoalsPanel({ ctx }: { ctx: Ctx }) {
   const st = ctx.sim.st;
   const sc = SCENARIO_BY_ID[st.scenarioId];
   const prog = (kind: string, target: number, param?: string) => Math.min(1, metric(st, kind, param) / target);
-  const steps = stepsNow(st);
+  const steps = stepsNow(st), fresh = ctx.settings.ui !== 'classic';
   return <>
     <MoveOnCard ctx={ctx} />
-    {steps.length > 0 && <div className="card col"><h3>First steps</h3>{steps.map((s) => <div key={s.id} className="col" style={{ gap: 2 }}><div className="row"><b>{s.label}</b><span className="spacer" /><b className="good">£{s.pay}</b></div><span className="muted">{s.tip}</span></div>)}</div>}
+    {steps.length > 0 && <div className="card col"><h3>First steps</h3>{steps.map((s) => <div key={s.id} className="col" style={{ gap: 2 }}><div className="row"><b>{s.label}</b><span className="spacer" /><b className="good">£{s.pay}</b></div><div className="row"><span className="muted">{fresh ? s.tip : s.old ?? s.tip}</span>{fresh && canShow(s.id) && <><span className="spacer" /><button className="btn small" onClick={() => showStep(ctx, s.id)}>Show me</button></>}</div></div>)}</div>}
     {st.objectives.length > 0 && <div className="card col">
       <div className="row"><h3>{sc?.name}</h3><span className="spacer" /><Stars v={st.objectives.filter((o) => o.done).reduce((m, o) => Math.max(m, o.star), 0)} /></div>
       {st.objectives.map((o) => (

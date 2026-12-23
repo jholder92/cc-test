@@ -1,5 +1,6 @@
 // Player commands. Every UI interaction that changes the game goes through here
 // so costs, validation and messaging are consistent.
+import { canImprove } from './team';
 import { rangeOf, sponsoredBy } from './sponsors';
 import type { Sim } from './sim';
 import type { GameState, ClimbWall, PlacedObject, StaffRole, ZoneType, Staff, Prices, ClassSlot } from './types';
@@ -305,6 +306,7 @@ export function setSalary(sim: Sim, id: number, salary: number): Result {
 export function trainStaff(sim: Sim, id: number): Result {
   const s = sim.st.staff.find((x) => x.id === id); if (!s) return fail('Not found');
   if (s.trainingUntil && s.trainingUntil > sim.st.day) return fail('Already training');
+  if (!canImprove(s)) return fail('There’s nothing left to teach them');
   const cost = trainCost(sim, s);
   if (!sim.canAfford(cost)) return fail('Not enough money');
   sim.expense('Training', cost);

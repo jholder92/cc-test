@@ -24,11 +24,12 @@ import { Panel } from './panels/Panel';
 import { money } from './common';
 import { MapPicker, Tannoy, WantsStrip, wantSvg } from './wants';
 import { AwardsModal, ChallengeHud } from './panels/Town';
-import { WEATHER } from '../content/town';
-import { town } from '../sim/town';
 import { canLift, lift, putDown, shaky, shout } from '../sim/play';
 import { addPhoto } from './album';
 import { MoreSheet, PlaceBar, Sheet, StatusStrip, TabBar, ViewButtons, useCoarse, useCompact } from './mobile';
+
+import { Fresh, openFor, type Open } from './fresh/Fresh';
+import { catOfObject, catOfWalls } from './fresh/shelf-data';
 
 export type Tool =
   | { kind: 'select' }
@@ -53,7 +54,7 @@ export interface Ctx {
   openPanel: (p: PanelId | null, tab?: string) => void;
   toast: (kind: GameMessage['kind'], title: string, body?: string) => void;
   /** jump straight to placing something, or to the wall list */
-  build: (what: { object?: string; walls?: string }) => void;
+  build: (what: { object?: string; walls?: string; cat?: string }) => void;
   undo: () => void;
   /** pick a person up */
   carry: (id: number) => void;
@@ -93,6 +94,11 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   const compact = useCompact(), coarse = useCoarse(), byTouch = compact || coarse;
   const byTouchRef = useRef(byTouch); byTouchRef.current = byTouch;
   const [more, setMore] = useState(false);
+  const fresh = settings.ui !== 'classic', freshRef = useRef(fresh); freshRef.current = fresh;
+  const [open, setOpen] = useState<Open | null>(null); // the new menus: the one sheet that's showing
+  const wasFresh = useRef(fresh);
+  // swapping menus leaves you looking at the same setting in the other set
+  useEffect(() => { if (wasFresh.current === fresh) return; wasFresh.current = fresh; setDrawer(null); setMore(false); setPanel(fresh ? null : { id: 'settings' }); setOpen(fresh ? { id: 'gym', tab: 'settings' } : null); }, [fresh]);
   const [armed, setArmed] = useState(false); // there's something valid to confirm
   const lastSpot = useRef<{ x: number; y: number } | null>(null);
   const tapRef = useRef<{ x: number; y: number; id: number; live: boolean } | null>(null);
@@ -109,7 +115,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
     simRef.current = sim;
     const view = new GameView();
     viewRef.current = view;
-    (window as any).__sim = sim; (window as any).__view = view;
+    (window as any).__sim = sim; (window as any).__view = view; (window as any).__pick = (s: Selection) => { setOpen(null); select(s); };
     sim.listeners.push({
       message: (m) => {
         if (m.kind === 'info' && /offer/i.test(m.title)) { /* quieter */ }
@@ -163,7 +169,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
         for (const q of sim.pops) q.t += dt; if (sim.pops.length && sim.pops[0].t > 1.9) sim.pops = sim.pops.filter((q) => q.t <= 1.9);
         const s = sim.shot; if (s && s.n !== shotN) { if (shotN < 0) shotN = s.n; else if ((shotT += dt) > 1.1) { shotN = s.n; shotT = 0; try { addPhoto({ src: view.photo(s), title: s.title, gym: sim.st.gymName, day: sim.st.day }); audio.play('shutter'); } catch (e) { console.warn('photo', e); } } }
         audioT += dt;
-        if (audioT > 0.5) { audioT = 0; audio.paused = sim.paused; audio.setOccupancy(sim.occupancyNow); const w = WEATHER[town(sim.st).weather[0]]; audio.setRain(w.id === 'snow' ? 0 : w.wet);
+        if (audioT > 0.5) { audioT = 0; audio.paused = sim.paused; audio.setOccupancy(sim.occupancyNow);
           const gig = sim.events.find((q) => q.act && q.playing), act = gig && ACT_BY_ID[gig.act!]; audio.setLive(act && !sim.paused && sim.speed <= 3 ? { tune: act.tune, tempo: act.tempo, title: gig.song! } : null); }
       });
       setReady(true);
@@ -439,6 +445,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
       const rect = canvasRef.current!.getBoundingClientRect();
       if (view.toys.poke(sim, e.clientX - rect.left, e.clientY - rect.top, (x, y, z) => view.screenPos(x, y, z), e.pointerType === 'touch')) return;
       const p = view.pick(e.clientX - rect.left, e.clientY - rect.top);
+      if (freshRef.current && (p || compact)) setOpen(null); // what you tapped takes the sheet's place
       select(p);
       if (p) audio.play('click');
       return;
@@ -449,8 +456,8 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
       const mine = myBlueprints(), b = r && captureBlueprint(sim, r.x0, r.z0, r.x1, r.z1, `My room ${mine.length + 1}`);
       if (!b) { toast('warn', 'Nothing to save there', 'Drag a box that fully covers at least one wall or item.'); return; }
       saveBlueprints([b, ...mine]); audio.play('good');
-      toast('good', `Saved “${b.name}”`, 'Find it under My blueprints. Click anywhere to place a copy.');
-      setDrawer('build'); setDrawerCat('My blueprints'); setTool({ kind: 'blueprint', bp: b, rot: 0, auto: true });
+      toast('good', `Saved “${b.name}”`, freshRef.current ? 'It’s in Build, under Building. Place a copy wherever you like.' : 'Find it under My blueprints. Click anywhere to place a copy.');
+      if (freshRef.current) setOpen({ id: 'build', tab: 'frame' }); else { setDrawer('build'); setDrawerCat('My blueprints'); } setTool({ kind: 'blueprint', bp: b, rot: 0, auto: true });
       return;
     }
     if (t.kind === 'zone' && dragRef.current && e.button === 0) {
@@ -464,7 +471,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   const carry = useCallback((id: number) => {
     const sim = simRef.current, view = viewRef.current, a = sim?.byId.get(id); if (!sim || !view || !a) return;
     const no = canLift(sim, a); if (no) { toast('info', no); audio.play('bad'); return; }
-    select(null); setPanel(null); setDrawer(null); view.cam.follow = null; lift(sim, a); setTool({ kind: 'carry', id });
+    select(null); setPanel(null); setDrawer(null); setOpen(null); view.cam.follow = null; lift(sim, a); setTool({ kind: 'carry', id });
   }, []);
   /** shout for whoever is closest to the middle of the view */
   const cheerNearest = () => {
@@ -522,7 +529,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
       const t = toolRef.current;
       if (e.key === ' ') { e.preventDefault(); sim.paused = !sim.paused; setTick((x) => x + 1); }
       else if (['1', '2', '3', '4'].includes(e.key)) { sim.paused = false; sim.speed = [1, 3, 8, 20][+e.key - 1]; setTick((x) => x + 1); }
-      else if (e.key === 'Escape') { if (t.kind !== 'select') setTool({ kind: 'select' }); else if (panel) setPanel(null); else select(null); }
+      else if (e.key === 'Escape') { if (t.kind !== 'select') setTool({ kind: 'select' }); else if (open) setOpen(null); else if (panel) setPanel(null); else select(null); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoLast(); }
       else if (e.key.toLowerCase() === 'r' && (t.kind === 'object' || t.kind === 'wall' || t.kind === 'move' || t.kind === 'blueprint')) {
         rotateTool(e.shiftKey);
@@ -543,20 +550,21 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   const sim = simRef.current, view = viewRef.current;
   const ctx: Ctx | null = sim && view && ready ? {
     sim, view, tool, setTool, selection,
-    select: (s) => { if (compact && s) { setPanel(null); setDrawer(null); setMore(false); } select(s); }, tick, settings, setSettings, toast, undo: undoLast, carry, duplicate,
-    openPanel: (p, tab) => { setMore(false); if (compact) setDrawer(null); setPanel(p ? { id: p, tab } : null); },
-    build: ({ object, walls }) => { setMore(false); setPanel(null); select(null); if (object) { if (compact) setDrawer(null); else { setDrawerCat(OBJ_BY_ID[object].cat); setDrawer('build'); } setTool({ kind: 'object', type: object, rot: 0, auto: true }); } else { setDrawerCat(walls); setDrawer('walls'); } },
+    select: (s) => { if (s) setOpen(null); if (compact && s) { setPanel(null); setDrawer(null); setMore(false); } select(s); }, tick, settings, setSettings, toast, undo: undoLast, carry, duplicate,
+    openPanel: (p, tab) => { if (fresh) { if (toolRef.current.kind !== 'select') setTool({ kind: 'select' }); if (p) select(null); setOpen(p ? { ...openFor(p, tab), n: Math.random() } : null); return; } if (tab?.startsWith('hire') || p !== 'town' && p !== 'grow') tab = undefined; setMore(false); if (compact) setDrawer(null); setPanel(p ? { id: p, tab } : null); },
+    build: ({ object, walls, cat }) => { if (fresh) { select(null); setOpen({ id: 'build', tab: cat ?? (object ? catOfObject(object) : catOfWalls(walls ?? '')) }); setTool(object && !cat ? { kind: 'object', type: object, rot: 0, auto: true } : { kind: 'select' }); return; } setMore(false); setPanel(null); select(null); if (object) { if (compact) setDrawer(null); else { setDrawerCat(OBJ_BY_ID[object].cat); setDrawer('build'); } setTool({ kind: 'object', type: object, rot: 0, auto: true }); } else { setDrawerCat(walls); setDrawer('walls'); } },
     exit: () => { if (settings.autosave) saveGame(sim.st, 'auto'); onExit(); },
     load: onLoad,
   } : null;
 
   return (
-    <div className={`game ${compact ? 'compact' : ''} ${byTouch ? 'touch' : ''}`}>
+    <div className={`game ${fresh ? 'fresh' : 'classic'} ${compact ? 'compact' : ''} ${byTouch ? 'touch' : ''}`}>
       <canvas ref={canvasRef} className="main" onPointerMove={onMove} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { tapRef.current = null; dragRef.current = null; }} onPointerLeave={(e) => { if (e.pointerType !== 'touch') showTip(0, 0, null); }} />
       <div className="hud" style={{ pointerEvents: 'none' }}>
         <div ref={labelsRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
         {!byTouch && <div ref={tipRef} className="cursor-tip" style={{ display: 'none' }} />}
-        {ctx && compact && <>
+        {ctx && fresh && <Fresh ctx={ctx} open={open} setOpen={setOpen} compact={compact} touch={byTouch} hintRef={tipRef} ready={armed} rotate={() => rotateTool()} confirm={confirm} />}
+        {ctx && !fresh && compact && <>
           <StatusStrip ctx={ctx} />
           {tool.kind === 'select' && !drawer && !panel && !more && <ViewButtons ctx={ctx} />}
           {tool.kind === 'select' && drawer && <Sheet onClose={() => setDrawer(null)}><BuildDrawer key={drawer + (drawerCat ?? '')} ctx={ctx} mode={drawer} initialCat={drawerCat} close={() => setDrawer(null)} /></Sheet>}
@@ -570,8 +578,8 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
             if (id === 'more') setMore(true); else if (id === 'build' || id === 'walls') { setDrawerCat(undefined); setDrawer(id); } else setPanel({ id });
           }} />}
         </>}
-        {ctx && byTouch && <PlaceBar ctx={ctx} hintRef={tipRef} ready={armed} rotate={() => rotateTool()} confirm={confirm} cancel={() => { setTool({ kind: 'select' }); select(null); }} />}
-        {ctx && !compact && <>
+        {ctx && !fresh && byTouch && <PlaceBar ctx={ctx} hintRef={tipRef} ready={armed} rotate={() => rotateTool()} confirm={confirm} cancel={() => { setTool({ kind: 'select' }); select(null); }} />}
+        {ctx && !fresh && !compact && <>
           <TopBar ctx={ctx} />
           <CashBar ctx={ctx} />
           <EventHud ctx={ctx} />

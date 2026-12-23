@@ -100,7 +100,7 @@ export function MoreSheet({ ctx, open, tool, layout }: { ctx: Ctx; open: (p: Pan
 }
 
 /** A panel that slides up over the lower part of the screen. Drag the top down to close it, up to fill the screen. */
-export function Sheet({ onClose, children, title, size = 'mid' }: { onClose: () => void; children: ReactNode; title?: string; size?: 'mid' | 'auto' }) {
+export function Sheet({ onClose, children, title, size = 'mid' }: { onClose: () => void; children: ReactNode; title?: ReactNode; size?: 'mid' | 'auto' }) {
   const box = useRef<HTMLDivElement>(null), from = useRef<{ y: number; t: number; full: boolean } | null>(null);
   const [full, setFull] = useState(false);
   const move = (dy: number) => { if (box.current) { box.current.style.transition = 'none'; box.current.style.transform = `translateY(${Math.max(full ? 0 : -40, dy)}px)`; } };

@@ -50,11 +50,6 @@ export class AudioEngine {
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 120;
     const hg = ctx.createGain(); hg.gain.value = 0.08;
     hum.connect(lp).connect(hg).connect(this.amb); hum.start();
-    // rain on the roof
-    const rain = ctx.createBufferSource(); rain.buffer = this.noise; rain.loop = true; rain.playbackRate.value = 2.6;
-    const rf = ctx.createBiquadFilter(); rf.type = 'highpass'; rf.frequency.value = 900;
-    this.rainGain = ctx.createGain(); this.rainGain.gain.value = 0;
-    rain.connect(rf).connect(this.rainGain).connect(this.amb); rain.start();
     this.nextBar = ctx.currentTime + 0.3;
     this.timer = window.setInterval(() => this.schedule(), 200);
   }
@@ -67,8 +62,6 @@ export class AudioEngine {
     this.amb.gain.setTargetAtTime(v.ambience * 0.7, this.ctx.currentTime, 0.3);
   }
 
-  private rainGain: GainNode | null = null;
-  setRain(k: number) { if (this.ctx && this.rainGain) this.rainGain.gain.setTargetAtTime(this.paused ? 0 : k * 0.5, this.ctx.currentTime, 1.2); }
 
   setOccupancy(n: number) {
     this.occupancy = n;

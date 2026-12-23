@@ -69,6 +69,10 @@ export interface Staff {
   course?: string; certs?: string[];
   traits: string[];
   quitWarning?: boolean;
+  /** breaks taken yesterday: with somewhere to sit, and without; and today's so far */
+  rest?: { ok: number; no: number }; restToday?: { ok: number; no: number };
+  /** share of yesterday they worked tired, and today's seconds at work */
+  worn?: number; shiftT?: { all: number; tired: number };
 }
 
 export type MembershipKind = 'none' | 'member' | 'premium' | 'youth' | 'offpeak';
@@ -191,6 +195,8 @@ export interface Modifier { id: string; label: string; until: number; demand?: n
 export interface Objective { id: string; label: string; kind: string; target: number; param?: string; done?: boolean; star: number }
 
 export interface Settings {
+  /** which menus to show; anything but 'classic' means the new ones */
+  ui?: 'new' | 'classic';
   music: number; sfx: number; ambience: number; quality: 'low' | 'medium' | 'high'; /** the player (or a struggling phone) chose the graphics quality */ picked?: boolean;
   edgeScroll: boolean; scroll?: 'auto' | 'pan' | 'zoom'; autosave: boolean; showGrid: boolean; renderer: 'auto' | 'webgl';
 }

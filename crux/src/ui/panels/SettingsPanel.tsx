@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { GameState, Settings } from '../../sim/types';
 import { Slider, pct } from '../common';
 import { FriendsCard } from '../NameBox';
@@ -30,4 +31,19 @@ export function SettingsBody({ settings: s, setSettings, st }: { settings: Setti
       </div>
     </div>
   );
+}
+
+/** Switch between the new menus and the ones the game started with. */
+let swapped = false;
+export function UiCard({ settings: s, setSettings }: { settings: Settings; setSettings: (s: Settings) => void }) {
+  const old = s.ui === 'classic', at = useRef<HTMLDivElement>(null);
+  // after a swap, land on the same switch in the other set of menus
+  useEffect(() => { if (swapped) { swapped = false; at.current?.scrollIntoView({ block: 'center' }); } }, []);
+  const go = (ui: 'new' | 'classic') => { if ((s.ui ?? 'new') === ui) return; swapped = true; setSettings({ ...s, ui }); };
+  return <div className="card col" ref={at}>
+    <h4>Menus</h4>
+    <div className="row"><span className="muted">Which menus to use</span><span className="spacer" />
+      <div className="tabs" style={{ width: 200 }}><button className={old ? '' : 'on'} onClick={() => go('new')}>New</button><button className={old ? 'on' : ''} onClick={() => go('classic')}>Classic</button></div></div>
+    <span className="dim" style={{ fontSize: 11 }}>Your gym stays exactly as it is. You can swap back here whenever you like.</span>
+  </div>;
 }

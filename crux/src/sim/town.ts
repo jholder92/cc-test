@@ -380,8 +380,6 @@ export function bondsOf(st: GameState, s: Staff) {
   for (const o of st.staff) if (o !== s) { const v = t.bonds[bondKey(s.id, o.id)] ?? 0; if (Math.abs(v) >= 0.45) out.push({ s: o, v }); }
   return out.sort((a, b) => b.v - a.v);
 }
-/** Added to daily morale: working beside friends helps, working beside someone you can't stand doesn't. */
-export const bondMorale = (st: GameState, s: Staff) => clamp(bondsOf(st, s).filter((b) => together(s, b.s)).reduce((m, b) => m + (b.v > 0 ? 0.004 : -0.006), 0), -0.012, 0.01);
 function bondsDaily(sim: Sim) {
   const st = sim.st, t = town(st), live = new Set<string>();
   pairs(st, (a, b, k) => {

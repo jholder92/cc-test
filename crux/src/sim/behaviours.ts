@@ -1,5 +1,6 @@
 // Behaviour coroutines for customers, staff, classes and events. Each agent
 // runs a generator; `yield` hands control back for one simulation step.
+import { drive, handSkill, teachSkill, tookBreak, worked as putIn } from './team';
 import { LID_OPEN, LID_SHUT } from '../content/laptop';
 import { PUT_DOWN, buzzing, shoutPaid, stoke } from './play';
 import { panAt } from './friends';
@@ -1511,6 +1512,7 @@ function* attendClass(sim: Sim, a: Agent, p: Person, v: Visit): G {
   ai.task = `${CLASS_BY_ID[cl.type].name}`;
   yield* walkTo(sim, a, gx, gz, 60);
   const inst = () => sim.byId.get(cl.instructor);
+  const taught = () => { const t = (inst()?.ai as AgentAI | undefined)?.staff; return t ? teachSkill(t.skill) * drive(sim, t) : 0.9; };
   while (cl.phase === 'gather' || cl.phase === 'brief') {
     const i = inst();
     if (i) { faceTo(a, i.x, i.z); a.look = { x: i.x, y: i.y + 1.5, z: i.z }; }
@@ -1528,7 +1530,7 @@ function* attendClass(sim: Sim, a: Agent, p: Person, v: Visit): G {
     const pick = chooseRoute(sim, a, { ...p, belayCert: true, canLead: true, ability: Math.max(p.ability, 1) } as Person, v, w.id);
     if (pick && !sim.routeUse.has(stripOf(pick.r))) {
       yield* climbRoute(sim, a, p, v, pick.w, pick.r, { maxAttempts: 2 });
-      p.ability = clamp(p.ability + 0.05, 0, p.potential);
+      p.ability = clamp(p.ability + 0.05 * taught(), 0, p.potential);
     }
     (ai as any).instructorBelay = undefined;
     // back to the group, watch others
@@ -1545,7 +1547,7 @@ function* attendClass(sim: Sim, a: Agent, p: Person, v: Visit): G {
     (ai as any).interruptible = false;
     a.look = null;
   }
-  sat(v, 'fun', 0.06);
+  sat(v, 'fun', 0.06 * taught());
   const inst2 = inst();
   if (inst2 && (inst2.ai as AgentAI).staff?.traits.includes('friendly')) sat(v, 'staff', 0.05);
   v.budget = 0;
@@ -1641,7 +1643,7 @@ export function* staffLife(sim: Sim, a: Agent): Gen {
       case 'manager': yield* managerWork(sim, a); break;
     } } catch (e) { if (e !== PUT_DOWN) throw e; yield* act(sim, a, 'idle', 1.2, { task: 'Getting their bearings' }); }
     (ai as any).free = false;
-    const worked = sim.time - before;
+    const worked = sim.time - before; putIn(s, worked);
     s.fatigue = clamp(s.fatigue + worked * 0.0009 * (1.3 - s.speed * 0.5) * (s.traits.includes('laidback') ? 0.8 : 1), 0, 1);
     if (worked < 0.5) yield* act(sim, a, 'idle', 2);
   }
@@ -1671,11 +1673,12 @@ function* staffBreak(sim: Sim, a: Agent): G {
   const sp = sim.findSpot('staffrest', a, ['sit']);
   if (sp) {
     yield* useSpot(sim, a, sp.o, sp.i, 'sit', 25, { task: 'On a break', variant: sim.rng.chance(0.5) ? 1 : 0 });
-    s.fatigue = 0.1; s.morale = clamp(s.morale + 0.02, 0, 1);
+    s.fatigue = 0.1; tookBreak(sim, a, s, true);
   } else {
+    tookBreak(sim, a, s, false);
     const q = Array.from({ length: 12 }, () => randomFloorPoint(sim)).find((q) => q && Math.hypot(q.x - a.x, q.z - a.z) < 12 && roomAt(sim, a, q.x, q.z, 1)); if (q) yield* walkTo(sim, a, q.x, q.z, 20);
     yield* act(sim, a, 'phone', 18, { task: 'On a break (no staff room)' });
-    s.fatigue = 0.35; s.morale = clamp(s.morale - 0.03, 0, 1);
+    s.fatigue = 0.35;
   }
 }
 
@@ -1781,7 +1784,7 @@ function* setterWork(sim: Sim, a: Agent): G {
   }
   (ai as any).settingWall = w.id; w.resetPaid = undefined;
   const lanes = wallLanes(w).length;
-  const speed = (0.6 + s.speed * 0.5 + s.level * 0.06) * (sim.has('r_settools') ? 1.35 : 1) * (sim.hasService('holds') ? 1.15 : 0.9) * (s.traits.includes('hardworking') ? 1.15 : 1);
+  const speed = (0.6 + s.speed * 0.5 + s.level * 0.06) * (sim.has('r_settools') ? 1.35 : 1) * (sim.hasService('holds') ? 1.15 : 0.9) * (s.traits.includes('hardworking') ? 1.15 : 1) * drive(sim, s);
   const dur = (lanes * 34) / speed;
   w.closedUntil = sim.absMinute() + dur * 1.15 + 30;
   sim.notify('info', 'Route setting', `${s.name} is resetting ${WALL_BY_ID[w.type].name}. It's closed while routes are stripped and set.`, { x: w.x, z: w.z });
@@ -1836,7 +1839,7 @@ function* cleanerWork(sim: Sim, a: Agent): G {
   const st = sim.st;
   a.tending = undefined; let worst: PlacedObject | null = null;
   for (const o of st.objects) if (OBJ_BY_ID[o.type].spots.length && !unreachable(sim, o) && (!worst || o.dirt > worst.dirt) && !sim.agents.some((b) => b !== a && b.tending === o.id)) worst = o;
-  const eff = (0.6 + s.skill * 0.5) * (s.traits.includes('meticulous') ? 1.2 : 1);
+  const eff = handSkill(s.skill) * (s.traits.includes('meticulous') ? 1.2 : 1) * drive(sim, s);
   if (worst && worst.dirt > 0.22 && worst.dirt > st.floorDirt) {
     ai.task = `Cleaning ${OBJ_BY_ID[worst.type].name}`; a.tending = worst.id;
     const i = yield* attend(sim, a, worst);
@@ -1880,7 +1883,7 @@ function* maintenanceWork(sim: Sim, a: Agent): G {
   const ai = a.ai as AgentAI;
   const s = ai.staff!;
   const st = sim.st;
-  const eff = (0.6 + s.skill * 0.5) * (s.traits.includes('meticulous') ? 1.2 : 1);
+  const eff = handSkill(s.skill) * (s.traits.includes('meticulous') ? 1.2 : 1) * drive(sim, s);
   // decor with no use-spot (plants, murals) is fixed in place without a visit
   for (const o of st.objects) if (!OBJ_BY_ID[o.type].spots.length && (o.broken || o.condition < 0.7)) { o.broken = false; o.condition = 1; }
   const broken = st.objects.find((o) => o.broken && !unreachable(sim, o)) ?? st.objects.filter((o) => o.condition < 0.7 && !unreachable(sim, o)).sort((x, y) => x.condition - y.condition)[0];

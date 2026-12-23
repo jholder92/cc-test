@@ -132,8 +132,8 @@ export function Objectives({ ctx }: { ctx: Ctx }) {
       {open && move && <button className="btn small primary moveon-go" onClick={(e) => { e.stopPropagation(); ctx.openPanel('grow', 'building'); }}>Ready for a bigger gym</button>}
       {open && steps.length > 0 && <div className="steps">
         <div className="sh">First steps</div>
-        {steps.map((s) => <div key={s.id} className="step" title={s.tip}><span>{s.label}</span><b>£{s.pay}</b></div>)}
-        <div className="tip">{steps[0].tip}</div>
+        {steps.map((s) => <div key={s.id} className="step" title={s.old ?? s.tip}><span>{s.label}</span><b>£{s.pay}</b></div>)}
+        <div className="tip">{steps[0].old ?? steps[0].tip}</div>
       </div>}
       {open && list.map((o) => (
         <div key={o.id} className={`obj ${o.done ? 'done' : ''}`}>

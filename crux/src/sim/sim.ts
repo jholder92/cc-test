@@ -1,6 +1,7 @@
 // The simulation runtime: owns the GameState plus non-persistent agents, runs
 // behaviour coroutines, movement and the day cycle, and exposes player actions.
 import type { GameState, Person, Staff, PlacedObject, ClimbWall, GameMessage } from './types';
+import { deskSkill, drive } from './team';
 import { DAY_OPEN, DAY_CLOSE } from './types';
 import type { Agent } from './agentTypes';
 import { NavGrid, NAV_RES } from './nav';
@@ -453,7 +454,7 @@ export class Sim {
   }
   private pace(d: DeskRT) {
     const s = d.staff >= 0 ? this.ai(this.byId.get(d.staff)!).staff : undefined;
-    return s ? 0.55 + s.skill * 0.6 + (s.traits.includes('hardworking') ? 0.15 : 0) - s.fatigue * 0.3 : 0.9;
+    return s ? (deskSkill(s.skill) + (s.traits.includes('hardworking') ? 0.15 : 0) - s.fatigue * 0.3) * drive(this, s, false) : 0.9;
   }
   private serveCounter(oid: number, d: DeskRT, dt: number) {
     {

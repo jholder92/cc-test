@@ -168,6 +168,17 @@ function buildBody(ct: CarType, scene: Scene) {
   // the glasshouse is its own mesh so it keeps its material under instance paint colours
   pos = []; idx = []; col = []; uv = [];
   sideBand(glass, 1); sideBand(glass, -1);
+  // windscreen and rear window: panes laid just proud of the painted skin, leaving pillars and a roof edge in body colour
+  const skin = (t: number) => { const f = Math.min(N - 0.0001, t * N), i = Math.floor(f), k = f - i, a = roof[i], b = roof[i + 1]; return { z: a.z + (b.z - a.z) * k, pts: a.pts.map((p, j): Pt => [p[0] + (b.pts[j][0] - p[0]) * k, p[1] + (b.pts[j][1] - p[1]) * k]) }; };
+  const pane = (t0: number, t1: number, dz: number) => {
+    const ts = [t0]; for (let i = 0; i <= N; i++) if (i / N > t0 + 0.004 && i / N < t1 - 0.004) ts.push(i / N); ts.push(t1);
+    const b0 = pos.length / 3;
+    ts.forEach((t, r) => { const s = skin(t), x = s.pts[1][0] * (0.9 + 0.05 * (r / (ts.length - 1))); for (const [px, py] of [[-x, s.pts[1][1]], [-s.pts[2][0], s.pts[2][1]], [0, s.pts[3][1]], [s.pts[2][0], s.pts[2][1]], [x, s.pts[1][1]]]) { pos.push(px, py + 0.012, s.z + dz); uv.push(0, 0); } });
+    for (let i = 0; i < ts.length - 1; i++) for (let k = 0; k < 4; k++) { const a = b0 + i * 5 + k, b = a + 1, c = a + 5, d = c + 1; idx.push(a, c, b, b, c, d); }
+  };
+  pane(ct.tA + 0.028, ct.tW - 0.016, 0.012);
+  if (ct.panelVan === undefined) pane(ct.tR + 0.014, ct.tC - 0.022, -0.012);
+  else for (const sx of [-1, 1]) { const b0 = pos.length / 3, zr = -ct.L / 2 - 0.012; for (const [x, y] of [[0.07, 1.16], [0.62, 1.16], [0.58, 1.66], [0.07, 1.66]]) { pos.push(sx * x, y, zr); uv.push(0, 0); } if (sx > 0) idx.push(b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2); else idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3); }
   const gn: number[] = [];
   VertexData.ComputeNormals(pos, idx, gn);
   const gv = new VertexData();
