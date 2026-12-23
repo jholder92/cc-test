@@ -112,12 +112,14 @@ export class EventDressing {
 
     // ---------- feather flags with the event name
     const tex = this.flagTexture(e.name, e.format, sponsorOf(e.type)); own.push(tex);
-    const fm = new PBRMaterial('flag', sc); fm.albedoTexture = tex; fm.roughness = 0.85; fm.metallic = 0; fm.backFaceCulling = false; own.push(fm);
+    const fm = new PBRMaterial('flag', sc); fm.albedoTexture = tex; fm.roughness = 0.85; fm.metallic = 0; own.push(fm);
     for (const { s, flag: q } of kit) {
       if (!q) continue;
       const g = new TransformNode('flag', sc); g.parent = root; g.position.set(q.x, 0, q.z); g.rotation.y = yaw; stands.push(g);
       const N = 16, p: number[] = [], uv: number[] = [], ix: number[] = [];
       for (let i = 0; i <= N; i++) { const y = i / N, wd = 0.78 * (y < 0.8 ? 0.86 + y * 0.17 : Math.sqrt(Math.max(0, 1 - ((y - 0.8) / 0.2) ** 2))), z = 0.05 * Math.sin(y * 7); p.push(0, 0.35 + y * 2.85, z, s * wd, 0.35 + y * 2.85, z + 0.05 * Math.sin(y * 9 + 1)); uv.push(s > 0 ? 0 : 1, y, s > 0 ? wd / 0.78 : 1 - wd / 0.78, y); if (i) { const k = i * 2; ix.push(k - 2, k, k - 1, k - 1, k, k + 1); } }
+      // the name reads the right way round from behind as well
+      for (let i = 0, n = p.length / 3, t = ix.length; i < n; i++) { p.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); uv.push(1 - uv[i * 2], uv[i * 2 + 1]); if (i === n - 1) for (let k = 0; k < t; k += 3) ix.push(ix[k] + n, ix[k + 2] + n, ix[k + 1] + n); }
       const m = new Mesh('feather', sc), d = new VertexData(); d.positions = p; d.uvs = uv; d.indices = ix; const nn: number[] = []; VertexData.ComputeNormals(p, ix, nn); d.normals = nn; d.applyToMesh(m);
       m.material = fm; m.parent = g; m.isPickable = false; this.shadow.addShadowCaster(m);
       const pole = MeshBuilder.CreateCylinder('fp', { height: 3.25, diameter: 0.03 }, sc); pole.position.y = 1.62; this.paint(pole, 'steel', g);
