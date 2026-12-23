@@ -2,7 +2,6 @@
 // distant hold clacks, chalk taps) and UI / world sound effects. Everything
 // is synthesised with WebAudio, so the game ships no audio files.
 import { LiveSet } from './liveSet';
-import type { Tune } from '../content/acts';
 
 export class AudioEngine {
   ctx: AudioContext | null = null;
@@ -80,11 +79,11 @@ export class AudioEngine {
   private live: LiveSet | null = null;
   private stageBus: GainNode | null = null;
   /** A band is playing in the gym: the background music stops for them. */
-  setLive(on: { tune: Tune; tempo: number; title: string } | null) {
+  setLive(on: { act: string; song: number; title: string; quick?: boolean } | null) {
     if (!this.ctx) return;
     if (on && this.live?.title === on.title) return;
     if (this.live) { this.live.stop(); this.live = null; this.nextBar = Math.max(this.nextBar, this.ctx.currentTime + 1.5); }
-    if (on && !this.paused) { this.stageBus ??= (() => { const g = this.ctx!.createGain(); g.gain.value = 0.62; g.connect(this.music); return g; })(); this.live = new LiveSet(this.ctx, this.stageBus, this.noise, on.tune, on.tempo, on.title); }
+    if (on && !this.paused) { this.stageBus ??= (() => { const g = this.ctx!.createGain(); g.gain.value = 0.62; g.connect(this.music); return g; })(); this.live = new LiveSet(this.ctx, this.stageBus, this.noise, on.act, on.song, on.title, on.quick); }
   }
   private schedule() {
     const ctx = this.ctx!;

@@ -24,7 +24,7 @@ import { filmGuest } from './visitors';
 import { mingle, pizza, LAUGH, LISTEN, SPEAK } from './social';
 import { shop } from './shop';
 import { newVisit } from './daily';
-import { ACT_BY_ID, POP_ACTS, type Part, type PopAct } from '../content/acts';
+import { ACT_BY_ID, gigTempo, POP_ACTS, type Part, type PopAct } from '../content/acts';
 
 export interface Venue { wallId: number; x: number; z: number; nx: number; nz: number; w: number; /** set further out from the wall, with a band behind */ deep?: boolean }
 export interface StageSpot { part: Part; x: number; z: number; y: number }
@@ -355,6 +355,7 @@ function* bandLife(sim: Sim, a: Agent, e: EventRT, who: PopAct, i: number): Gen 
   while ((e.phase === 'welcome' || e.phase === 'songs') && !e.done) {
     a.yaw = front; ai.task = e.song ? `Playing “${e.song}”` : 'On stage'; a.look = null;
     if (e.playing) {
+      a.tempo = gigTempo(e);
       if (pl.part === 'sing') { setAnim(a, 'sing'); a.look = look(); }
       else if (pl.part === 'bigsuit') setAnim(a, 'bigsuit');
       else if (pl.part === 'dancer') setAnim(a, 'routine');
@@ -542,7 +543,7 @@ function* watch(sim: Sim, a: Agent, e: EventRT, i: number, over: () => boolean):
   const go = function* (): G { for (let k = 0; k < 2 && !there() && !over(); k++) yield* walkTo(sim, a, s.x, s.z, 45); };
   yield* go();
   if (!there()) { if (!over()) yield* mingle(sim, a, ai.visit!); return; }
-  const offs = sim.rng.range(0, 0.7), talker = a.id % 3, tempo = e.act ? ACT_BY_ID[e.act].tempo : undefined, keen = a.id % 9 > 0;
+  const offs = sim.rng.range(0, 0.7), talker = a.id % 3, keen = a.id % 9 > 0;
   (ai as any).interruptible = true;
   while (!over() && !ai.leaving) {
     if (ai.resumed) { ai.resumed = false; (ai as any).interruptible = false; yield* go(); if (!there()) return; (ai as any).interruptible = true; }
@@ -550,7 +551,7 @@ function* watch(sim: Sim, a: Agent, e: EventRT, i: number, over: () => boolean):
     const t = sim.time;
     const busy = e.phase === 'doors' || e.phase === 'photos' || (e.phase === 'qualifying' && !e.now);
     if (e.cheerUntil > t + offs) { setAnim(a, 'cheer', 1); a.look = starPos(sim, e); }
-    else if (e.playing) { a.tempo = tempo; if (keen) setAnim(a, 'dance'); else setAnim(a, 'spectate', a.id % 4); a.look = starPos(sim, e); }
+    else if (e.playing) { a.tempo = e.act ? gigTempo(e) : undefined; if (keen) setAnim(a, 'dance'); else setAnim(a, 'spectate', a.id % 4); a.look = starPos(sim, e); }
     else if (e.laughUntil > t + offs * 0.4) setAnim(a, 'talk', LAUGH);
     else if (busy) {
       // chat with whoever is standing next to you

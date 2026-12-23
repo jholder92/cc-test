@@ -170,7 +170,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
         const s = sim.shot; if (s && s.n !== shotN) { if (shotN < 0) shotN = s.n; else if ((shotT += dt) > 1.1) { shotN = s.n; shotT = 0; try { addPhoto({ src: view.photo(s), title: s.title, gym: sim.st.gymName, day: sim.st.day }); audio.play('shutter'); } catch (e) { console.warn('photo', e); } } }
         audioT += dt;
         if (audioT > 0.5) { audioT = 0; audio.paused = sim.paused; audio.setOccupancy(sim.occupancyNow);
-          const gig = sim.events.find((q) => q.act && q.playing), act = gig && ACT_BY_ID[gig.act!]; audio.setLive(act && !sim.paused && sim.speed <= 3 ? { tune: act.tune, tempo: act.tempo, title: gig.song! } : null); }
+          const gig = sim.events.find((q) => q.act && q.playing), act = gig && ACT_BY_ID[gig.act!]; audio.setLive(act && !sim.paused && sim.speed <= 3 ? { act: act.id, song: act.songs.indexOf(gig.song!), title: gig.song!, quick: sim.speed > 1 } : null); }
       });
       setReady(true);
       if (note) { toast('info', 'Graphics turned down a step', note); onNoted(); }

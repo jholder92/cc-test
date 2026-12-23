@@ -2,7 +2,7 @@
 // feather flags with the event's name, bunting, speakers, and a podium for the finish.
 import { BRAND_BY_ID, type Brand } from '../content/brands';
 import { EVENT_BY_ID, GUESTS } from '../content/progression';
-import { ACT_BY_ID } from '../content/acts';
+import { ACT_BY_ID, gigTempo } from '../content/acts';
 import { drawLogo } from './logos';
 import { dyed } from './models';
 import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, StandardMaterial, TransformNode, Vector3, VertexBuffer, VertexData, type Scene, type ShadowGenerator } from '@babylonjs/core';
@@ -28,7 +28,7 @@ export class EventDressing {
       if (!sim.events.includes(e)) { s.root.dispose(); s.mats.forEach((m) => m.dispose()); this.sets.delete(e); continue; }
       s.t += dt;
       s.stands.forEach((n, i) => { const k = clamp((s.t - i * 0.12) / 0.6, 0, 1); n.scaling.setAll(Math.max(0.001, easeOutBack(k))); });
-      const v = e.venue!, live = ['welcome', 'talk', 'demo', 'final', 'race', 'podium', 'songs'].includes(e.phase), gig = e.act ? (sim.time * ACT_BY_ID[e.act].tempo) / 60 : 0;
+      const v = e.venue!, live = ['welcome', 'talk', 'demo', 'final', 'race', 'podium', 'songs'].includes(e.phase), gig = e.act ? (sim.time * gigTempo(e)) / 60 : 0;
       const star = live ? starAt(e.star) : null;
       for (const b of s.beams) {
         const roam = e.playing && Math.abs(b.side) > 1; // half the lights stay on the singer, the rest sweep the crowd
