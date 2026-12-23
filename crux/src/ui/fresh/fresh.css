@@ -135,6 +135,9 @@
 
 .fresh .rule.on .sw::after { transform: translateX(18px); } .fresh .awhead h2 { color: #8a5a00; } .fresh .aw.win .who b { color: #7a4d00; }
 
+.fresh .vseg { border-radius: 13px; padding: 4px; } .fresh .vseg button { border: 0; border-radius: 10px; min-height: 38px; font-weight: 600; } .fresh .vseg button.on { box-shadow: 0 1px 4px rgba(14, 28, 44, .16); }
+.fresh .swrow { gap: 6px !important; flex-wrap: wrap; } .fresh .swrow button { width: 34px !important; height: 34px !important; border-radius: 50% !important; } .fresh.touch .swrow { justify-content: space-between; } .fresh.touch .swrow button { width: 38px !important; height: 38px !important; } .fresh.compact .inspector .btn.small { min-width: 44px; min-height: 44px; }
+
 /* ---------- toasts, questions and labels ---------- */
 .fresh .toasts { left: calc(var(--f-sheet, 0px) + 12px); right: 340px; top: 68px; bottom: auto; width: auto; max-width: 400px; margin: 0 auto; flex-direction: column; align-items: stretch; z-index: 7; } .fresh .toast, .fresh .modal { background: #fff !important; color: var(--text); border: 0; } .fresh .toast { border-radius: 16px; padding: 10px 14px; border-left: 6px solid #8195a8; box-shadow: var(--f-shadow); animation-name: f-in; } .fresh .toast.good { border-left-color: #1c9552; } .fresh .toast.bad { border-left-color: #d8433f; } .fresh .toast.warn { border-left-color: #e8a317; } .fresh .toast.milestone { border-left-color: #a14bd1; } .fresh .toast .t { color: var(--text) !important; font-weight: 650; font-size: 14.500px; } .fresh .toast .b { color: var(--text-2); font-size: 13px; } .fresh .toast .t .dim { display: none; }
 .fresh .modal { border-radius: 24px; } .fresh .modal .opt { background: #eef3f7; border-radius: 15px; min-height: 48px; } .fresh .modal-bg { z-index: 12; } .fresh .awhead { color: var(--text); } .fresh .cursor-tip { background: #1d2c3b; color: #fff; border: 0; border-radius: 10px; padding: 7px 11px; font-size: 13px; font-weight: 600; z-index: 8; }
@@ -154,11 +157,15 @@
 .fresh.compact .f-staff .rings .f-ring { width: 34px !important; height: 34px !important; } .fresh.compact .f-staff .rings { gap: 2px; }
 .fresh .tannoy { z-index: 2; } .fresh.compact .tannoy { bottom: calc(var(--dockh) + var(--safe-b) + 12px); } .fresh:not(.compact) .tannoy { bottom: 112px; }
 
+/* nothing open: news sits above the dock, clear of the line at the top */
+@media (orientation: portrait), (min-height: 481px) { .fresh.compact:not(:has(.msheet, .f-place)) .toasts { top: auto; bottom: calc(var(--dockh) + var(--safe-b) + 10px) !important; right: 62px; } }
+
 /* ---------- phone, on its side ---------- */
 @media (max-height: 480px) and (orientation: landscape) {
   .fresh.compact { --dockh: 0px; } .fresh.compact .f-foot { right: auto; top: 0; bottom: 0; width: 72px; left: var(--safe-l, 0px); } .fresh.compact .f-dock { flex-direction: column; width: 72px; height: 100%; border-radius: 0 20px 20px 0; padding: 5px; } .fresh.compact .f-dock button { width: 100%; height: auto; flex: 1 1 0; min-height: 0; font-size: 12px; } .fresh.compact .f-dock i { width: 32px; height: 32px; } .fresh.compact .f-dock i .f-g { width: 21px; height: 21px; }
   .fresh.compact .f-top.phone { left: 80px; right: 8px; } .f-top.phone .r1 { width: 330px; height: 48px; } .fresh.compact:has(.msheet) .f-top.phone { left: auto; width: 330px; max-width: calc(100% - 80px - min(400px, 54%) - 16px); } .fresh.compact:has(.msheet) .f-top.phone .r1 { width: 100%; } .fresh.compact:has(.msheet) .f-top.phone .r2 { display: none; } .fresh.compact:has(.msheet) .f-clock small { display: none; }
   .fresh.compact :is(.msheet, .msheet.auto, .msheet.full) { left: 78px; right: auto; bottom: 0; width: min(400px, 54%); height: 100%; max-height: none; border-radius: 0; } .fresh .mgrab { min-height: 48px; padding: 4px 56px 4px 12px; } .fresh .mgrab > i { display: none; } .fresh .mclose { top: 2px; }
+  .fresh.compact .inspector { display: block; overflow-y: auto; } .fresh.compact .inspector .ibody { overflow: visible; max-height: none; } .fresh.compact .inspector .ibody > * { flex: none; }
   .fresh.compact .f-foot:has(.f-place) { width: min(400px, 60%); top: auto; left: auto; right: 0; } .fresh.compact .f-place { border-radius: 22px 0 0 0; padding: 8px 10px; gap: 7px; } .fresh.compact .f-place .art { width: 44px; height: 44px; } .fresh.compact .f-cam { flex-direction: row; bottom: 8px; } .fresh.compact .toasts { left: auto; right: 8px; width: 330px; top: 60px; }
 }
 @media (min-width: 961px) and (max-width: 1240px) { .f-top.left { gap: 6px; } .f-top.left .f-chip { padding: 0 9px; } .f-dock button { width: 72px; } }

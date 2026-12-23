@@ -186,7 +186,7 @@ function WallInspector({ ctx, id }: { ctx: Ctx; id: number }) {
           {Array.from({ length: (def.tilts[1] - def.tilts[0]) / 5 + 1 }, (_, i) => def.tilts![0] + i * 5).map((n) => <button key={n} className={`btn small ${w.lockAngle === n ? 'primary' : ''}`} onClick={() => { A.setAngle(sim, id, n); audio.play('click'); }}>{n}°</button>)}
         </div>
       </div>}
-      <div className="row" style={{ gap: 4 }}>{WALL_PALETTES.map((p) => <button key={p.id} title={p.name} onClick={() => A.setWallColor(sim, id, p.color)} style={{ width: 18, height: 18, borderRadius: 5, background: p.color, border: w.color === p.color ? '2px solid var(--accent)' : '1px solid var(--line-2)', cursor: 'pointer' }} />)}</div>
+      <div className="row swrow" style={{ gap: 4 }}>{WALL_PALETTES.map((p) => <button key={p.id} title={p.name} onClick={() => A.setWallColor(sim, id, p.color)} style={{ width: 18, height: 18, borderRadius: 5, background: p.color, border: w.color === p.color ? '2px solid var(--accent)' : '1px solid var(--line-2)', cursor: 'pointer' }} />)}</div>
       <table style={{ fontSize: 12 }}>
         <thead><tr><th>Route</th><th>Grade</th><th>Feels</th><th>Sends</th><th>Rating</th><th>Age</th></tr></thead>
         <tbody>
