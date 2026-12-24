@@ -8,7 +8,14 @@ import type { Ctx } from './GameScreen';
 
 /** Point the camera at it. */
 export function watchDisaster(ctx: Ctx) {
-  const { sim, view } = ctx, q = sim.rex ?? sim.trouble; if (!q) return; view.cam.follow = null; view.cam.focus(q.x, q.z, Math.min(Math.max(view.cam.radius, 20), 34));
+  const { sim, view } = ctx, first = sim.rex ?? sim.trouble; if (!first) return;
+  view.cam.focus(first.x, first.z, Math.min(Math.max(view.cam.radius, 20), 34));
+  // stay with it, gently, until it's over or the player moves the camera
+  const p = { x: first.x, y: 0, z: first.z }; let was = performance.now();
+  view.cam.follow = (() => {
+    const q = sim.rex ?? sim.trouble; if (q !== first) return null;
+    const now = performance.now(), k = 1 - Math.exp(-Math.min(0.1, (now - was) / 1000) * 2.2); was = now; p.x += (q.x - p.x) * k; p.z += (q.z - p.z) * k; return p;
+  }) as unknown as typeof view.cam.follow;
 }
 export function CrisisCard({ ctx, hide }: { ctx: Ctx; hide?: boolean }) {
   const { sim } = ctx, c = sim.crisis, on = disasterOn(sim), at = c?.since ?? -1;
