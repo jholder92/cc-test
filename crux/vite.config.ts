@@ -15,6 +15,7 @@ export default defineConfig({
           // the Blender models, in a few files rather than one huge one
           if (/src\/models\/(food|facilities)\.json/.test(id)) return 'kit-food';
           if (/src\/models\/(faces|hair|hats)\/|src\/models\/(tops|coats|limbs)\.json/.test(id)) return 'kit-people';
+          if (id.includes('src/models/rex.json')) return; // only fetched when one turns up
           if (/src\/models\/[a-z]+\.json/.test(id)) return 'kit-gym';
         },
       },
