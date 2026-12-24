@@ -43,4 +43,4 @@ The game has two looks, and players can switch at any time in Settings: **3D** (
 
 `DEV_MODE` in `src/game/dev.ts` shows the Dev mode card (send in the T. rex, unlimited money) in My gym and in Settings. Set it to false to hide it from players.
 
-After changing the T. rex: `npx tsx scripts/rex.ts` (a visit to every gym) and `npx tsx scripts/rexodd.ts odd` / `events` / `often`. The model is `blender/rex.py`.
+After changing the T. rex: `npx tsx scripts/rex.ts` (a visit to every gym), `npx tsx scripts/rexwalk.ts <gym> <fps> <speed>` (feet and tail, frame by frame; try 30 fps and 3x too) and `npx tsx scripts/rexodd.ts odd` / `events` / `often`. The model is `blender/rex.py`.

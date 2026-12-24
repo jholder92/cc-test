@@ -117,18 +117,20 @@ const doing = (r: RexRT, a: RexAct) => { r.act = a; r.actT = 0; };
 const { TAIL, NOSE, LINKS, HIP } = PLACE;
 /** The body follows the hips round: ahead of them it's straight, behind them it trails like a rope with some spring in it. */
 function trail(sim: Sim, r: RexRT, dt: number) {
-  const b = r.body, s = Math.sin(r.yaw), c = Math.cos(r.yaw); b[HIP].x = r.x; b[HIP].z = r.z;
+  const b = r.body, s = Math.sin(r.yaw), c = Math.cos(r.yaw), was = b.map((p, i) => (i < HIP ? Math.atan2(p.x - b[i + 1].x, p.z - b[i + 1].z) : 0)), most = 4.5 * dt; b[HIP].x = r.x; b[HIP].z = r.z;
   for (let i = HIP + 1; i < b.length; i++) { const d = LINKS.slice(HIP, i).reduce((n, l) => n + l, 0); b[i].x = r.x + s * d; b[i].z = r.z + c * d; }
   let px = -s, pz = -c; for (let i = HIP - 1; i >= 0; i--) {
     const q = b[i + 1], p = b[i], L = LINKS[i]; let dx = p.x - q.x, dz = p.z - q.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     // it bends only so far at each joint, and straightens out when nothing is pulling on it
-    let a = Math.atan2(pz * dx - px * dz, px * dx + pz * dz); a = clamp(a, -0.42, 0.42) * Math.exp(-0.7 * dt); const ca = Math.cos(a), sa = Math.sin(a); dx = px * ca - pz * sa; dz = pz * ca + px * sa;
-    p.x = q.x + dx * L; p.z = q.z + dz * L; if (i < HIP - 1) { const [x, z] = sim.nav.clearOf(p.x, p.z, 0.32 - 0.03 * (HIP - i)); if ((x !== p.x || z !== p.z) && isOwned(sim.st, x, z)) { dx = x - q.x; dz = z - q.z; const m = Math.hypot(dx, dz) || 1; dx /= m; dz /= m; p.x = q.x + dx * L; p.z = q.z + dz * L; } }
+    let a = Math.atan2(px * dz - pz * dx, px * dx + pz * dz); a = clamp(a, -0.42, 0.42) * Math.exp(-0.7 * dt); const ca = Math.cos(a), sa = Math.sin(a); dx = px * ca - pz * sa; dz = pz * ca + px * sa;
+    p.x = q.x + dx * L; p.z = q.z + dz * L; if (i < HIP - 1) { const [x, z] = sim.nav.clearOf(p.x, p.z, 0.32 - 0.03 * (HIP - i)); if ((x !== p.x || z !== p.z) && isOwned(sim.st, x, z)) { const k = 1 - Math.exp(-7 * dt); /* eased off it, or it buzzes against the edge */ dx = p.x + (x - p.x) * k - q.x; dz = p.z + (z - p.z) * k - q.z; const m = Math.hypot(dx, dz) || 1; dx /= m; dz /= m; p.x = q.x + dx * L; p.z = q.z + dz * L; } }
+    // however it got pushed, it swings there: it doesn't jump
+    { const t = angleDiff(was[i], Math.atan2(dx, dz)); if (Math.abs(t) > most) { const n = was[i] + Math.sign(t) * most; dx = Math.sin(n); dz = Math.cos(n); p.x = q.x + dx * L; p.z = q.z + dz * L; } }
     px = dx; pz = dz;
   }
 }
 function stride(sim: Sim, r: RexRT, dist: number) {
-  const was = Math.floor(r.gait); r.gait += dist / (r.speed > 3 ? 1.75 : 1.15); if (Math.floor(r.gait) === was) return;
+  const was = Math.floor(r.gait); r.gait += dist / (0.75 + 0.4 * smooth(r.speed / 1.2) + 0.6 * smooth((r.speed - 2.6) / 2)); if (Math.floor(r.gait) === was) return;
   const s = (Math.floor(r.gait) % 2 ? 1 : -1) * 0.42, x = r.x + Math.cos(r.yaw) * s + Math.sin(r.yaw) * 0.4, z = r.z - Math.sin(r.yaw) * s + Math.cos(r.yaw) * 0.4; sim.sound('stomp', x, z); fx(r, 'step', x, 0, z); r.shake = Math.max(r.shake, r.speed > 3 ? 0.5 : 0.35);
 }
 /** Turn on the spot. */
@@ -236,6 +238,8 @@ const runway = (floor: Floor, e: ReturnType<typeof entrancePoints>) => [4.2, 3.6
 const exits = (sim: Sim, floor: Floor) => { const e = entrancePoints(sim.st), k = runway(floor, e); return [0.9, 0.75, 0.6, 0.5, 0.3].map((need) => floor.flood(e.door.x, e.door.z - k, need)); };
 /** The line from its tail to the door. */
 function towed(floor: Floor, out: ReturnType<Floor['flood']>[], e: ReturnType<typeof entrancePoints>, tip: { x: number; z: number }) {
+  // with its tail at the door already it goes straight out, not back into the room for a run-up
+  if (tip.z < e.door.z - 0.6 && tip.z > e.door.z - runway(floor, e) - 0.3 && Math.abs(tip.x - e.door.x) < 1.4 && floor.along(tip.x, tip.z, e.door.x, e.door.z - 1.2) > 0.2) return tip.z < e.door.z - 1.5 ? [[e.door.x, e.door.z - 1.2]] : [];
   for (const f of out) { const i = floor.at(tip.x, tip.z); let at = i >= 0 && f.dist[i] < 1e8 ? i : -1; if (at < 0) { let b = 2.2; for (let j = 0; j < f.dist.length; j++) if (f.dist[j] < 1e8) { const d = Math.hypot((j % floor.w) * 0.5 + 0.25 - tip.x, Math.floor(j / floor.w) * 0.5 + 0.25 - tip.z); if (d < b) { b = d; at = j; } } } if (at < 0) continue; const k0 = runway(floor, e), back = floor.path(f, e.door.x, e.door.z - k0, (at % floor.w) * 0.5 + 0.25, Math.floor(at / floor.w) * 0.5 + 0.25), way: number[][] = []; for (let k = back.length - 2; k >= 0; k -= 2) way.push([back[k], back[k + 1]]); way.push([e.door.x, e.door.z - 1.2]); return way; }
   return null;
 }

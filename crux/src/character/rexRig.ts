@@ -23,7 +23,7 @@ const N = BONES.length, REST = BONES.map(([, p]) => new V3(...p)), { HIP } = PLA
 const THICK = [0.4, 0.33, 0.25, 0.18, 0.12, 0.08, 0.04];
 /** A value that eases to where it's wanted without a jolt at either end. */
 class Ease { v = 0; d = 0; private on = false; to(t: number, freq: number, dt: number) { if (!this.on) { this.v = t; this.on = true; return t; } for (let left = Math.min(dt, 0.1); left > 1e-5; left -= 1 / 90) { const h = Math.min(left, 1 / 90); this.d += ((t - this.v) * freq * freq - this.d * 2 * freq) * h; this.v += this.d * h; } return this.v; } }
-interface Foot { x: number; y: number; z: number; fx: number; fz: number; up: boolean; k: number; yaw: number; u: number }
+interface Foot { x: number; y: number; z: number; fx: number; fz: number; up: boolean; k: number; yaw: number; u: number; /** how much of the stride the step has to fit into, or nothing for one out of turn */ beats: number }
 const ACT_FAST: Partial<Record<RexRT['act'], number>> = { bite: 15, snap: 17, roar: 9, sting: 14, burp: 11, gulp: 8, sniff: 4.5, fall: 9, sleep: 5 };
 const t0 = new V3(), t1 = new V3(), t2 = new V3(), q0 = new Q(), q1 = new Q(), UP = new V3(0, 1, 0);
 const rx = (a: number, out = q1) => out.setAxisAngle(1, 0, 0, a), rz = (a: number, out = q1) => out.setAxisAngle(0, 0, 1, a), ry = (a: number, out = q1) => out.setAxisAngle(0, 1, 0, a);
@@ -39,7 +39,7 @@ function hose(a: V3, da: V3, b: V3, db: V3, s: number, at: V3, dir: V3) {
 export class RexRig {
   /** where every bone is and which way it's turned, in the room */
   pos = REST.map((p) => p.clone()); rot = REST.map(() => new Q()); fat = new Float32Array(N).fill(1);
-  private e: Record<string, Ease> = {}; private feet: Foot[] = [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fz: 0, up: false, k: 0, yaw: 0, u: 0 })); private placed = false;
+  private e: Record<string, Ease> = {}; /** which way each joint of the tail is off the line of the body, eased so it never twitches */ private swing = [0, 0, 0, 0, 0, 0]; feet: Foot[] = [0, 1].map(() => ({ x: 0, y: 0, z: 0, fx: 0, fz: 0, up: false, k: 0, yaw: 0, u: 0, beats: 0 })); private placed = false;
   private was = { x: 0, z: 0, gait: 0 }; private v = new V3(); private rate = 0; private still = 0; private t = 0; private blink = 2; private lump = -9; private floorY = 0;
   private ease(k: string, to: number, f: number, dt: number) { return (this.e[k] ??= new Ease()).to(to, f, dt); }
 
@@ -103,7 +103,7 @@ export class RexRig {
 
     // ---------- the tail follows the line of the body, swinging a little against the stride
     const B = r.body, H0 = P[0]; { const j = BONE.tail1; hang(j, 0); let prev = P[j]; for (let k = 0; k < 6; k++) {
-      const i = BONE[TAIL[k]], a = B[HIP - 1 - k], b = B[HIP - 2 - k], L = PLACE.LINKS[HIP - 2 - k], yaw = Math.atan2(b.x - a.x, b.z - a.z) + (0.05 + 0.02 * k) * Math.sin(gait - k * 0.55) * on + (down ? 0 : (0.02 + 0.022 * k) * Math.sin(this.t * 1.25 - k * 0.6)), u = this.floorY;
+      const i = BONE[TAIL[k]], a = B[HIP - 1 - k], b = B[HIP - 2 - k], L = PLACE.LINKS[HIP - 2 - k], yaw = r.yaw + (this.swing[k] = angleDiff(0, this.swing[k] + angleDiff(r.yaw + this.swing[k], Math.atan2(b.x - a.x, b.z - a.z)) * (this.placed && down < 0.5 ? 1 - Math.exp(-11 * dt) : 1))) + (0.05 + 0.02 * k) * Math.sin(gait - k * 0.55) * on + (down ? 0 : (0.02 + 0.022 * k) * Math.sin(this.t * 1.25 - k * 0.6)), u = this.floorY;
       const upright = REST[i].y - 1.8 - (hipY - 1.8) * 0 + 0.03 * Math.sin(gait * 2 - k * 0.7) * on - pitch * 0.5 * (0.55 + k * 0.48) - (act === 'roar' ? 0.02 * k : 0), nextUp = (k < 5 ? REST[BONE[TAIL[k + 1]]].y : 2.03) - 1.8 + 0.03 * Math.sin(gait * 2 - (k + 1) * 0.7) * on - pitch * 0.5 * (0.55 + (k + 1) * 0.48);
       const lie = lerp(hipY + nextUp, THICK[k + 1] + (b.y - B[HIP].y) + (g(b.x, b.z) - g(B[HIP].x, B[HIP].z)), down) + u, dy = clamp(lie - prev.y, -L * 0.7, L * 0.7), f = Math.sqrt(L * L - dy * dy), nx = prev.x + Math.sin(yaw) * f, nz = prev.z + Math.cos(yaw) * f; void upright;
       const rest = k < 5 ? rel(BONE[TAIL[k + 1]], i, new V3()) : new V3(0, 0.03, -0.5); rest.normalize(); const dir = new V3(nx - prev.x, dy, nz - prev.z).normalize(), base = q0.setEuler(0, yaw + Math.PI, roll * (0.7 - k * 0.12)); R[i].copy(base); rest.applyQ(base); R[i].premul(new Q().setFromUnitVectors(rest, dir)); if (k < 5) { const n = BONE[TAIL[k + 1]]; P[n].set(nx, prev.y + dy, nz); prev = P[n]; }
@@ -115,16 +115,23 @@ export class RexRig {
       const f = this.feet[i], sd = i ? 1 : -1, u = (((r.gait + (i ? 1 : 0)) % 2) + 2) % 2, D = lerp(1.18, 0.92, run), wide = lerp(0.42, 0.34, run);
       const want = (ahead: number) => { for (const w of [wide, wide * 0.6, wide * 0.25]) { const x = r.x + c * sd * w + s * (0.16 + ahead), z = r.z - s * sd * w + c * (0.16 + ahead); if (w < wide * 0.3 || foothold(x, z)) return { x, z }; } return { x: r.x, z: r.z }; };
       if (!this.placed) { const p = want(0); f.x = f.fx = p.x; f.z = f.fz = p.z; f.y = g(p.x, p.z); f.yaw = r.yaw; f.up = false; f.u = u; }
-      const sp = Math.hypot(this.v.x, this.v.z) * (this.v.x * s + this.v.z * c < 0 ? -1 : 1), rem = Math.max(0, 2 - u), land = want(clamp(this.rate > 0.2 ? (sp * (D * half + (f.up ? rem : 0))) / this.rate : 0, -0.8, 2.6)), off = Math.hypot(want(0).x - f.x, want(0).z - f.z), turned = Math.abs(angleDiff(f.yaw, r.yaw));
+      // how far it goes for each beat, and so how far ahead a foot has to come down to end up as far behind
+      const sp = this.v.x * s + this.v.z * c, reach = clamp(sp / Math.max(0.2, this.rate), -0.6, 1.8) * D * half * smooth(Math.abs(sp) / 1.6), home = want(0), ahead = (f.x - home.x) * s + (f.z - home.z) * c, off = Math.hypot(home.x - f.x, home.z - f.z), turned = Math.abs(angleDiff(f.yaw, r.yaw));
       if (down < 0.05) {
-        if (!f.up && ((moving && u >= D) || (this.still > 0.2 && (off > 0.2 || turned > 0.35) && !this.feet[1 - i].up) || off > 1.5)) { f.up = true; f.k = 0; f.fx = f.x; f.fz = f.z; }
+        if (off > 2.4) { f.x = home.x; f.z = home.z; f.up = false; f.yaw = r.yaw; } // it has been moved, not walked
+        if (!f.up) {
+          const due = moving && u >= D && u < D + (2 - D) * 0.6, settle = this.still > 0.2 && (off > 0.2 || turned > 0.35) && !this.feet[1 - i].up, left = ahead < -1.05 || ahead > 1.05 || turned > 0.9;
+          if (due || settle || left) { f.up = true; f.k = 0; f.fx = f.x; f.fz = f.z; f.beats = due ? 2 - u : 0; }
+        }
         if (f.up) {
-          f.k = Math.max(f.k + dt / lerp(0.55, 0.34, run), moving && u >= D ? (u - D) / (2 - D) : f.k); if (moving && u < D && f.k > 0.35) f.k = 1; const k = Math.min(1, f.k), w = smooth(k), gx = f.fx + (land.x - f.fx) * w, gz = f.fz + (land.z - f.fz) * w; f.x = gx; f.z = gz; f.y = g(gx, gz) + Math.sin(k * Math.PI) ** 0.9 * lerp(0.3, 0.5, run) * (1 - r.dozy * 0.5); f.yaw += angleDiff(f.yaw, r.yaw) * Math.min(1, dt * 10); if (f.k >= 1) { f.up = false; f.y = g(f.x, f.z); }
+          // in time with the stride when it's walking; a step out of turn, or one it stops in the middle of, takes as long as it takes
+          const slow = lerp(0.5, 0.3, run), pace = Math.max(1 / slow, f.beats ? this.rate / f.beats : 0), left = Math.max(0, 1 - f.k) / pace; f.k = Math.min(1, f.k + dt * pace);
+          const land = want(clamp(sp * Math.max(0, left - dt) + reach, -0.9, 2.2)), w = smooth(f.k); f.x = f.fx + (land.x - f.fx) * w; f.z = f.fz + (land.z - f.fz) * w; f.y = g(f.x, f.z) + Math.sin(f.k * Math.PI) ** 0.9 * lerp(0.3, 0.5, run) * (1 - r.dozy * 0.5); f.yaw += angleDiff(f.yaw, r.yaw) * Math.min(1, dt * 10); if (f.k >= 1) { f.up = false; f.y = g(f.x, f.z); }
         } else f.y = damp(f.y, g(f.x, f.z), 14, dt);
       } else { const x = r.x + c * sd * 0.6 + s * 0.2, z = r.z - s * sd * 0.6 + c * 0.2, k = r.rope === 'none' && down < 1 ? smooth(down * 1.3) : 1; f.x = lerp(f.x, x, k); f.z = lerp(f.z, z, k); f.y = lerp(f.y, g(r.x, r.z) + B[HIP].y * 0, k); f.yaw = r.yaw; f.up = false; }
       f.u = u; const k = i ? 'R' : 'L', T = BONE['thigh' + k], behind = (r.x - f.x) * s + (r.z - f.z) * c, w = f.up ? Math.min(1, f.k) : 0, peel = down > 0.05 ? 0 : f.up ? lerp(0.75, -0.18, smooth(w * 1.15)) : clamp((behind - 0.28) * 1.05, 0, 0.85);
       const foot = P[T + 3].set(f.x, f.y + 0.13 + (f.up ? 0 : Math.sin(peel) * 0.12), f.z); R[T + 3].setEuler(peel, f.yaw, 0); hang(T, 0);
-      const back = lerp(peel * 0.62 + run * 0.12, -0.74, smooth(down * 1.4)), an = P[T + 2].copy(rel(T + 2, T + 3, t0).applyQ(q1.setEuler(back, f.yaw, 0))).add(foot), hp = P[T], L1 = 0.7246, L2 = 0.7925, v = V3.sub(an, hp, new V3()), d = v.len(), m = clamp(d, 0.25, (L1 + L2) * 0.998); v.scale(1 / (d || 1)); if (d > m) { an.copy(hp).addScaled(v, m); }
+      const back = lerp(peel * 0.62 + run * 0.12, -0.74, smooth(down * 1.4)), an = P[T + 2].copy(rel(T + 2, T + 3, t0).applyQ(q1.setEuler(back, f.yaw, 0))).add(foot), hp = P[T], L1 = 0.7246, L2 = 0.7925, v = V3.sub(an, hp, new V3()), d = v.len(), m = clamp(d, 0.25, (L1 + L2) * 0.998); v.scale(1 / (d || 1)); if (d > m) { an.copy(hp).addScaled(v, m); foot.addScaled(v, m - d); } // the foot comes with the leg: it never stretches
       const x = (L1 * L1 - L2 * L2 + m * m) / (2 * m), y = Math.sqrt(Math.max(0, L1 * L1 - x * x)), pole = new V3(s + c * sd * (0.12 + 0.55 * down), 0.35 * down, c - s * sd * (0.12 + 0.55 * down)), n = pole.addScaled(v, -pole.dot(v)).normalize(); P[T + 1].copy(hp).addScaled(v, x).addScaled(n, y);
       for (const j of [T, T + 1, T + 2]) { const e = V3.sub(P[j + 1], P[j], new V3()).normalize(), base = q0.setEuler(0, lerp(r.yaw, f.yaw, (j - T) * 0.5), 0), a = rel(j + 1, j, new V3()).normalize().applyQ(base); R[j].copy(base).premul(new Q().setFromUnitVectors(a, e)); }
       // ---------- those little arms
