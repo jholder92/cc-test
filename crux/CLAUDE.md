@@ -21,6 +21,7 @@ The game has two looks, and players can switch at any time in Settings: **3D** (
 | Weather, leaks, floor maps | | `weather.ts`, `leak.ts`, `heatmap.ts` | `retro/sky.ts` |
 | Chalk, dust, splashes, confetti | | `fx.ts` | `retro/bits.ts` |
 | T. rex attack | `sim/rex.ts`, `character/rexRig.ts`, `character/rexScene.ts`, `climbing/bites.ts` | `rexView.ts`, `rexMouth.ts`, `wallRenderer.ts` | `retro/rex.ts`, `retro/solid.ts`, `retro/walls.ts` |
+| Disasters (protest, runaway holds, chalknado, shoe stink, their clean-up crews) | `sim/disasters.ts`, `sim/crisis.ts` (the pay-or-wait card), `world/troubleScene.ts` | `world/troubleView.ts` | `retro/trouble.ts` |
 | Interface | same components | `ui/fresh/fresh.css`, `*.webp` | `retro/retro.css`, `px-*.png` |
 
 - New movement or a new thing to hold goes in `Mover`, never in one look's drawing.
@@ -41,6 +42,8 @@ The game has two looks, and players can switch at any time in Settings: **3D** (
 
 ## Dev mode
 
-`DEV_MODE` in `src/game/dev.ts` shows the Dev mode card (send in the T. rex, unlimited money) in My gym and in Settings. Set it to false to hide it from players.
+`DEV_MODE` in `src/game/dev.ts` shows the Dev mode card (a button for every disaster, unlimited money) in My gym and in Settings. Set it to false to hide it from players.
 
 After changing the T. rex: `npx tsx scripts/rex.ts` (a visit to every gym), `npx tsx scripts/rexwalk.ts <gym> <fps> <speed>` (feet and tail, frame by frame; try 30 fps and 3x too) and `npx tsx scripts/rexodd.ts odd` / `events` / `often`. The model is `blender/rex.py`.
+
+Every disaster is in the `DISASTERS` list in `src/sim/disasters.ts`, which also gives it its Dev mode button and its place in the schedule (never before day 12, at least 20 days apart). After changing one: `npx tsx scripts/disasters.ts <gym|all> <disaster|all> <pay|wait|other>`.

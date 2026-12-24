@@ -286,7 +286,7 @@ export class Mover {
         default: P.poseIdle(rig, ctx);
       }
       if (a.carry === 'box' && a.anim !== 'restock') P.boxArms(rig);
-      if (a.carry === 'dartgun' && a.anim !== 'aim') X.gunArms(rig, s, 1); else if (a.carry === 'sprayer' && a.anim !== 'aim') X.gunArms(rig, s, 0);
+      if (a.carry === 'dartgun' || a.carry === 'sprayer') X.gunArms(rig, s, a.carry === 'dartgun' && a.anim !== 'aim' ? 1 : 0); // also while they shuffle round to face something
       if (a.carry !== 'none' && a.anim === 'walk') grip = [a.carry === 'bag' ? 0.9 : grip[0], 0.7];
     }
 
