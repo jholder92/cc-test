@@ -44,6 +44,8 @@ export interface ClimbWall {
   /** as for furniture */ placedAt?: number;
   /** paid for its first set of routes, and for a reset still waiting in the queue */ holdsPaid?: number; resetPaid?: number;
   lastInspectDay: number;
+  /** where a T. rex has had a mouthful of it, until it is next set */
+  bites?: { u: number; s: number; seed: number }[];
 }
 
 export interface Partition { x: number; z: number; dir: 0 | 1; door?: boolean; window?: boolean }

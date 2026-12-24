@@ -49,6 +49,7 @@ import { lampsOf, glossOf, voxelise } from '../world/lightScene';
 import { ACT_BY_ID, actFiles, axeKey, playerOf } from '../content/acts';
 import { loadStars, starKit } from '../character/starParts';
 import { looksOf, looksOfPerson, outdoors } from './looks';
+import { RexView } from '../world/rexView';
 
 export type Selection = { kind: 'agent'; id: number } | { kind: 'object'; id: number } | { kind: 'wall'; id: number } | null;
 
@@ -105,6 +106,7 @@ export class GameView {
   private rectMesh: Mesh | null = null;
   private overlaySeen = '';
   private litSeen = '';
+  rex!: RexView; private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   async init(canvas: HTMLCanvasElement, sim: Sim, prefer: 'auto' | 'webgl', quality: 'low' | 'medium' | 'high') {
     const { engine, kind } = await createEngine(canvas, prefer);
@@ -125,6 +127,7 @@ export class GameView {
     this.fx = new Effects(scene);
     this.heat = new HeatMap(scene); this.falling = new Falling(scene); this.leak = new LeakView(scene, this.rig.shadow);
     this.dressing = new EventDressing(scene, this.mats, this.rig.shadow);
+    this.rex = new RexView(scene, this.mats, this.rig.shadow, this.fx);
     this.toys = new Toys(scene, this.mats, this.rig.shadow, (x, y, z) => this.fx.puff(x, y, z, 4, 0.12, 0.5));
     this.occasions = new Occasions(scene, this.mats, this.rig.shadow);
     this.walls.brandFor = (id) => wallBrands(this.sim.st).get(id) ?? null;
@@ -155,7 +158,7 @@ export class GameView {
     this.sim = sim;
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
-    this.dressing?.dispose(); this.occasions?.reset(); this.toys?.reset();
+    this.dressing?.dispose(); this.occasions?.reset(); this.toys?.reset(); this.rex?.dispose();
     this.layoutSeen = -1; this.routeSeen = -1; this.litSeen = ''; this.props.reset(); this.walls.reset(); this.building.dressing.reset();
     const st = sim.st;
     this.measure();
@@ -243,10 +246,11 @@ export class GameView {
     const night = this.rig.night;
     this.building.setNight(night);
     this.building.beams.set(this.rig.beam);
-    this.building.street.update(dt * (sim.paused ? 0 : Math.min(3, sim.speed)));
+    this.building.street.update(dt * (sim.paused ? 0 : Math.min(3, sim.speed)), sim.rex);
     // characters
     this.syncCharacters(dt * (sim.paused ? 0 : sim.speed));
     const step = dt * (sim.paused ? 0 : sim.speed);
+    this.rex.step(step, sim, this.views, (x, z) => this.building.dropAt(x, z));
     this.updateRopes(step);
     this.updateEffects(step);
     this.occasions.step(step, sim);
@@ -256,7 +260,10 @@ export class GameView {
     this.updateSelection();
     this.updateRect();
     this.onFrame?.();
+    // the floor shakes when it does
+    const jolt = sim.paused || this.calm || !sim.rex ? 0 : this.rex.shake * 0.075 * Math.max(0, 1 - Math.hypot(sim.rex.x - this.cam.target.x, sim.rex.z - this.cam.target.z) / 45), jy = jolt * Math.sin(this.time * 61), jx = jolt * 0.6 * Math.sin(this.time * 47 + 1); if (jolt) { c.target.y += jy; c.target.x += jx; }
     if (!this.dry) { this.studio.step(); this.rig.scene.render(); }
+    if (jolt) { c.target.y -= jy; c.target.x -= jx; }
     this.fps = this.engine.getFps();
   }
 
@@ -344,6 +351,7 @@ export class GameView {
       if (!a.visible) continue;
       const v = this.views.get(a.id);
       if (!v) continue;
+      if (a.anim === 'munched') continue; // in the air
       if (a.anim === 'climb' && a.climb && !GROUND_PHASES.has(a.climb.phase)) continue; // on the wall
       v.pelvisWorld(p);
       const sitting = a.anim === 'sit' || a.anim === 'eat' || a.anim === 'matsit' || a.anim === 'desk';

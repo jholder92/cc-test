@@ -740,6 +740,7 @@ export function chooseRoute(sim: Sim, a: Agent, p: Person, v: Visit, onlyWall?: 
     if (dw <= 0) continue;
     if ((disc === 'autobelay' || disc === 'toprope' || disc === 'lead') && !a.harness && !sim.hasService('harness') && p.membership === 'none') continue;
     for (const r of w.routes) {
+      if (r.broken) continue; // some of it has been eaten
       const g = perceivedGrade(r);
       const diff = disc === 'training' ? -0.8 : def.speed ? Math.max(-1.4, g - A) : g - A; // on a board you choose your own problem
       const pref = -1.2 + projecting * (sim.rng.next() * 1.8);
@@ -822,13 +823,13 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     if (!got) { release(); if (((v as any).missed = ((v as any).missed ?? 0) + 1) > 1) { sat(v, 'crowding', -0.03); crave(sim, a, v, 'space'); } return false; }
   }
   const called = () => sim.calledDown(w.id); // a band is about to play right here
-  if (!sim.wallOpen(w) || !w.routes.includes(r) || called()) { release(); return false; }
+  if (!sim.wallOpen(w) || !w.routes.includes(r) || r.broken || called()) { release(); return false; }
   sim.routeUse.set(stripOf(r), a.id);
   // an auto belay starts at arm's length from its gate, not in among the footholds
   const near = auto ? wallBase(f, laneU, new V3(), GATE_NEAR) : base;
   const ok = yield* walkTo(sim, a, near.x, near.z, 60, auto ? 0.12 : undefined);
   if (auto) faceTo(a, base.x, base.z);
-  if (!ok || !w.routes.includes(r) || !sim.wallOpen(w) || called()) { release(); sim.routeUse.delete(stripOf(r)); return false; }
+  if (!ok || !w.routes.includes(r) || r.broken || !sim.wallOpen(w) || called()) { release(); sim.routeUse.delete(stripOf(r)); return false; }
   // harness for roped routes
   if (roped) {
     if (!a.harness) {
@@ -859,7 +860,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
     while (session.t < session.dur) { if (i < cues.length && session.t >= cues[i][0] * session.dur) sim.sound(cues[i++][1], a.x, a.z); yield; }
   };
   // the wall may have been sold, moved or reset while they were getting ready
-  if (!sim.st.walls.includes(w) || !w.routes.includes(r) || called()) { release(); if (belayer) (belayer.ai as AgentAI).climbDone = true; sim.routeUse.delete(stripOf(r)); return false; }
+  if (!sim.st.walls.includes(w) || !w.routes.includes(r) || r.broken || called()) { release(); if (belayer) (belayer.ai as AgentAI).climbDone = true; sim.routeUse.delete(stripOf(r)); return false; }
   a.climb = session;
   a.x = base.x; a.z = base.z; a.y = base.y;
   setAnim(a, 'climb');
@@ -993,7 +994,7 @@ export function* climbRoute(sim: Sim, a: Agent, p: Person, v: Visit, w: ClimbWal
         a.climb = null; a.x = e.x; a.z = e.z; a.y = 0; faceTo(a, base.x, base.z);
         yield* act(sim, a, 'idle', sim.rng.range(1.5, 3.5), { look: () => wallPoint(f, laneU, f.length * 0.8) });
         const there = yield* walkTo(sim, a, base.x, base.z, 40);
-        if (!there || !w.routes.includes(r) || !sim.wallOpen(w)) { sim.routeUse.delete(stripOf(r)); return false; }
+        if (!there || !w.routes.includes(r) || r.broken || !sim.wallOpen(w)) { sim.routeUse.delete(stripOf(r)); return false; }
         a.x = base.x; a.z = base.z; a.y = base.y; a.climb = session; session.phase = 'approach'; session.t = 0; session.dur = 1; setAnim(a, 'climb');
       }
       while (session.t < session.dur) yield;

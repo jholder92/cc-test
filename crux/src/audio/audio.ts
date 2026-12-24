@@ -158,6 +158,18 @@ export class AudioEngine {
     const t = this.ctx.currentTime + Math.random() * 0.1;
     this.noiseHit(t, 2500 + Math.random() * 1500, 'bandpass', v * 0.25, 0.05, this.amb);
   }
+  /** a deep thump, sliding from one pitch to another */
+  private low(t: number, from: number, to: number, vol: number, dur: number) {
+    const o = this.ctx!.createOscillator(), g = this.ctx!.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + dur * 0.8); this.env(g, t, 0.006, vol, dur); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + dur + 0.05);
+  }
+  /** something with a throat: a rough tone sliding through four pitches, `gravel` being how fast it rattles */
+  private voice(t: number, dur: number, f: [number, number, number, number], vol: number, gravel: number, tone: number) {
+    const ctx = this.ctx!, o = ctx.createOscillator(), wob = ctx.createOscillator(), wg = ctx.createGain(), am = ctx.createGain(), ag = ctx.createGain(), q = ctx.createBiquadFilter(), g = ctx.createGain(), end = t + dur;
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f[0], t); f.slice(1).forEach((v, i) => o.frequency.exponentialRampToValueAtTime(v, t + dur * [0.22, 0.65, 1][i]));
+    wob.frequency.value = gravel; wg.gain.value = f[1] * 0.07; ag.gain.value = 0.32; am.gain.value = 0.68; wob.connect(wg).connect(o.frequency); wob.connect(ag).connect(am.gain);
+    q.type = 'lowpass'; q.Q.value = 2.4; q.frequency.setValueAtTime(tone * 0.6, t); q.frequency.linearRampToValueAtTime(tone * 1.5, t + dur * 0.3); q.frequency.linearRampToValueAtTime(tone * 0.5, end);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.09, dur * 0.2)); g.gain.setValueAtTime(vol, t + dur * 0.6); g.gain.linearRampToValueAtTime(0, end); o.connect(am).connect(q).connect(g).connect(this.sfx); o.start(t); wob.start(t); o.stop(end + 0.02); wob.stop(end + 0.02);
+  }
   play(kind: string) {
     if (!this.ctx || this.paused) return;
     const ctx = this.ctx;
@@ -191,6 +203,22 @@ export class AudioEngine {
         g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.05); g.gain.setValueAtTime(0.06, t + d * 0.7); g.gain.linearRampToValueAtTime(0, t + d);
         o.connect(f).connect(g).connect(this.sfx); o.start(t); wob.start(t); o.stop(t + d + 0.02); wob.stop(t + d + 0.02); break;
       }
+      // ---------- the T. rex, and the people who come to fetch it
+      case 'rumble': this.low(t, 46, 34, 0.3, 0.7); this.noiseHit(t, 90, 'lowpass', 0.34, 0.6, this.sfx); this.noiseHit(t + 0.05, 2600, 'bandpass', 0.02, 0.3, this.sfx); break;
+      case 'stomp': this.low(t, 74, 31, 0.42, 0.34); this.noiseHit(t, 130, 'lowpass', 0.5, 0.3, this.sfx); this.noiseHit(t + 0.03, 900, 'bandpass', 0.05, 0.12, this.sfx); break;
+      case 'roar': this.voice(t, 1.55, [92, 128, 118, 58], 0.3, 27, 620); this.voice(t + 0.02, 1.45, [139, 201, 176, 80], 0.15, 34, 980); this.noiseHit(t, 520, 'bandpass', 0.3, 1.5, this.sfx); this.low(t, 58, 36, 0.24, 1.5); break;
+      case 'groan': this.voice(t, 1.7, [84, 78, 60, 34], 0.22, 11, 380); break;
+      case 'scream': { const f = 620 + Math.random() * 460; this.voice(t, 0.5 + Math.random() * 0.4, [f, f * 1.35, f * 1.28, f * 0.9], 0.028, 7, 1900); break; }
+      case 'crunch': for (let i = 0; i < 6; i++) this.noiseHit(t + i * 0.035 + Math.random() * 0.03, 700 + Math.random() * 2300, 'bandpass', 0.3 - i * 0.03, 0.05, this.sfx); this.low(t, 130, 60, 0.22, 0.14); break;
+      case 'chomp': this.low(t, 190, 70, 0.3, 0.12); this.noiseHit(t, 420, 'lowpass', 0.4, 0.09, this.sfx); this.noiseHit(t + 0.01, 1900, 'bandpass', 0.09, 0.04, this.sfx); break;
+      case 'gulp': this.low(t, 150, 320, 0.22, 0.13); this.low(t + 0.15, 250, 82, 0.28, 0.2); break;
+      case 'burp': this.voice(t, 0.75, [96, 118, 88, 62], 0.24, 31, 420); break;
+      case 'dart': this.noiseHit(t, 1500, 'bandpass', 0.24, 0.09, this.sfx); this.noiseHit(t + 0.02, 4600, 'highpass', 0.05, 0.13, this.sfx); this.low(t, 260, 120, 0.1, 0.07); break;
+      case 'flump': this.low(t, 66, 26, 0.55, 0.6); this.noiseHit(t, 210, 'lowpass', 0.6, 0.55, this.sfx); this.noiseHit(t + 0.06, 1100, 'bandpass', 0.07, 0.4, this.sfx); break;
+      case 'heave': for (const f of [118, 149, 172]) this.voice(t + Math.random() * 0.05, 0.42, [f, f * 1.12, f, f * 0.78], 0.05, 5, 700); this.noiseHit(t + 0.1, 300, 'lowpass', 0.1, 0.4, this.sfx); break;
+      case 'scrape': this.noiseHit(t, 420, 'bandpass', 0.13, 0.55, this.sfx); break;
+      case 'winch': for (let i = 0; i < 9; i++) this.noiseHit(t + i * 0.085, 2100, 'bandpass', 0.05, 0.03, this.sfx); this.voice(t, 0.8, [104, 112, 112, 108], 0.05, 22, 520); break;
+      case 'brakes': this.voice(t, 0.7, [1480, 1420, 1390, 1310], 0.022, 14, 2400); this.noiseHit(t + 0.7, 3000, 'highpass', 0.12, 0.45, this.sfx); break;
       case 'cheer': this.noiseHit(t, 1200, 'bandpass', 0.12, 0.6, this.sfx); break;
       case 'drill': { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 180; const g = ctx.createGain(); this.env(g, t, 0.02, 0.05, 0.5); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + 0.55); break; }
       case 'good': case 'milestone': for (const [i, n] of [[0, 72], [1, 76], [2, 79], [3, 84]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = this.hz(n); const g = ctx.createGain(); this.env(g, t + i * 0.09, 0.01, 0.12, 0.5); o.connect(g).connect(this.sfx); o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.55); } break;

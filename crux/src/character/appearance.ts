@@ -225,6 +225,9 @@ export function dressUp(ap: Appearance, day: 'neon' | 'tash' | 'hats', age: numb
 /** A school group in bright tabards, so nobody gets left behind. */
 export const hiVis = (ap: Appearance): Appearance => ({ ...ap, exact: true, top: 'tee', topColor: hex(0xd9ef2e), topAccent: hex(0xf2f2ee) });
 
+/** Big Lizard Recovery: teal overalls, a cream stripe and a cap. */
+export const recovery = (ap: Appearance): Appearance => ({ ...ap, exact: true, top: 'longsleeve', topColor: hex(0x1f8f8a), topAccent: hex(0xf4e6c4), bottom: 'trousers', bottomColor: hex(0x1b5d62), streetShoe: hex(0x3a2d24), headwear: 'cap', headwearColor: hex(0xf08a3c), glasses: false });
+
 export type FriendLook = 'puffer' | 'flight';
 /** Two good friends of the gym. They keep their jackets on until it is time to climb. */
 export function friendAppearance(look: FriendLook, outdoors: boolean): Appearance {

@@ -209,13 +209,13 @@ function distant(r: Row, u0: number, w: number, d0: number, seed: number) {
   r.roof.wash = [1, 1, 1];
 }
 
-interface Mover { node: TransformNode; axis: 'x' | 'z'; line: number; dir: number; pos: number; speed: number; from: number; to: number }
+interface Mover { node: TransformNode; axis: 'x' | 'z'; line: number; dir: number; pos: number; speed: number; from: number; to: number; gone?: boolean }
 interface Screen { m: AbstractMesh; nx: number; nz: number }
 
 export class Neighbourhood {
   private root: TransformNode; private key = '';
   private screens: Screen[] = []; private meshes: AbstractMesh[] = [];
-  private foliage: Foliage; private parked: CarPark; private traffic: Mover[] = [];
+  private foliage: Foliage; private parked: CarPark; private traffic: Mover[] = []; private front = 1e9;
   private lit: StandardMaterial; private bulbs: StandardMaterial; private pools: ShaderMaterial; private signMat: StandardMaterial; private hullMat: StandardMaterial;
   private bus: Mesh | null = null; private night = -1;
   constructor(private scene: Scene, private mats: MatLib, private shadow?: ShadowGenerator) {
@@ -438,7 +438,7 @@ export class Neighbourhood {
     const bus = this.bus = doubleDecker(s, this.mats); bus.position.set(X1 + 1.45, 0, Math.max(Z0 + 8, Math.min(Z1 - 9, S.z0 + 6))); bus.parent = this.root; this.meshes.push(bus); this.shadow?.addShadowCaster(bus);
     const sh = [X1 - 1.5, bus.position.z - 1] as const; for (const z of [-1.5, 1.5]) for (const x of [-0.5, 0.6]) iron.rail([sh[0] + x, K, sh[1] + z], [sh[0] + x, 2.5, sh[1] + z], 0.07, 0.07, '#33383e'); iron.rail([sh[0] + 0.05, 2.54, sh[1] - 1.7], [sh[0] + 0.05, 2.54, sh[1] + 1.7], 1.5, 0.09, '#c3261d'); iron.rail([sh[0] - 0.3, K + 0.5, sh[1] - 1.2], [sh[0] - 0.3, K + 0.5, sh[1] + 1.2], 0.3, 0.06, '#c3261d');
     const drive = (axis: 'x' | 'z', line: number, dir: number, seed: number, from: number, to: number) => { const l = this.parked.add(0, 0, axis === 'x' ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : dir > 0 ? 0 : Math.PI, seed); void l; this.traffic.push({ node: this.parked.last!, axis, line, dir, pos: from + (to - from) * hash2(seed, 2), speed: 6.5 + 2.5 * hash2(Math.round(line * 3), 3), from, to }); };
-    drive('x', midZ[1] - 1.7, -1, 311, RX0 - 100, RX1 + 100); drive('x', midZ[1] + 1.7, 1, 402, RX0 - 100, RX1 + 100); drive('x', midZ[0] + 1.6, -1, 518, RX0 - 100, RX1 + 100); drive('z', midX[0] - 1.6, 1, 640, RZ0 - 100, RZ1 + 100); if (full) drive('x', midZ[1] - 1.7, -1, 733, RX0 - 100, RX1 + 100);
+    this.front = midZ[1]; drive('x', midZ[1] - 1.7, -1, 311, RX0 - 100, RX1 + 100); drive('x', midZ[1] + 1.7, 1, 402, RX0 - 100, RX1 + 100); drive('x', midZ[0] + 1.6, -1, 518, RX0 - 100, RX1 + 100); drive('z', midX[0] - 1.6, 1, 640, RZ0 - 100, RZ1 + 100); if (full) drive('x', midZ[1] - 1.7, -1, 733, RX0 - 100, RX1 + 100);
     // ---------- the ground, in as few draws as possible
     this.add(asphalt.build('tarmac', s, this.root, this.mats.get('asphalt')), null); this.add(flags.build('pavements', s, this.root, this.mats.get('flags')), null); this.add(kerb.build('kerbs', s, this.root, this.mats.get('kerb')), null); this.add(lawn.build('lawns', s, this.root, this.mats.get('lawn')), null);
     this.add(paint.build('road paint', s, this.root, this.mats.get('roadPaint')), null); this.add(brick.build('garden walls', s, this.root, this.mats.get('townBrick')), null, true); this.add(stone.build('garden caps', s, this.root, this.mats.get('stone')), null); this.add(iron.build('street iron', s, this.root, this.mats), 'enamel', true);
@@ -459,8 +459,10 @@ export class Neighbourhood {
   }
 
   /** Move the traffic along. */
-  update(dt: number) {
+  update(dt: number, shut: { x: number; z: number; lorry: { x: number; z: number } | null } | null = null) {
     for (const c of this.traffic) {
+      // with a T. rex about the front road empties, and nothing comes down it until it has gone
+      if (c.axis === 'x') { const front = shut && Math.abs(c.line - this.front) < 5; if (front && (c.gone || c.pos + c.dir * 12 > Math.max(c.from, c.to) || c.pos + c.dir * 12 < Math.min(c.from, c.to) || [shut, shut.lorry].some((o) => o && Math.abs(o.z - c.line) < 3 && (o.x - c.pos) * c.dir > -8 && (o.x - c.pos) * c.dir < 14))) { if (!c.gone) { c.gone = true; c.pos = c.dir > 0 ? c.from : c.to; c.node.setEnabled(false); } continue; } if (c.gone) { c.gone = false; c.node.setEnabled(true); } if (front) c.pos += c.dir * c.speed * dt * 0.8; }
       // the side road gives way to anything about to cross in front of it
       if (c.axis === 'z' && this.traffic.some((o) => { if (o.axis !== 'x') return false; const gap = (o.line - c.pos) * c.dir, away = (c.line - o.pos) * o.dir; return gap > 3.5 && gap < 6.5 && away > -5 && away < 16; })) continue;
       c.pos += c.dir * c.speed * dt; if (c.pos > c.to) c.pos = c.from; if (c.pos < c.from) c.pos = c.to;

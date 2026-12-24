@@ -108,7 +108,7 @@ export function setLine(st: GameState, w: ClimbWall, laneIdx: number, slot: numb
 
 export function setWall(st: GameState, w: ClimbWall, setter: Staff | null, rng: RNG, day = st.day) {
   const lanes = wallLanes(w), of = linesPer(WALL_BY_ID[w.type]);
-  w.routes = [];
+  w.routes = []; w.bites = undefined;
   for (let i = 0; i < lanes.length; i++) for (let k = 0; k < of; k++) setLine(st, w, i, k, setter, rng, { day });
 }
 

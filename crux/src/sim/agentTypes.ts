@@ -8,6 +8,7 @@ export type AnimKind =
   | 'mime' | 'mirror' | 'pizza' | 'selfie' | 'present' | 'wave' | 'podium' | 'highfive' | 'restock' | 'sign' | 'take' | 'wait_order'
   | 'chant' | 'film' | 'boom' | 'wash' | 'fill' | 'arcade' | 'foosball'
   | 'sing' | 'guitar' | 'drums' | 'routine' | 'dance' | 'bigsuit' | 'bow'
+  | 'flee' | 'cower' | 'munched' | 'aim' | 'haul'
   | 'dangle' | 'slack' | 'slide' | 'ladder' | 'tread' | 'ring' | 'plunge';
 
 export type ClimbPhase = 'approach' | 'mount' | 'move' | 'pause' | 'rest' | 'fall' | 'top' | 'down' | 'jump' | 'lower' | 'hang' | 'clip' | 'land'
@@ -75,7 +76,7 @@ export interface Agent {
   seatH: number;
   look: { x: number; y: number; z: number } | null;
   climb: ClimbSession | null;
-  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard' | 'pizza' | 'box' | 'shoes' | 'harness' | 'chalk' | 'trophy' | 'mic' | 'brush' | 'placard' | 'camera' | 'boom' | 'guitar' | 'sticks';
+  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard' | 'pizza' | 'box' | 'shoes' | 'harness' | 'chalk' | 'trophy' | 'mic' | 'brush' | 'placard' | 'camera' | 'boom' | 'guitar' | 'sticks' | 'dartgun';
   shoes: 'street' | 'climb';
   harness: boolean;
   chalk: boolean;
@@ -99,6 +100,10 @@ export interface Agent {
   selected?: boolean;
   /** picked up by the player: where they are being held, and where they came from */
   held?: { x: number; z: number; ox: number; oz: number };
+  /** moved along by somebody else (rex.ts), often outside where people normally walk */
+  led?: boolean;
+  /** dressed for a particular job */
+  outfit?: 'recovery';
   /** simulation-private behaviour state */
   ai: any;
 }

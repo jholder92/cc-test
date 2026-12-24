@@ -11,6 +11,7 @@ import { activeMembers, checkGoals, raiseDilemma } from './progress';
 import { playTick, snap, stoke } from './play';
 import { friendAgent, friendName } from './friends';
 import { giveClips, needScore, town } from './town';
+import { planRex, rexTick } from './rex';
 import { objectsProviding } from './layout';
 
 // ---------------------------------------------------------------- first steps
@@ -113,7 +114,7 @@ function record(sim: Sim) {
 // ---------------------------------------------------------------- decisions
 /** Which decision turns up today, and when. The first few days on level one are planned. */
 export function planDay(sim: Sim) {
-  const st = sim.st; st.flags.dlMin = 0; st.flags.dlId = 0; sim.nextNews = 0;
+  planRex(sim); const st = sim.st; st.flags.dlMin = 0; st.flags.dlId = 0; sim.nextNews = 0;
   const from = Math.max(st.minute, DAY_OPEN);
   if (st.scenarioId === 'arch' && st.day === 0) st.flags.dlMin = Math.round(DAY_OPEN + sim.rng.range(120, 250));
   else if (st.day === 1) st.flags.dlMin = Math.round(sim.rng.range(11 * 60, 18 * 60));
@@ -142,6 +143,7 @@ function visitors(sim: Sim) {
 
 export function paceTick(sim: Sim) {
   const m = Math.floor(sim.st.minute);
+  rexTick(sim); if (sim.rex?.alarm) return;
   stepTick(sim); playTick(sim); decisionTick(sim); newsTick(sim); visitors(sim); record(sim);
   if (m % 10 === 0) checkGoals(sim);
   if (m % 5 === 0) lookAround(sim);

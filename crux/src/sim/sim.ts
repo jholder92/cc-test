@@ -13,6 +13,7 @@ import { customerLife, staffLife } from './behaviours';
 import { Footfall } from './footfall';
 import { keepBack } from './pace';
 import { makePerson } from './create';
+import { shoo, stepRex, type RexRT } from './rex';
 import { PUT_DOWN, type Gold, type Pigeon, type Pop } from './play';
 import { newVisit, startDay, endDay, minuteTick, type Arrival } from './daily';
 import { keepStageClear, stepEvent } from './events';
@@ -30,6 +31,8 @@ export interface AgentAI {
   tagline?: number;
   gen: Gen | null;
   interrupt: Gen | null;
+  /** running from a T. rex: everything else waits until it's over */
+  fright?: Gen | null;
   resumed: boolean;
   role: 'customer' | 'staff';
   person?: Person;
@@ -137,6 +140,8 @@ export class Sim {
   nextTannoy = 0; closing = -1;
   /** pacing (see pace.ts): when something was last said, and when each sort of moment may come round again */
   lastNews = -999; nextNews = 0; momentAt = new Map<string, number>(); dayTop = -1; night = false;
+  /** a T. rex, while there is one (see rex.ts) */
+  rex: RexRT | null = null;
   /** somewhere to throw confetti; n goes up each time */
   party: { x: number; z: number; n: number } | null = null;
   private hash = new Map<number, number[]>();
@@ -328,7 +333,7 @@ export class Sim {
     return this.events.some((e) => e.venue?.wallId === wallId && (['final', 'race', 'demo', 'podium'].includes(e.phase) || (e.phase === 'qualifying' && visitor !== e.type) || (e.phase === 'welcome' || e.phase === 'talk')));
   }
   /** The band is about to walk on: time for anybody still up there to come down. */
-  calledDown(wallId: number) { return this.events.some((e) => e.lastCall && e.nearStage?.includes(wallId) && e.phase !== 'open' && !e.done); }
+  calledDown(wallId: number) { return !!this.rex?.alarm || this.events.some((e) => e.lastCall && e.nearStage?.includes(wallId) && e.phase !== 'open' && !e.done); }
   absMinute() { return this.st.day * 1440 + this.st.minute; }
 
   // ---------------------------------------------------------------- main loop
@@ -347,7 +352,7 @@ export class Sim {
     this.time += dt;
     const st = this.st;
     const prevMin = Math.floor(st.minute);
-    st.minute += dt * MIN_PER_SEC;
+    if (!this.rex || st.minute < DAY_CLOSE + 40) st.minute += dt * MIN_PER_SEC; // the day waits for it to go home
     if (Math.floor(st.minute) !== prevMin) minuteTick(this);
     // arrivals
     while (this.arrivals.length && this.arrivals[0].minute <= st.minute) {
@@ -361,6 +366,7 @@ export class Sim {
       const ai = a.ai as AgentAI;
       a.animT += dt;
       if (a.held) continue;
+      if (ai.fright) { let over = true; try { over = !!ai.fright.next().done; } catch (e) { console.error('running away', e); } if (over) ai.fright = null; if (a.bubble) { a.bubbleT -= dt; if (a.bubbleT <= 0) a.bubble = null; } continue; }
       if (a.climb) a.climb.t += dt;
       if (a.bubble) { a.bubbleT -= dt; if (a.bubbleT <= 0) a.bubble = null; }
       if (a.want) { a.wantT = (a.wantT ?? 0) - dt; if (a.wantT <= 0 || a.climb) a.want = undefined; }
@@ -379,10 +385,11 @@ export class Sim {
         }
       }
     }
-    for (const e of [...this.events]) stepEvent(this, e, dt);
+    if (this.rex) stepRex(this, dt);
+    if (!this.rex?.alarm) for (const e of [...this.events]) stepEvent(this, e, dt);
     stepBoards(this, dt);
     this.move(dt);
-    this.serveDesks(dt);
+    if (!this.rex?.alarm) this.serveDesks(dt);
     this.occupancyNow = this.agents.filter((a) => a.kind === 'customer').length;
     if (this.occupancyNow > st.today.peakOccupancy) st.today.peakOccupancy = this.occupancyNow;
     // density for path costs (every ~0.5 s)
@@ -393,7 +400,7 @@ export class Sim {
     if (st.minute >= DAY_CLOSE + 25 || (st.minute >= DAY_CLOSE + 2 && !this.agents.some((a) => a.kind !== 'staff'))) {
       for (const a of this.agents) this.ai(a).leaving = true;
     }
-    if (!this.dayEnded && st.minute >= DAY_CLOSE + 8 && (this.agents.length === 0 || st.minute >= DAY_CLOSE + 70)) {
+    if (!this.dayEnded && !this.rex && st.minute >= DAY_CLOSE + 8 && (this.agents.length === 0 || st.minute >= DAY_CLOSE + 70)) {
       for (const a of [...this.agents]) this.removeAgent(a);
       this.dayEnded = true;
       this.night = true; endDay(this); this.night = false;
@@ -482,6 +489,7 @@ export class Sim {
       const cx = Math.floor(a.x / 0.5), cz = Math.floor(a.z / 0.5);
       if (cx >= 0 && cz >= 0 && cx < n.w && cz < n.h) n.density[cz * n.w + cx] += 1;
     }
+    if (this.rex) for (const p of this.rex.body) for (let z = -2; z <= 2; z++) for (let x = -2; x <= 2; x++) { const X = Math.floor(p.x / 0.5) + x, Z = Math.floor(p.z / 0.5) + z; if (X >= 0 && Z >= 0 && X < n.w && Z < n.h) n.density[Z * n.w + X] = Math.max(n.density[Z * n.w + X], 14); } // round it, not through it
   }
 
   // ---------------------------------------------------------------- movement
@@ -494,7 +502,8 @@ export class Sim {
     }
     for (const a of this.agents) {
       const ai = a.ai as AgentAI;
-      if (a.held) continue;
+      if (a.held || a.led) continue;
+      if (this.rex) shoo(this, a);
       if (ai.stepping) {
         const s = ai.stepping;
         s.t += dt;

@@ -150,7 +150,7 @@ export class CharacterView extends Mover {
   protected show(dt: number, a: Agent, time: number, grip: [number, number], onWall: boolean) {
     const rig = this.rig, pel = rig.pelvisPos, lod = this.lod;
     this.contact.position.set(pel.x, this.at.y > 0.02 ? 0.004 : 0.015, pel.z);
-    this.contact.setEnabled(pel.y < rig.restPelvis.y + 0.19);
+    this.contact.setEnabled(pel.y < rig.restPelvis.y + 0.19 && a.anim !== 'munched');
     this.face(dt, a, time, grip);
     this.writeBones(lod === 0 ? 0 : lod === 1 ? 2 : 6, onWall);
   }
@@ -184,6 +184,8 @@ export class CharacterView extends Mover {
     bones[X.laugh].setScale(open ? ts.set(speaking ? 0.62 + o * 0.12 : 0.72 + o * 0.28, 0.16 + 0.84 * o, 1) : ts.setAll(0.001));
     bones[X.brows].setPosition(tp.set(this.brow().x, this.brow().y + (speaking ? noise1(time * 1.3, this.seed + 9) * 0.004 : laugh ? 0.004 : 0), this.brow().z));
   }
+  /** Top half out of sight down something's throat: it's folded up small, with whatever they were wearing. */
+  swallowed(on: boolean) { this.skeleton.bones[B.spine].setScale(on ? ts.set(0.5, 0.3, 0.5) : ts.setAll(1)); for (const p of this.gear.values()) p.node.setEnabled(!on); }
   /** Hold a face for a portrait: 1 delighted, 0.5 pleasant enough, 0 fed up. */
   express(mood: number) {
     const b = this.skeleton.bones, br = this.brow(), S = ts;

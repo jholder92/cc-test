@@ -167,9 +167,11 @@ function WallInspector({ ctx, id }: { ctx: Ctx; id: number }) {
   const resetting = w.closedUntil && w.closedUntil > sim.absMinute();
   const avgFresh = w.routes.length ? w.routes.reduce((s, r) => s + routeFreshness(r, sim.st.day), 0) / w.routes.length : 0;
   const res = (r: A.Result) => { if (!r.ok) ctx.toast('bad', r.reason ?? 'Not possible'); else audio.play('click'); };
+  const chewed = w.routes.filter((r) => r.broken?.length).length;
   return <>
     <div className="ihead"><div className="col" style={{ gap: 2 }}><h3>{def.name}</h3><span className="muted">{def.group} · {w.width} m wide · {w.routes.length} routes</span></div></div>
     <div className="ibody">
+      {chewed > 0 && <span className="tag warn" style={{ whiteSpace: 'normal' }}>A T. rex has had some of the holds. {chewed === 1 ? 'One route' : `${chewed} routes`} can’t be climbed until this wall is reset{sim.st.staff.some((s) => s.role === 'setter') ? '' : ', and you’ll need a route setter for that'}.</span>}
       <StatLine label="Condition" v={w.condition} />
       <StatLine label="Safety" v={w.safety} />
       <StatLine label="Freshness" v={avgFresh} />
@@ -197,7 +199,7 @@ function WallInspector({ ctx, id }: { ctx: Ctx; id: number }) {
             const off = Math.round(feels - r.grade);
             return (
               <tr key={r.id} title={`${r.styles.join(', ')} · set by ${r.setterName}`}>
-                <td><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 3, background: HOLD_COLORS[r.color]?.hex, marginRight: 6 }} />{r.name}</td>
+                <td><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 3, background: HOLD_COLORS[r.color]?.hex, marginRight: 6 }} />{r.name}{r.broken?.length ? <span className="dim"> (bitten)</span> : null}</td>
                 <td><span className="tag" style={{ background: gradeColor(r.grade) + '33', color: '#eee' }}>{gradeLabel(r.grade, r.discipline)}</span></td>
                 <td className={off ? 'warn' : 'dim'}>{off ? (off > 0 ? 'harder' : 'softer') : 'on grade'}</td>
                 <td>{r.stats.sends}/{r.stats.attempts}</td>

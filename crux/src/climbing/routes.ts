@@ -64,6 +64,8 @@ export interface Route {
   discipline: Discipline;
   /** training boards: goes up each time somebody picks a new problem */
   rev?: number;
+  /** holds bitten off by a T. rex (their numbers): nobody can climb it until the wall is set again */
+  broken?: number[];
 }
 
 /** Where somebody stands to start it, measured along the wall. */

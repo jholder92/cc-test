@@ -134,7 +134,7 @@ def finish(ob, tris, smooth=0):
     return ob
 
 MODELS = {}
-def export(name, ob, color=None, ao=None, dark=0.55, sharp=None, grain=None):
+def export(name, ob, color=None, ao=None, dark=0.55, sharp=None, grain=None, skin=None):
     """store positions, normals and colours as bytes. `color` is sRGB; the game multiplies in its own tint."""
     me = ob.data
     if sharp is not None: me.set_sharp_from_angle(angle=sharp)
@@ -145,7 +145,7 @@ def export(name, ob, color=None, ao=None, dark=0.55, sharp=None, grain=None):
     key = np.concatenate([vi[tri][:, None], np.round(cn[tri] * 60).astype(int)], 1); uq, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); L = tri[first]; inv = inv.reshape(-1)
     pos = co[vi[L]]; lo, hi = pos.min(0), pos.max(0); q = np.round((pos - lo) / np.maximum(hi - lo, 1e-9) * 65535).astype('<u2'); nn = np.clip(np.round(cn[L] * 127), -127, 127).astype('i1')
     col = np.concatenate([np.round(c[vi[L]] * 255), np.round(a[vi[L]] * 255)[:, None]], 1).astype('u1'); ix = inv.reshape(-1, 3).reshape(-1).astype('<u2' if len(L) < 65536 else '<u4'); b = lambda x: base64.b64encode(x.tobytes()).decode()
-    MODELS[name] = dict(n=int(len(L)), lo=[round(float(x), 5) for x in lo], hi=[round(float(x), 5) for x in hi], p=b(q), m=b(nn), c=b(col), i=b(ix)); MODELS[name].update({} if grain is None else dict(g=b(np.asarray(grain)[vi[L]].astype('u1')))); print(f'{name}: {len(L)} points, {len(ix) // 3} triangles'); return ob
+    MODELS[name] = dict(n=int(len(L)), lo=[round(float(x), 5) for x in lo], hi=[round(float(x), 5) for x in hi], p=b(q), m=b(nn), c=b(col), i=b(ix)); MODELS[name].update({} if grain is None else dict(g=b(np.asarray(grain)[vi[L]].astype('u1')))); MODELS[name].update({} if skin is None else dict(b=b(skin[0][vi[L]].astype('u1')), w=b(skin[1][vi[L]].astype('u1')))); print(f'{name}: {len(L)} points, {len(ix) // 3} triangles'); return ob
 def save(file, part=False):
     """write a set of models; building just one part of it keeps the others"""
     os.makedirs(OUT, exist_ok=True); f = os.path.join(OUT, file + '.json'); part and os.path.exists(f) and MODELS.update({**json.load(open(f)), **MODELS}); json.dump(MODELS, open(f, 'w'), separators=(',', ':')); print(file, round(os.path.getsize(f) / 1024), 'KB'); MODELS.clear()

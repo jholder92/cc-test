@@ -3,7 +3,7 @@
 import type { Agent } from '../sim/agentTypes';
 import type { Sim } from '../sim/sim';
 import type { Person } from '../sim/types';
-import { dressUp, friendAppearance, generateAppearance, hiVis, swimwear } from '../character/appearance';
+import { dressUp, friendAppearance, generateAppearance, hiVis, recovery, swimwear } from '../character/appearance';
 import { starAppearance } from '../content/acts';
 import { GUESTS, ROLE_BY_ID } from '../content/progression';
 import { theme } from '../sim/play';
@@ -20,6 +20,7 @@ export function looksOf(sim: Sim, a: Agent) {
   const day = a.kind === 'customer' && !a.guest && !ai.person?.friend ? theme(sim.st) : undefined;
   if (day) ap = dressUp(ap, day, ai.person?.age ?? 30);
   if (ai.visit?.trip && (ai.person?.age ?? 99) < 13) ap = hiVis(ap);
+  if (a.outfit === 'recovery') ap = recovery(ap);
   if (a.swim) ap = swimwear(ap);
   return ap;
 }

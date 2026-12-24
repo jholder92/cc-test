@@ -13,6 +13,7 @@ import * as F from './funPoses';
 import * as K from './stagePoses';
 import * as R from './rituals';
 import * as T from './training';
+import * as X from './rexPoses';
 import { Follow, Inertia } from './motion';
 import { BAGS, KIT } from './kitColours';
 import { ClimbAnimator, buildClimbGeom, type ClimbGeom } from './climbPose';
@@ -46,12 +47,12 @@ const GRIP: Record<string, [number, number]> = {
   idle: [0.34, 0.34], walk: [0.42, 0.42], sit: [0.3, 0.3], talk: [0.22, 0.22], phone: [0.3, 0.62], wait: [0.3, 0.62], drink: [0.34, 0.66],
   belay: [0.86, 0.95], hang: [0.62, 0.62], pullup: [0.95, 0.95], clean: [0.95, 0.95], instruct: [0.12, 0.12], cheer: [0.5, 0.5], barista: [0.55, 0.55], strength: [0.95, 0.95],
   setting: [0.4, 0.9], inspect: [0.7, 0.55], eat: [0.4, 0.6], mime: [0.4, 0.4], selfie: [0.25, 0.7], present: [0.12, 0.92], wave: [0.3, 0.02],
-  podium: [0.9, 0.9], highfive: [0.3, 0], restock: [0.4, 0.55], chant: [0.95, 0.95], sing: [0.2, 0.92], guitar: [0.72, 0.7], drums: [0.9, 0.9], routine: [0.15, 0.15], dance: [0.35, 0.35], bigsuit: [0.12, 0.12], bow: [0.4, 0.4], film: [0.55, 0.75], boom: [0.95, 0.95], sign: [0.7, 0.8], pizza: [0.35, 0.35], shoes: [0.6, 0.6], harness: [0.75, 0.75],
+  flee: [0.05, 0.05], cower: [0.2, 0.2], munched: [0.6, 0.6], aim: [0.75, 0.85], haul: [1, 1], podium: [0.9, 0.9], highfive: [0.3, 0], restock: [0.4, 0.55], chant: [0.95, 0.95], sing: [0.2, 0.92], guitar: [0.72, 0.7], drums: [0.9, 0.9], routine: [0.15, 0.15], dance: [0.35, 0.35], bigsuit: [0.12, 0.12], bow: [0.4, 0.4], film: [0.55, 0.75], boom: [0.95, 0.95], sign: [0.7, 0.8], pizza: [0.35, 0.35], shoes: [0.6, 0.6], harness: [0.75, 0.75],
 };
 
 /** standing about: if they're on the move, their legs should be too */
-const STANDING = new Set(['walk', 'idle', 'phone', 'wait', 'wait_order', 'talk', 'drink', 'cheer', 'spectate']);
-const FLOOR = new Set([...STANDING, 'belay', 'instruct', 'film', 'chant', 'boom', 'highfive', 'selfie', 'mime', 'wave', 'inspect', 'sit', 'eat', 'shoes']);
+const STANDING = new Set(['walk', 'idle', 'phone', 'wait', 'wait_order', 'talk', 'drink', 'cheer', 'spectate', 'aim', 'cower']);
+const FLOOR = new Set([...STANDING, 'belay', 'instruct', 'film', 'chant', 'boom', 'highfive', 'selfie', 'mime', 'wave', 'inspect', 'sit', 'eat', 'shoes', 'flee', 'haul']);
 const TOWELS: [number, number, number][] = [[0.88, 0.86, 0.8], [0.13, 0.4, 0.42], [0.75, 0.42, 0.2]];
 export class Mover {
   protected filling = false;
@@ -216,6 +217,11 @@ export class Mover {
       if (a.look) ctx.look = this.toLocal(a.look, rx, ry, rz, yaw);
       switch (key === 'walk' ? 'walk' : a.anim) {
         case 'walk': ctx.phase = this.phase; if (this.moving) P.poseWalk(rig, ctx); else P.poseIdle(rig, ctx); break;
+        case 'flee': ctx.phase = this.phase; if (this.moving) X.poseFlee(rig, ctx); else X.poseCower(rig, ctx); break;
+        case 'haul': ctx.phase = this.phase; X.poseHaul(rig, ctx); break;
+        case 'cower': X.poseCower(rig, ctx); break;
+        case 'munched': X.poseMunched(rig, ctx); break;
+        case 'aim': X.poseAim(rig, ctx); break;
         case 'sit': P.poseSit(rig, ctx); break;
         case 'eat': ctx.variant = 2; P.poseSit(rig, ctx); break;
         case 'shoes': P.poseShoes(rig, ctx); break;
@@ -280,6 +286,7 @@ export class Mover {
         default: P.poseIdle(rig, ctx);
       }
       if (a.carry === 'box' && a.anim !== 'restock') P.boxArms(rig);
+      if (a.carry === 'dartgun' && a.anim !== 'aim') X.gunArms(rig, s, 1);
       if (a.carry !== 'none' && a.anim === 'walk') grip = [a.carry === 'bag' ? 0.9 : grip[0], 0.7];
     }
 
@@ -431,6 +438,7 @@ export class Mover {
     const sg = (a.personId + (a.ai?.tagline ?? 0)) % 6, tilt = a.anim === 'chant' ? Math.sin(c.time * 3.1 + this.seed) * 0.1 : 0.16;
     for (const g of ['placard', 'placardT' + sg]) { const q = this.wear(hold === 'placard', g, g, B.handR, new V3(0, 0, 0)); if (q) q.rot.setEuler(0, 0, tilt); }
     this.wear(hold === 'camera', 'camera', 'camera', B.chest, new V3(0.165 * s, 0.235 * s, 0.03 * s));
+    { const q = this.wear(hold === 'dartgun', 'dartgun', 'dartgun', B.chest), up = key === 'aim:' + (a.animVar % 8); if (q) { q.pos.copy(up ? X.GUN.pos : X.GUN.slung).scale(s); q.rot.setEuler(up ? 0 : -0.35, up ? 0 : -1.25, 0); } }
     { const q = this.wear(hold === 'boom', 'boom', 'boom', B.handR, new V3(0, 0, 0)); if (q) q.rot.setEuler(a.anim === 'walk' ? -1.2 : 0.06, 0, 0); }
     // a guitar hangs across the front to play, and round on the back to walk about
     if (this.axe && this.owns(this.axe)) {

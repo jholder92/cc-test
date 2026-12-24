@@ -66,6 +66,8 @@ export function shoutPaid(sim: Sim, a: Agent, p: Person) {
 export const PUT_DOWN = Symbol('put down');
 export function canLift(sim: Sim, a: Agent): string | null {
   const ai = a.ai as any, name = whoIs(sim, a);
+  if (a.led || a.outfit) return `${name} has a T. rex to see to.`;
+  if (sim.rex?.alarm || ai.fright) return `${name} is busy running away.`;
   if (a.climb) return `${name} is on the wall. Wait until they’re down.`;
   if (a.belaying !== undefined || ai.interrupt) return `${name} is holding somebody’s rope. Best not.`;
   if (a.guest || a.star || ai.visit?.event || ai.visit?.classId !== undefined || ai.visit?.party) return `${name} is busy with something special.`;

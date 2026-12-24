@@ -1,4 +1,5 @@
 import { ropeTint, stripNo, stripOf } from '../climbing/routes';
+import { biteShape } from '../climbing/bites';
 import { sponsorBoard, GameWall, IceRoom, SLAB, crackFace } from './featureWalls';
 import { isSpecial } from '../climbing/special';
 import { DropZone } from './dropZones';
@@ -477,7 +478,7 @@ export class WallRenderer {
     const W = w.width, L = f.length;
     const dust=new Contact(), marks={pos:[] as number[],idx:[] as number[],uv:[] as number[],nor:[] as number[]};
     let count=0;
-    for (const h of f.def.style === 'board' || f.def.style === 'spray' ? boardLayout(f.def, W, w.id) : isSpecial(f.def) ? [] : w.routes.flatMap((r) => r.holds)) {
+    for (const h of f.def.style === 'board' || f.def.style === 'spray' ? boardLayout(f.def, W, w.id) : isSpecial(f.def) ? [] : w.routes.flatMap((r) => (r.broken ? r.holds.filter((_, i) => !r.broken!.includes(i)) : r.holds))) {
       if(h.volume || h.shape==='rung' || (!low && h.s < f.shape.profile[0].len))continue;
       const n=wallNormal(f,h.u,h.s),up=wallUp(f,h.u,h.s), right=V3.cross(up,n).normalize();
       const p=wallPoint(f,h.u,h.s).addScaled(n,0.004);
@@ -578,7 +579,20 @@ export class WallRenderer {
     for (const [m, x, mat] of [[b, 0, 'black'], [g, 0.003, 'led']] as const) { const a = wallLocalToWorld(f, w.width + 0.05 + x, 1.36, 0.16); m.position.set(a.x, q.y, a.z); m.rotation.y = rotYaw(w.rot); m.material = this.mats.get(mat) ?? this.mats.get('ropeDark'); m.parent = root; m.isPickable = false; }
   }
 
+  private bites: Mesh | null = null; private ply: PBRMaterial | null = null;
+  /** holes something with a lot of teeth has left in the panels */
+  private rebuildBites(walls: ClimbWall[]) {
+    this.bites?.dispose(); this.bites = null; const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], p = new V3(), n = new V3(), WOOD = [0.62, 0.42, 0.2], PALE = [0.86, 0.68, 0.42], DARK = [0.012, 0.01, 0.01], DEEP = [0.05, 0.035, 0.025];
+    for (const w of walls) if (w.bites?.length) { const f = wallFrame(w); for (const b of w.bites) {
+      const { hole, rim } = biteShape(b, w.width, f.length), N = hole.length, put = (u: number, s: number, out: number, c: number[]) => { wallPoint(f, u, s, p); wallNormal(f, u, s, n); pos.push(p.x + n.x * out, p.y + n.y * out, p.z + n.z * out); nor.push(n.x, n.y, n.z); col.push(c[0], c[1], c[2], 1); return pos.length / 3 - 1; };
+      // middle, half way out, the edge, then the torn wood standing a little proud of the panel
+      const mid = put(b.u, b.s, 0.006, DARK), half = hole.map(([u, s]) => put(b.u + (u - b.u) * 0.55, b.s + (s - b.s) * 0.55, 0.006, DARK)), edge = hole.map(([u, s]) => put(u, s, 0.006, DEEP)), lip = hole.map(([u, s]) => put(u, s, 0.016, WOOD)), out = rim.map(([u, s], i) => put(u, s, 0.006, i % 3 ? PALE : WOOD));
+      for (let i = 0; i < N; i++) { const j = (i + 1) % N; idx.push(mid, half[j], half[i], half[i], half[j], edge[j], half[i], edge[j], edge[i], lip[i], lip[j], out[j], lip[i], out[j], out[i]); }
+    } }
+    if (!idx.length) return; const m = (this.bites = new Mesh('bites', this.scene)), v = new VertexData(); v.positions = pos; v.normals = nor; v.colors = col; v.indices = idx; v.applyToMesh(m); m.material = this.ply ??= Object.assign(this.mats.get('volume').clone('bitten ply')!, { backFaceCulling: false }); m.isPickable = false; m.receiveShadows = true;
+  }
   private rebuildHolds(walls: ClimbWall[]) {
+    this.rebuildBites(walls);
     const buckets = new Map<HoldShape | Extra, { m: number[]; c: number[] }>();
     for (const s of [...HOLD_SHAPES, ...EXTRAS]) buckets.set(s, { m: [], c: [] });
     const mtx = new Matrix(), q = new Quaternion(), sc = new Vector3(), tr = new Vector3();
@@ -618,8 +632,8 @@ export class WallRenderer {
       }
       for (const r of w.routes) {
         const col = holdColorCache[r.color % holdColorCache.length];
-        for (const h of r.holds) {
-          const v = volumes.get(h); if (h.volume && !v) continue;
+        for (const [i, h] of r.holds.entries()) {
+          if (r.broken?.includes(i)) continue; const v = volumes.get(h); if (h.volume && !v) continue;
           const u = v?.u ?? h.u, t = v?.s ?? h.s, k = v?.k ?? (h.shape === 'rung' ? 1 : h.size);
           wallPoint(f,u,t,p); wallNormal(f,u,t,n); wallUp(f,u,t,up);
           // rotate up around the normal by hold.rot

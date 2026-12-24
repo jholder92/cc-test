@@ -1,4 +1,6 @@
 // The new interface. Five big buttons, and only ever one thing open at a time.
+import { DEV_MODE } from '../../game/dev';
+import { DevCard } from '../panels/DevCard';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { Ctx } from '../GameScreen';
 import type { PanelId } from '../hud';
@@ -31,6 +33,7 @@ export function openFor(p: PanelId, tab?: string): Open {
   if (p === 'staff') return { id: 'team', tab }; if (p === 'finance') return { id: 'money', tab }; if (p === 'programme') return { id: 'events', tab };
   return { id: 'gym', tab: tab ? `${p}:${tab}` : p === 'town' ? 'town:wants' : p };
 }
+/** the pages inside My gym */
 const PAGES: [string, [string, string, string][]][] = [
   ['Run it', [['routes', 'Routes', 'holds'], ['people', 'Climbers', 'team'], ['rep', 'Reputation', 'star'], ['grow', 'Grow', 'grow'], ['goals', 'Goals', 'goals'], ['town:rules', 'House rules', 'rules']]],
   ['Around town', [['town:wants', 'What people want', 'wants'], ['town:today', 'Today', 'today'], ['town:feed', NEWS.feed, 'feed'], ['town:sponsors', 'Sponsors', 'sponsors'], ['contracts', 'Contracts', 'contracts'], ['town:faces', 'Regulars', 'faces'], ['town:rivals', 'Other gyms', 'rivals'], ['town:prizes', 'Rewards', 'prizes'], ['town:album', 'Scrapbook', 'album']]],
@@ -42,7 +45,7 @@ const pageName = (t: string) => PAGE_NAME[t] ?? PAGE_NAME[t.split(':')[0]] ?? (t
 
 function Hub({ ctx, go }: { ctx: Ctx; go: (t: string) => void }) {
   const st = ctx.sim.st, dot: Record<string, boolean> = { grow: growReady(st), contracts: st.contracts.some((c) => c.status === 'offer'), messages: st.messages.some((m) => !m.read), 'town:today': town(st).challenge?.status === 'offer', 'town:sponsors': sponsors(st).offers.length > 0, 'town:wants': town(st).themes.length > 0 };
-  return <>{PAGES.map(([h, l]) => <section key={h} className="f-sec"><h4>{h}</h4><div className="f-hub">{l.map(([id, name, icon]) => <button key={id} onClick={tap(() => go(id))}><Icon n={icon} /><span>{name}</span>{dot[id] && <u aria-label="Something new" />}</button>)}</div></section>)}</>;
+  return <>{PAGES.map(([h, l]) => <section key={h} className="f-sec"><h4>{h}</h4><div className="f-hub">{l.map(([id, name, icon]) => <button key={id} onClick={tap(() => go(id))}><Icon n={icon} /><span>{name}</span>{dot[id] && <u aria-label="Something new" />}</button>)}</div></section>)}{DEV_MODE && <section className="f-sec"><h4>Dev mode</h4><DevCard ctx={ctx} title={false} /></section>}</>;
 }
 
 export function Fresh({ ctx, open, setOpen, compact, touch, hintRef, ready, rotate, confirm }: { ctx: Ctx; open: Open | null; setOpen: (o: Open | null) => void; compact: boolean; touch: boolean; hintRef: RefObject<HTMLDivElement | null>; ready: boolean; rotate: () => void; confirm: () => void }) {

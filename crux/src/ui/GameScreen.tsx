@@ -69,7 +69,7 @@ export interface Ctx {
   tick: number;
 }
 
-const BUBBLES: Record<string, string> = { happy: '😊', angry: '😠', disgust: '🤢', hurt: '🤕', sad: '😞', thirsty: '💧', wait: '⏳', love: '🥰' };
+const BUBBLES: Record<string, string> = { happy: '😊', angry: '😠', disgust: '🤢', hurt: '🤕', sad: '😞', thirsty: '💧', wait: '⏳', love: '🥰', question: '❓', alert: '❗' };
 
 /** when the graphics were last taken away */
 let lostAt = -1e9;
