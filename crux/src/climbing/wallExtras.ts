@@ -44,7 +44,7 @@ export function placeVolumes(w: ClimbWall, f: WallFrame): Map<Hold, Volume> {
 /** The projector wall has holds of every colour to slap. Everywhere else, every hold belongs to a route, so a colour always means something. */
 export function gameHolds(w: ClimbWall, f: WallFrame) {
   const out: { u: number; s: number; size: number; shape: HoldShape | 'bean'; rot: number; color: number }[] = [];
-  if (!f.def.game || !w.routes.length) return out;
+  if (!f.def.game || !w.routes.length || w.bare) return out;
   const mixed = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'teal'].map((id) => HOLD_COLORS.findIndex((c) => c.id === id));
   const boulder = f.def.discipline === 'boulder' || f.def.discipline === 'kids', rng = new RNG(w.id * 977 + 11);
   const taken = w.routes.flatMap((r) => r.holds.map((h) => ({ u: h.u, s: h.s, r: h.volume ? 0.42 : h.foot ? 0.08 : 0.15 * h.size, chip: h.foot && !h.volume })));

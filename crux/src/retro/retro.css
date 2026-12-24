@@ -46,3 +46,5 @@
 .menu.pixel .tag { background: #123349; color: #d3eef6; border: 0; font-size: 15px; padding: 3px 8px; } .menu.pixel .tag.accent { background: #ffd83a; color: #3a2600; } .menu.pixel .btn { font-size: 18px !important; border: 0; color: #fff; } .menu.pixel .btn.primary { color: #3a2600; } .menu.pixel .modal { font-size: 17px; }
 .menu.pixel .modal { background: var(--panel) !important; } .menu.pixel .modal h2 { font-size: 28px; }
 .menu.pixel input[type='text'] { background: #123349; border: 0; box-shadow: inset 2px 2px 0 #081d2b, inset -2px -2px 0 #3f9db6; color: #fff; }
+
+.game.pixel .crisis { background: var(--panel); box-shadow: 0 0 0 3px var(--deep), inset 3px 3px 0 var(--lit), inset -3px -3px 0 var(--low); animation: none; border-radius: 0 !important; } .game.pixel .crisis .hazard { height: 12px; margin: 3px; background: repeating-linear-gradient(90deg, #ffd83a 0 12px, #2a2030 12px 24px); }

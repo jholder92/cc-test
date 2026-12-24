@@ -1,5 +1,4 @@
-// People who turn up with something other than climbing in mind: a protest about plastic holds,
-// a nature channel making a documentary, and the crew that follows a famous guest around.
+// People who turn up with something other than climbing in mind: a nature channel making a documentary, and the crew that follows a famous guest around.
 // They're ordinary agents with their own short lives, so they walk in, stand about and leave.
 import type { Agent } from './agentTypes';
 import type { Sim, AgentAI, Gen } from './sim';
@@ -9,16 +8,13 @@ import { DAY_CLOSE } from './types';
 import { makePerson } from './create';
 import { newVisit } from './daily';
 import { entrancePoints, isOwned } from './layout';
-import { faceTo, finishVisit, setAnim, wait, walkTo, type G } from './behaviours';
-import { announce, giveClips, post, town } from './town';
+import { faceTo, finishVisit, setAnim, walkTo, type G } from './behaviours';
+import { giveClips, post, town } from './town';
 import { wallBase, wallFrame } from '../climbing/wallFrame';
 import { V3, clamp } from '../util/math';
-import { wallLanes } from './setting';
 import { NEWS } from '../content/brands';
-import { sponsoredBy } from './sponsors';
 
-export const CAMPAIGN = NEWS.campaign, CHANNEL = NEWS.channel;
-export const plantCost = (st: GameState) => Math.round((900 + st.walls.reduce((n, w) => n + wallLanes(w).length, 0) * 42) / 50) * 50;
+export const CHANNEL = NEWS.channel;
 const FEE = (st: GameState) => Math.round((1400 + st.reputation * 650) / 50) * 50;
 
 function bring(sim: Sim, kind: 'casual' | 'regular', carry: Agent['carry'], life: (a: Agent) => Gen) {
@@ -37,71 +33,6 @@ const open = (sim: Sim, x: number, z: number) => isOwned(sim.st, x, z) && [[0, 0
 function near(sim: Sim, x: number, z: number, r = 3) {
   for (let d = 0; d <= r; d += 0.4) for (let k = 0; k < (d ? 10 : 1); k++) { const a = (k / 10) * Math.PI * 2, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (open(sim, X, Z)) return { x: X, z: Z }; }
   return null;
-}
-
-// ---------------------------------------------------------------- the protest
-/** Two loose rows just inside the door, to one side so people can still get in. */
-function pitch(sim: Sim, n: number) {
-  const ep = entrancePoints(sim.st), ix = -ep.normal.x, iz = -ep.normal.z, sx = -iz, sz = ix, out: { x: number; z: number }[] = [];
-  // in plain sight of the door, never tucked away behind the shoe rack
-  const cell = (x: number, z: number) => { const [a, b] = sim.nav.cellOf(x, z); return sim.nav.idx(a, b); }, home = cell(ep.inside.x, ep.inside.z);
-  let best = out;
-  for (const out0 of [1.6, 3, 4.5]) for (const deep of [1.5, 3, 4.5, 6.5]) for (const side of [1, -1]) {
-    const got: { x: number; z: number }[] = [];
-    for (let row = 0; row < 3 && got.length < n; row++) for (let i = 0; i < 4 && got.length < n; i++) {
-      const u = side * (out0 + i * 1.05 + (row % 2) * 0.45), v = deep + row * 0.95, x = ep.inside.x + sx * u + ix * v, z = ep.inside.z + sz * u + iz * v;
-      if (open(sim, x, z) && sim.nav.lineClear(home, cell(x, z))) got.push({ x, z });
-    }
-    if (got.length > best.length) best = got; if (best.length >= n) return best;
-  }
-  return best;
-}
-function startProtest(sim: Sim) {
-  const st = sim.st, t = town(st), pr = t.protest!, spots = pitch(sim, 7); if (spots.length < 3) return;
-  const ep = entrancePoints(st), ids: number[] = [];
-  spots.forEach((s, i) => ids.push(bring(sim, 'casual', 'placard', function* (a) {
-    const ai = a.ai as AgentAI; a.animVar = i;
-    yield* wait(sim, i * 1.1); ai.task = 'Protesting'; ai.tagline = i;
-    yield* walkTo(sim, a, s.x, s.z, 60, 0.2);
-    if (i === 0) arrived(sim, s);
-    while (town(st).protest && !town(st).protest!.convert && st.minute < DAY_CLOSE - 60) { faceTo(a, ep.inside.x, ep.inside.z); setAnim(a, 'chant', i); if (i === 0 && sim.rng.chance(0.0016)) sim.sound('cheer', a.x, a.z); yield; }
-    if (town(st).protest?.convert) {
-      // they gave it a go: placards down, straight on to the easiest thing in the building
-      a.carry = 'none'; setAnim(a, 'cheer'); a.bubble = 'happy'; a.bubbleT = 5; yield* wait(sim, 4 + i * 0.4);
-    } else if (!town(st).protest && t.plant) { setAnim(a, 'cheer'); yield* wait(sim, 5); }
-    a.carry = a.carry === 'none' ? 'none' : 'placard';
-    yield* goHome(sim, a);
-  }).id));
-  pr.on = st.day; void ids;
-}
-function arrived(sim: Sim, at: { x: number; z: number }) {
-  const st = sim.st, t = town(st); if (!t.protest || t.protest.told) return; t.protest.told = true;
-  st.dilemmas.unshift({ id: st.nextId++, defId: 'protest', expires: st.day + 2, title: `${CAMPAIGN} are in reception`, body: 'Climbing holds are made from oil-based plastic, and a cheerful, very well-rehearsed group has come to tell everybody about it. They have brought placards. They have brought a flask.', options: [
-    { label: 'Switch to plant-based holds', effect: 'plant', detail: `£${plantCost(st).toLocaleString()} to swap every hold in the gym. They leave delighted and never come back.` },
-    { label: 'Offer them a free climb', effect: 'climb', detail: 'About half the time they get hooked. Otherwise they stay, and now they’re warmed up.' },
-    { label: 'Wait for them to get bored', effect: 'wait', detail: 'Free, but they’ll be here for up to three days and it puts some people off.' },
-  ] });
-  sim.notify('warn', 'There’s a protest in reception', `${CAMPAIGN} would like a word about your holds.`, at);
-}
-export function answerProtest(sim: Sim, how: string) {
-  const st = sim.st, t = town(st), pr = t.protest; if (!pr) return { ok: true };
-  if (how === 'plant') {
-    const c = plantCost(st); if (!sim.canAfford(c)) return { ok: false, reason: 'You can’t afford new holds yet, so they’re staying put' };
-    sim.expense('Holds & setting', c); t.plant = st.day; t.protest = undefined; giveClips(sim, 1);
-    st.reputation = clamp(st.reputation + 0.08, 0, 5); st.modifiers = st.modifiers.filter((m) => m.id !== 'protest'); st.modifiers.push({ id: 'plant', label: 'Plant-based holds in the news', until: st.day + 14, demand: 1.08 });
-    const ep = entrancePoints(st); sim.party = { x: ep.inside.x - ep.normal.x * 3, z: ep.inside.z - ep.normal.z * 3, n: (sim.party?.n ?? 0) + 1 };
-    sim.notify('good', 'Every hold is now plant-based', 'The protest has turned into a round of applause. You earned a gold carabiner.'); announce(sim, 'Our holds are now made from plants. Please do not eat the green route.');
-    post(sim, { who: CAMPAIGN, text: 'We asked nicely, we brought a flask, and they actually did it. Plant-based holds! Placards away.', tone: 1, likes: 340 });
-  } else if (how === 'climb' && sim.rng.chance(0.55)) {
-    pr.convert = true; let n = 0; for (const p of st.people) if (p.membership === 'none' && p.kind !== 'pro' && n < 3) { p.loyalty = clamp(p.loyalty + 0.3, 0, 1); n++; }
-    st.modifiers = st.modifiers.filter((m) => m.id !== 'protest'); st.modifiers.push({ id: 'hooked', label: 'Protesters telling their friends', until: st.day + 10, demand: 1.06 });
-    sim.notify('good', 'They got hooked', 'One of them has asked what a kneebar is. The placards have been left by the door.');
-    post(sim, { who: CAMPAIGN, text: 'Today’s action is paused while we work out the purple one in the corner. It’s about the principle.', tone: 1, likes: 210 });
-  } else {
-    if (how === 'climb') sim.notify('warn', 'They had a lovely time', 'They’re also still protesting, just with chalk on their hands.');
-    if (!st.modifiers.some((m) => m.id === 'protest')) st.modifiers.push({ id: 'protest', label: 'Protest in reception', until: pr.until, demand: 0.86 });
-  }
-  st.dilemmas = st.dilemmas.filter((d) => d.defId !== 'protest'); return { ok: true };
 }
 
 // ---------------------------------------------------------------- cameras
@@ -185,15 +116,9 @@ export function answerTv(sim: Sim, how: string, fee: number) {
 }
 export function visitorsTick(sim: Sim) {
   const st = sim.st, t = town(st), m = Math.floor(st.minute);
-  if (t.protest && t.protest.on !== st.day && m >= t.protest.minute && m < 18 * 60 && sim.occupancyNow > 1) startProtest(sim);
   if (t.tv && t.tv.day === st.day && !t.tv.on && m >= 720 && sim.occupancyNow > 1) { t.tv.on = true; startDocumentary(sim); }
 }
 export function visitorsDaily(sim: Sim) {
   const st = sim.st, t = town(st);
   if (t.tv && t.tv.day < st.day) t.tv = undefined;
-  if (t.protest && (t.protest.convert || t.protest.until <= st.day)) {
-    if (!t.protest.convert) sim.notify('info', 'The protest has packed up', 'The flask ran out. They may be back one day.');
-    t.protest = undefined; t.quiet = st.day + 45;
-  }
-  if (!t.protest && t.plant === undefined && st.day >= 14 && st.day >= (t.quiet ?? 0) && st.walls.length > 2 && !sponsoredBy(st, 'pantagonia') && !st.dilemmas.length && sim.rng.chance(0.07)) t.protest = { minute: sim.rng.int(11 * 60, 15 * 60), until: st.day + 3 };
 }

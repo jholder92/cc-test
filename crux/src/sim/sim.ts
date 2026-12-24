@@ -14,6 +14,8 @@ import { Footfall } from './footfall';
 import { keepBack } from './pace';
 import { makePerson } from './create';
 import { shoo, stepRex, type RexRT } from './rex';
+import { holdsTheDay, stepTrouble, type Trouble } from './disasters';
+import type { Crisis } from './crisis';
 import { PUT_DOWN, type Gold, type Pigeon, type Pop } from './play';
 import { newVisit, startDay, endDay, minuteTick, type Arrival } from './daily';
 import { keepStageClear, stepEvent } from './events';
@@ -142,6 +144,8 @@ export class Sim {
   lastNews = -999; nextNews = 0; momentAt = new Map<string, number>(); dayTop = -1; night = false;
   /** a T. rex, while there is one (see rex.ts) */
   rex: RexRT | null = null;
+  /** any other sort of disaster, and the choice it has left you with (see disasters.ts and crisis.ts) */
+  trouble: Trouble | null = null; crisis: Crisis | null = null;
   /** somewhere to throw confetti; n goes up each time */
   party: { x: number; z: number; n: number } | null = null;
   private hash = new Map<number, number[]>();
@@ -333,7 +337,9 @@ export class Sim {
     return this.events.some((e) => e.venue?.wallId === wallId && (['final', 'race', 'demo', 'podium'].includes(e.phase) || (e.phase === 'qualifying' && visitor !== e.type) || (e.phase === 'welcome' || e.phase === 'talk')));
   }
   /** The band is about to walk on: time for anybody still up there to come down. */
-  calledDown(wallId: number) { return !!this.rex?.alarm || this.events.some((e) => e.lastCall && e.nearStage?.includes(wallId) && e.phase !== 'open' && !e.done); }
+  /** everybody has dropped what they were doing */
+  get alarm() { return !!this.rex?.alarm || !!this.trouble?.menace?.alarm; }
+  calledDown(wallId: number) { return this.alarm || !!this.trouble?.shut.has(wallId) || this.events.some((e) => e.lastCall && e.nearStage?.includes(wallId) && e.phase !== 'open' && !e.done); }
   absMinute() { return this.st.day * 1440 + this.st.minute; }
 
   // ---------------------------------------------------------------- main loop
@@ -352,9 +358,10 @@ export class Sim {
     this.time += dt;
     const st = this.st;
     const prevMin = Math.floor(st.minute);
-    if (!this.rex || st.minute < DAY_CLOSE + 40) st.minute += dt * MIN_PER_SEC; // the day waits for it to go home
+    if (!holdsTheDay(this) || st.minute < DAY_CLOSE + 40) st.minute += dt * MIN_PER_SEC; // the day waits for it to go home
     if (Math.floor(st.minute) !== prevMin) minuteTick(this);
     // arrivals
+    if (this.alarm) for (const q of this.arrivals) { if (q.minute > st.minute + 3) break; q.minute += 12 + (q.minute % 9); } // nobody walks in on that
     while (this.arrivals.length && this.arrivals[0].minute <= st.minute) {
       const ar = this.arrivals.shift()!;
       if (!st.walls.length) continue; // nobody turns up to an empty hall
@@ -386,10 +393,11 @@ export class Sim {
       }
     }
     if (this.rex) stepRex(this, dt);
-    if (!this.rex?.alarm) for (const e of [...this.events]) stepEvent(this, e, dt);
+    if (this.trouble) stepTrouble(this, dt);
+    if (!this.alarm) for (const e of [...this.events]) stepEvent(this, e, dt);
     stepBoards(this, dt);
     this.move(dt);
-    if (!this.rex?.alarm) this.serveDesks(dt);
+    if (!this.alarm) this.serveDesks(dt);
     this.occupancyNow = this.agents.filter((a) => a.kind === 'customer').length;
     if (this.occupancyNow > st.today.peakOccupancy) st.today.peakOccupancy = this.occupancyNow;
     // density for path costs (every ~0.5 s)
@@ -400,7 +408,7 @@ export class Sim {
     if (st.minute >= DAY_CLOSE + 25 || (st.minute >= DAY_CLOSE + 2 && !this.agents.some((a) => a.kind !== 'staff'))) {
       for (const a of this.agents) this.ai(a).leaving = true;
     }
-    if (!this.dayEnded && !this.rex && st.minute >= DAY_CLOSE + 8 && (this.agents.length === 0 || st.minute >= DAY_CLOSE + 70)) {
+    if (!this.dayEnded && !holdsTheDay(this) && st.minute >= DAY_CLOSE + 8 && (this.agents.length === 0 || st.minute >= DAY_CLOSE + 70)) {
       for (const a of [...this.agents]) this.removeAgent(a);
       this.dayEnded = true;
       this.night = true; endDay(this); this.night = false;

@@ -6,7 +6,7 @@ import { useState } from 'react';
 import type { Ctx } from '../GameScreen';
 import { AWARDS, AWARD_EVERY, AWARD_NAME, CHALLENGES, CRAVING_BY_ID, MENU, PERKS, PRIZES, RULES, WEATHER, ruleSlots, seasonName } from '../../content/town';
 import { MEET_COST, REPLY_COST, answerChallenge, buyPerk, buyPrize, challengeText, meetRival, fixRoof, needScore, outside, roofCosts, replyTo, setMenu, toggleRule, town, weigh, type Challenge, type Need } from '../../sim/town';
-import { CAMPAIGN, CHANNEL, answerProtest, plantCost } from '../../sim/visitors';
+import { CHANNEL } from '../../sim/visitors';
 import { DAYS } from '../../sim/types';
 import { BRAND_BY_ID, NEWS } from '../../content/brands';
 import { logoUrl } from '../../world/logos';
@@ -51,7 +51,6 @@ export function TownPanel({ ctx, tab: first }: { ctx: Ctx; tab?: string }) {
       <div className="card row" style={{ gap: 14 }}><Icon n={w.id === 'sunny' ? 'sun' : w.id} size={56} /><div><b style={{ fontSize: 16 }}>{w.name}, {temp(outside(st))} outside</b><div className="muted">{w.note}</div></div></div>
       <div className="grid3">{t.weather.slice(1).map((k, i) => <div key={i} className="kpi" style={{ textAlign: 'center' }}><div className="l">{i ? DAYS[(st.day + 1 + i) % 7] : 'Tomorrow'}</div><Icon n={k === 'sunny' ? 'sun' : k} size={44} /><div className="d muted">{WEATHER[k].name}</div></div>)}</div>
       {t.leak && (() => { const k = roofCosts(st), go = (how: string) => { const r = fixRoof(ctx.sim, how); if (r.ok) audio.play('build'); else ctx.toast('bad', r.reason ?? 'Not possible'); }; return <div className="card col"><h4>The roof is leaking</h4><span className="muted">{t.leak.worse ? `It has been through ${t.leak.worse} more wet ${t.leak.worse === 1 ? 'day' : 'days'}, so it costs more to mend.` : 'It gets worse every wet day it’s left.'}</span><div className="row" style={{ flexWrap: 'wrap' }}><button className="btn small primary" onClick={() => go('repair')}>Repair {money(k.repair)}</button><button className="btn small" onClick={() => go('patch')}>Patch {money(k.patch)}</button></div></div>; })()}
-      {t.protest?.told && !t.protest.convert && <div className="card col"><h4>There’s a protest in reception</h4><span className="muted">{CAMPAIGN} would like you to stop using plastic holds. They’ll stay until day {t.protest.until + 1}, and it puts some people off.</span><div className="row" style={{ flexWrap: 'wrap' }}><button className="btn small primary" onClick={() => { const r = answerProtest(ctx.sim, 'plant'); if (r.ok) audio.play('build'); else ctx.toast('bad', r.reason ?? 'Not possible'); }}>Switch to plant-based holds {money(plantCost(st))}</button></div></div>}
       {t.tv && !t.tv.done && <div className="card col"><h4>{CHANNEL} {t.tv.day === st.day ? 'are filming today' : 'are coming tomorrow'}</h4><span className="muted">They’ll be here around midday. The more people on the walls, the more they pay, up to {money(t.tv.fee)}.</span></div>}
       {t.plant !== undefined && <div className="card row"><span className="tag good">Plant-based</span><span className="muted">Every hold in the gym is made from plants, since day {t.plant + 1}.</span></div>}
       <div className="card col"><h4>Challenge</h4>{c ? <ChallengeCard ctx={ctx} c={c} /> : <span className="muted">Nothing on at the moment. People get in touch every few days.</span>}</div>

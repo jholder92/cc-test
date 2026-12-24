@@ -219,6 +219,14 @@ export class AudioEngine {
       case 'scrape': this.noiseHit(t, 420, 'bandpass', 0.13, 0.55, this.sfx); break;
       case 'winch': for (let i = 0; i < 9; i++) this.noiseHit(t + i * 0.085, 2100, 'bandpass', 0.05, 0.03, this.sfx); this.voice(t, 0.8, [104, 112, 112, 108], 0.05, 22, 520); break;
       case 'brakes': this.voice(t, 0.7, [1480, 1420, 1390, 1310], 0.022, 14, 2400); this.noiseHit(t + 0.7, 3000, 'highpass', 0.12, 0.45, this.sfx); break;
+      // ---------- the other disasters
+      case 'wind': this.noiseHit(t, 420, 'bandpass', 0.26, 1.7, this.sfx); this.noiseHit(t + 0.25, 900, 'bandpass', 0.1, 1.3, this.sfx); this.low(t, 70, 96, 0.12, 1.4); break;
+      case 'crash': for (let i = 0; i < 5; i++) this.noiseHit(t + i * 0.05 + Math.random() * 0.03, 500 + Math.random() * 2600, 'bandpass', 0.26 - i * 0.035, 0.08, this.sfx); this.low(t, 150, 55, 0.24, 0.16); break;
+      case 'puff': this.noiseHit(t, 700, 'lowpass', 0.22, 0.3, this.sfx); this.low(t, 120, 70, 0.1, 0.1); break;
+      case 'pop': { const f = 380 + Math.random() * 420; this.low(t, f, f * 1.9, 0.1, 0.06); break; }
+      case 'patter': for (let i = 0; i < 11; i++) this.noiseHit(t + i * 0.05 + Math.random() * 0.03, 1500 + Math.random() * 1500, 'bandpass', 0.07, 0.022, this.sfx); break;
+      case 'spray': this.noiseHit(t, 5200, 'highpass', 0.08, 0.42, this.sfx); break;
+      case 'squelch': this.low(t, 210, 90, 0.16, 0.12); this.low(t + 0.12, 120, 260, 0.12, 0.09); this.noiseHit(t, 600, 'lowpass', 0.12, 0.16, this.sfx); break;
       case 'cheer': this.noiseHit(t, 1200, 'bandpass', 0.12, 0.6, this.sfx); break;
       case 'drill': { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 180; const g = ctx.createGain(); this.env(g, t, 0.02, 0.05, 0.5); o.connect(g).connect(this.sfx); o.start(t); o.stop(t + 0.55); break; }
       case 'good': case 'milestone': for (const [i, n] of [[0, 72], [1, 76], [2, 79], [3, 84]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = this.hz(n); const g = ctx.createGain(); this.env(g, t + i * 0.09, 0.01, 0.12, 0.5); o.connect(g).connect(this.sfx); o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.55); } break;

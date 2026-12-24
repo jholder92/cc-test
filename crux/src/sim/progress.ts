@@ -1,7 +1,7 @@
 // Progression: contracts, milestones, scenario objectives and
 // systemic events (dilemmas with trade-offs).
 import { HAPPENINGS, HAPPENING_BY_ID } from './happenings';
-import { CAMPAIGN, answerProtest, answerTv, tvOffer } from './visitors';
+import { answerTv, tvOffer } from './visitors';
 import { easeBond, fixRoof, giveClips, worstPair } from './town';
 import type { Sim } from './sim';
 import type { GameState, Contract, Dilemma } from './types';
@@ -317,7 +317,6 @@ export function resolveDilemma(sim: Sim, id: number, opt: number) {
       break;
     }
     case 'leak': { const r = fixRoof(sim, eff ?? 'bucket'); if (!r.ok && r.reason) sim.notify('warn', 'The roof', r.reason); break; }
-    case 'protest': { const r = answerProtest(sim, eff ?? 'wait'); if (!r.ok) { sim.notify('warn', CAMPAIGN, r.reason ?? ''); answerProtest(sim, 'wait'); } break; }
     case 'tv': answerTv(sim, eff ?? 'no', Number(d.data?.fee ?? 1500)); break;
     case 'pigeon':
       if (eff === 'hawk') { sim.expense('Repairs', 280); sim.notify('info', 'The pigeon has reconsidered', 'The hawk’s name was Susan. Several people asked for a photo with her.'); }

@@ -28,6 +28,8 @@ export interface Appearance {
   climbShoeAccent: RGB;
   headwear: Headwear;
   headwearColor: RGB;
+  /** a hood goes over the top of that, so leave the hat itself off */
+  hood?: boolean;
   glasses: boolean;
   /** a particular face, for people we want to look a certain way */
   face?: FaceId;
@@ -227,6 +229,9 @@ export const hiVis = (ap: Appearance): Appearance => ({ ...ap, exact: true, top:
 
 /** Big Lizard Recovery: teal overalls, a cream stripe and a cap. */
 export const recovery = (ap: Appearance): Appearance => ({ ...ap, exact: true, top: 'longsleeve', topColor: hex(0x1f8f8a), topAccent: hex(0xf4e6c4), bottom: 'trousers', bottomColor: hex(0x1b5d62), streetShoe: hex(0x3a2d24), headwear: 'cap', headwearColor: hex(0xf08a3c), glasses: false });
+
+/** The people who come about the shoes: yellow from top to toe, goggles on. */
+export const hazmat = (ap: Appearance): Appearance => ({ ...ap, exact: true, top: 'longsleeve', topColor: hex(0xf6cc1f), topAccent: hex(0x2f8f5b), bottom: 'trousers', bottomColor: hex(0xf6cc1f), streetShoe: hex(0x2f8f5b), headwear: 'beanie', headwearColor: hex(0xf6cc1f), bobble: undefined, glasses: true, facialHair: 'none', hairStyle: 'short', hood: true });
 
 export type FriendLook = 'puffer' | 'flight';
 /** Two good friends of the gym. They keep their jackets on until it is time to climb. */

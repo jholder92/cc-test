@@ -46,6 +46,7 @@ export interface ClimbWall {
   lastInspectDay: number;
   /** where a T. rex has had a mouthful of it, until it is next set */
   bites?: { u: number; s: number; seed: number }[];
+  /** the holds have walked out, until it is next set */ bare?: boolean;
 }
 
 export interface Partition { x: number; z: number; dir: 0 | 1; door?: boolean; window?: boolean }

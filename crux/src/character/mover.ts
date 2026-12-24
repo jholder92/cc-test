@@ -286,7 +286,7 @@ export class Mover {
         default: P.poseIdle(rig, ctx);
       }
       if (a.carry === 'box' && a.anim !== 'restock') P.boxArms(rig);
-      if (a.carry === 'dartgun' && a.anim !== 'aim') X.gunArms(rig, s, 1);
+      if (a.carry === 'dartgun' && a.anim !== 'aim') X.gunArms(rig, s, 1); else if (a.carry === 'sprayer' && a.anim !== 'aim') X.gunArms(rig, s, 0);
       if (a.carry !== 'none' && a.anim === 'walk') grip = [a.carry === 'bag' ? 0.9 : grip[0], 0.7];
     }
 
@@ -424,6 +424,7 @@ export class Mover {
     for (const [k, b] of [['crampL', B.footL], ['crampR', B.footR]] as const) this.wear(!!sess && this.geom?.frame.def.style === 'ice', k, 'crampon', b, new V3(0, -0.07 * s, 0.06 * s), new V3(0, 0, 0), s);
     this.wear(icy, 'axeL', 'axe', B.handL); this.wear(icy, 'axeR', 'axe', B.handR);
     this.wear(!!sess && this.geom?.frame.def.style === 'ice', 'helmet', 'helmet', B.head, V3.sub(this.rig.layout.headCenter, this.rig.layout.joints[B.head], new V3()).add(new V3(0, 0.022 * s, 0.004 * s)), new V3(-0.06, 0, 0), s, ([[0.72, 0.12, 0.06], [0.9, 0.62, 0.1], [0.08, 0.28, 0.5], [0.82, 0.84, 0.86]] as [number, number, number][])[this.id % 4]);
+    this.wear(a.outfit === 'hazmat', 'hood', 'hood', B.head, V3.sub(this.rig.layout.headCenter, this.rig.layout.joints[B.head], new V3()).add(new V3(0, 0.004 * s, -0.004 * s)), new V3(0, 0, 0), s);
     this.wear(hold === 'phone' || a.anim === 'phone' || a.anim === 'wait' || (a.anim === 'selfie' && !a.animVar) || (a.anim === 'sit' && a.animVar % 5 === 1), 'phone', 'phone', B.handR, new V3(-0.03 * s, -0.1 * s, 0.012), new V3(Z, -Math.PI / 2, 0.15));
     this.filling = c.t < H.FILL + 0.5;
     this.wear(a.anim === 'fill', 'bottle', 'bottle', B.handR, new V3(-0.05 * s, -0.085 * s, 0.0), new V3(0, 0, 0));
@@ -438,7 +439,8 @@ export class Mover {
     const sg = (a.personId + (a.ai?.tagline ?? 0)) % 6, tilt = a.anim === 'chant' ? Math.sin(c.time * 3.1 + this.seed) * 0.1 : 0.16;
     for (const g of ['placard', 'placardT' + sg]) { const q = this.wear(hold === 'placard', g, g, B.handR, new V3(0, 0, 0)); if (q) q.rot.setEuler(0, 0, tilt); }
     this.wear(hold === 'camera', 'camera', 'camera', B.chest, new V3(0.165 * s, 0.235 * s, 0.03 * s));
-    { const q = this.wear(hold === 'dartgun', 'dartgun', 'dartgun', B.chest), up = key === 'aim:' + (a.animVar % 8); if (q) { q.pos.copy(up ? X.GUN.pos : X.GUN.slung).scale(s); q.rot.setEuler(up ? 0 : -0.35, up ? 0 : -1.25, 0); } }
+    for (const g of ['dartgun', 'sprayer']) { const q = this.wear(hold === g, g, g, B.chest), up = g === 'sprayer' || key === 'aim:' + (a.animVar % 8); if (q) { q.pos.copy(up ? X.GUN.pos : X.GUN.slung).scale(s); q.rot.setEuler(up ? 0 : -0.35, up ? 0 : -1.25, 0); } }
+    { const q = this.wear(hold === 'sprayer', 'tank', 'tank', B.chest); if (q) { q.pos.set(0, 0.06, -0.2).scale(s); q.rot.setEuler(0, 0, 0); } }
     { const q = this.wear(hold === 'boom', 'boom', 'boom', B.handR, new V3(0, 0, 0)); if (q) q.rot.setEuler(a.anim === 'walk' ? -1.2 : 0.06, 0, 0); }
     // a guitar hangs across the front to play, and round on the back to walk about
     if (this.axe && this.owns(this.axe)) {

@@ -42,8 +42,8 @@ export interface TownState {
   leak?: { x: number; z: number; since: number; worse: number; bucket?: boolean };
   /** patched: a cheap repair that may not last. sound: no new leaks before this day */
   roof?: { patched?: boolean; sound: number };
-  /** the plastic-holds protest, the nature channel, and the day the holds went plant-based */
-  protest?: { minute: number; until: number; on?: number; told?: boolean; convert?: boolean }; quiet?: number; plant?: number;
+  /** the nature channel, and the day the holds went plant-based */
+  plant?: number;
   sponsors?: SponsorState; /** the penguin goes home on this day */ penguin?: number; /** the lamb stays until this day */ lamb?: number;
   tv?: { day: number; fee: number; on?: boolean; done?: boolean };
   /** today's surprise, the last few, and the cat */
@@ -476,7 +476,6 @@ export function beforeScore(sim: Sim, a: Agent, p: Person, v: Visit) {
   if (rule(sim, 'packed')) sat(v, 'facilities', 0.02); if (rule(sim, 'shoes')) sat(v, 'facilities', -0.006); if (rule(sim, 'phones')) sat(v, 'social', 0.02);
   if (rule(sim, 'brush') && (p.kind === 'beginner' || p.kind === 'family')) sat(v, 'fun', -0.012);
   if (has('gym_cat')) sat(v, 'atmosphere', 0.015); if (has('mirrorball') && late && p.social > 0.5) sat(v, 'atmosphere', 0.02); if (has('reef') && (v.sat.queue ?? 0) < 0) sat(v, 'queue', -v.sat.queue! * 0.35);
-  if (st.town?.protest?.on === st.day && !st.town.protest.convert) sat(v, 'atmosphere', -0.02);
   if (st.town?.leak) sat(v, 'cleanliness', -0.02 - 0.01 * Math.min(3, st.town.leak.worse));
   if (st.town?.weather[0] === 'snow') sat(v, 'atmosphere', 0.03);
   void a;

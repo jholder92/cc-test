@@ -21,6 +21,8 @@ export function migrate(st: any): GameState {
   st.counters ??= {};
   st.history ??= { members: [], rep: [], money: [] };
   st.flags ??= {};
+  // the protest used to be a decision that hung about for days
+  if (st.town?.protest) { delete st.town.protest; st.dilemmas = (st.dilemmas ?? []).filter((d: any) => d.defId !== 'protest'); st.modifiers = (st.modifiers ?? []).filter((m: any) => m.id !== 'protest'); }
   for (const s of st.staff ?? []) if (!Number.isFinite(s.morale)) s.morale = 0.7; // chefs used to lose theirs overnight
   st.settingPolicy.auto ??= true;
   st.prices.pizza ??= 9;

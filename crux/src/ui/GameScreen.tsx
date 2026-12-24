@@ -26,6 +26,8 @@ import { Panel } from './panels/Panel';
 import { money } from './common';
 import { MapPicker, Tannoy, WantsStrip, wantSvg } from './wants';
 import { AwardsModal, ChallengeHud } from './panels/Town';
+import { CrisisCard } from './CrisisCard';
+import { disasterOn } from '../sim/disasters';
 import { canLift, lift, putDown, shaky, shout } from '../sim/play';
 import { addPhoto } from './album';
 import { MoreSheet, PlaceBar, Sheet, StatusStrip, TabBar, ViewButtons, useCoarse, useCompact } from './mobile';
@@ -612,8 +614,9 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
           {fresh && !compact && <News ctx={ctx} lines={toasts} hold={(on) => { newsHeld.current = on; }} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} sheet={!!open || (tool.kind === 'select' && !!selection)} />}
           <Toasts toasts={fresh && !compact ? toasts.filter((t) => t.mine) : toasts} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} ctx={ctx} />
           <Tannoy ctx={ctx} />
-          <DilemmaModal ctx={ctx} />
-          {!sim!.st.dilemmas.length && <AwardsModal ctx={ctx} />}
+          <CrisisCard ctx={ctx} hide={compact && (!!open || !!panel || !!drawer || more || !!selection || tool.kind !== 'select')} />
+          {!sim!.crisis && !disasterOn(sim!) && <DilemmaModal ctx={ctx} />}
+          {!sim!.st.dilemmas.length && !sim!.crisis && !disasterOn(sim!) && <AwardsModal ctx={ctx} />}
           {banner && <div className="daybanner">{banner}</div>}
         </>}
       </div>

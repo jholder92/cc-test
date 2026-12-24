@@ -38,7 +38,7 @@ export class Moving {
   /** which holds are lit, worked out again only when somebody picks another problem or the board tilts */
   private lamps(w: ClimbWall) {
     let key = '', out: Lamp[] = []; return () => {
-      const f = wallFrame(w), k = w.routes.map((r) => `${r.id}.${r.rev ?? 0}`).join() + f.key; if (k === key) return out; key = k; out = [];
+      const f = wallFrame(w), k = w.routes.map((r) => `${r.id}.${r.rev ?? 0}`).join() + f.key + (w.bare ? 'bare' : ''); if (k === key) return out; key = k; out = []; if (w.bare) return out;
       for (const r of w.routes) for (const i of new Set([...r.startContacts.filter((q) => q >= 0), ...r.beta.map((b) => b.hold)])) { const h = r.holds[i], p = wallPoint(f, h.u, h.s - 0.06, V), n = wallNormal(f, h.u, h.s); out.push({ x: p.x + n.x * 0.07, y: p.y + n.y * 0.07, z: p.z + n.z * 0.07, c: h.top ? LED.top : h.start ? LED.start : h.foot ? LED.foot : LED.hand }); }
       return out;
     };

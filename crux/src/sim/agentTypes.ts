@@ -76,7 +76,7 @@ export interface Agent {
   seatH: number;
   look: { x: number; y: number; z: number } | null;
   climb: ClimbSession | null;
-  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard' | 'pizza' | 'box' | 'shoes' | 'harness' | 'chalk' | 'trophy' | 'mic' | 'brush' | 'placard' | 'camera' | 'boom' | 'guitar' | 'sticks' | 'dartgun';
+  carry: 'none' | 'cup' | 'phone' | 'mop' | 'drill' | 'plate' | 'bag' | 'clipboard' | 'pizza' | 'box' | 'shoes' | 'harness' | 'chalk' | 'trophy' | 'mic' | 'brush' | 'placard' | 'camera' | 'boom' | 'guitar' | 'sticks' | 'dartgun' | 'sprayer';
   shoes: 'street' | 'climb';
   harness: boolean;
   chalk: boolean;
@@ -103,7 +103,7 @@ export interface Agent {
   /** moved along by somebody else (rex.ts), often outside where people normally walk */
   led?: boolean;
   /** dressed for a particular job */
-  outfit?: 'recovery';
+  outfit?: 'recovery' | 'hazmat';
   /** simulation-private behaviour state */
   ai: any;
 }

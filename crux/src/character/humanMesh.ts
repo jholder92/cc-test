@@ -538,7 +538,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     const back = !ap.exact && ap.seed % 3 === 0; // some wear it back to front
     wear('cap', lin(ap.exact ? ap.headwearColor : ap.seed % 2 ? [0.16, 0.3, 0.36] : [0.72, 0.36, 0.2]), back ? (p) => { p.x = -p.x; p.z = -0.03 - p.z; } : undefined);
   } else if (hw === 'beanie') {
-    wear('beanie', lin(ap.exact ? ap.headwearColor : ap.seed % 2 ? [0.23, 0.28, 0.35] : [0.7, 0.42, 0.2]));
+    if (!ap.hood) wear('beanie', lin(ap.exact ? ap.headwearColor : ap.seed % 2 ? [0.23, 0.28, 0.35] : [0.7, 0.42, 0.2]));
     if (ap.bobble) { const c = lin(ap.bobble); oval(B.head, head(0, 0.3, -0.03), 0.062, 0.058, 0.062, c, 16); for (let i = 0; i < 14; i++) { const a = i * 2.4, y = 1 - (i / 13) * 1.7, q = Math.sqrt(Math.max(0, 1 - y * y)); oval(B.head, head(Math.cos(a) * q * 0.05, 0.3 + y * 0.047, -0.03 + Math.sin(a) * q * 0.05), 0.019, 0.019, 0.019, shade(c, 0.9 + (i % 3) * 0.09), 8); } }
   } else if (banded) wear('headband', accent);
   // ---------------- finalize ----------------

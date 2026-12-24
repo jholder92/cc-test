@@ -27,6 +27,7 @@ import { bustUrl } from './bust';
 import { Lines } from './lines';
 import { Moving } from './moving';
 import { PixelRex } from './rex';
+import { PixelTrouble } from './trouble';
 import { PixelBird, PixelCat, PixelLamb } from './pets';
 import { Show } from './show';
 import { Sky, underfoot } from './sky';
@@ -49,7 +50,7 @@ export class RetroView {
   cam!: RetroCam; sim!: Sim; quality: 'low' | 'medium' | 'high' = 'high'; rig = true; views = new Map<number, Puppet>();
   selection: Selection = null; hover: Selection = null; ghost: Ghost | null = null; plan: Plan | null = null; rectPreview: { x0: number; z0: number; x1: number; z1: number; ok: boolean; h?: number } | null = null; overlayMode: 'none' | 'zones' | 'plots' = 'none'; map: MapKind | null = null; onFrame: (() => void) | null = null;
   private canvas!: HTMLCanvasElement; private g!: CanvasRenderingContext2D; private room = new Room(); private seen = ''; private time = 0; private raf = 0; private dead = false; private W = 0; private H = 0; private X = 0; private Y = 0;
-  private live = new Live(); private owed = 0; private stood = ''; private half = TICK / 2; private lines = new Lines(); private bits = new Bits(); private moving = new Moving(); private show = new Show(); private sky = new Sky(); private cat: PixelCat | null = null; private bird: PixelBird | null = null; private rex = new PixelRex(); private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private lamb: PixelLamb | null = null; private near = new Map<number, Puppet>(); private step = 0; private beat = 0; private clock = 0; private turned = true; private home = { x0: 0, x1: 20, z0: 0, z1: 16 }; private traffic: { gone?: boolean; ax: number; dir: number; seed: number; s: number; v: number; k: number; c: number }[] = []; private far!: Outskirts; private laid = -1;
+  private live = new Live(); private trouble = new PixelTrouble(); private owed = 0; private stood = ''; private half = TICK / 2; private lines = new Lines(); private bits = new Bits(); private moving = new Moving(); private show = new Show(); private sky = new Sky(); private cat: PixelCat | null = null; private bird: PixelBird | null = null; private rex = new PixelRex(); private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private lamb: PixelLamb | null = null; private near = new Map<number, Puppet>(); private step = 0; private beat = 0; private clock = 0; private turned = true; private home = { x0: 0, x1: 20, z0: 0, z1: 16 }; private traffic: { gone?: boolean; ax: number; dir: number; seed: number; s: number; v: number; k: number; c: number }[] = []; private far!: Outskirts; private laid = -1;
   engine = { runRenderLoop: (fn: () => void) => { const go = () => { if (this.dead) return; this.raf = requestAnimationFrame(go); fn(); }; this.raf = requestAnimationFrame(go); } };
   toys = { poke: (sim: Sim, sx: number, sy: number, _s: unknown, touch: boolean) => { const near = (p: { x: number; y: number; z: number } | null, r: number) => { if (!p) return false; const q = this.screenPos(p.x, p.y, p.z); return Math.hypot(q.x - sx, q.y - sy) < r * (touch ? 1.5 : 1); }; if (sim.pigeon && !sim.pigeon.go && near(sim.pigeon, 26)) { shoo(sim); return true; } if (near(sim.gold, 20)) { findGold(sim); return true; } if (this.cat && near(this.cat.pos, 24)) { const c = this.cat.pos; this.cat.purr(); petCat(sim, c.x, c.z); this.bits.heart(c.x, c.y + 0.4, c.z); return true; } return false; } };
 
@@ -60,7 +61,7 @@ export class RetroView {
   async warm() { this.frame(0); }
   dispose() { this.dead = true; cancelAnimationFrame(this.raf); this.cam?.dispose(); this.views.clear(); }
   adapt(_dt: number) { /* cheap enough everywhere */ } setQuality(q: 'low' | 'medium' | 'high') { this.quality = q; }
-  setSim(sim: Sim) { this.sim = sim; this.views.clear(); this.bits.all.length = 0; this.cat = this.bird = this.lamb = null; this.rex = new PixelRex(); this.show = new Show(); this.moving = new Moving(); this.seen = ''; this.measure(); this.cam.rot = this.bestSide(); this.frameHome(); }
+  setSim(sim: Sim) { this.sim = sim; this.views.clear(); this.bits.all.length = 0; this.cat = this.bird = this.lamb = null; this.rex = new PixelRex(); this.trouble = new PixelTrouble(); this.show = new Show(); this.moving = new Moving(); this.seen = ''; this.measure(); this.cam.rot = this.bestSide(); this.frameHome(); }
   looksOfPerson(p: Person, out = false) { return looksOfPerson(p, out); }
 
   private eye = new V3();
@@ -145,7 +146,7 @@ export class RetroView {
       L.put(v.spr!, Math.round(q.x), Math.round(q.y), q.d);
     }
     this.turned = false; if (go) this.lines.step(sim, this.near, go * flow);
-    this.lines.draw(L, R, dt * (flow ? 1 : 0)); this.cars(dt * Math.min(3, flow)); this.pets(Math.min(beat, 0.2), dt); this.rex.draw(L, R, Math.min(beat, 0.2), sim, this.views, this.bits); this.show.step(Math.min(beat, 0.2), sim, this.views, this.bits); this.show.draw(L, R, sim, this.home);
+    this.lines.draw(L, R, dt * (flow ? 1 : 0)); this.cars(dt * Math.min(3, flow)); this.pets(Math.min(beat, 0.2), dt); this.rex.draw(L, R, Math.min(beat, 0.2), sim, this.views, this.bits); this.trouble.draw(L, R, Math.min(beat, 0.2), sim, this.bits); this.show.step(Math.min(beat, 0.2), sim, this.views, this.bits); this.show.draw(L, R, sim, this.home);
     this.moving.over(L, R, dt); this.bits.step(Math.min(beat, 0.1)); this.bits.draw(L, R); this.sky.draw(L, R, this.home); L.end(this.g);
   }
   private pets(dt: number, real: number) {

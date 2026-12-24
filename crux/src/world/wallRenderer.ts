@@ -478,7 +478,7 @@ export class WallRenderer {
     const W = w.width, L = f.length;
     const dust=new Contact(), marks={pos:[] as number[],idx:[] as number[],uv:[] as number[],nor:[] as number[]};
     let count=0;
-    for (const h of f.def.style === 'board' || f.def.style === 'spray' ? boardLayout(f.def, W, w.id) : isSpecial(f.def) ? [] : w.routes.flatMap((r) => (r.broken ? r.holds.filter((_, i) => !r.broken!.includes(i)) : r.holds))) {
+    for (const h of w.bare && f.def.style !== 'free' ? [] : f.def.style === 'board' || f.def.style === 'spray' ? boardLayout(f.def, W, w.id) : isSpecial(f.def) ? [] : w.routes.flatMap((r) => (r.broken ? r.holds.filter((_, i) => !r.broken!.includes(i)) : r.holds))) {
       if(h.volume || h.shape==='rung' || (!low && h.s < f.shape.profile[0].len))continue;
       const n=wallNormal(f,h.u,h.s),up=wallUp(f,h.u,h.s), right=V3.cross(up,n).normalize();
       const p=wallPoint(f,h.u,h.s).addScaled(n,0.004);
@@ -626,7 +626,7 @@ export class WallRenderer {
             }
             for (const k of [0.62, 0.95]) put('rung', c, k, 0, 1.6, 1.3, 1.1, wood);
           }
-        } else for (const h of boardLayout(f.def, w.width, w.id)) put(h.shape, h.u, h.s, h.rot, h.size, h.size, h.size, h.tone >= 10 ? holdColorCache[SPRAY[h.tone - 10]] : BOARD_TONES[h.tone]);
+        } else if (!w.bare) for (const h of boardLayout(f.def, w.width, w.id)) put(h.shape, h.u, h.s, h.rot, h.size, h.size, h.size, h.tone >= 10 ? holdColorCache[SPRAY[h.tone - 10]] : BOARD_TONES[h.tone]);
         if (f.def.tilts) this.share.set(w.id, [...buckets].filter(([s, b]) => b.m.length > (was.get(s) ?? 0)).map(([shape, b]) => { const from = (was.get(shape) ?? 0) / 16; return { shape, from, count: b.m.length / 16 - from, base: new Float32Array(b.m.slice(from * 16)), lean: leanOf(w) }; }));
         continue;
       }

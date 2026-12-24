@@ -90,7 +90,7 @@ export class Walls {
   /** whatever there is to hold on to */
   private set() {
     const { w, W } = this, def = this.f.def;
-    if (def.style === 'rungs') this.rungs(); else if (def.style !== 'free') for (const h of boardLayout(def, W, w.id)) this.grip(h.u, h.s, h.shape, h.size, h.rot, h.tone >= 10 ? HUES[SPRAY[h.tone - 10]] : TONES[h.tone]);
+    if (def.style === 'rungs') this.rungs(); else if (def.style !== 'free') { if (!w.bare) for (const h of boardLayout(def, W, w.id)) this.grip(h.u, h.s, h.shape, h.size, h.rot, h.tone >= 10 ? HUES[SPRAY[h.tone - 10]] : TONES[h.tone]); }
     else this.holds();
   }
 

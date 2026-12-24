@@ -142,7 +142,7 @@ export class Puppet extends Mover {
     this.tidy(); this.crease();
     // ---------- and what's in their hands
     for (const p of this.gear.values()) {
-      if (!p.on) continue; const cl = p.src === 'helmet' ? undefined : CLOUD[p.src]; this.gearAt(p, at, rq);
+      if (!p.on) continue; const cl = p.src === 'helmet' || p.src === 'hood' /* it's drawn on the head as a hat */ ? undefined : CLOUD[p.src]; this.gearAt(p, at, rq);
       if (p.src.startsWith('placardT')) { const c = INKS[+p.src.slice(8) % 6]; for (const s of [-1, 1]) for (let r = 0; r < 4; r++) for (let x = -0.24; x < 0.24; x += 0.024) if ((Math.floor(x * 60) + r * 3) % 5) { v0.set(x, 1.12 - r * 0.09, 0.012 + s * 0.03).applyQ(rq).add(at); const q = cam(v0.x, v0.y, v0.z); this.spot(q, c, 1); } continue; }
       if (!cl) continue; const k = STEP * (BIG[p.src] ?? 1), [kx, ky, kz] = p.size, tint = p.color, A = cl.at;
       for (let i = 0; i < A.length; i += 4) { v0.set(A[i] * k * kx, A[i + 1] * k * ky, A[i + 2] * k * kz).applyQ(rq).add(at); const c = cl.pal[A[i + 3]], q = cam(v0.x, v0.y, v0.z); this.spot(q, tint ? [(c[0] * lin(tint[0])) >> 8, (c[1] * lin(tint[1])) >> 8, (c[2] * lin(tint[2])) >> 8] : c, k > STEP * 1.1 ? 2 : 1); }

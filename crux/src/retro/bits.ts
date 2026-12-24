@@ -10,7 +10,7 @@ const R0 = (n: number) => (Math.random() - 0.5) * 2 * n;
 export class Bits {
   all: Bit[] = [];
   private add(k: Kind, x: number, y: number, z: number, v: [number, number, number], life: number, c: number, r = 1, floor = 0) { if (this.all.length < 1400) this.all.push({ k, x, y, z, vx: v[0], vy: v[1], vz: v[2], t: 0, life: life * (0.75 + Math.random() * 0.5), c, r, floor }); }
-  puff(x: number, y: number, z: number, n = 8, spread = 0.08, rise = 0.25) { for (let i = 0; i < n; i++) this.add('puff', x + R0(spread), y + R0(spread * 0.5), z + R0(spread), [R0(0.25 + spread * 0.5), Math.random() * rise + 0.05, R0(0.25 + spread * 0.5)], 1, ink(255, 252, 244), 1 + Math.random() * 1.6); }
+  puff(x: number, y: number, z: number, n = 8, spread = 0.08, rise = 0.25, c = ink(255, 252, 244), dx = 0, dz = 0) { for (let i = 0; i < n; i++) this.add('puff', x + R0(spread), y + R0(spread * 0.5), z + R0(spread), [R0(0.25 + spread * 0.5) + dx * (1.2 + Math.random()), Math.random() * rise + 0.05, R0(0.25 + spread * 0.5) + dz * (1.2 + Math.random())], 1, c, 1 + Math.random() * 1.6); }
   breath(x: number, y: number, z: number) { for (let i = 0; i < 4; i++) this.add('puff', x + R0(0.04), y + R0(0.03), z + R0(0.04), [R0(0.12), 0.18, R0(0.12)], 1, ink(236, 250, 255), 1.4); }
   steam(x: number, y: number, z: number, r = 0.2) { this.add('steam', x + R0(r), y, z + R0(r), [R0(0.05), 0.32, R0(0.05)], 1.9, ink(255, 255, 255), 2 + Math.random() * 1.6); }
   confetti(x: number, y: number, z: number, n = 150) { for (let i = 0; i < n; i++) this.add('paper', x + R0(0.3), y + Math.random() * 0.3, z + R0(0.3), [R0(2.3), 3.2 + Math.random() * 4.6, R0(2.3)], 4.2, PARTY[i % PARTY.length], 1, 0.02); }

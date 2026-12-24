@@ -1,6 +1,6 @@
 // Once in a very long while a T. rex wanders in off the road. It flattens nothing you've bought, but it
-// bites chunks out of the climbing walls, swallows a few people whole and has to be darted and dragged
-// out by a recovery crew. Everything that happens is decided here; both looks draw it from `sim.rex`.
+// bites chunks out of the climbing walls and swallows a few people whole. You can pay a recovery crew to
+// dart it and drag it out, or wait and see whether it gets bored. Everything that happens is decided here; both looks draw it from `sim.rex`.
 import type { Agent } from './agentTypes';
 import type { AgentAI, Gen, Sim } from './sim';
 import type { ClimbWall } from './types';
@@ -15,16 +15,17 @@ import { newVisit } from './daily';
 import { entrancePoints, isOwned, wallWorldRect } from './layout';
 import { NAV_RES } from './nav';
 import { PAVE, ROAD, plotOf } from './site';
-import { announce, post, town } from './town';
+import { announce, post } from './town';
+import { Standoff, callOut, percent, settle } from './crisis';
 
 export const TEAM = 'Big Lizard Recovery';
 export type RexAct = 'walk' | 'roar' | 'bite' | 'snap' | 'gulp' | 'burp' | 'sniff' | 'sting' | 'sway' | 'fall' | 'sleep';
-type Stage = 'coming' | 'rampage' | 'crew' | 'asleep' | 'haul' | 'load' | 'away';
+type Stage = 'coming' | 'rampage' | 'crew' | 'asleep' | 'haul' | 'load' | 'away' | 'off';
 export interface Lorry { x: number; z: number; yaw: number; v: number; /** the ramp, 1 when it's down */ ramp: number; roll: number }
 export interface RexFx { n: number; kind: 'step' | 'chips' | 'chalk' | 'dart' | 'flop'; x: number; y: number; z: number; /** which way bits fly */ nx: number; nz: number; cols?: number[] }
 /** Everything about the visit, while it lasts. Nothing here is saved: load a game and it has gone. */
 export interface RexRT {
-  stage: Stage; t: number;
+  stage: Stage; t: number; /** when the crew were sent for */ called: number;
   /** where its hips are, which way they point and how fast it's going */
   x: number; z: number; yaw: number; speed: number;
   /** how far through its stride it is, in half turns: a foot lands on every whole number */
@@ -243,6 +244,28 @@ function towed(floor: Floor, out: ReturnType<Floor['flood']>[], e: ReturnType<ty
   for (const f of out) { const i = floor.at(tip.x, tip.z); let at = i >= 0 && f.dist[i] < 1e8 ? i : -1; if (at < 0) { let b = 2.2; for (let j = 0; j < f.dist.length; j++) if (f.dist[j] < 1e8) { const d = Math.hypot((j % floor.w) * 0.5 + 0.25 - tip.x, Math.floor(j / floor.w) * 0.5 + 0.25 - tip.z); if (d < b) { b = d; at = j; } } } if (at < 0) continue; const k0 = runway(floor, e), back = floor.path(f, e.door.x, e.door.z - k0, (at % floor.w) * 0.5 + 0.25, Math.floor(at / floor.w) * 0.5 + 0.25), way: number[][] = []; for (let k = back.length - 2; k >= 0; k -= 2) way.push([back[k], back[k + 1]]); way.push([e.door.x, e.door.z - 1.2]); return way; }
   return null;
 }
+/** Pay to have it taken away, or hope. */
+const offer = (sim: Sim) => {
+  const base = callOut(sim), odds = [0.35, 0.45, 1];
+  return new Standoff(sim, 'rex', (n) => ({
+    price: Math.round((base * [1, 1.6, 2.4][n]) / 50) * 50, chance: odds[n], pay: `Call ${TEAM}`, wait: 'Wait it out',
+    title: ['There’s a T. rex in your gym', 'It’s still here', 'It has started to look at home'][n],
+    body: [`${TEAM} can come and take it away, or you can hope it gets bored. It eats people and bites holds off the walls for as long as it’s here.`, `${TEAM} say they’re very busy today, so it’s going to cost more now.`, `${TEAM} have seen the photos. The price has gone up again.`][n],
+    payDetail: 'Four people, a lorry and a very large dart gun. They’re on their way as soon as you say so.',
+    waitDetail: n < 2 ? `Free. About a ${percent(odds[n])} chance it wanders off by itself in the next couple of hours.` : 'Free. It’s nearly full, so it will go this time, but not before it’s ready.',
+  }), 'Emergencies');
+};
+/** Out the way it came and off down the road. */
+function* bored(sim: Sim, r: RexRT, floor: Floor): Gen {
+  const p = plotOf(sim.st), e = entrancePoints(sim.st), f = [0.75, 0.6, 0.5].map((need) => floor.flood(r.x, r.z, need)).find((q) => q.dist.some((d, i) => d < 1e8 && Math.hypot((i % floor.w) * 0.5 + 0.25 - e.door.x, Math.floor(i / floor.w) * 0.5 + 0.25 - (e.door.z - 2.2)) < 1));
+  yield* during(sim, r, 'sniff', 1.8); yield* roar(sim, r); r.stage = 'off'; let run = 1.8; for (const k of [4.2, 3.6, 3, 2.4]) if (floor.along(e.door.x, e.door.z - 1, e.door.x, e.door.z - k) >= 0.5) { run = k; break; }
+  const inside: number[][] = [[r.x, r.z]]; if (f) { const w = floor.path(f, r.x, r.z, e.door.x, e.door.z - run); for (let k = 2; k < w.length; k += 2) inside.push([w[k], w[k + 1]]); }
+  yield* stomp(sim, r, round([...inside, [e.door.x, e.door.z - 1], [e.door.x, e.door.z + 1], [e.door.x, e.door.z + 3.5]]), 2.7, { stop: false });
+  const z = p.z1 + PAVE + 1.9; r.alarm = false; settleDown(sim, r); let told = false;
+  yield* stomp(sim, r, round([[r.x, r.z], [e.door.x, e.door.z + 6.5], [p.gate, p.z1 - 2.5], [p.gate - 0.4, p.z1], [p.gate - 2.6, p.z1 + PAVE + 1.4], [p.gate - 9, z], [p.x0 - 48, z]]), 6.2, { stop: false, until: () => { if (!told && r.x < p.gate - 12) { told = true; farewell(sim, r); } return r.x < p.x0 - 44; } });
+  if (!told) farewell(sim, r); r.over = true;
+}
+const settleDown = (sim: Sim, r: RexRT) => sim.notify('good', 'It’s going', 'It has had enough of climbing, and it’s off down the road.', { x: r.x, z: r.z });
 function* rampage(sim: Sim, r: RexRT): Gen {
   const st = sim.st, p = plotOf(st), e = entrancePoints(st), rng = sim.rng;
   // ---------- something is coming
@@ -255,28 +278,40 @@ function* rampage(sim: Sim, r: RexRT): Gen {
   floor = new Floor(sim); let seen = sim.layoutVersion; const fresh = () => { if (seen !== sim.layoutVersion) { seen = sim.layoutVersion; floor = new Floor(sim); } };
   /** the widest berth that still lets it get about */
   const reach = () => { fresh(); for (const need of [0.75, 0.6, 0.5]) { const f = floor.flood(r.x, r.z, need); let n = 0; for (const d of f.dist) n += +(d < 1e8); if (n > 130 || need === 0.5) return { ...f, need }; } throw new Error('unreachable'); };
-  r.aim = null; yield* roar(sim, r); r.gens.push(recovery(sim, r));
+  r.aim = null; yield* roar(sim, r); const deal = offer(sim); let sent = false;
+  /** pay and they set off, whatever it happens to be doing */
+  r.gens.push((function* () { while (deal.step() === 'waiting') yield; if (deal.state === 'paid') { sent = true; r.called = r.t; sim.notify('info', `${TEAM} are on their way`, 'They’ve asked you to keep it away from the biscuits.'); r.gens.push(recovery(sim, r)); } })());
   // ---------- a bit of this and a bit of that
-  const grown = sim.agents.filter((a) => adult(sim, a)).length, menu = clamp(Math.round(grown * 0.18), Math.min(2, grown), 5), walls: number[] = []; let bites = 0, full = 0, looked = 0;
-  for (let n = 0; n < 12; n++) {
-    if (r.t > 95 || (full >= menu && bites >= 5)) break; const f = reach();
-    if (full < menu && (n % 2 === 0 || bites >= 5)) {
+  const grown = sim.agents.filter((a) => adult(sim, a)).length, first = clamp(Math.round(grown * 0.18), Math.min(2, grown), 5), walls: number[] = []; let bites = 0, full = 0;
+  /** potter about, have a sniff at something and now and then shout */
+  const potter = function* (): G {
+    const f = reach(), W = floor.w; let to = -1, s = -1e9; for (let k = 0; k < 60; k++) { const i = rng.int(0, f.dist.length - 1); if (f.dist[i] > 1e8 || f.dist[i] < 3) continue; const q = Math.min(1.6, floor.clear[i]) - Math.abs(f.dist[i] - 9) * 0.08 + rng.next(); if (q > s) { s = q; to = i; } }
+    if (to >= 0) yield* stomp(sim, r, floor.path(f, r.x, r.z, (to % W) * 0.5 + 0.25, Math.floor(to / W) * 0.5 + 0.25), 2.1, { until: () => deal.state !== 'waiting' });
+    if (deal.state !== 'waiting') return; if (rng.chance(0.3)) yield* roar(sim, r); else { yield* during(sim, r, 'sniff', 1.8); yield* during(sim, r, 'walk', rng.range(1, 4)); }
+  };
+  for (let n = 0; n < 400; n++) {
+    // once they've parked it's time to find somewhere to be found
+    if (deal.state === 'gone' || (sent && (r.crew.length > 0 || r.t - r.called > 40))) break;
+    // the longer it stays the more it gets through, but it does slow down
+    const menu = first + deal.round * 2, most = 5 + deal.round * 3; if (full >= menu && bites >= most) { yield* potter(); continue; } if (n > 9 && n % 2) { yield* potter(); continue; } const f = reach();
+    if (full < menu && (n % 2 === 0 || bites >= most)) {
       const q = nextSnack(sim, r, floor, f.dist, f.need); if (q) { r.prey = q.a.id; r.aim = q.a; yield* stomp(sim, r, floor.path(f, r.x, r.z, q.x, q.z), 3); r.aim = null; const a = q.a, d = Math.hypot(a.x - r.x, a.z - r.z); if (sim.byId.has(a.id) && adult(sim, a) && d < 3.4 && d > 1.6) { yield* eat(sim, r, a); full = r.eaten.length; } r.prey = -1; continue; }
-      if (bites >= 5) { if (++looked > 3) break; yield* during(sim, r, 'sniff', 1.8); continue; }
+      if (bites >= most) { yield* potter(); continue; }
     }
-    if (bites < 5) {
-      const l = mouthfuls(sim, floor, f.dist, f.need).filter((q) => !sim.agents.some((a) => a.climb?.wallId === q.w.id || (Math.hypot(a.x - q.p.x, a.z - q.p.z) < 1 && a.y > 0.7))), q = l.find((o) => !walls.includes(o.w.id) && walls.length < 3) ?? l[0]; if (!q) { if (n > 5) break; yield* during(sim, r, 'sniff', 1.8); continue; }
+    if (bites < most) {
+      const l = mouthfuls(sim, floor, f.dist, f.need).filter((q) => !sim.agents.some((a) => a.climb?.wallId === q.w.id || (Math.hypot(a.x - q.p.x, a.z - q.p.z) < 1 && a.y > 0.7))), q = l.find((o) => !walls.includes(o.w.id) && walls.length < 3) ?? l[0]; if (!q) { yield* potter(); continue; }
       walls.push(q.w.id); yield* stomp(sim, r, floor.path(f, r.x, r.z, q.x, q.z), 2.7); yield* biteWall(sim, r, q); bites++;
-      const again = l.filter((o) => o.w === q.w && Math.hypot(o.u - q.u, o.s - q.s) > 0.75 && Math.hypot(o.x - r.x, o.z - r.z) < 1.4)[0]; if (again && bites < 5 && rng.chance(0.75)) { yield* biteWall(sim, r, again); bites++; }
+      const again = l.filter((o) => o.w === q.w && Math.hypot(o.u - q.u, o.s - q.s) > 0.75 && Math.hypot(o.x - r.x, o.z - r.z) < 1.4)[0]; if (again && bites < most && rng.chance(0.75)) { yield* biteWall(sim, r, again); bites++; }
     }
     if (n === 2) yield* roar(sim, r);
   }
+  if (deal.state === 'gone') { yield* bored(sim, r, (fresh(), floor)); return; }
   // ---------- somewhere to have a lie down
   const f = reach(), home = floor.flood(e.door.x, e.door.z - 1.5, f.need), b = (doing(r, 'sniff'), yield* bed(sim, floor, f.dist, home.dist, f.need)) ?? { x: r.x, z: r.z, yaw: r.yaw };
   yield* stomp(sim, r, floor.path(f, r.x, r.z, b.x, b.z), 2.7); r.stage = 'crew'; yield* turn(sim, r, b.yaw); r.at = true;
   // it notices them about when they notice it
   for (let t = 0; r.darts.length + r.flying.length === 0 && t < 40; t += sim.dt) { const c = sim.byId.get(r.crew[0]); r.aim = c && isOwned(st, c.x, c.z) ? { x: c.x, y: 1.5, z: c.z } : null; if (r.act === 'walk' && t > 3 && Math.floor(t / 5) !== Math.floor((t - sim.dt) / 5)) yield* during(sim, r, 'sniff', 1.8); else yield; }
-  yield* during(sim, r, 'sting', 0.55); yield* roar(sim, r); while (r.darts.length < DARTS && r.t < 200) { if (r.act === 'walk') yield* during(sim, r, 'sting', 0.55); yield; }
+  yield* during(sim, r, 'sting', 0.55); yield* roar(sim, r); while (r.darts.length < DARTS && r.t - r.called < 130) { if (r.act === 'walk') yield* during(sim, r, 'sting', 0.55); yield; }
   // ---------- goodnight
   doing(r, 'sway'); for (let t = 0; t < 4.2; t += sim.dt) { r.dozy = Math.min(1, r.dozy + sim.dt / 3.4); stride(sim, r, 0.32 * sim.dt); yield; }
   doing(r, 'fall'); r.aim = null; sim.sound('groan', r.x, r.z); for (let t = 0, hit = false; t < 2.1; t += sim.dt) { r.down = smooth(t / 1.15); if (!hit && t > 1.0) { hit = true; sim.sound('flump', r.x, r.z); r.shake = 1; for (let k = 0; k < 6; k++) { const q = r.body[HIP - 2 + k]; fx(r, 'flop', q.x, 0, q.z, k % 2 ? 1 : -1, 0); } } yield; }
@@ -287,11 +322,11 @@ function* rampage(sim: Sim, r: RexRT): Gen {
 // ---------------------------------------------------------------- the people who come and get it
 const DARTS = 5;
 /** Walk in a straight line outside the building, where there's no floor plan to go by. */
-function* march(sim: Sim, a: Agent, pts: number[][], v: number): G {
+export function* march(sim: Sim, a: Agent, pts: number[][], v: number): G {
   a.led = true; for (const [x, z] of pts) for (;;) { const dx = x - a.x, dz = z - a.z, d = Math.hypot(dx, dz), s = v * sim.dt; if (d <= s || d < 0.02) { a.x = x; a.z = z; break; } a.speed = v; a.yaw = Math.atan2(dx, dz); a.x += (dx / d) * s; a.z += (dz / d) * s; a.y = isOwned(sim.st, a.x, a.z) ? sim.nav.heightAt(a.x, a.z) : 0; setAnim(a, 'walk'); yield; } a.speed = 0;
 }
 function* recovery(sim: Sim, r: RexRT): Gen {
-  const st = sim.st, p = plotOf(st), e = entrancePoints(st), z = roadZ(sim) - 0.5, park = p.gate - 8.6; yield* wait(sim, 14);
+  const st = sim.st, p = plotOf(st), e = entrancePoints(st), z = roadZ(sim) - 0.5, park = p.gate - 8.6; yield* wait(sim, 5);
   const L: Lorry = (r.lorry = { x: p.x1 + 46, z, yaw: -Math.PI / 2, v: 11, ramp: 0, roll: 0 }); sim.sound('horn', L.x, z); let near = false;
   while (L.x > park + 0.02) { const d = L.x - park; L.v = Math.min(L.v, Math.max(0.25, Math.sqrt(2 * 3.2 * d))); L.x = Math.max(park, L.x - L.v * sim.dt); if (!near && d < 14) { near = true; sim.sound('brakes', L.x, z); } yield; } L.v = 0;
   sim.notify('info', `${TEAM} are here`, 'Four people, one lorry and a very large dart gun.', { x: p.gate, z: p.z1 });
@@ -302,19 +337,19 @@ function* recovery(sim: Sim, r: RexRT): Gen {
     a.ai.gen = helper(sim, a, r, i, done, () => { r.lorry && (r.lorry.ramp = 1); });
   }
   for (let t = 0; t < 1.6; t += sim.dt) { L.ramp = smooth(t / 1.6); yield; }
-  while (r.stage !== 'asleep' && r.t < 260) yield;
+  while (r.stage !== 'asleep' && r.t - r.called < 200) yield;
   // ---------- ropes on, and out the way it came
   yield* wait(sim, 3.2); for (let t = 0; done.at < 4 && t < 14; t += sim.dt) yield;
   const floor = new Floor(sim), tip = r.body[0], inside = towed(floor, exits(sim, floor), e, tip) ?? [];
   const rear = L.x + 4.6, foot = rear + 2.3, outside = [[e.door.x, e.door.z + 1], [e.door.x, e.door.z + 5.5], [p.gate, p.z1 - 3], [p.gate, p.z1 + PAVE - 1], [foot + 0.7, z - 1.1], [foot - 0.4, z], [rear, z], [L.x - 1.65, z]];
   r.way = round([[tip.x, tip.z], ...inside, ...outside]); r.wayY = (x, zz) => (Math.abs(zz - z) > 1.3 || x > foot ? 0 : x > rear ? (0.955 * (foot - x)) / 2.3 : 0.955); r.pull = 0; r.rope = 'crew'; r.stage = 'haul';
   const total = lengthOf(r.way), ramp = total - Math.abs(foot - (L.x - 1.65)); let v = 0;
-  for (let k = 0; r.pull < total && r.t < 420; ) {
+  for (let k = 0; r.pull < total && r.t - r.called < 360; ) {
     // heave … and heave: it comes along in pulls, until the winch takes over
     const winch = r.pull > ramp - 0.3; if (winch && r.rope === 'crew') { r.rope = 'winch'; r.stage = 'load'; sim.sound('winch', L.x, z); yield* wait(sim, 0.6); }
     const beat = (r.t * 0.8) % 1; v = damp(v, winch ? 1.05 : 0.95 + 0.75 * Math.max(0, Math.sin(beat * Math.PI * 2)), 6, sim.dt); r.pull = Math.min(total, r.pull + v * sim.dt); drag(sim, r, floor, e.door.z - 0.3, e.door.x); const q = Math.floor(r.t * 0.8); if (q !== k) { k = q; if (winch) { if (q % 2) sim.sound('winch', L.x, z); } else sim.sound(q % 3 ? 'scrape' : 'heave', r.x, r.z); } yield;
   }
-  while (r.crew.some((id) => sim.byId.has(id)) && r.t < 460) yield;
+  while (r.crew.some((id) => sim.byId.has(id)) && r.t - r.called < 400) yield;
   // (too long for the bed: the ramp comes up level and its chin rides on that)
   for (let t = 0; t < 1.3; t += sim.dt) { L.ramp = 1 - 0.23 * smooth(t / 1.3); yield; } sim.sound('horn', L.x, z); r.stage = 'away'; r.rope = 'none';
   // ---------- away, chin bouncing on the tailboard
@@ -377,29 +412,32 @@ function* helper(sim: Sim, a: Agent, r: RexRT, i: number, done: { shots: number;
 }
 function farewell(sim: Sim, r: RexRT) {
   const st = sim.st, n = r.eaten.length, broken = st.walls.filter((w) => w.routes.some((q) => q.broken?.length)), routes = broken.reduce((k, w) => k + w.routes.filter((q) => q.broken?.length).length, 0), names = n > 2 ? `${r.eaten.slice(0, -1).join(', ')} and ${r.eaten[n - 1]}` : r.eaten.join(' and ');
-  st.reputation = clamp(st.reputation - 0.12, 0, 5); st.modifiers = st.modifiers.filter((m) => m.id !== 'rex'); st.modifiers.push({ id: 'rex', label: 'The T. rex incident', until: st.day + 4, demand: 0.88 }); st.flags.rexLast = st.day; sim.count('rexVisits');
-  sim.notify('warn', 'The T. rex has been taken away', `${n ? `It ate ${n === 1 ? 'one person' : `${n} people`}: ${names}.` : 'Nobody was eaten.'} ${routes ? `${routes} route${routes === 1 ? ' has' : 's have'} lost holds and need${routes === 1 ? 's' : ''} setting again. Click a bitten wall and choose Reset.` : 'The walls got away with it.'}`, broken[0] ? { x: broken[0].x + 1, z: broken[0].z + 1 } : undefined);
-  post(sim, { who: TEAM, text: sim.rng.pick(['Collected one (1) large lizard from a climbing gym this afternoon. It had chalk on its nose. It’s fine. It’s asleep.', 'To answer your question, yes, it did get further up the wall than any of us could.', 'Lovely to meet everyone today. Sorry about the holds.']), tone: 0, likes: 1900 });
+  st.reputation = clamp(st.reputation - 0.12, 0, 5); st.modifiers = st.modifiers.filter((m) => m.id !== 'rex'); st.modifiers.push({ id: 'rex', label: 'The T. rex incident', until: st.day + 4, demand: 0.88 }); sim.count('rexVisits');
+  sim.notify('warn', r.stage === 'off' ? 'The T. rex has gone' : 'The T. rex has been taken away', `${n ? `It ate ${n === 1 ? 'one person' : `${n} people`}: ${names}.` : 'Nobody was eaten.'} ${routes ? `${routes} route${routes === 1 ? ' has' : 's have'} lost holds and need${routes === 1 ? 's' : ''} setting again. Click a bitten wall and choose Reset.` : 'The walls got away with it.'}`, broken[0] ? { x: broken[0].x + 1, z: broken[0].z + 1 } : undefined);
+  if (r.stage === 'off') post(sim, { who: 'Neighbourhood watch', text: sim.rng.pick(['Has anybody else just seen that go past the bins.', 'Large lizard heading west on foot. Very fit, whoever it is.', 'It stopped at the crossing. Better than most of you.']), tone: 0, likes: 1200 });
+  else post(sim, { who: TEAM, text: sim.rng.pick(['Collected one (1) large lizard from a climbing gym this afternoon. It had chalk on its nose. It’s fine. It’s asleep.', 'To answer your question, yes, it did get further up the wall than any of us could.', 'Lovely to meet everyone today. Sorry about the holds.']), tone: 0, likes: 1900 });
   if (n) post(sim, { who: 'Front desk', text: 'We’re aware of the feedback about the T. rex. We’re looking into a sign.', tone: -1, likes: 640 });
 }
 
 // ---------------------------------------------------------------- everybody else
 /** Who drops everything. Anyone up a ladder, on a rope or in the sauna doesn't notice until they're done. */
-const startled = (sim: Sim, a: Agent) => { const ai = a.ai as AgentAI; return !a.outfit && !a.held && a.visible && !a.climb && !a.swim && !a.curtain && a.belaying === undefined && !ai.interrupt && !ai.stepping && a.ladder === undefined && a.y < sim.nav.heightAt(a.x, a.z) + 0.3 + (a.anim === 'sit' || a.anim === 'eat' ? 0.6 : 0); };
+/** Something worth running away from. */
+export interface Menace { x: number; z: number; body: { x: number; z: number }[]; alarm: boolean; prey: number; down: number; stage: string; what?: string }
+export const startled = (sim: Sim, a: Agent) => { const ai = a.ai as AgentAI; return !a.outfit && !a.held && a.visible && !a.climb && !a.swim && !a.curtain && a.belaying === undefined && !ai.interrupt && !ai.stepping && a.ladder === undefined && a.y < sim.nav.heightAt(a.x, a.z) + 0.3 + (a.anim === 'sit' || a.anim === 'eat' ? 0.6 : 0); };
 /** How far the nearest part of it is. */
-export const rexNear = (r: RexRT, x: number, z: number) => { let d = 1e9; for (const p of r.body) d = Math.min(d, Math.hypot(p.x - x, p.z - z)); return d; };
+export const rexNear = (r: { body: { x: number; z: number }[] }, x: number, z: number) => { let d = 1e9; for (const p of r.body) d = Math.min(d, Math.hypot(p.x - x, p.z - z)); return d; };
 /**
  * Run away, and come back when it's over. Whatever they were doing is put on hold rather than ended, so
  * afterwards the queue is still a queue, the class is still a class and a coffee is still being made.
  */
-function* fright(sim: Sim, a: Agent): Gen {
-  const ai = a.ai as AgentAI, r = sim.rex!, { x, z, y, yaw, anim, animVar, carry, seatH, look, maxSpeed, harness } = a, was = { goal: ai.goal, lockY: ai.lockY, exit: ai.exit, arrived: ai.arrived, stuck: ai.stuck, task: ai.task, arriveR: ai.arriveR, fails: ai.walkFails }, going = !!ai.goal && !ai.arrived, rng = sim.rng;
+export function* fright(sim: Sim, a: Agent, r: Menace): Gen {
+  const ai = a.ai as AgentAI, here = () => sim.rex === (r as unknown) || sim.trouble?.menace === r, { x, z, y, yaw, anim, animVar, carry, seatH, look, maxSpeed, harness } = a, was = { goal: ai.goal, lockY: ai.lockY, exit: ai.exit, arrived: ai.arrived, stuck: ai.stuck, task: ai.task, arriveR: ai.arriveR, fails: ai.walkFails }, going = !!ai.goal && !ai.arrived, rng = sim.rng;
   a.path = []; a.pathIdx = 0; a.speed = 0; a.look = null; a.carry = 'none'; a.talking = -1; ai.exit = null; ai.lockY = null; a.want = undefined; void harness;
   // everybody works it out in their own time
   setAnim(a, 'idle'); for (let t = 0, n = rng.range(0.1, 1.1); t < n; t += sim.dt) { faceTo(a, r.x, r.z); yield; } a.bubble = 'alert'; a.bubbleT = 1.8; if (rng.chance(0.3)) sim.sound('scream', a.x, a.z);
   if (!sim.nav.walkableW(a.x, a.z)) { const c = sim.nav.nearestWalkable(a.x, a.z, 6); if (c) { const tx = (c[0] + 0.5) * NAV_RES, tz = (c[1] + 0.5) * NAV_RES; ai.stepping = { fx: a.x, fz: a.z, fy: a.y, tx, tz, ty: sim.nav.heightAt(tx, tz), t: 0, dur: 0.5 }; while (ai.stepping) yield; } }
-  ai.task = 'Running away from a T. rex'; a.maxSpeed = rng.range(2.3, 2.9) * (a.kind === 'staff' || (ai.person?.age ?? 30) > 12 ? 1 : 0.85); const e = entrancePoints(sim.st), brave = rng.chance(0.3);
-  while (r.alarm && sim.rex === r) {
+  ai.task = `Running away from ${r.what ?? 'a T. rex'}`; a.maxSpeed = rng.range(2.3, 2.9) * (a.kind === 'staff' || (ai.person?.age ?? 30) > 12 ? 1 : 0.85); const e = entrancePoints(sim.st), brave = rng.chance(0.3);
+  while (r.alarm && here()) {
     if (r.prey === a.id) { a.path = []; faceTo(a, r.x, r.z); setAnim(a, a.id % 3 === 0 ? 'phone' : 'cower'); ai.task = a.id % 3 === 0 ? 'Filming it, for some reason' : 'Keeping very still'; yield; continue; }
     // somewhere further off that doesn't mean running past it
     let best: { x: number; z: number; s: number } | null = null; const ax = a.x - r.x, az = a.z - r.z, now = Math.hypot(ax, az) || 1;
@@ -413,7 +451,7 @@ function* fright(sim: Sim, a: Agent): Gen {
   }
   // it's lying down: some come for a closer look
   a.bubble = null; a.maxSpeed = Math.min(1.7, maxSpeed + 0.2);
-  if (sim.rex === r && r.down === 1 && a.kind === 'customer' && isOwned(sim.st, a.x, a.z) && rng.chance(0.5)) {
+  if (here() && r.down === 1 && a.kind === 'customer' && isOwned(sim.st, a.x, a.z) && rng.chance(0.5)) {
     ai.task = 'Having a look at the T. rex'; yield* wait(sim, rng.range(0.4, 2.2)); let c: { x: number; z: number } | null = null; for (let k = 0; k < 24 && !c; k++) { const m = rng.pick(r.body), q = rng.next() * Math.PI * 2, px = m.x + Math.sin(q) * 2.5, pz = m.z + Math.cos(q) * 2.5; if (sim.nav.walkableW(px, pz) && isOwned(sim.st, px, pz) && rexNear(r, px, pz) > 2 && !sim.nav.cuts(px, pz, m.x, m.z) && !sim.agents.some((b) => b !== a && Math.hypot(b.x - px, b.z - pz) < 0.7)) c = { x: px, z: pz }; }
     if (c && (yield* walkTo(sim, a, c.x, c.z, 9, 0.3, () => r.stage !== 'asleep'))) { const m = r.body.reduce((p, q) => (Math.hypot(q.x - a.x, q.z - a.z) < Math.hypot(p.x - a.x, p.z - a.z) ? q : p)), pose = rng.pick(['phone', 'phone', 'selfie', 'cheer', 'idle'] as const); for (let t = 0, n = rng.range(3.5, 7); t < n && r.stage === 'asleep'; t += sim.dt) { faceTo(a, m.x, m.z); if (pose === 'selfie') a.yaw += Math.PI; else a.look = { x: m.x, y: 0.8, z: m.z }; setAnim(a, pose); yield; } a.look = null; }
   }
@@ -436,7 +474,7 @@ export function rexReady(sim: Sim): string | null {
 }
 export function sendRex(sim: Sim): boolean {
   if (rexReady(sim)) return false; const p = plotOf(sim.st), x = p.x1 + 34, z = p.z1 + PAVE + 1.9;
-  const body = [...LINKS, 0].map(() => ({ x: 0, z: 0, y: 0 })), r: RexRT = (sim.rex = { stage: 'coming', t: 0, x, z, yaw: -Math.PI / 2, speed: 0, gait: 0, duck: 0, dozy: 0, down: 0, act: 'walk', actT: 0, ahead: 9, aim: null, hit: null, body, at: false, prey: -1, mouth: null, darts: [], flying: [], lorry: null, crew: [], rope: 'none', alarm: false, over: false, fx: [], fxN: 0, shake: 0, eaten: [], bitten: new Set(), gens: [], pull: 0, way: [], wayY: () => 0 });
+  const body = [...LINKS, 0].map(() => ({ x: 0, z: 0, y: 0 })), r: RexRT = (sim.rex = { stage: 'coming', t: 0, called: 0, x, z, yaw: -Math.PI / 2, speed: 0, gait: 0, duck: 0, dozy: 0, down: 0, act: 'walk', actT: 0, ahead: 9, aim: null, hit: null, body, at: false, prey: -1, mouth: null, darts: [], flying: [], lorry: null, crew: [], rope: 'none', alarm: false, over: false, fx: [], fxN: 0, shake: 0, eaten: [], bitten: new Set(), gens: [], pull: 0, way: [], wayY: () => 0 });
   let d = -TAIL; body.forEach((q, i) => { q.x = x + Math.sin(r.yaw) * d; q.z = z + Math.cos(r.yaw) * d; d += LINKS[i] ?? 0; }); r.gens.push(rampage(sim, r));
   // the road is shut: people on their way over either wait or think better of it
   const now = sim.st.minute; sim.arrivals = sim.arrivals.filter((a) => a.minute > now + 130 || sim.rng.chance(0.55)).map((a) => (a.minute > now + 130 ? a : { ...a, minute: now + 130 + (a.minute - now) * 0.5 })).sort((a, b) => a.minute - b.minute);
@@ -451,22 +489,12 @@ export function stepRex(sim: Sim, dt: number) {
   const open = (a: number) => { let k = 0.8; const ds = Math.sin(r.yaw + a), dc = Math.cos(r.yaw + a); while (k < 3.6 && !sim.nav.cuts(r.x + ds * (k - 0.2), r.z + dc * (k - 0.2), r.x + ds * k, r.z + dc * k) && !inSolid(sim, r.x + ds * k, r.z + dc * k)) k += 0.2; return k; };
   r.ahead = open(0); if (r.ahead < 2.8) { const a = open(0.6), b = open(-0.6); if (a > b + 0.5) r.veer = 1; else if (b > a + 0.5) r.veer = -1; else r.veer ||= 1; } else if (r.ahead >= 3.4) r.veer = 0;
   if (r.mouth) { const m = r.mouth; m.x = r.x + Math.sin(r.yaw) * 2.6; m.z = r.z + Math.cos(r.yaw) * 2.6; m.y = 0; }
-  if (r.alarm) for (const a of sim.agents) { const ai = a.ai as AgentAI; if (!ai.fright && !a.led && startled(sim, a)) ai.fright = fright(sim, a); }
-  if (r.over) { for (const id of r.crew) { const a = sim.byId.get(id); if (a) { sim.persons.delete(a.personId); sim.removeAgent(a); } } if (r.mouth) r.mouth.led = false; sim.rex = null; }
+  if (r.alarm) for (const a of sim.agents) { const ai = a.ai as AgentAI; if (!ai.fright && !a.led && startled(sim, a)) ai.fright = fright(sim, a, r); }
+  if (r.over) { for (const id of r.crew) { const a = sim.byId.get(id); if (a) { sim.persons.delete(a.personId); sim.removeAgent(a); } } if (r.mouth) r.mouth.led = false; sim.rex = null; settle(sim, 'rex'); }
 }
 /** Nobody stands inside it: a gentle shove sideways, never into anything solid. */
 export function shoo(sim: Sim, a: Agent) {
-  const r = sim.rex!; if (a.climb || a.outfit || !a.visible || r.prey === a.id || r.stage === 'away') return; const R = r.down ? 1 : 0.85;
+  const r = sim.rex!; if (a.climb || a.outfit || !a.visible || r.prey === a.id || r.stage === 'away' || r.stage === 'off') return; const R = r.down ? 1 : 0.85;
   for (const p of r.body) { const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz); if (d >= R || d < 1e-3) continue; const x = p.x + (dx / d) * R, z = p.z + (dz / d) * R, k = Math.min(1, (3 * sim.dt) / (R - d)); const nx = a.x + (x - a.x) * k, nz = a.z + (z - a.z) * k; if (sim.nav.walkableW(nx, nz) && !sim.nav.cuts(a.x, a.z, nx, nz)) { a.x = nx; a.z = nz; } }
 }
 
-/** Is today the day? Rarely, and never twice in the same month. */
-export function planRex(sim: Sim) {
-  const st = sim.st; st.flags.rexMin = 0; const since = st.day - (st.flags.rexLast ?? -99);
-  if (st.day < 12 || since < 30 || !st.walls.some((w) => tasty(sim, w)) || st.events.some((e) => e.day === st.day && (e.status === 'booked' || e.status === 'running')) || town(st).challenge?.day === st.day || !sim.rng.chance(0.05)) return;
-  st.flags.rexMin = Math.round(sim.rng.range(10.5 * 60, 17.5 * 60));
-}
-export function rexTick(sim: Sim) {
-  const st = sim.st; if (!st.flags.rexMin || st.minute < st.flags.rexMin) return; if (st.minute > 18.5 * 60) { st.flags.rexMin = 0; return; }
-  if (sim.events.some((e) => !e.done) || sim.agents.filter((a) => adult(sim, a)).length < 5) return; st.flags.rexMin = 0; sendRex(sim);
-}
