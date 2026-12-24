@@ -21,8 +21,8 @@ def along(p):
     return t, y, L
 def body():
     b = [(B((0, 1.80, -.02), (.47, .54, .60), MOSS), 'spine'), (B((0, 1.70, .42), (.47, .54, .56), MOSS), 'spine'), (B((0, 1.86, .86), (.42, .49, .48), MOSS), 'spine'), (limb((0, 2.0, 1.02), (0, 2.42, 1.52), .39, .32, MOSS), 'spine'), (limb((0, 2.38, 1.5), (0, 2.74, 1.82), .32, .3, MOSS), 'spine')]
-    # a row of blunt plates down the back
-    for i in range(17):
+    # a row of blunt plates down the back, from behind the bend of the neck (on it they would bunch up when the head lifts)
+    for i in range(6, 17):
         z = 1.35 - i * .24; q = np.array(SPINE, float)[::-1]; yy = np.interp(z, q[::-1, 2], q[::-1, 1]); r = np.interp(z, [-3.4, -2.6, -2, -1.4, -.85, -.35, .9, 1.35], [.04, .13, .205, .29, .37, .5, .49, .39]); b.append((B((0, yy + r + .005, z), (.03, .045 + .02 * min(1, r * 3), .07), DARK, rot=(-.35, 0, 0)), 'spine'))
     tail = [((0, 1.8, -.35), .44), ((0, 1.81, -.85), .37), ((0, 1.84, -1.4), .29), ((0, 1.89, -2.0), .205), ((0, 1.95, -2.6), .13), ((0, 2.0, -3.1), .075), ((0, 2.03, -3.45), .035)]
     b += [(limb(p, q, r, e, MOSS), 'spine') for (p, r), (q, e) in zip(tail, tail[1:])]

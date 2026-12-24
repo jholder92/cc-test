@@ -209,18 +209,18 @@ function swallow(sim: Sim, r: RexRT, a: Agent) {
 const roadZ = (sim: Sim) => plotOf(sim.st).z1 + PAVE + ROAD / 2;
 /** From the road to just inside the door, by way of the gate. */
 function wayIn(sim: Sim) { const p = plotOf(sim.st), e = entrancePoints(sim.st); return [[p.gate + 2.2, p.z1 + PAVE + 1.7], [p.gate + 0.4, p.z1], [p.gate, p.z1 - 2.5], [e.door.x, e.door.z + 6.5], [e.door.x, e.door.z + 3]]; }
-/** Somewhere open enough to lie down in full length, pointing away from the way out. */
 /** Is this inside the bulk of a climbing wall? */
-export const inSolid = (sim: Sim, x: number, z: number) => sim.st.walls.some((w) => { const q = wallWorldRect(w); return x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && !sim.nav.walkableW(x, z); });
-function bed(sim: Sim, floor: Floor, dist: Float32Array, home: Float32Array, need: number) {
-  const list: { x: number; z: number; yaw: number; score: number }[] = []; const W = floor.w;
+export const inSolid = (sim: Sim, x: number, z: number) => !sim.nav.walkableW(x, z) && sim.st.walls.some((w) => { const q = wallWorldRect(w); return x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1; });
+/** Somewhere open enough to lie down in full length, pointing away from the way out. There's a lot to weigh up, so it has a sniff round while it decides. */
+function* bed(sim: Sim, floor: Floor, dist: Float32Array, home: Float32Array, need: number): Generator<undefined, { x: number; z: number; yaw: number } | null> {
+  const list: { x: number; z: number; yaw: number; score: number }[] = []; const W = floor.w; let n = 0;
   for (let i = 0; i < dist.length; i += 1) {
-    if (dist[i] > 1e8 || floor.clear[i] < need) continue; const x = (i % W) * 0.5 + 0.25, z = Math.floor(i / W) * 0.5 + 0.25;
+    if (dist[i] > 1e8 || floor.clear[i] < need) continue; if (++n % 90 === 0) yield; const x = (i % W) * 0.5 + 0.25, z = Math.floor(i / W) * 0.5 + 0.25;
     for (let k = 0; k < 8; k++) { const yaw = (k / 8) * Math.PI * 2, s = Math.sin(yaw), c = Math.cos(yaw), r = (d: number, w: number) => Math.min(0, floor.room(x + s * d, z + c * d) - w); let q = 0; for (const [d, w] of [[-3.4, 0.2], [-2.6, 0.3], [-1.6, 0.45], [-0.7, 0.65], [0.6, 0.8], [1.3, 0.75], [2, 0.7], [2.8, 0.6]]) { q += r(d, w); if (floor.room(x + s * d, z + c * d) < 0.1) q -= 0.8; } if (sim.nav.cuts(x, z, x + s * 1.9, z + c * 1.9) || sim.nav.cuts(x + s * 1.9, z + c * 1.9, x + s * 3.2, z + c * 3.2)) q -= 4; for (const d of [1.4, 2, 2.6, 3.3]) if (inSolid(sim, x + s * d, z + c * d)) q -= 1.5; const j = floor.at(x - s * 2, z - c * 2); const score = q * 6 + Math.min(1.6, floor.clear[i]) - (j >= 0 && home[j] < 1e8 ? home[j] : 40) * 0.12 - dist[i] * 0.02 + (home[i] - (j >= 0 ? Math.min(home[j], 60) : 60) > 0.8 ? 0.7 : 0); if (score > (list.length > 60 ? list[60].score : -1e8)) { let at = list.length; while (at && list[at - 1].score < score) at--; list.splice(at, 0, { x, z, yaw, score }); if (list.length > 61) list.pop(); } }
   }
   // of the best few, the one they can drag it out of without knocking over the reception desk
-  const out = exits(sim, floor), few: typeof list = []; for (const b of list) if (few.length < 16 && !few.some((o) => Math.hypot(o.x - b.x, o.z - b.z) < 0.8 && Math.abs(o.yaw - b.yaw) < 0.1)) few.push(b);
-  let best: (typeof list)[0] | null = null, top = -1e9; for (const b of few) { const k = b.score - scrape(sim, floor, out, b) * 1.4; if (k > top) { top = k; best = b; } } return best;
+  const out = exits(sim, floor), few: typeof list = []; for (const b of list) if (few.length < 24 && !few.some((o) => Math.hypot(o.x - b.x, o.z - b.z) < 0.8 && Math.abs(o.yaw - b.yaw) < 0.1)) few.push(b);
+  let best: (typeof list)[0] | null = null, top = -1e9; for (const b of few) { yield; const k = b.score - scrape(sim, floor, out, b) * 4; if (k > top) { top = k; best = b; } } return best;
 }
 /** how wide it is lying down, at each point of the body from the tip of the tail */
 const GIRTH = [0.1, 0.15, 0.2, 0.28, 0.35, 0.42, 0.6, 0.75, 0.55, 0.42, 0.3];
@@ -268,7 +268,7 @@ function* rampage(sim: Sim, r: RexRT): Gen {
     if (n === 2) yield* roar(sim, r);
   }
   // ---------- somewhere to have a lie down
-  const f = reach(), home = floor.flood(e.door.x, e.door.z - 1.5, f.need), b = bed(sim, floor, f.dist, home.dist, f.need) ?? { x: r.x, z: r.z, yaw: r.yaw };
+  const f = reach(), home = floor.flood(e.door.x, e.door.z - 1.5, f.need), b = (doing(r, 'sniff'), yield* bed(sim, floor, f.dist, home.dist, f.need)) ?? { x: r.x, z: r.z, yaw: r.yaw };
   yield* stomp(sim, r, floor.path(f, r.x, r.z, b.x, b.z), 2.7); r.stage = 'crew'; yield* turn(sim, r, b.yaw); r.at = true;
   // it notices them about when they notice it
   for (let t = 0; r.darts.length + r.flying.length === 0 && t < 40; t += sim.dt) { const c = sim.byId.get(r.crew[0]); r.aim = c && isOwned(st, c.x, c.z) ? { x: c.x, y: 1.5, z: c.z } : null; if (r.act === 'walk' && t > 3 && Math.floor(t / 5) !== Math.floor((t - sim.dt) / 5)) yield* during(sim, r, 'sniff', 1.8); else yield; }
@@ -311,7 +311,8 @@ function* recovery(sim: Sim, r: RexRT): Gen {
     const beat = (r.t * 0.8) % 1; v = damp(v, winch ? 1.05 : 0.95 + 0.75 * Math.max(0, Math.sin(beat * Math.PI * 2)), 6, sim.dt); r.pull = Math.min(total, r.pull + v * sim.dt); drag(sim, r, floor, e.door.z - 0.3, e.door.x); const q = Math.floor(r.t * 0.8); if (q !== k) { k = q; if (winch) { if (q % 2) sim.sound('winch', L.x, z); } else sim.sound(q % 3 ? 'scrape' : 'heave', r.x, r.z); } yield;
   }
   while (r.crew.some((id) => sim.byId.has(id)) && r.t < 460) yield;
-  for (let t = 0; t < 1.3; t += sim.dt) { L.ramp = 1 - smooth(t / 1.3); yield; } sim.sound('horn', L.x, z); r.stage = 'away'; r.rope = 'none';
+  // (too long for the bed: the ramp comes up level and its chin rides on that)
+  for (let t = 0; t < 1.3; t += sim.dt) { L.ramp = 1 - 0.23 * smooth(t / 1.3); yield; } sim.sound('horn', L.x, z); r.stage = 'away'; r.rope = 'none';
   // ---------- away, chin bouncing on the tailboard
   const end = p.x0 - 60; for (let quiet = false; L.x > end; ) { L.v = Math.min(9, L.v + 1.7 * sim.dt); const d = L.v * sim.dt; L.x -= d; for (const q of r.body) q.x -= d; r.x -= d; if (!quiet && L.x < p.gate - 24) { quiet = true; farewell(sim, r); } yield; }
   r.over = true;
@@ -458,7 +459,7 @@ export function shoo(sim: Sim, a: Agent) {
 /** Is today the day? Rarely, and never twice in the same month. */
 export function planRex(sim: Sim) {
   const st = sim.st; st.flags.rexMin = 0; const since = st.day - (st.flags.rexLast ?? -99);
-  if (st.day < 12 || since < 30 || !st.walls.some((w) => tasty(sim, w)) || st.events.some((e) => e.day === st.day && (e.status === 'booked' || e.status === 'running')) || town(st).challenge?.day === st.day || !sim.rng.chance(0.025)) return;
+  if (st.day < 12 || since < 30 || !st.walls.some((w) => tasty(sim, w)) || st.events.some((e) => e.day === st.day && (e.status === 'booked' || e.status === 'running')) || town(st).challenge?.day === st.day || !sim.rng.chance(0.05)) return;
   st.flags.rexMin = Math.round(sim.rng.range(10.5 * 60, 17.5 * 60));
 }
 export function rexTick(sim: Sim) {

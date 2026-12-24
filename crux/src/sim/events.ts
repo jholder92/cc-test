@@ -183,7 +183,7 @@ export function venueChoices(sim: Sim, type: string): VenueChoice[] {
     if (d.landing || d.room || disc === 'kids') return false;
     return def.id.startsWith('lead') ? disc === 'lead' : def.id.startsWith('bloc') ? disc === 'boulder' : guest?.style === 'power' ? disc === 'boulder' || disc === 'training' : true;
   };
-  return sim.st.walls.filter((q) => q.routes.length && sim.wallOpen(q)).map((w) => {
+  return sim.st.walls.filter((q) => q.routes.some((r) => !r.broken) && sim.wallOpen(q)).map((w) => {
     const f = wallFrame(w), base = suits(w); let best: VenueChoice | null = null;
     // usually the middle of the wall, or towards one end if that's where the floor is
     const pop = def.format === 'pop';
@@ -457,7 +457,7 @@ function* competition(sim: Sim, e: EventRT, def: EventDef, visible: number): Gen
 }
 
 function finalRoute(w: ClimbWall, grade: number): Route | undefined {
-  return [...w.routes].sort((a, b) => Math.abs(a.grade - grade) - Math.abs(b.grade - grade))[0];
+  return w.routes.filter((r) => !r.broken).sort((a, b) => Math.abs(a.grade - grade) - Math.abs(b.grade - grade))[0];
 }
 
 function* speedNight(sim: Sim, e: EventRT, visible: number): Gen {
@@ -667,8 +667,8 @@ function* guestLife(sim: Sim, a: Agent, e: EventRT, g: GuestDef): Gen {
   const w = sim.wall(n.wallId);
   if (w) {
     const disc = WALL_BY_ID[w.type].discipline;
-    const routes = [...w.routes].sort((x, y) => y.grade - x.grade);
-    const laps = disc === 'boulder' ? 3 : 1;
+    const routes = w.routes.filter((r) => !r.broken).sort((x, y) => y.grade - x.grade);
+    const laps = !routes.length ? 0 : disc === 'boulder' ? 3 : 1;
     if (disc === 'toprope' || disc === 'lead') {
       const fan = e.spectators.map((id) => sim.byId.get(id)).find((b) => b && !b.climb && (b.ai as any).interruptible);
       if (fan) { ai.group = [fan.id]; (fan.ai as AgentAI).person!.belayCert = true; e.now = `${(fan.ai as AgentAI).person!.name} is on belay`; }

@@ -1286,7 +1286,7 @@ function trainingChoices(sim: Sim, a: Agent, p: Person, v: Visit) {
   for (const w of sim.st.walls) {
     const d = WALL_BY_ID[w.type];
     if (d.discipline !== 'training' || p.ability < (d.minAbility ?? 0) || !sim.wallOpen(w) || sim.heldForEvent(w.id, v.event)) continue;
-    const r = w.routes.find((x) => !sim.routeUse.has(stripOf(x))); if (!r) continue;
+    const r = w.routes.find((x) => !x.broken && !sim.routeUse.has(stripOf(x))); if (!r) continue;
     // an empty board is an invitation, and a strong climber can't walk past one
     const last = (w as any)._lastOn as number | undefined, idle = last === undefined || sim.absMinute() - last > 18;
     add(w.type, d.appeal * (d.style === 'rungs' ? 1.5 + clamp((p.ability - 2.5) * 0.35, 0, 1.4) : 2.2) * (idle ? 2.4 : 1), () => climbRoute(sim, a, p, v, w, r) as unknown as G);

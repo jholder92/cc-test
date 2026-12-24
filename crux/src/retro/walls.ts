@@ -7,7 +7,8 @@ import { autoAnchor, boltAt, ropeAnchor } from '../climbing/anchors';
 import { BOARD_TONES, RUNGS, SPRAY, boardLayout, rungS } from '../climbing/boards';
 import { DECK, EDGE, RIM, SURFACE, WALK, depthOf } from '../climbing/landing';
 import { MOULDS } from '../climbing/moulds';
-import { stripNo } from '../climbing/routes';
+import { stripNo, type Hold, type Route } from '../climbing/routes';
+import { biteShape } from '../climbing/bites';
 import { ROOM as ICE, crackAt, iceBump, isSpecial } from '../climbing/special';
 import { VOLUME_HUES, VOLUME_R, cornerReturn, gameHolds, matSpan, placeVolumes } from '../climbing/wallExtras';
 import { wallFrame, wallLocalToWorld, wallNormal, wallPoint, wallUp, type WallFrame } from '../climbing/wallFrame';
@@ -25,7 +26,7 @@ export const GLASS = I('#cef0ff'), glint = (x: number, y: number) => { const g =
 /** the freezer's glass box: the top of the frame, and the rail across the middle */
 export const freezerTop = (f: WallFrame) => f.height + ICE.over, freezerRail = (f: WallFrame) => 0.62 + (freezerTop(f) - 0.62) * 0.48;
 
-const PLY = I('#e2b574'), BEAM = I('#9c6b38'), DARK = I('#6f4a26'), LIP = I('#7a4c26'), INK = I('#22262e'), COLD = I('#e9f3f9'), COLD2 = I('#c4d8e6'), WHITE = I('#ffffff');
+const PLY = I('#e2b574'), BEAM = I('#9c6b38'), DARK = I('#6f4a26'), LIP = I('#7a4c26'), INK = I('#22262e'), HOLE = I('#2a1a16'), BITTEN = I('#ffe3a8'), BITTEN2 = I('#c98f4a'), COLD = I('#e9f3f9'), COLD2 = I('#c4d8e6'), WHITE = I('#ffffff');
 const MATS: Record<string, string> = { kids: '#38b558', training: '#3e4763', boulder: '#2f6fe0' }, ROPED = '#7a4fc0';
 const HUES = HOLD_COLORS.map((c) => { const q = vivid(hex(c.hex), 1.75); return ink(q[0], q[1], q[2]); }), VOLS = VOLUME_HUES.map((c) => (c === '#3a4049' ? I('#667089') : ink(...vivid(hex(c), 1.45)))); // (the near-black one would read as a hole)
 const TONES = BOARD_TONES.map(I), ICES = ['#4aa3d4', '#74c3e8', '#9ddcf5', '#c6eefc', '#f1fcff'].map(I), ROCK = ['#6b4224', '#8a5730', '#a56c3e', '#bb834f', '#d09c66'].map(I);
@@ -297,8 +298,11 @@ export class Walls {
     const { f, w, W } = this, vols = placeVolumes(w, f), kind = f.def.discipline;
     if (this.seen) for (const r of w.routes) if (!r.slot) this.card(clamp(r.lane[0] + 0.3 + ((r.id * 7) % 5) * 0.12, 0.35, W - 0.35), f.matH + (kind === 'boulder' || kind === 'kids' ? 0.95 : 1.15), HUES[r.color % HUES.length]);
     for (const g of gameHolds(w, f)) this.grip(g.u, g.s, g.shape, g.size, g.rot, HUES[g.color]);
-    for (const r of w.routes) for (const h of r.holds) if (h.volume) { const v = vols.get(h); if (v) this.volume(v.u, v.s, v.k, v.kind, h.rot, VOLS[v.hue]); }
-    let n = 0; for (const r of w.routes) for (const h of r.holds) if (!h.volume) { this.grip(h.u, h.s, h.shape, h.size, h.rot, HUES[r.color % HUES.length]); if (this.seen && !h.foot && ++n % 3 === 0) this.chalk(h.u, h.s + 0.1 * h.size, n); }
+    // holes with teeth marks round them, and what's missing because of it
+    for (const b of w.bites ?? []) { const { hole, rim } = biteShape(b, W, f.length), ring = (q: [number, number][], out: number, C: (i: number) => number) => q.forEach((p, i) => { const e = q[(i + 1) % q.length]; this.R.tri(this.on(b.u, b.s, out), this.on(p[0], p[1], out), this.on(e[0], e[1], out), [0, 0], [1, 0], [0, 1], C(i), this.id, 0.02); }); ring(rim, 0.012, (i) => (i % 3 ? BITTEN : BITTEN2)); ring(hole, 0.03, () => HOLE); }
+    const gone = (r: Route, h: Hold) => !!r.broken?.length && r.broken.includes(r.holds.indexOf(h));
+    for (const r of w.routes) for (const h of r.holds) if (h.volume && !gone(r, h)) { const v = vols.get(h); if (v) this.volume(v.u, v.s, v.k, v.kind, h.rot, VOLS[v.hue]); }
+    let n = 0; for (const r of w.routes) for (const h of r.holds) if (!h.volume && !gone(r, h)) { this.grip(h.u, h.s, h.shape, h.size, h.rot, HUES[r.color % HUES.length]); if (this.seen && !h.foot && ++n % 3 === 0) this.chalk(h.u, h.s + 0.1 * h.size, n); }
   }
   /** Any hold: a rounded block turned the way it was set, seen from where you are. Dark round the edge, light along the top. */
   private grip(u: number, s: number, shape: string, k: number, rot: number, C: number) {

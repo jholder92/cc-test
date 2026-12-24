@@ -15,7 +15,7 @@ export function DevCard({ ctx, title = true }: { ctx: Ctx; title?: boolean }) {
   return <div className="card col">
     {title && <h4>Dev mode</h4>}
     <button className="btn" disabled={!!no} onClick={send}>Send in the T. rex</button>
-    <span className="dim" style={{ fontSize: 11 }}>{no ? `${no}.` : 'Normally this happens about once in a very long while. It eats a few visitors, bites holds off the walls and costs you a little reputation.'}</span>
+    <span className="dim" style={{ fontSize: 11 }}>{no ? `${no}.` : 'Left alone, it turns up very rarely. It eats a few visitors, bites holds off the walls and costs you a little reputation.'}</span>
     <label className="row"><input type="checkbox" checked={!!st.cheatMoney} onChange={(e) => { st.cheatMoney = e.target.checked; if (e.target.checked) st.cheated = true; }} /> Unlimited money</label>
     <span className="dim" style={{ fontSize: 11 }}>Building and running costs are still recorded but never reduce your cash. A game that has used this doesn’t earn scenario stars.</span>
   </div>;

@@ -74,7 +74,9 @@ const BUBBLES: Record<string, string> = { happy: '😊', angry: '😠', disgust:
 /** when the graphics were last taken away */
 let lostAt = -1e9;
 
-export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onLost, note, onNoted }: { initial: GameState; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onLoad: (st: GameState) => void; onLost: (st: GameState, ease: boolean) => void; note: string; onNoted: () => void }) {
+/** the gym as it's running, passed from one look to the other so that everybody stays where they are */
+let handed: Sim | null = null;
+export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onLost, note, onNoted }: { initial: GameState; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onLoad: (st: GameState) => void; onLost: (st: GameState, ease: boolean, same?: boolean) => void; note: string; onNoted: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -105,7 +107,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   const [armed, setArmed] = useState(false); // there's something valid to confirm
   // swapping between 3D and pixel art starts the picture again from exactly where the gym is
   const look = settings.look ?? '3d', wasLook = useRef(look);
-  useEffect(() => { if (wasLook.current === look) return; wasLook.current = look; const s = simRef.current; if (s) onLost(s.st, false); }, [look]);
+  useEffect(() => { if (wasLook.current === look) return; wasLook.current = look; const s = simRef.current; if (s) { s.listeners.length = 0; handed = s; onLost(s.st, false, true); } }, [look]);
   const lastSpot = useRef<{ x: number; y: number } | null>(null);
   const tapRef = useRef<{ x: number; y: number; id: number; live: boolean } | null>(null);
   const settingsRef = useRef(settings); settingsRef.current = settings;
@@ -117,7 +119,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
   // ------------------------------------------------------------ boot
   useEffect(() => {
     let disposed = false;
-    const sim = new Sim(initial);
+    const sim = handed?.st === initial ? handed : new Sim(initial); handed = null;
     simRef.current = sim;
     const flat = settings.look === 'pixel', view = flat ? new RetroView() as unknown as GameView : new GameView();
     viewRef.current = view;

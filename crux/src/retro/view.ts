@@ -26,6 +26,7 @@ import { Bits } from './bits';
 import { bustUrl } from './bust';
 import { Lines } from './lines';
 import { Moving } from './moving';
+import { PixelRex } from './rex';
 import { PixelBird, PixelCat, PixelLamb } from './pets';
 import { Show } from './show';
 import { Sky, underfoot } from './sky';
@@ -48,7 +49,7 @@ export class RetroView {
   cam!: RetroCam; sim!: Sim; quality: 'low' | 'medium' | 'high' = 'high'; rig = true; views = new Map<number, Puppet>();
   selection: Selection = null; hover: Selection = null; ghost: Ghost | null = null; plan: Plan | null = null; rectPreview: { x0: number; z0: number; x1: number; z1: number; ok: boolean; h?: number } | null = null; overlayMode: 'none' | 'zones' | 'plots' = 'none'; map: MapKind | null = null; onFrame: (() => void) | null = null;
   private canvas!: HTMLCanvasElement; private g!: CanvasRenderingContext2D; private room = new Room(); private seen = ''; private time = 0; private raf = 0; private dead = false; private W = 0; private H = 0; private X = 0; private Y = 0;
-  private live = new Live(); private owed = 0; private stood = ''; private half = TICK / 2; private lines = new Lines(); private bits = new Bits(); private moving = new Moving(); private show = new Show(); private sky = new Sky(); private cat: PixelCat | null = null; private bird: PixelBird | null = null; private lamb: PixelLamb | null = null; private near = new Map<number, Puppet>(); private step = 0; private beat = 0; private clock = 0; private turned = true; private home = { x0: 0, x1: 20, z0: 0, z1: 16 }; private traffic: { ax: number; dir: number; seed: number; s: number; v: number; k: number; c: number }[] = []; private far!: Outskirts; private laid = -1;
+  private live = new Live(); private owed = 0; private stood = ''; private half = TICK / 2; private lines = new Lines(); private bits = new Bits(); private moving = new Moving(); private show = new Show(); private sky = new Sky(); private cat: PixelCat | null = null; private bird: PixelBird | null = null; private rex = new PixelRex(); private calm = matchMedia('(prefers-reduced-motion: reduce)').matches; private lamb: PixelLamb | null = null; private near = new Map<number, Puppet>(); private step = 0; private beat = 0; private clock = 0; private turned = true; private home = { x0: 0, x1: 20, z0: 0, z1: 16 }; private traffic: { gone?: boolean; ax: number; dir: number; seed: number; s: number; v: number; k: number; c: number }[] = []; private far!: Outskirts; private laid = -1;
   engine = { runRenderLoop: (fn: () => void) => { const go = () => { if (this.dead) return; this.raf = requestAnimationFrame(go); fn(); }; this.raf = requestAnimationFrame(go); } };
   toys = { poke: (sim: Sim, sx: number, sy: number, _s: unknown, touch: boolean) => { const near = (p: { x: number; y: number; z: number } | null, r: number) => { if (!p) return false; const q = this.screenPos(p.x, p.y, p.z); return Math.hypot(q.x - sx, q.y - sy) < r * (touch ? 1.5 : 1); }; if (sim.pigeon && !sim.pigeon.go && near(sim.pigeon, 26)) { shoo(sim); return true; } if (near(sim.gold, 20)) { findGold(sim); return true; } if (this.cat && near(this.cat.pos, 24)) { const c = this.cat.pos; this.cat.purr(); petCat(sim, c.x, c.z); this.bits.heart(c.x, c.y + 0.4, c.z); return true; } return false; } };
 
@@ -59,7 +60,7 @@ export class RetroView {
   async warm() { this.frame(0); }
   dispose() { this.dead = true; cancelAnimationFrame(this.raf); this.cam?.dispose(); this.views.clear(); }
   adapt(_dt: number) { /* cheap enough everywhere */ } setQuality(q: 'low' | 'medium' | 'high') { this.quality = q; }
-  setSim(sim: Sim) { this.sim = sim; this.views.clear(); this.bits.all.length = 0; this.cat = this.bird = this.lamb = null; this.show = new Show(); this.moving = new Moving(); this.seen = ''; this.measure(); this.cam.rot = this.bestSide(); this.frameHome(); }
+  setSim(sim: Sim) { this.sim = sim; this.views.clear(); this.bits.all.length = 0; this.cat = this.bird = this.lamb = null; this.rex = new PixelRex(); this.show = new Show(); this.moving = new Moving(); this.seen = ''; this.measure(); this.cam.rot = this.bestSide(); this.frameHome(); }
   looksOfPerson(p: Person, out = false) { return looksOfPerson(p, out); }
 
   private eye = new V3();
@@ -94,7 +95,7 @@ export class RetroView {
     const dirt = st.objects.reduce((m, o) => m + (o.dirt > 0.6 ? o.id : 0), 0), tilt = st.walls.reduce((m, w) => m + Math.round((w.angle ?? 0) / 4), 0), key = `${sim.layoutVersion}|${sim.routeVersion}|${cam.rot}|${dirt}|${tilt}|${st.lot.owned.length}|${underfoot(st)}`;
     if (key !== this.seen) { this.seen = key; this.measure(); this.room.build(st, cam.rot, (id) => st.objects.find((o) => o.id === id)?.dirt ?? 0, underfoot(st)); this.lines.lay(sim); this.moving.lay(sim); this.turned = true; }
     const cw = this.canvas.clientWidth || 1, ch = this.canvas.clientHeight || 1, W = Math.ceil(cw / cam.zoom), H = Math.ceil(ch / cam.zoom); if (W !== this.W || H !== this.H) { this.W = this.canvas.width = W; this.H = this.canvas.height = H; this.canvas.style.width = `${W * cam.zoom}px`; this.canvas.style.height = `${H * cam.zoom}px`; }
-    const o = cam.toScreen(0, 0, 0), R = this.room; this.X = R.ox - Math.round(o.x / cam.zoom); this.Y = R.oy - Math.round(o.y / cam.zoom);
+    const o = cam.toScreen(0, 0, 0), R = this.room; this.X = R.ox - Math.round(o.x / cam.zoom); this.Y = R.oy - Math.round(o.y / cam.zoom); if (sim.rex && !sim.paused && !this.calm) { const k = sim.rex.shake * 3; this.X += Math.round(k * 0.7 * Math.sin(this.time * 47)); this.Y += Math.round(k * Math.sin(this.time * 61)); }
     g.imageSmoothingEnabled = false; g.globalAlpha = 1; if (R.laid !== this.laid) { this.laid = R.laid; this.far = new Outskirts(R.town); } const box = { x0: -R.ox, y0: -R.oy, x1: R.w - R.ox, y1: R.h - R.oy }; this.far.draw(g, cam.rot, this.X - R.ox, this.Y - R.oy, W, H, box); g.drawImage(R.canvas, -this.X, -this.Y);
     this.floorMarks();
     // what moves is drawn thirty times a second: between those nobody has gone further than a pixel. If the view itself is moving, every frame
@@ -138,13 +139,13 @@ export class RetroView {
       // people out of sight are only worked out now and then
       const p = R.px(a.x, a.y, a.z), seen = p.x > this.X - 90 && p.x < this.X + this.W + 90 && p.y > this.Y - 90 && p.y - 260 < this.Y + this.H, idle = v.spr && !seen, roped = !!a.climb || a.anim === 'belay', now = roped ? go : off, at = roped ? this.step : this.half;
       if (!v.spr || (now && (!idle || (this.beat + a.id) % 6 === 0))) { v.tick(v.spr ? now * flow * (idle ? 6 : 1) : 0, a, world); if (seen || !v.spr) v.paint(R.turn, a); } else if (this.turned && seen) v.paint(R.turn, a);
-      if (!seen) continue; this.near.set(a.id, v);
+      if (!seen) continue; this.near.set(a.id, v); if (a.anim === 'munched') continue; // only their legs show, and those are drawn with the T. rex
       const k = flow ? Math.min(1, at / TICK) : 1, x = v.was.x + (v.pin.x - v.was.x) * k, y = v.was.y + (v.pin.y - v.was.y) * k, z = v.was.z + (v.pin.z - v.was.z) * k, q = R.px(x, y, z);
       const low = a.y < 0.6 && !(a.climb && !GROUND_PHASES.has(a.climb.phase)); if (low) L.under(R.px(x, a.y + 0.02, z), 8);
       L.put(v.spr!, Math.round(q.x), Math.round(q.y), q.d);
     }
     this.turned = false; if (go) this.lines.step(sim, this.near, go * flow);
-    this.lines.draw(L, R, dt * (flow ? 1 : 0)); this.cars(dt * Math.min(3, flow)); this.pets(Math.min(beat, 0.2), dt); this.show.step(Math.min(beat, 0.2), sim, this.views, this.bits); this.show.draw(L, R, sim, this.home);
+    this.lines.draw(L, R, dt * (flow ? 1 : 0)); this.cars(dt * Math.min(3, flow)); this.pets(Math.min(beat, 0.2), dt); this.rex.draw(L, R, Math.min(beat, 0.2), sim, this.views, this.bits); this.show.step(Math.min(beat, 0.2), sim, this.views, this.bits); this.show.draw(L, R, sim, this.home);
     this.moving.over(L, R, dt); this.bits.step(Math.min(beat, 0.1)); this.bits.draw(L, R); this.sky.draw(L, R, this.home); L.end(this.g);
   }
   private pets(dt: number, real: number) {
@@ -165,7 +166,9 @@ export class RetroView {
   private cars(dt: number) {
     const { RX0, RX1, RZ0, RZ1, X0, Z0, Z1 } = kerbs(this.room.town.plot), h = ROAD / 2, T = this.traffic; if (!T.length) for (const [ax, dir, seed] of [[0, -1, 311], [0, 1, 402], [0, -1, 518], [1, 1, 640]]) T.push({ ax, dir, seed, s: hash2(seed, 2), v: 6.5 + 2.5 * hash2(seed, 3), k: Math.floor(hash2(seed, 12) * 4), c: PAINTS[Math.floor(hash2(seed, 14) * PAINTS.length)] });
     const line = [Z1 + h - 1.7, Z1 + h + 1.7, Z0 - h + 1.6, X0 - h - 1.6], from = (i: number) => (i < 3 ? RX0 : RZ0) - 60, to = (i: number) => (i < 3 ? RX1 : RZ1) + 60, pos = (i: number) => { const s = T[i].s, a = from(i), b = to(i); return T[i].dir > 0 ? a + s * (b - a) : b - s * (b - a); };
-    T.forEach((c, i) => {
+    // with a T. rex about, the road out front empties and nothing comes down it until it has gone
+    const shut = this.sim.rex; T.forEach((c, i) => {
+      if (i < 2) { if (shut) { const x = pos(i), o = c.dir > 0 ? to(i) - x : x - from(i); if (c.gone || o < 30 || [shut, shut.lorry].some((q) => q && Math.abs(q.z - line[i]) < 3 && (q.x - x) * c.dir > -8 && (q.x - x) * c.dir < 14)) { c.gone = true; c.s = 0; return; } } else c.gone = false; }
       const p = pos(i); if (!(c.ax && T.some((o, j) => { if (o.ax) return false; const gap = line[j] - p, away = (line[i] - pos(j)) * o.dir; return gap > 3.5 && gap < 6.5 && away > -5 && away < 16; }))) c.s = (c.s + (dt * c.v) / (to(i) - from(i))) % 1;
       const rot = c.ax ? 0 : c.dir > 0 ? 1 : 3, x = c.ax ? line[i] : p, z = c.ax ? p : line[i], f = frontDir(rot), t = (c.ax ? f.z : f.x) === c.dir ? rot : (rot + 2) % 4, s = carPic(c.k, facing(t, this.room.turn), c.c); if (!s) return; const q = this.room.px(x, 0, z); if (q.x + 120 < this.X || q.x - 120 > this.X + this.W || q.y + 90 < this.Y || q.y - 120 > this.Y + this.H) return; this.live.put(s, Math.round(q.x), Math.round(q.y), q.d);
     });

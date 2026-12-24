@@ -16,6 +16,7 @@ import { EVENT_TYPES as EVENTS, CLASS_TYPES } from '../src/content/progression';
 import { answerChallenge, buyPerk, buyPrize, meetRival, replyTo, toggleRule, town } from '../src/sim/town';
 import { dropSponsor, signSponsor, sponsors, turnDown } from '../src/sim/sponsors';
 import { canLift, lift, putDown, shout } from '../src/sim/play';
+import { sendRex } from '../src/sim/rex';
 import { RNG } from '../src/util/math';
 
 const scen = process.argv[2] ?? 'hackney', seed = +(process.argv[3] ?? 1), secs = +(process.argv[4] ?? 50);
@@ -53,10 +54,11 @@ const ACTS: Record<string, () => unknown> = {
   rule: () => toggleRule(sim, rng.pick(['quiet', 'nochalk', 'liquid', 'barefoot', 'kids'])), reply: () => { const p = town(sim.st).posts?.[0]; if (p) return replyTo(sim, p.id); }, prize: () => buyPrize(sim, 'gold_hold'), perk: () => buyPerk(sim, 'pizza'), rival: () => { const r = town(sim.st).rivals[0]; if (r) return meetRival(sim, r.id); },
   sponsor: () => { const o = sponsors(sim.st).offers[0]; if (o) return rng.chance(0.6) ? signSponsor(sim, o.brand) : turnDown(sim, o.brand); }, unsponsor: () => { const d = sponsors(sim.st).deals[0]; if (d) return dropSponsor(sim, d.brand); },
   lift: () => { if (!sim.agents.length) return; const a = rng.pick(sim.agents); if (canLift(sim, a)) return; lift(sim, a); for (let i = 0; i < 8; i++) sim.step(0.05); const [x, z] = cell(); return putDown(sim, a, x + 0.5, z + 0.5); },
+  rex: () => sendRex(sim),
   shout: () => { if (sim.agents.length) return shout(sim, rng.pick(sim.agents)); },
   reload: () => { const st = sim.st, was = [st.money, st.people.length, st.walls.length, st.objects.length, st.staff.length].join(); const st2 = copyGame(st), now = [st2.money, st2.people.length, st2.walls.length, st2.objects.length, st2.staff.length].join(); if (was !== now) fault('save changed something', was + ' > ' + now); sim = new Sim(st2); watch.clear(); },
 };
-const RARE = new Set(['fire', 'reload', 'sell', 'plot', 'inspect', 'roof', 'loan']);
+const RARE = new Set(['rex', 'fire', 'reload', 'sell', 'plot', 'inspect', 'roof', 'loan']);
 
 const watch = new Map<number, { x: number; z: number; t: number; why: string }>();
 let clock = 0;

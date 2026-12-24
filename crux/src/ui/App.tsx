@@ -27,10 +27,10 @@ function App() {
   const start = (g: GameState) => { audio.start(); audio.setVolumes({ music: settings.music, sfx: settings.sfx, ambience: settings.ambience }); setSt(g); setGameKey((k) => k + 1); };
   if (!st) return <Menu onStart={start} settings={settings} setSettings={setSettings} />;
   /** The graphics card gave up. Start the picture again from where the game was, lighter if that was the trouble. */
-  const recover = (g: GameState, ease: boolean) => {
+  const recover = (g: GameState, ease: boolean, same = false) => {
     const q = live.current.quality, to = ease ? lower(q) : q;
     if (to !== q) { setSettings({ ...live.current, quality: to, picked: true }); setNote(eased(q, to)); }
-    setSt(copyGame(g)); setGameKey((k) => k + 1);
+    setSt(same ? g : copyGame(g)); setGameKey((k) => k + 1);
   };
   return <GameScreen key={gameKey} initial={st} settings={settings} setSettings={setSettings} onExit={() => setSt(null)} onLoad={start} onLost={recover} note={note} onNoted={() => setNote('')} />;
 }

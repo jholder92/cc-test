@@ -35,7 +35,7 @@ const span = new Int16Array(H * 2);
 let bx0 = 0, by0 = 0, bx1 = W - 1, by1 = H - 1; const reach = (x0: number, y0: number, x1: number, y1: number) => { if (x0 < bx0) bx0 = Math.max(0, x0); if (y0 < by0) by0 = Math.max(0, y0); if (x1 > bx1) bx1 = Math.min(W - 1, x1); if (y1 > by1) by1 = Math.min(H - 1, y1); };
 const R2 = Math.SQRT1_2, C30 = Math.sqrt(3) / 2;
 const LX = -0.42, LYY = 0.72, LZ = 0.55;
-const tone = (col: ArrayLike<number>, nx: number, ny: number, nz: number) => { const q = nx * LX + ny * LYY + nz * LZ, k = q > 0.62 ? 1.14 : q > 0.12 ? 0.95 : 0.7; return ink((col[0] * k) | 0, (col[1] * k) | 0, (col[2] * k) | 0); };
+export const tone = (col: ArrayLike<number>, nx: number, ny: number, nz: number) => { const q = nx * LX + ny * LYY + nz * LZ, k = q > 0.62 ? 1.14 : q > 0.12 ? 0.95 : 0.7; return ink((col[0] * k) | 0, (col[1] * k) | 0, (col[2] * k) | 0); };
 const num = (n: number): RGB => [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 const CLOUD = HELD as unknown as Record<string, { pal: RGB[]; at: number[] }>, STEP = 0.021;
 /** little things are drawn bigger than life, or nobody would know what they were */
@@ -67,6 +67,8 @@ export class Puppet extends Mover {
     this.was.copy(this.pin); if ((a.shoes === 'climb') !== this.climbs) { this.climbs = !this.climbs; this.dye = kitOf(this.ap, this.climbs); }
     this.t += dt; this.update(dt, a, world); this.at.y -= drop; const r = this.rig.pelvisPos; this.toWorld(v0.set(r.x, r.y - LIFT, r.z), this.pin); if (this.fresh || this.was.distTo(this.pin) > 1.2) { this.was.copy(this.pin); this.fresh = false; }
   }
+  /** what shows when only their legs do */
+  get trousers() { const k = this.dye; return { legs: k.legs, shin: k.shin, shoe: k.shoe }; }
   away() { super.away(); this.fresh = true; }
   /** Draw them as they are now. `turn` is which way round the gym is. */
   paint(turn: number, a?: Pick<Agent, 'anim' | 'animVar'>): Spr {

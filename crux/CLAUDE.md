@@ -20,6 +20,7 @@ The game has two looks, and players can switch at any time in Settings: **3D** (
 | Cat, pigeon, lamb, penguin | | `toys.ts`, `occasions.ts`, `penguin.ts` | `retro/pets.ts` |
 | Weather, leaks, floor maps | | `weather.ts`, `leak.ts`, `heatmap.ts` | `retro/sky.ts` |
 | Chalk, dust, splashes, confetti | | `fx.ts` | `retro/bits.ts` |
+| T. rex attack | `sim/rex.ts`, `character/rexRig.ts`, `character/rexScene.ts`, `climbing/bites.ts` | `rexView.ts`, `rexMouth.ts`, `wallRenderer.ts` | `retro/rex.ts`, `retro/solid.ts`, `retro/walls.ts` |
 | Interface | same components | `ui/fresh/fresh.css`, `*.webp` | `retro/retro.css`, `px-*.png` |
 
 - New movement or a new thing to hold goes in `Mover`, never in one look's drawing.
@@ -37,3 +38,9 @@ The game has two looks, and players can switch at any time in Settings: **3D** (
 - The game opens in 3D on High graphics.
 - No blur, no constant rain or snow noise, no furniture that places itself.
 - Named guests and acts are parodies with made-up names. Friends' photos and reference photos never go in the repository.
+
+## Dev mode
+
+`DEV_MODE` in `src/game/dev.ts` shows the Dev mode card (send in the T. rex, unlimited money) in My gym and in Settings. Set it to false to hide it from players.
+
+After changing the T. rex: `npx tsx scripts/rex.ts` (a visit to every gym) and `npx tsx scripts/rexodd.ts odd` / `events` / `often`. The model is `blender/rex.py`.
