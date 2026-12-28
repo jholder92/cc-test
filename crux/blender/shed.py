@@ -75,6 +75,16 @@ def art(kind):
     return f
 def poster(b, kind, u, y, w=.7, h=1.):
     b.box('paint', u - w / 2 - .02, y - .02, -.055, u + w / 2 + .02, y + h + .02, -.03, '#2b2e31', r=.004); b.sign('p_' + kind, w, h, art(kind), 420, at=(u, y + h / 2, -.0285))
+def board(d, w, h, im):
+    """the sign by the path: the mountains from the back wall, and the name over them"""
+    d.rectangle((0, 0, w, h), '#214a55'); t = np.linspace(0, 1, 60)
+    for k, (c, y, s, q) in enumerate((('#f2cf92', .40, .10, 1.7), ('#e79a55', .45, .11, 2.6), ('#c9603f', .52, .09, 3.4), ('#4e9393', .60, .07, 4.1))): d.polygon([(0, h), *((w * u, h * (y - s * (1 - abs(((u * q + k * .37) % 1) * 2 - 1)))) for u in t), (w, h)], c)
+    d.rectangle((0, h * .66, w, h), '#f4ead6'); d.ellipse((w * .62, h * .1, w * .86, h * .1 + w * .24), '#f4ead6')
+    for t, y, s, c, wt in (('THE', .68, .055, '#c9502f', 'ExtraBold'), ('LOCAL', .725, .105, '#214a55', 'ExtraBold'), ('WALL', .82, .105, '#214a55', 'ExtraBold'), ('climbing for everybody', .925, .045, '#c9502f', 'SemiBold')): words(t, c, None, wt, .84, .8)(ImageDraw.Draw(z := Image.new('RGBA', (w, int(h * s)), (0, 0, 0, 0))), w, int(h * s), z); im.alpha_composite(z, (0, int(h * y)))
+def totem(b, H):
+    b.box('paint', -.72, 0, -.24, .72, .12, .24, '#8d9296', r=.02, cell=.4); b.box('paint', -.6, .12, -.075, .6, 2.72, .075, STEEL, r=.012, cell=.5); b.box('metal', -.61, 2.72, -.085, .61, 2.75, .085, '#c9cdd1', r=.004, cell=1)
+    for s in (0, math.pi):
+        with b.at(0, 0, 0, yaw=s): b.sign('board', 1.08, 2.2, board, 640, at=(0, 1.52, .0765)); b.box('lamp', -.5, .3, .0755, .5, .33, .079, r=0)
 def exits(b, u, y): b.box('paint', u - .27, y - .02, -.05, u + .27, y + .27, -.01, '#e9ece9', r=.01); b.sign('exit', .5, .23, art('exit'), 420, at=(u, y + .125, -.0085))
 def extinguisher(b, u):
     b.box('paint', u - .13, .1, -.055, u + .33, 1.32, -.04, '#c62a22', r=.004)
@@ -182,7 +192,8 @@ def west(b, H): side(b, 'west', 24., H, [.15, 6, 12, 18, 23.85], [(6.6, 11.4), (
 def east(b, H): side(b, 'east', 24., H, [.15, 6, 12, 18, 23.85], [(.8, 5.4), (12.6, 17.4)], [], False, dict(brace=(6.1, 11.9), things=lambda b, H: (tray(b, .4, 23.6, 4.2, [(4.4, 1.3), (20.2, 1.3)]), firedoor(b, 9.), extinguisher(b, 10.4), poster(b, 'jam', 14.6, 1.3), poster(b, 'setter', 15.5, 1.3), poster(b, 'rules', 21.4, 1.3, .8, 1.))))
 def front(b, H): side(b, 'front', 32., H, [.15, 3.4, 7.6, 12.2, 17, 21.9, 27.1, 31.85], [(3.9, 7.1), (8.1, 11.7), (17.5, 21.4)], [(4., 6., -1, 2.75), (22.5, 26.5, -1, 4.)], False, dict(brace=(12.3, 16.9), things=lambda b, H: (entrance(b, 4, 6, H), bigdoor(b, 22.5, 26.5, 4.), exits(b, 5, 2.9), extinguisher(b, 2.6), poster(b, 'jam', 8.4, 1.3), poster(b, 'kids', 9.3, 1.3), poster(b, 'rules', 14.6, 1.3, .8, 1.), tray(b, 7.8, 21.7, 4.2, [(10.6, 1.3), (19.4, 1.3)]))))
 # where each wall stands: a corner of the room, which way it faces, how long it is, and the sides of the building you can see it from
-WALLS = dict(back=(back, (40, 0, -8), math.pi, 32., 0x1ff, ('east', 'west')), west=(west, (8, 0, -8), math.pi / 2, 24., 0xf01f, ('back', 'front')), front=(front, (8, 0, -32), 0, 32., 0xff01, ('west', 'east')), east=(east, (40, 0, -32), -math.pi / 2, 24., 0x1ff0, ('front', 'back')))
+WALLS = dict(back=(back, (40, 0, -8), math.pi, 32., 0x1ff, ('east', 'west')), west=(west, (8, 0, -8), math.pi / 2, 24., 0xf01f, ('back', 'front')), front=(front, (8, 0, -32), 0, 32., 0xff01, ('west', 'east')), east=(east, (40, 0, -32), -math.pi / 2, 24., 0x1ff0, ('front', 'back')),
+             yard=(totem, (8.2, 0, -34.1), math.pi - .12, 1., 0xffff, None))
 def make(job):
     name, H, part = job; f, at, yaw, L, mask, _ = WALLS[name]; b = Build(); b.r = np.random.default_rng(5)
     with b.at(*at, yaw=yaw):
@@ -191,12 +202,12 @@ def make(job):
             left = part == 1; roof(b, L, H, (lambda u: (min(SHEET, u), SHEET)) if left else (lambda u: (min(SHEET, L - u), SHEET)), (0, SHEET) if left else (L - SHEET, L)); purlins(b, L, H, (lambda d: (0, d)) if left else (lambda d: (L - d, L)))
     return finish(b, floor=False, reach=.5)
 if __name__ == '__main__':
-    bpy.ops.wm.read_factory_settings(use_empty=True); t0 = time.time(); pictures(False); paint_shed(); names = sys.argv[1:] or list(WALLS); jobs = [(n, H, k) for n in names for H in (6.8, 10.) for k in (0, 1, 2)]
-    [PRINTS.add('p_' + k, 294 if k != 'rules' else 336, 420, art(k)) for k in ('jam', 'setter', 'kids', 'topo', 'rules')]; PRINTS.add('exit', 210, 96, art('exit'))
+    bpy.ops.wm.read_factory_settings(use_empty=True); t0 = time.time(); pictures(False); paint_shed(); names = sys.argv[1:] or list(WALLS); jobs = [(n, H, k) for n in names for H in (6.8, 10.) for k in (0, 1, 2) if n != 'yard' or H < 8 and k == 0]
+    [PRINTS.add('p_' + k, 294 if k != 'rules' else 336, 420, art(k)) for k in ('jam', 'setter', 'kids', 'topo', 'rules')]; PRINTS.add('exit', 210, 96, art('exit')); PRINTS.add('board', 289, 590, board)
     with mp.get_context('fork').Pool(3) as p: done = p.map(make, jobs, chunksize=1)
     fixed = []
     for (n, H, k), q in zip(jobs, done):
         mask = WALLS[n][4] & (~WALLS[WALLS[n][5][k - 1]][4] if k else 0xffff)
-        for m, a in sorted(q.items()): t = 'glass' if m == 'glass' else 'h_' + m; PACK.materials.setdefault(t, MATS[m]['d']); fixed.append(dict(mesh=PACK.mesh('shed', t, a), mask=int(mask & 0xffff), tall=int(H > 8)))
+        for m, a in sorted(q.items()): t = 'glass' if m == 'glass' else 'h_' + m; PACK.materials.setdefault(t, MATS[m]['d']); fixed.append(dict(mesh=PACK.mesh('shed', t, a), mask=int(mask & 0xffff), **({} if n == 'yard' else dict(tall=int(H > 8)))))
         print(n, H, k, sum(len(a['i']) for a in q.values()))
     a = np.asarray(PRINTS.im).copy(); a[a[..., 3] == 0] = (255, 255, 255, 0); Image.fromarray(a).save(f'{PICS}/h_print.webp', quality=90, method=6); PACK.save('shed', fixed=fixed); print(round(time.time() - t0, 1), 's')
