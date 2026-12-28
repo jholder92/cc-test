@@ -1,8 +1,8 @@
 // Turns the models, people, animations and scenery made for the browser game into files the iPhone app loads.
 // Nothing here ships in the app: it runs on a computer, against `npm run dev`, and writes ios/Data.
 //   node ios/tools/export.cjs [part ...]      parts: content people clips props walls arch
-// People and props come from finer models than the browser gets: ios/tools/fine.sh builds those and serves them, then
-//   GYM_SITE=http://localhost:5180 node ios/tools/export.cjs people props
+// People come from finer models than the browser gets (furniture is made by blender/fitout.py, plants by blender/plants.py): ios/tools/fine.sh builds those and serves them, then
+//   GYM_SITE=http://localhost:5180 node ios/tools/export.cjs people
 // The street's trees and hedges come from blender/plants.py: GYM_FOLIAGE=<file it wrote> node ios/tools/export.cjs arch
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const OUT = path.join(__dirname, '..', 'Data'), PARTS = process.argv.slice(2), want = (p) => !PARTS.length || PARTS.includes(p);

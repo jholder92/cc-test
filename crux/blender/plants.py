@@ -96,7 +96,7 @@ def open_tree():
         c = lighter(o, tris); q = arrays(c); im = next(x.image for x in o.material_slots[B].material.node_tree.nodes if x.type == 'TEX_IMAGE' and 'diff' in x.image.name); W, H = im.size; px = np.empty(W * H * 4, 'f4'); im.pixels.foreach_get(px); px = px.reshape(H, W, 4)[..., :3] ** 2.2
         u = (q['uv'][:, 0] % 1 * (W - 1)).astype(int); v = ((1 - q['uv'][:, 1]) % 1 * (H - 1)).astype(int); return dict(p=q['p'], n=q['n'], i=q['i'], c=px[v, u] * .9)
     c = mid.mean(0); return dict(at=mid, along=al, face=fa, mid=c, size=np.quantile(np.abs(mid - c), .97, axis=0) + .05, top=p[:, 1].max(), wood=wood(5200), twigs=wood(900))
-def bush(w, h, d, leaves, green, seed, size=.085, square=4.):
+def bush(w, h, d, leaves, green, seed, size=.085, square=4., core=.4):
     """clipped to a soft box: a dark middle, and leaves in three layers so that you see into it"""
     r = np.random.default_rng(seed); v = r.normal(0, 1, (leaves, 3)); v /= (np.abs(v) ** square).sum(1, keepdims=True) ** (1 / square); v[:, 1] = np.where(v[:, 1] < -.75, -v[:, 1], v[:, 1]); out = np.sign(v) * np.abs(v) ** (square - 1) + v * .3; out /= np.linalg.norm(out, axis=1, keepdims=True); layer = r.choice([.8, .92, 1.03], leaves, p=[.18, .34, .48])
     lump = 1 + .07 * np.sin(v[:, 0] * 7 + seed) * np.cos(v[:, 2] * 6 + v[:, 1] * 5); at = v * (w / 2, h / 2, d / 2) * (layer * lump)[:, None] + (0, h * .5, 0) + r.normal(0, .012, (leaves, 3)); al = r.normal(0, 1, (leaves, 3)) + (0, .5, 0) + out * .4; al /= np.linalg.norm(al, axis=1, keepdims=True); fa = out + r.normal(0, .45, (leaves, 3)); fa -= al * (fa * al).sum(1, keepdims=True); fa /= np.linalg.norm(fa, axis=1, keepdims=True)
@@ -104,14 +104,14 @@ def bush(w, h, d, leaves, green, seed, size=.085, square=4.):
     p, c, i = blades(at, al, fa, r.uniform(.8, 1.3, leaves) * size, c); n = np.repeat(out * .8 + fa * .5 + (0, .2, 0), 4, 0); R, G = 7, 12; cp = []
     for j in range(R + 1):
         for g in range(G): a, b = j / R * np.pi, g / G * 2 * np.pi; q = np.array([np.sin(a) * np.cos(b), np.cos(a), np.sin(a) * np.sin(b)]); q /= (np.abs(q) ** square).sum() ** (1 / square); cp.append(q)
-    cp = np.array(cp); ci = np.array([t for j in range(R) for g in range(G) for t in ((j * G + g, j * G + (g + 1) % G, (j + 1) * G + g), (j * G + (g + 1) % G, (j + 1) * G + (g + 1) % G, (j + 1) * G + g))]); core = (cp * (w * .4, h * .42, d * .4) + (0, h * .46, 0), cp / np.linalg.norm(cp, axis=1, keepdims=True), np.tile(np.array(green) * .16, (len(cp), 1)), ci)
+    cp = np.array(cp); ci = np.array([t for j in range(R) for g in range(G) for t in ((j * G + g, j * G + (g + 1) % G, (j + 1) * G + g), (j * G + (g + 1) % G, (j + 1) * G + (g + 1) % G, (j + 1) * G + g))]); core = (cp * (w * core, h * (core + .02), d * core) + (0, h * .46, 0), cp / np.linalg.norm(cp, axis=1, keepdims=True), np.tile(np.array(green) * .1, (len(cp), 1)), ci)
     return stack([core, (p, n / np.linalg.norm(n, axis=1, keepdims=True), c, i)])
 def street(to):
     global TREE; TREE = open_tree(); out = {}
     for k, (g, s, h, w) in enumerate([((.075, .165, .022), 3, 5.7, 1.18), ((.115, .185, .026), 5, 5.2, 1.3), ((.05, .125, .024), 9, 6.1, 1.08)]):
         full, few = scan_tree(g, s, 8500, 1500, h, w); f = stack([(full['p'], full['n'], full['c'], full['i']), (few['p'], few['n'], few['c'], few['i'])]); f['near'] = full['i']; f['few'] = few['i'] + len(full['p']); out[f'tree{k}'] = f
     out['far'] = scan_tree((.07, .13, .03), 21, 1500, 700, 5.6, 1.2)[1]
-    out['hedge'] = bush(1.34, .98, .58, 400, (.045, .115, .02), 2, .1); out['shrub'] = bush(.9, .8, .9, 300, (.075, .15, .03), 4, .122, 2.4)
+    out['hedge'] = bush(1.4, .98, .62, 700, (.05, .125, .022), 2, .105, 4., .3); out['shrub'] = bush(.9, .8, .9, 640, (.075, .15, .03), 4, .1, 2.4, .31)
     # the browser's own axes, where z runs the other way
     json.dump({k: {q: np.round(v[q] * ((1, 1, -1) if q in 'pn' else 1), 4 if q not in ('i', 'near', 'few') else 0).reshape(-1).tolist() for q in v} for k, v in out.items()}, open(to, 'w'), separators=(',', ':')); print({k: len(v['i']) for k, v in out.items()}, os.path.getsize(to) // 1024, 'KB')
 if __name__ == '__main__':

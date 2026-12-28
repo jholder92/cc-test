@@ -67,9 +67,9 @@ final class Models {
     }
 }
 
-/// Furniture and plants: the newest models first, and the older ones for whatever has not been made again yet.
+/// Furniture and plants.
 final class Things {
-    private let packs = [Models("scans"), Models("props")]
+    private let packs = [Models("fitout"), Models("scans")]
     func parts(_ type: String) -> [(models: Models, mesh: Int)] { for p in packs { if let l = p.pack.head.items?[type] { return l.map { (p, $0) } } }; return [] }
 }
 
