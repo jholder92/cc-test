@@ -1444,6 +1444,57 @@
    ]
   },
   {
+   "id": "b_roof",
+   "name": "Roof Section",
+   "discipline": "boulder",
+   "group": "Bouldering",
+   "profile": [
+    {
+     "len": 1,
+     "angle": 0
+    },
+    {
+     "len": 1.4,
+     "angle": 30
+    },
+    {
+     "len": 2.2,
+     "angle": 82
+    },
+    {
+     "len": 1,
+     "angle": 35
+    }
+   ],
+   "minW": 3,
+   "maxW": 10,
+   "defW": 4,
+   "fallZone": 4,
+   "costPerM": 4200,
+   "upkeepPerM": 4,
+   "laneWidth": 1.7,
+   "appeal": 1.5,
+   "gradeRange": [
+    5,
+    17
+   ],
+   "unlock": "r_roof",
+   "style": "free",
+   "desc": "A near-horizontal roof. Climbers hang upside down, cutting feet and pulling over the lip.",
+   "widths": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "foot": [
+    9,
+    9,
+    9,
+    9
+   ]
+  },
+  {
    "id": "b_arete",
    "name": "Arête Feature",
    "discipline": "boulder",

@@ -77,6 +77,12 @@ public final class ClimbPose {
         let u = clamp(uAlong(p), 0.05, f.shape.width - 0.05), L = f.shape.length; var best = 1e9, s = hint; for k in -4...4 { let q = clamp(hint + Double(k) * 0.12, 0.02, L), d = (f.point(u, q) - p).length; if d < best { best = d; s = q } }
         for k in [-0.06, 0.06, -0.03, 0.03, -0.015, 0.015, -0.007, 0.007] { let q = clamp(s + k, 0.02, L), d = (f.point(u, q) - p).length; if d < best { best = d; s = q } }; hint = s; let v = p - f.point(u, s), side = v.dot(f.square(s)) < 0 ? -1.0 : 1.0; return (best * side, best > 0.04 ? v * (side / best) : f.outward(u, s))
     }
+    /// Roughly how far up the panel somewhere is. On most walls that's its height; under a roof it has to be looked for.
+    private func along(_ p: V3) -> Double {
+        let L = f.shape.length; if !roofed { return clamp(p.y, 0.1, L) }; let u = clamp(uAlong(p), 0.05, f.shape.width - 0.05); var best = 1e9, s = 0.1, q = 0.1
+        while q < L { let d = (f.point(u, q) - p).length; if d < best { best = d; s = q }; q += 0.2 }; return s
+    }
+    private lazy var roofed: Bool = f.shape.profile.contains { $0.angle > 60 }
     private func uAlong(_ p: V3) -> Double { let a = f.point(0, 0.3), b = f.point(f.shape.width, 0.3), d = (b - a).unit; return (p - a).dot(d) }
 
     public func pose(_ time: Double, _ dt: Double) -> (pose: Pose, root: V3, yaw: Double) {
@@ -100,7 +106,7 @@ public final class ClimbPose {
         // the limb on the move: hips go first, then the hand or foot follows in a small arc
         let failing = climb.failAt == climb.step
         if let m = moving { let a = free[l] ? (l < 2 ? hand(m.hold) : foot(m.hold)) - up * 0.4 : P[l], b = l < 2 ? hand(m.hold) : foot(m.hold); var k = dyn ? (mt < 0.45 ? 0 : smoother((mt - 0.4) / 0.52)) : smoother((mt - 0.16) / 0.72); if failing { k = min(k, 0.82 + sin(time * 30) * 0.03) }; let arc = sin(.pi * k); P[l] = mix(a, b, k) + n * ((l < 2 ? 0.1 : 0.12) * s * arc * (dyn ? 0.4 : 1)) + (l < 2 && !dyn ? up * (0.035 * arc * s) : V3()) }
-        if l >= 0 { var s0 = clamp(P[l].y, 0.1, f.shape.length); let g = gap(P[l], &s0), need = (l < 2 ? 0.075 : 0.1) * s; if g.d < need { P[l] += g.n * ((need - g.d) * sin(.pi * clamp((mt - 0.05) / 0.9, 0, 1)).squareRoot()) } }
+        if l >= 0 { var s0 = along(P[l]); let g = gap(P[l], &s0), need = (l < 2 ? 0.075 : 0.1) * s; if g.d < need { P[l] += g.n * ((need - g.d) * sin(.pi * clamp((mt - 0.05) / 0.9, 0, 1)).squareRoot()) } }
         var right = up.cross(-n).unit, offK = 0.0, off = -1, offDir = V3()
         if ph == .chalk { let k = mt, next = climb.step < r.moves.count ? r.moves[climb.step].limb : 0; off = next < 2 ? next : 0; let sd = off == 1 ? 1.0 : -1.0, inBag = smooth((k - 0.2) / 0.1) * (1 - smooth((k - 0.56) / 0.1)), bag = pel.p + n * (0.17 * s) + right * (sd * 0.012 * sin(climb.t * 15) * inBag) + V3(0, (0.07 - 0.12 * inBag) * s, 0), wide = pel.p + right * (sd * 0.34 * s) + n * 0.16 + V3(0, 0.12 * s, 0), to = k < 0.2 ? mix(wide, bag, smooth((k - 0.06) / 0.14)) : k > 0.62 ? mix(bag, wide, smooth((k - 0.62) / 0.1)) : bag
             offK = smoother(k / 0.16) * (1 - smoother((k - 0.8) / 0.18)); P[off] = mix(P[off], to, offK); offDir = mix((V3(0, -0.5, 0) + right * sd).unit, V3(0, -1, 0) + n * 0.1, inBag).unit; chalking = inBag }
@@ -136,7 +142,7 @@ public final class ClimbPose {
         for i in 2..<4 { let sd = i == 2 ? -1.0 : 1.0; var to = P[i], t = (up * -0.35 - n * 0.85).unit; if free[i] && i != l { let w = sin(time * 2.1 + Double(i) + seed) * 0.05 * s; to = c - V3(0, legR * 0.88, 0) + right * (sd * 0.12 * s + w * 0.3) + n * (0.12 * s + w); t = (V3(0, -0.6, 0) - n * 0.4).unit } else if i != l { aims[i] = local(to) }
             t = toe[i - 2].to(t, 15, dt).unit; body.stand(sd, on: local(to), pole: turn(right * (sd * 0.9) + n * (bow[i] - 0.3) + up * (0.3 + over * 0.3)), toe: turn(t), up: turn((up + n * 0.4).unit)) }
         // elbows and knees swing out from whatever they would otherwise go through
-        for i in 0..<4 { let b = [7, 11, 14, 17][i], a = world(body.wp[b]), e = world(body.wp[b + 1]), w = world(body.wp[b + 2]); var d = 9.0; for (p, need) in [(e, i < 2 ? 0.06 : 0.09), (mix(e, w, 0.5), i < 2 ? 0.055 : 0.07), (mix(a, e, 0.6), i < 2 ? 0.06 : 0.09)] { var q = clamp(p.y, 0.1, f.shape.length); d = min(d, gap(p, &q).d - need * s) }; bow[i] = clamp(bow[i] + (d < 0 ? min(-d, 0.1) * 90 : -min(d, 0.1) * 12) * dt, 0, 3) }
+        for i in 0..<4 { let b = [7, 11, 14, 17][i], a = world(body.wp[b]), e = world(body.wp[b + 1]), w = world(body.wp[b + 2]); var d = 9.0; for (p, need) in [(e, i < 2 ? 0.06 : 0.09), (mix(e, w, 0.5), i < 2 ? 0.055 : 0.07), (mix(a, e, 0.6), i < 2 ? 0.06 : 0.09)] { var q = along(p); d = min(d, gap(p, &q).d - need * s) }; bow[i] = clamp(bow[i] + (d < 0 ? min(-d, 0.1) * 90 : -min(d, 0.1) * 12) * dt, 0, 3) }
         let see: V3; if let m = moving { see = l < 2 ? hand(m.hold) : foot(m.hold) } else if ph == .top { see = c + n * 2 + V3(0, -1 + sin(time) * 0.5, 0) + right * (sin(time * 0.7) * 2) } else if climb.step < r.moves.count { see = hp[r.moves[climb.step].hold] } else { see = c + n * 0.6 - V3(0, 1.5, 0) }
         body.look(turn(gaze.to((see - c - chest * (0.62 * s)).unit, 8, dt)), up: turn(chest)); var p = body.pose; if ph == .mount, let q = standing { p.ease(from: q, smoother(climb.t / max(0.3, climb.dur * 0.85))) } else { standing = nil }; p.grip = (l == 0 ? 0.3 + 0.35 * abs(1 - 2 * mt) : off == 0 ? 0.35 : 0.65, l == 1 ? 0.3 + 0.35 * abs(1 - 2 * mt) : off == 1 ? 0.35 : 0.65); return (p, root, yaw)
     }
@@ -162,7 +168,7 @@ public final class ClimbPose {
         body.look(turn(fw + V3(0, air ? -0.7 : back * 0.5, 0)))
     }
     /// How far the middles of the head, chest, elbows, forearms, knees and shins are from the wall, for checking nobody goes through it.
-    var clearances: [Double] { let w = body.wp.map(world); return [mix(w[5], w[4], -1), w[3], w[8], w[12], mix(w[8], w[9], 0.5), mix(w[12], w[13], 0.5), w[15], w[18], mix(w[15], w[16], 0.5), mix(w[18], w[19], 0.5)].map { p in var q = clamp(p.y, 0.1, f.shape.length); return gap(p, &q).d } }
+    var clearances: [Double] { let w = body.wp.map(world); return [mix(w[5], w[4], -1), w[3], w[8], w[12], mix(w[8], w[9], 0.5), mix(w[12], w[13], 0.5), w[15], w[18], mix(w[15], w[16], 0.5), mix(w[18], w[19], 0.5)].map { p in var q = along(p); return gap(p, &q).d } }
     /// How far the worst gripping hand or standing foot is from where it should be.
     var miss: Double { var m = 0.0; for (i, a) in aims.enumerated() { if let a { m = max(m, (body.wp[[9, 13, 16, 19][i]] - a).length) } }; return m }
 }
