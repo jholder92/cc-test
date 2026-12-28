@@ -50,7 +50,7 @@ jobs:
           mkdir -p shots
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; l=[x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'] in ('iPhone 17 Pro','iPhone 17','iPhone 16 Pro','iPhone 16')]; print(l[-1])")
           xcrun simctl bootstatus $ID -b; xcrun simctl install $ID build/Build/Products/Debug-iphonesimulator/ClimbingGym.app
-          (xcrun simctl launch --console-pty $ID com.climbinggymtycoon.game -tour > tour.log 2>&1 || true) &
+          (SIMCTL_CHILD_SHOTS="$PWD/shots" xcrun simctl launch --console-pty $ID com.climbinggymtycoon.game -tour > tour.log 2>&1 || true) &
           n=0; for i in $(seq 1 1600); do
             m=$(grep -c "^SHOT" tour.log || true)
             while [ $n -lt $m ]; do n=$((n+1)); s=$(grep "^SHOT" tour.log | sed -n "${n}p" | tr -d '\r' | cut -d' ' -f2); [ "$s" = done ] && break 2; xcrun simctl io $ID screenshot "shots/$s.png" >/dev/null 2>&1; echo "$s"; done

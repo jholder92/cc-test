@@ -51,10 +51,28 @@ struct Dock: View { @Environment(Game.self) private var game
     private func item(_ p: Panel, _ i: String, _ t: String, _ n: Int = 0) -> some View { Button { game.panel = p; game.pick = nil; game.tap() } label: { VStack(spacing: 3) { Image(systemName: i).font(.title3).frame(height: 24).overlay(alignment: .topTrailing) { if n > 0 { Text("\(n)").font(.caption2.bold()).foregroundStyle(Ink.deep).frame(minWidth: 17, minHeight: 17).background(Ink.warn, in: .circle).offset(x: 11, y: -6) } }; Text(t).font(.caption2.weight(.semibold)).foregroundStyle(Ink.text2) }.frame(maxWidth: .infinity, minHeight: 56).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(t).accessibilityIdentifier("dock-\(p.rawValue)") }
 }
 
+/// A menu or a card. The way out is always in the same corner, on top of whatever is inside; pulling the top down does the same.
 struct Sheet<C: View>: View { @Environment(Game.self) private var game; @ViewBuilder var content: C
-    var body: some View { VStack(spacing: 0) { content }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).card(Ink.panel.opacity(0.98), r: 22).clipShape(.rect(cornerRadius: 22)).shadow(color: .black.opacity(0.35), radius: 14, y: 4) } }
+    var body: some View {
+        VStack(spacing: 0) { content }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).card(Ink.panel.opacity(0.98), r: 22).clipShape(.rect(cornerRadius: 22))
+            .overlay(alignment: .top) { Capsule().fill(Ink.text3.opacity(0.7)).frame(width: 38, height: 5).padding(.top, 6).accessibilityHidden(true) }
+            .overlay(alignment: .topTrailing) { CloseButton().padding(10) }
+            .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
+    }
+}
+struct CloseButton: View { @Environment(Game.self) private var game
+    var body: some View {
+        Button { game.shut() } label: { Label("Close", systemImage: "xmark").font(.subheadline.bold()).foregroundStyle(Ink.deep).padding(.horizontal, 14).frame(minHeight: 44).background(.white, in: .capsule).contentShape(.capsule) }
+            .buttonStyle(.plain).accessibilityIdentifier("close")
+    }
+}
 struct PanelHead: View { @Environment(Game.self) private var game; var title: String; var sub: String?
-    var body: some View { HStack { VStack(alignment: .leading, spacing: 0) { Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader); if let sub { Text(sub).small() } }; Spacer(); Button { game.panel = nil; game.pick = nil; game.follow = false; game.world.orbit.follow = nil; game.tap() } label: { Image(systemName: "xmark").font(.body.bold()).frame(width: 44, height: 44).background(Ink.panel2, in: .circle) }.buttonStyle(.plain).accessibilityLabel("Close").accessibilityIdentifier("close") }.padding(.leading, 16).padding(.trailing, 8).padding(.top, 8).padding(.bottom, 4) } }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader); if let sub { Text(sub).small() } }
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.leading, 16).padding(.trailing, 118).padding(.top, 12).padding(.bottom, 6).contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 12).onEnded { d in if d.translation.height > 50 { game.shut() } })
+    }
+}
 
 /// Controls while something is being put down.
 struct Placer: View { @Environment(Game.self) private var game

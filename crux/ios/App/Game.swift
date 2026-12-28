@@ -48,7 +48,7 @@ enum Shelf {
     /// How tall the card about a person or thing would like to be.
     var tall = 260.0
     /// The height a menu or card gets on a screen this size, standing up.
-    func sheet(_ h: Double) -> Double { panel == nil ? min(tall + 58, h * 0.46) : h * 0.6 }
+    func sheet(_ h: Double) -> Double { panel == nil ? min(tall + 72, h * 0.46) : h * 0.6 }
     var soundOn = UserDefaults.standard.object(forKey: "sound") as? Bool ?? true { didSet { UserDefaults.standard.set(soundOn, forKey: "sound"); sound.on = soundOn } }
     var hapticsOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true { didSet { UserDefaults.standard.set(hapticsOn, forKey: "haptics") } }
 
@@ -95,8 +95,10 @@ enum Shelf {
     // ---------------------------------------------------------------- fingers
     func touch(_ p: CGPoint) {
         guard playing, let v = view else { return }; if var q = plan { if let g = world.ground(p, v) { q = centred(q, g.x, g.z); plan = q; tick() }; return }
-        let k = world.pick(p, v, sim); if panel != nil && k == nil { panel = nil; return }; pick = k; follow = false; world.orbit.follow = nil; if k != nil { panel = nil; tap() }
+        if panel != nil { shut(); return }; let k = world.pick(p, v, sim); pick = k; follow = false; world.orbit.follow = nil; if k != nil { tap() }
     }
+    /// Put away whichever menu or card is open.
+    func shut() { panel = nil; pick = nil; follow = false; world.orbit.follow = nil; tap() }
     func centred(_ p: Plan, _ x: Double, _ z: Double) -> Plan { var q = p; let s = p.size; q.x = Int((x - s.w / 2).rounded()); q.z = Int((z - s.d / 2).rounded()); return q }
     /// Did this drag begin on the thing being placed?
     func onPlan(_ p: CGPoint) -> Bool { guard let q = plan, let v = view, let g = world.ground(p, v) else { return false }; let s = q.size; return g.x > Double(q.x) - 1 && g.x < Double(q.x) + s.w + 1 && g.z > Double(q.z) - 1 && g.z < Double(q.z) + s.d + 1 }
@@ -130,23 +132,3 @@ enum Shelf {
     func buzz(_ t: UINotificationFeedbackGenerator.FeedbackType) { if hapticsOn { UINotificationFeedbackGenerator().notificationOccurred(t) } }
 }
 extension UIFont { var rounded: UIFont { fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: pointSize) } ?? self } }
-
-/// Small pictures of the real models, taken once each and kept.
-final class Photos {
-    static let shared = Photos(); private var kept: [String: UIImage] = [:]; private let cam = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
-    private func shoot(_ n: SCNNode, middle: SCNVector3, from: SCNVector3, fov: CGFloat, _ size: CGSize) -> UIImage {
-        // high up, where the shading knows it is a studio
-        let high = SCNNode(), up = Float(500), from = SCNVector3(from.x, from.y + up, from.z), middle = SCNVector3(middle.x, middle.y + up, middle.z); high.position.y = up; high.addChildNode(n)
-        let s = SCNScene(); s.background.contents = UIColor.clear; s.rootNode.addChildNode(high); let c = SCNNode(), k = SCNCamera(); k.fieldOfView = fov; k.zNear = 0.05; k.wantsHDR = false; c.camera = k; c.position = from; c.look(at: middle); s.rootNode.addChildNode(c)
-        let l = SCNNode(); l.light = SCNLight(); l.light!.type = .directional; l.light!.intensity = 700; l.light!.color = UIColor(light: 1, 0.95, 0.87); l.position = SCNVector3(from.x + 3, from.y + 6, from.z + 1); l.look(at: middle); s.rootNode.addChildNode(l);
-        cam.scene = s; cam.pointOfView = c; return cam.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
-    }
-    func thing(_ type: String, wall: Bool, _ w: World) -> UIImage { if let i = kept[type] { return i }
-        let n = SCNNode(), m = wall ? w.wallNode(type, Content.wall(type).widths.contains(4) ? 4 : Content.wall(type).widths[0], "#c8a57a") : w.thingNode(type); n.addChildNode(m); if wall { m.childNodes.filter { $0.geometry?.firstMaterial?.name == "contact" }.forEach { $0.isHidden = true } }
-        var lo = SIMD3<Float>(repeating: 1e9), hi = -lo; for q in m.childNodes where !q.isHidden { let b = q.boundingBox; lo = simd_min(lo, SIMD3(b.min.x, b.min.y, b.min.z)); hi = simd_max(hi, SIMD3(b.max.x, b.max.y, b.max.z)) }
-        if !wall { let d = Content.object(type); lo.x = max(lo.x, -0.4); hi.z = min(hi.z, 0.4); hi.x = min(hi.x, Float(d.w) + 0.4) }
-        // things face away from their back edge, which is towards -z here
-        let c = (lo + hi) / 2, r = simd_length(hi - lo) / 2, d = r / sin(Float(12) * .pi / 180) * 0.98, v = simd_normalize(SIMD3<Float>(-0.62, 0.5, -1)), e = c + v * d; let i = shoot(n, middle: SCNVector3(c.x, c.y, c.z), from: SCNVector3(e.x, e.y, e.z), fov: 24, CGSize(width: 300, height: 220)); kept[type] = i; return i }
-    func face(_ look: String, _ w: World) -> UIImage { if let i = kept[look] { return i }
-        let f = Figure(w.cast, look: look, id: 3); f.still("idle0", at: 20); let y = Float(f.headHeight) * 0.905; let i = shoot(f.root, middle: SCNVector3(0, y, 0), from: SCNVector3(-0.42, y + 0.1, -1.55), fov: 17, CGSize(width: 180, height: 180)); kept[look] = i; return i }
-}

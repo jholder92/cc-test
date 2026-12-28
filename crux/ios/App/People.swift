@@ -94,7 +94,4 @@ final class Figure {
         guard let c = cast.moves.clips[heldClip] else { return }; let n = Double(c.frames), t = c.loop ? frame - (frame / n).rounded(.down) * n : min(frame, n - 1.001), i = max(0, min(c.frames - 1, Int(t))) * 7, j = (Int(t) + 1) % c.frames * 7, k = Float(t - t.rounded(.down)), s = Float(human.scale)
         for (h, node) in zip(c.held, held) { let a = h.track; guard j + 6 < a.count else { continue }; func l(_ o: Int) -> Float { a[i + o] + (a[j + o] - a[i + o]) * k }; node.position = SCNVector3(l(0) * s, l(1) * s, l(2) * s); let q0 = simd_quatf(ix: a[i + 3], iy: a[i + 4], iz: a[i + 5], r: a[i + 6]), q1 = simd_quatf(ix: a[j + 3], iy: a[j + 4], iz: a[j + 5], r: a[j + 6]); node.simdOrientation = simd_slerp(q0, q1, k); node.opacity = CGFloat(smooth(blend * 2 - 1)) }
     }
-    /// A still, for pictures in the menus.
-    func still(_ name: String, at f: Double) { wear(false, full: true); var p = Pose(); cast.moves.pose(name, at: f, into: &p); p.pelvis = p.pelvis * human.scale; p.grip = (0.3, 0.3); now = p; for b in 1..<20 { let q = p.q[b]; bones[b].orientation = SCNQuaternion(Float(q.x), Float(q.y), Float(q.z), Float(q.w)) }; bones[1].position = vec(p.pelvis) }
-    var headHeight: Double { human.height }
 }

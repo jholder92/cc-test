@@ -16,10 +16,21 @@ struct BuildPanel: View { @Environment(Game.self) private var game; @State priva
             if kind == "Walls" { ForEach(Content.shared.walls) { w in tile(w.id, w.name, w.costPerM, true, w.desc, g.has(w.unlock)) } }
             else { ForEach(Content.shared.objects.filter { BuildPanel.shelf($0.cat) == kind || (kind == "Food" && $0.id == "vending") || (kind == "Comforts" && $0.id == "bench") }) { o in tile(o.id, o.name, o.cost, false, o.desc, g.has(o.unlock)) } } } }
     }
-    private func tile(_ id: String, _ name: String, _ cost: Double, _ wall: Bool, _ desc: String, _ open: Bool) -> some View { Button { game.begin(id, wall: wall) } label: { VStack(alignment: .leading, spacing: 4) {
-        Photo(type: id, wall: wall).frame(maxWidth: .infinity).frame(height: 84).saturation(open ? 1 : 0).opacity(open ? 1 : 0.45); Text(name).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
-        Text(desc).font(.caption).foregroundStyle(Ink.text2).lineLimit(3).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 46, alignment: .topLeading)
-        if open { Text(wall ? "\(pounds(cost)) a metre" : pounds(cost)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(game.sim.can(wall ? cost * 4 : cost) ? Ink.good : Ink.warn) } else { Label("After your inspection", systemImage: "lock.fill").font(.caption.bold()).foregroundStyle(Ink.text3) } }.padding(10).card(Ink.panel2) }.buttonStyle(.plain).disabled(!open).accessibilityIdentifier("build-\(id)") }
+    private func tile(_ id: String, _ name: String, _ cost: Double, _ wall: Bool, _ desc: String, _ open: Bool) -> some View {
+        BuildTile(id: id, name: name, price: wall ? "\(pounds(cost)) a metre" : pounds(cost), wall: wall, desc: desc, open: open, rich: game.sim.can(wall ? cost * 4 : cost)) }
+}
+/// One thing on the shelf. It knows only what it shows, so it's drawn again only when that changes and not every time the clock moves.
+struct BuildTile: View { @Environment(Game.self) private var game; var id: String, name: String, price: String, wall: Bool, desc: String, open: Bool, rich: Bool
+    var body: some View {
+        Button { game.begin(id, wall: wall) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Photo(name: (wall ? "wall_" : "shop_") + id).frame(maxWidth: .infinity).frame(height: 84).saturation(open ? 1 : 0).opacity(open ? 1 : 0.45)
+                Text(name).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
+                Text(desc).font(.caption).foregroundStyle(Ink.text2).lineLimit(3).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 46, alignment: .topLeading)
+                if open { Text(price).font(.subheadline.bold()).monospacedDigit().foregroundStyle(rich ? Ink.good : Ink.warn) } else { Label("After your inspection", systemImage: "lock.fill").font(.caption.bold()).foregroundStyle(Ink.text3) }
+            }.padding(10).card(Ink.panel2)
+        }.buttonStyle(.plain).disabled(!open).accessibilityIdentifier("build-\(id)")
+    }
 }
 
 // ---------------------------------------------------------------- the team
@@ -125,7 +136,7 @@ struct Inspector: View { @Environment(Game.self) private var game; var pick: Pic
             if let b = a.bubble { Label("\(b.title). \(b.answer)", systemImage: b.symbol).font(.footnote).foregroundStyle(Ink.warn) }; ForEach(Array(a.thoughts.suffix(3).reversed().enumerated()), id: \.offset) { Text("“\($0.element)”").small() } } }
     @ViewBuilder private func object(_ o: PlacedObject) -> some View { let g = game.sim.gym, day = o.bought == g.day
         PanelHead(title: o.def.name, sub: o.broken ? "Out of order" : o.condition < 0.6 ? "Getting worn" : "In good shape")
-        Scroller { HStack(spacing: 12) { Photo(type: o.type).frame(width: 110, height: 80); Text(o.def.desc).small() }; if !o.def.spots.isEmpty { Meter(value: o.condition, tint: Ink.mood(o.condition)) }
+        Scroller { HStack(spacing: 12) { Photo(name: "shop_\(o.type)").frame(width: 110, height: 80); Text(o.def.desc).small() }; if !o.def.spots.isEmpty { Meter(value: o.condition, tint: Ink.mood(o.condition)) }
             Wrap { if o.broken || o.condition < 0.8 { Button("Fix, \(pounds(o.def.cost * 0.12))") { _ = game.sim.repair(o.id); game.beat += 1; game.sound.play("build") }.buttonStyle(.go) }; Button("Move, free") { game.shift(o.id) }.buttonStyle(.push).accessibilityIdentifier("move"); Button("Sell, \(pounds(g.refund(o.id)))") { game.sim.sell(o.id); game.pick = nil; game.sound.play("till") }.buttonStyle(.risky) }
             if day { Text("Sell it today and you’ll get all of your money back.").font(.caption).foregroundStyle(Ink.text3) } } }
 }

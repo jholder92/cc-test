@@ -19,10 +19,20 @@ extension ButtonStyle where Self == Push { static var push: Push { Push() }; sta
 struct Meter: View { var value: Double, tint = Ink.accent; var body: some View { GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Ink.text2.opacity(0.18)); Capsule().fill(tint).frame(width: max(6, g.size.width * clamp(value, 0, 1))) } }.frame(height: 6).accessibilityHidden(true) } }
 struct Stars: View { var value: Double; var body: some View { HStack(spacing: 1) { ForEach(0..<5, id: \.self) { i in Image(systemName: value >= Double(i) + 0.75 ? "star.fill" : value >= Double(i) + 0.25 ? "star.leadinghalf.filled" : "star").foregroundStyle(value >= Double(i) + 0.25 ? Ink.warn : Ink.text3.opacity(0.6)) } }.font(.caption2).accessibilityElement().accessibilityLabel("Reputation \(value.formatted(.number.precision(.fractionLength(1)))) of 5") } }
 
-/// Pictures of the real models, taken when first needed.
-struct Photo: View { @Environment(Game.self) private var game; var type = "", wall = false, look = ""; @State private var image: UIImage?
-    var body: some View { Group { if let i = image { Image(uiImage: i).resizable().scaledToFit().transition(.opacity) } else { Color.clear } }.task(id: type + look) { try? await Task.sleep(for: .milliseconds(30)); image = look.isEmpty ? Photos.shared.thing(type, wall: wall, game.world) : Photos.shared.face(look, game.world) }.accessibilityHidden(true) } }
-struct Face: View { var look: String, size = 52.0; var body: some View { Photo(look: look).frame(width: size, height: size).background(Ink.panel3).clipShape(.circle) } }
+/// Pictures of the real models, drawn before the app was built (tools/look/shelf.py), so that opening a menu is only a matter of reading small files. Never on the main thread.
+@MainActor enum Shots {
+    private static var kept: [String: UIImage] = [:]
+    static func ready(_ n: String) -> UIImage? { kept[n] }
+    static func load(_ n: String) async -> UIImage? {
+        if let i = kept[n] { return i }
+        guard let u = Bundle.main.url(forResource: n, withExtension: "webp") else { return nil }
+        let i = await Task.detached(priority: .userInitiated) { () -> UIImage? in guard let d = try? Data(contentsOf: u), let raw = UIImage(data: d) else { return nil }; return raw.preparingForDisplay() ?? raw }.value
+        kept[n] = i; return i
+    }
+}
+struct Photo: View { var name: String; @State private var image: UIImage?
+    var body: some View { ZStack { if let i = image ?? Shots.ready(name) { Image(uiImage: i).resizable().scaledToFit() } else { Color.clear } }.task(id: name) { image = await Shots.load(name) }.accessibilityHidden(true) } }
+struct Face: View { @Environment(Game.self) private var game; var look: String, size = 52.0; var body: some View { Photo(name: "face_\(game.world.cast.index(look))").frame(width: size, height: size).background(Ink.panel3).clipShape(.circle) } }
 
 struct Line: View { var label: String, value: String, tint = Color.white; var body: some View { HStack { Text(label).foregroundStyle(Ink.text2); Spacer(); Text(value).fontWeight(.bold).monospacedDigit().foregroundStyle(tint) }.font(.subheadline).padding(.vertical, 3).accessibilityElement(children: .combine) } }
 struct Heading: View { var text: String; init(_ t: String) { text = t }; var body: some View { Text(text).font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader) } }
