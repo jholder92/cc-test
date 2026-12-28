@@ -11,7 +11,7 @@ struct Hud: View {
                 }.padding(.horizontal, 10).padding(.vertical, 6)
                 if game.plan == nil, game.panel != nil || game.pick != nil {
                     Sheet { if let p = game.panel { PanelView(panel: p) } else if let k = game.pick { Inspector(pick: k) } }
-                        .frame(width: wide ? 380 : nil, height: wide ? nil : game.panel == nil ? min(360, g.size.height * 0.44) : g.size.height * 0.6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .trailing : .bottom).padding(wide ? .vertical : .bottom, 6).padding(.horizontal, 6).transition(.move(edge: wide ? .trailing : .bottom).combined(with: .opacity))
+                        .frame(width: wide ? 380 : nil, height: wide ? nil : game.sheet(g.size.height)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .trailing : .bottom).padding(wide ? .vertical : .bottom, 6).padding(.horizontal, 6).transition(.move(edge: wide ? .trailing : .bottom).combined(with: .opacity))
                 }
                 if let d = game.day { DaySheet(day: d) } else if let t = game.celebrate { Cheer(text: t) }
             }.animation(.snappy(duration: 0.28), value: game.panel).animation(.snappy(duration: 0.28), value: game.pick).animation(.snappy(duration: 0.28), value: game.plan == nil)
@@ -52,7 +52,7 @@ struct Dock: View { @Environment(Game.self) private var game
 }
 
 struct Sheet<C: View>: View { @Environment(Game.self) private var game; @ViewBuilder var content: C
-    var body: some View { content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).card(Ink.panel.opacity(0.98), r: 22).clipShape(.rect(cornerRadius: 22)).shadow(color: .black.opacity(0.35), radius: 14, y: 4) } }
+    var body: some View { VStack(spacing: 0) { content }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).card(Ink.panel.opacity(0.98), r: 22).clipShape(.rect(cornerRadius: 22)).shadow(color: .black.opacity(0.35), radius: 14, y: 4) } }
 struct PanelHead: View { @Environment(Game.self) private var game; var title: String; var sub: String?
     var body: some View { HStack { VStack(alignment: .leading, spacing: 0) { Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader); if let sub { Text(sub).small() } }; Spacer(); Button { game.panel = nil; game.pick = nil; game.follow = false; game.world.orbit.follow = nil; game.tap() } label: { Image(systemName: "xmark").font(.body.bold()).frame(width: 44, height: 44).background(Ink.panel2, in: .circle) }.buttonStyle(.plain).accessibilityLabel("Close").accessibilityIdentifier("close") }.padding(.leading, 16).padding(.trailing, 8).padding(.top, 8).padding(.bottom, 4) } }
 

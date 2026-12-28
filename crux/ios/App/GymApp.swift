@@ -8,6 +8,9 @@ import SceneKit
             ZStack { Stage(game: game).ignoresSafeArea(); if game.playing { Hud() } else { Front() } }
                 .environment(game).preferredColorScheme(.dark).statusBarHidden().persistentSystemOverlays(.hidden).fontDesign(.rounded)
                 .onOpenURL { game.bring($0) }
+                #if DEBUG
+                .task { if Tour.wanted { await Tour.run(game) } }
+                #endif
         }.onChange(of: phase) { _, p in if p != .active { game.keep(wait: true) } }
     }
 }

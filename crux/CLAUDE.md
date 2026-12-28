@@ -63,4 +63,4 @@ A native Swift app: SwiftUI menus and a SceneKit view. No web view and no JavaSc
 - `.gym` files are compressed (raw deflate). `testClimbersHoldOn` needs `people` and `clips` unpacked as `.raw` in the folder named by `GYM_RAW`.
 - New files in `Core/`, `App/` or `Data/` join the app without touching the Xcode project.
 - Saves: one file per gym plus a spare, in Application Support. `Keep.open` fills in anything an older save is missing, so give every new property a default.
-- There is no Mac here. `.github/workflows/ios.yml` builds the app, plays it on a simulated iPhone and keeps the screenshots and the unsigned `ClimbingGym.ipa`. Look at the screenshots before calling anything finished.
+- There is no Mac here. `.github/workflows/ios.yml` builds the app, starts it on a simulated iPhone with `-tour` (`App/Tour.swift`: the game plays itself, debug builds only) and keeps the screenshots and the unsigned `ClimbingGym.ipa`. The owner also pulls the branch and runs it in Xcode, so never push something that might not compile without saying so. Look at the screenshots before calling anything finished.

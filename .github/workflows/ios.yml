@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ios-${{ github.sha }}
+  group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   phone:
@@ -31,24 +31,35 @@ jobs:
       - if: failure()
         run: grep -A4 "error:" crux/ios/build.log | head -150
   simulator:
-    name: Play it on a pretend iPhone (${{ matrix.mac }})
+    name: Pictures from a pretend iPhone (${{ matrix.mac }})
     strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-15-intel] } }
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 45
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - name: Test
+      - name: Build for the simulator
         working-directory: crux/ios
         run: |
           set -o pipefail
+          xcodebuild -project ClimbingGym.xcodeproj -scheme ClimbingGym -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ONLY_ACTIVE_ARCH=NO ARCHS=$(uname -m) -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E "error:|BUILD|fatal" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Take the tour
+        working-directory: crux/ios
+        timeout-minutes: 15
+        run: |
+          mkdir -p shots
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; l=[x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'] in ('iPhone 17 Pro','iPhone 17','iPhone 16 Pro','iPhone 16')]; print(l[-1])")
-          xcodebuild -project ClimbingGym.xcodeproj -scheme ClimbingGym -destination "id=$ID" -derivedDataPath build -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO test 2>&1 | tee test.log | grep -E "error:|Test Case|BUILD|TEST|GYM|fatal" || true
-          grep -q "TEST SUCCEEDED" test.log
+          xcrun simctl bootstatus $ID -b; xcrun simctl install $ID build/Build/Products/Debug-iphonesimulator/ClimbingGym.app
+          (xcrun simctl launch --console-pty $ID com.climbinggymtycoon.game -tour > tour.log 2>&1 || true) &
+          n=0; for i in $(seq 1 1600); do
+            m=$(grep -c "^SHOT" tour.log || true)
+            while [ $n -lt $m ]; do n=$((n+1)); s=$(grep "^SHOT" tour.log | sed -n "${n}p" | tr -d '\r' | cut -d' ' -f2); [ "$s" = done ] && break 2; xcrun simctl io $ID screenshot "shots/$s.png" >/dev/null 2>&1; echo "$s"; done
+            sleep 0.5
+          done
+          tail -5 tour.log; [ "$s" = done ]
       - if: always()
         working-directory: crux/ios
-        run: |
-          mkdir -p shots && xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
-          cp test.log shots/ || true; cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null || true; ls -R shots | head -60
+        run: cp tour.log shots/ || true; cp ~/Library/Logs/DiagnosticReports/ClimbingGym* shots/ 2>/dev/null || true; ls shots
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'screenshots-${{ matrix.mac }}', path: crux/ios/shots, if-no-files-found: ignore }

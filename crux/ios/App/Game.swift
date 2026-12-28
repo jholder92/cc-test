@@ -45,6 +45,10 @@ enum Shelf {
     var news: [Note] = []
     var gyms: [Shelf.Entry] = []
     var celebrate: String?
+    /// How tall the card about a person or thing would like to be.
+    var tall = 260.0
+    /// The height a menu or card gets on a screen this size, standing up.
+    func sheet(_ h: Double) -> Double { panel == nil ? min(tall + 58, h * 0.46) : h * 0.6 }
     var soundOn = UserDefaults.standard.object(forKey: "sound") as? Bool ?? true { didSet { UserDefaults.standard.set(soundOn, forKey: "sound"); sound.on = soundOn } }
     var hapticsOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true { didSet { UserDefaults.standard.set(hapticsOn, forKey: "haptics") } }
 
@@ -66,7 +70,7 @@ enum Shelf {
     func frame(_ real: Double, _ size: CGSize) {
         let dt = min(0.1, real), go = paused || day != nil || celebrate != nil ? 0 : dt * Double(playing ? [1, 2, 4][speed - 1] : 1)
         if go > 0 { var left = go; while left > 1e-6 { let h = min(left, 0.034); sim.tick(h); left -= h } }
-        if playing { hear(); settle(dt) } else { sim.sounds = []; sim.pops = []; sim.finishedDay = nil }
+        let open = playing && plan == nil && (panel != nil || pick != nil), w = Double(max(1, size.width)), h = Double(max(1, size.height)); world.orbit.cover = !open ? (0, 0) : w > h ? (392 / w, 0) : (0, min(0.62, (sheet(h) + 30) / h)); if playing { hear(); settle(dt) } else { sim.sounds = []; sim.pops = []; sim.finishedDay = nil }
         SCNTransaction.animationDuration = 0; world.update(sim, dt: dt, gone: go, size: size); world.show(playing ? pick : nil, playing ? plan : nil, sim.gym)
     }
     private func hear() {

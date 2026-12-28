@@ -23,6 +23,12 @@ const inPage = async () => {
       if (g.uv) e.uv = this.put(Float32Array.from(g.uv));
       if (g.bi) { e.bi = this.put(Uint8Array.from(g.bi)); e.bw = this.put(Uint8Array.from(g.bw, (x) => Math.round(x * 255))); }
       if (g.i2) { const J = turn(Uint32Array.from(g.i2)); e.i2 = this.put(J); e.k2 = J.length; }
+      if (g.i3) { // most triangles are in both, so: only the first, both, only the second. Each is one run of the same list.
+        const name = (J, f) => `${J[f]},${J[f + 1]},${J[f + 2]}`, set = (J) => { const s = new Set(); for (let f = 0; f < J.length; f += 3) s.add(name(J, f)); return s; }, A = set(g.i3), B = set(g.i4), one = [], both = [], two = [];
+        for (let f = 0; f < g.i3.length; f += 3) (B.has(name(g.i3, f)) ? both : one).push(g.i3[f], g.i3[f + 1], g.i3[f + 2]);
+        for (let f = 0; f < g.i4.length; f += 3) if (!A.has(name(g.i4, f))) two.push(g.i4[f], g.i4[f + 1], g.i4[f + 2]);
+        const J = turn(Uint32Array.from([...one, ...both, ...two])); e.i3 = this.put(J); e.k3 = one.length + both.length; e.i4 = e.i3 + one.length * J.BYTES_PER_ELEMENT; e.k4 = both.length + two.length;
+      }
       this.meshes.push(e); return this.meshes.length - 1;
     }
     done(extra) { const all = new Uint8Array(this.n); let at = 0; for (const c of this.chunks) { all.set(c, at); at += c.length; } let s = ''; for (let i = 0; i < all.length; i += 32768) s += String.fromCharCode.apply(null, all.subarray(i, i + 32768)); return { head: { meshes: this.meshes, materials: this.materials, ...extra }, blob: btoa(s) }; }
@@ -83,12 +89,12 @@ const inPage = async () => {
     const pack = new Pack(), people = [];
     for (const c of cast) {
       const g = H.buildHuman(c.ap), near = H.shod(g, false), climb = H.shod(g, true), joined = thin.pieces(g.positions, g.indices, false), cell = thin.CELLS[0] * g.layout.scaleY;
-      // two bodies' worth of triangles: street shoes and climbing shoes
+      // street shoes and climbing shoes, each with fewer triangles for far away (i, i2) and all of them for close up (i3, i4)
       const less = (I) => thin.sparse(g.positions, I, joined, cell);
       const col = Float32Array.from(g.colors); H.shoeColors(g, col, c.ap.streetShoe, [0.16, 0.17, 0.19], false);
       const own = (k) => { for (const q of g.pairs) if (q.climbing === k) return [q.from, q.to]; };
       const col2 = Float32Array.from(col); H.shoeColors(g, col2, c.ap.climbShoe, [0.16, 0.17, 0.19], true); for (const q of g.pairs) if (q.climbing) col.set(col2.subarray(q.from * 4, q.to * 4), q.from * 4);
-      const mesh = pack.mesh(c.tag, 'fabric', { p: g.positions, n: g.normals, c: col, i: less(near), i2: less(climb), bi: g.boneIdx, bw: g.boneW }), xyz = (p) => [p.x, p.y, -p.z].map((v) => +v.toFixed(5));
+      const mesh = pack.mesh(c.tag, 'fabric', { p: g.positions, n: g.normals, c: col, i: less(near), i2: less(climb), i3: near, i4: climb, bi: g.boneIdx, bw: g.boneW }), xyz = (p) => [p.x, p.y, -p.z].map((v) => +v.toFixed(5));
       people.push({ tag: c.tag, female: !!c.female, age: c.age, mesh, height: c.ap.body.height, scale: g.layout.scaleY, joints: g.layout.joints.map(xyz), extra: g.extra.map((e) => ({ parent: e.parent, pos: xyz(e.pos) })), tips: [g.layout.handTipL, g.layout.handTipR, g.layout.toeL, g.layout.toeR, g.layout.headTop].map(xyz), full: near.length / 3, few: pack.meshes[mesh].k / 3 });
       void own;
     }

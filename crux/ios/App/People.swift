@@ -2,7 +2,9 @@ import SceneKit
 
 /// Everybody's bodies: loaded once, shared by everyone who looks the same.
 final class Cast {
-    let models: Models, moves: Moves, props: Models; private var skins: [String: (SCNGeometry, SCNGeometry, SCNGeometrySource, SCNGeometrySource)] = [:], inverse: [Int: [NSValue]] = [:], byTag: [String: [Int]] = [:]
+    let models: Models, moves: Moves, props: Models; private var skins: [Int: Skin] = [:], inverse: [Int: [NSValue]] = [:], byTag: [String: [Int]] = [:]
+    /// A body's points, how they follow the bones, and a shape for each pair of shoes, near and far.
+    final class Skin { let sources: [SCNGeometrySource], weights: SCNGeometrySource, which: SCNGeometrySource; var shapes: [Int: SCNGeometry] = [:]; init(_ s: [SCNGeometrySource], _ w: SCNGeometrySource, _ i: SCNGeometrySource) { sources = s; weights = w; which = i } }
     init() {
         models = Models("people"); props = Models("clips"); moves = Moves(props.pack); for (i, h) in models.pack.head.people!.enumerated() { byTag[h.tag, default: []].append(i) }
         let f = models.paint("fabric"); f.roughness.contents = NSNumber(value: 0.78)
@@ -13,40 +15,42 @@ final class Cast {
         if let l = byTag[look] { return l[0] }; let word = look.prefix { $0.isLetter }, n = Int(look.dropFirst(word.count)) ?? 0, l = byTag[String(word)] ?? byTag["man"]!; return l[n % l.count]
     }
     func human(_ i: Int) -> Pack.Human { models.pack.head.people![i] }
-    private func skin(_ i: Int) -> (SCNGeometry, SCNGeometry, SCNGeometrySource, SCNGeometrySource) {
-        let key = String(i); if let s = skins[key] { return s }; let m = models.pack.head.meshes[human(i).mesh], src = models.sources(m), p = models.pack
-        let a = SCNGeometry(sources: src, elements: [Models.element(p.triangles(m))]), b = SCNGeometry(sources: src, elements: [Models.element(p.triangles(m, second: true))]), f = models.paint(m.mat); a.materials = [f]; b.materials = [f]
+    private func skin(_ i: Int) -> Skin {
+        if let s = skins[i] { return s }; let m = models.pack.head.meshes[human(i).mesh], p = models.pack
         let bw = p.numbers(m.bw!, m.n * 4, UInt8.self), bi = p.numbers(m.bi!, m.n * 4, UInt8.self); var w: [SIMD4<Float>] = []; w.reserveCapacity(m.n)
         for v in 0..<m.n { let q = SIMD4(Float(bw[4 * v]), Float(bw[4 * v + 1]), Float(bw[4 * v + 2]), Float(bw[4 * v + 3])); w.append(q / max(1, q.sum())) }
         let wide = bi.map(UInt16.init), which = wide.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: .boneIndices, vectorCount: m.n, usesFloatComponents: false, componentsPerVector: 4, bytesPerComponent: 2, dataOffset: 0, dataStride: 8) }
-        let s = (a, b, Models.source4(w, .boneWeights), which); skins[key] = s; return s
+        let s = Skin(models.sources(m), Models.source4(w, .boneWeights), which); skins[i] = s; return s
+    }
+    private func shape(_ i: Int, climbing: Bool, full: Bool) -> SCNGeometry {
+        let s = skin(i), key = (climbing ? 1 : 0) + (full ? 2 : 0); if let g = s.shapes[key] { return g }; let m = models.pack.head.meshes[human(i).mesh], g = SCNGeometry(sources: s.sources, elements: [Models.element(models.pack.triangles(m, second: climbing, full: full))]); g.materials = [models.paint(m.mat)]; s.shapes[key] = g; return g
     }
     static func spots(_ h: Pack.Human) -> [V3] { h.joints.map { V3($0[0], $0[1], $0[2]) } + h.extra.map { V3($0.pos[0], $0.pos[1], $0.pos[2]) } }
     /// A node with a body in it, and the bones that move it.
-    func dress(_ i: Int, bones: [SCNNode], climbing: Bool) -> SCNNode {
-        let s = skin(i), n = SCNNode(); n.geometry = climbing ? s.1 : s.0
+    func dress(_ i: Int, bones: [SCNNode], climbing: Bool, full: Bool) -> SCNNode {
+        let s = skin(i), n = SCNNode(), g = shape(i, climbing: climbing, full: full); n.geometry = g
         let inv = inverse[i] ?? Cast.spots(human(i)).map { NSValue(scnMatrix4: SCNMatrix4MakeTranslation(Float(-$0.x), Float(-$0.y), Float(-$0.z))) }; inverse[i] = inv
-        let k = SCNSkinner(baseGeometry: n.geometry, bones: bones, boneInverseBindTransforms: inv, boneWeights: s.2, boneIndices: s.3); k.skeleton = bones[0]; n.skinner = k; return n
+        let k = SCNSkinner(baseGeometry: g, bones: bones, boneInverseBindTransforms: inv, boneWeights: s.weights, boneIndices: s.which); k.skeleton = bones[0]; n.skinner = k; return n
     }
 }
 
 /// One person in the room.
 final class Figure {
-    let root = SCNNode(), cast: Cast, who: Int, human: Pack.Human, seed: Double; private(set) var bones: [SCNNode] = []; private var shoes: SCNNode?, rubber: SCNNode?, held: [SCNNode] = [], heldClip = ""
+    let root = SCNNode(), cast: Cast, who: Int, human: Pack.Human, seed: Double; private(set) var bones: [SCNNode] = []; private var bodies: [Int: SCNNode] = [:], worn = -1, held: [SCNNode] = [], heldClip = ""
     private var now = Pose(), old = Pose(), blend = 1.0, clip = "", frame = 0.0, climb: ClimbPose?, climbing: Climb?, slide = V3(), yaw = 0.0, first = true, brow = V3(), blinkAt = 1.0, mouth = 0.0, wantY = 0.0
     private(set) var at = V3(), chest = V3(), chalk = 0.0
     init(_ c: Cast, look: String, id: Int) {
         cast = c; who = c.index(look); human = c.human(who); seed = Double(id % 97) + 0.31; let p = Cast.spots(human)
         for b in 0..<p.count { let n = SCNNode(); bones.append(n); let up = b == 0 ? -1 : b < 20 ? Body.parent[b] : human.extra[b - 20].parent; let q = up < 0 ? p[b] : p[b] - p[up]; n.position = vec(q); if up < 0 { root.addChildNode(n) } else { bones[up].addChildNode(n) } }
-        brow = spot(bones[28].position); if bones.count > 31 { bones[31].scale = SCNVector3(0.001, 0.001, 0.001) }; blinkAt = 1 + seed.truncatingRemainder(dividingBy: 3); wear(false)
+        brow = spot(bones[28].position); if bones.count > 31 { bones[31].scale = SCNVector3(0.001, 0.001, 0.001) }; blinkAt = 1 + seed.truncatingRemainder(dividingBy: 3); wear(false, full: false)
     }
-    private func wear(_ climbing: Bool) {
-        if climbing { if rubber == nil { let n = cast.dress(who, bones: bones, climbing: true); rubber = n; root.addChildNode(n) } } else if shoes == nil { let n = cast.dress(who, bones: bones, climbing: false); shoes = n; root.addChildNode(n) }
-        rubber?.isHidden = !climbing; shoes?.isHidden = climbing
+    /// Street or climbing shoes, and all the detail or enough for far away.
+    func wear(_ climbing: Bool, full: Bool) {
+        let k = (climbing ? 1 : 0) + (full ? 2 : 0); if k == worn { return }; worn = k; if bodies[k] == nil { let n = cast.dress(who, bones: bones, climbing: climbing, full: full); bodies[k] = n; root.addChildNode(n) }; for (i, n) in bodies { n.isHidden = i != k }
     }
     /// Bring the body up to date with what this person is doing.
-    func update(_ a: Agent, time: Double, dt: Double, near: Bool) {
-        if a.climbing != (rubber != nil && rubber!.isHidden == false) { wear(a.climbing) }
+    func update(_ a: Agent, time: Double, dt: Double, far: Double) {
+        let near = far < 26; wear(a.climbing, full: far < (worn > 1 ? 15 : 13.5))
         var to = Pose(), place: V3, face: Double; chalk = 0
         if let c = a.climb {
             if climbing !== c { climbing = c; climb = ClimbPose(Body(human), c, seed: Int(seed)); old = now; blend = 0; clip = "" }
@@ -92,6 +96,6 @@ final class Figure {
         for (h, node) in zip(c.held, held) { let a = h.track; guard j + 6 < a.count else { continue }; func l(_ o: Int) -> Float { a[i + o] + (a[j + o] - a[i + o]) * k }; node.position = SCNVector3(l(0) * s, l(1) * s, l(2) * s); let q0 = simd_quatf(ix: a[i + 3], iy: a[i + 4], iz: a[i + 5], r: a[i + 6]), q1 = simd_quatf(ix: a[j + 3], iy: a[j + 4], iz: a[j + 5], r: a[j + 6]); node.simdOrientation = simd_slerp(q0, q1, k); node.opacity = CGFloat(smooth(blend * 2 - 1)) }
     }
     /// A still, for pictures in the menus.
-    func still(_ name: String, at f: Double) { var p = Pose(); cast.moves.pose(name, at: f, into: &p); p.pelvis = p.pelvis * human.scale; p.grip = (0.3, 0.3); now = p; for b in 1..<20 { let q = p.q[b]; bones[b].orientation = SCNQuaternion(Float(q.x), Float(q.y), Float(q.z), Float(q.w)) }; bones[1].position = vec(p.pelvis) }
+    func still(_ name: String, at f: Double) { wear(false, full: true); var p = Pose(); cast.moves.pose(name, at: f, into: &p); p.pelvis = p.pelvis * human.scale; p.grip = (0.3, 0.3); now = p; for b in 1..<20 { let q = p.q[b]; bones[b].orientation = SCNQuaternion(Float(q.x), Float(q.y), Float(q.z), Float(q.w)) }; bones[1].position = vec(p.pelvis) }
     var headHeight: Double { human.height }
 }

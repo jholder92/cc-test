@@ -28,7 +28,7 @@ final class World {
         let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .forward; l.shadowMapSize = CGSize(width: 2048, height: 2048); l.shadowSampleCount = 8; l.shadowRadius = 2.5; l.shadowBias = 2; l.automaticallyAdjustsShadowProjection = false; l.orthographicScale = 17; l.zNear = 5; l.zFar = 90; l.shadowColor = UIColor(white: 0, alpha: 0.82); sun.light = l; scene.rootNode.addChildNode(sun)
         let m = SCNLight(); m.type = .ambient; m.intensity = 120; lamps.light = m; scene.rootNode.addChildNode(lamps)
         scene.lightingEnvironment.contents = World.surroundings(); scene.lightingEnvironment.intensity = 1.15
-        let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = true; c.wantsExposureAdaptation = false; c.exposureOffset = 0; c.screenSpaceAmbientOcclusionIntensity = 0.9; c.screenSpaceAmbientOcclusionRadius = 0.45; c.screenSpaceAmbientOcclusionBias = 0.02; c.screenSpaceAmbientOcclusionDepthThreshold = 0.2; c.screenSpaceAmbientOcclusionNormalThreshold = 0.3; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
+        let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = true; c.wantsExposureAdaptation = false; c.exposureOffset = 0; c.screenSpaceAmbientOcclusionIntensity = 0.6; c.screenSpaceAmbientOcclusionRadius = 0.28; c.screenSpaceAmbientOcclusionBias = 0.02; c.screenSpaceAmbientOcclusionDepthThreshold = 0.2; c.screenSpaceAmbientOcclusionNormalThreshold = 0.3; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
         scene.rootNode.addChildNode(ghost); scene.rootNode.addChildNode(ring); scene.rootNode.addChildNode(frame); ring.isHidden = true; frame.isHidden = true
         shade.diffuse.contents = Picture.draw(64, 64) { c in let g = CGGradient(colorsSpace: nil, colors: [UIColor(white: 0, alpha: 0.42).cgColor, UIColor(white: 0, alpha: 0.2).cgColor, UIColor(white: 0, alpha: 0).cgColor] as CFArray, locations: [0, 0.45, 1])!; c.drawRadialGradient(g, startCenter: CGPoint(x: 32, y: 32), startRadius: 0, endCenter: CGPoint(x: 32, y: 32), endRadius: 32, options: []) }; shade.lightingModel = .constant; shade.writesToDepthBuffer = false; shade.blendMode = .alpha
         let t = SCNTorus(ringRadius: 0.42, pipeRadius: 0.022), q = SCNMaterial(); q.lightingModel = .constant; q.diffuse.contents = UIColor(hex: "#6fc0ff"); t.materials = [q]; ring.geometry = t; ring.castsShadow = false
@@ -76,12 +76,12 @@ final class World {
 
     // ---------------------------------------------------------------- every frame
     func update(_ sim: Sim, dt real: Double, gone dt: Double, size: CGSize) {
-        tick += 1; orbit.update(real, size); camera.camera!.fieldOfView = CGFloat(orbit.fov * 180 / .pi); let eye = orbit.eye, to = orbit.look; camera.position = SCNVector3(Float(eye.x), Float(eye.y), Float(-eye.z)); camera.look(at: SCNVector3(Float(to.x), Float(to.y), Float(-to.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
+        tick += 1; orbit.update(real, size); camera.camera!.fieldOfView = CGFloat(orbit.fov * 180 / .pi); let aside = orbit.aside, eye = orbit.eye + aside, to = orbit.look + aside; camera.position = SCNVector3(Float(eye.x), Float(eye.y), Float(-eye.z)); camera.look(at: SCNVector3(Float(to.x), Float(to.y), Float(-to.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
         let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, m) in hides { n.isHidden = m >> s & 1 == 0 } }
         if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute)
         var here = Set<Int>()
         for a in sim.agents { here.insert(a.id); let f = people[a.id] ?? { let f = Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); let p = SCNPlane(width: 0.8, height: 0.8); p.materials = [shade]; let q = SCNNode(geometry: p); q.eulerAngles.x = -.pi / 2; q.castsShadow = false; q.renderingOrder = 4; f.root.addChildNode(q); shadows[a.id] = q; return f }()
-            let far = (V3(a.x, 1, a.z) - eye).length; f.update(a, time: sim.time, dt: dt, near: far < 26); if let q = shadows[a.id] { q.position = SCNVector3(0, 0.02, 0); q.isHidden = a.climb.map { ![.chalkup, .approach].contains($0.phase) } ?? false }
+            let far = (V3(a.x, 1, a.z) - eye).length; f.update(a, time: sim.time, dt: dt, far: far); if let q = shadows[a.id] { q.position = SCNVector3(0, 0.02, 0); q.isHidden = a.climb.map { ![.chalkup, .approach].contains($0.phase) } ?? false }
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
         for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; shadows[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }
@@ -126,7 +126,10 @@ final class World {
 
 /// The camera: circles a point on the floor.
 final class Orbit {
-    var x = 16.0, z = 18.0, alpha = 2.32, beta = 1.02, radius = 34.0, fov = 0.5, follow: (() -> V3?)?, shift = 0.0, drift = 0.0
+    var x = 16.0, z = 18.0, alpha = 2.32, beta = 1.02, radius = 34.0, fov = 0.5, follow: (() -> V3?)?, drift = 0.0
+    /// How much of the screen a menu covers, from the right and from the bottom. What you're looking at moves over to stay in view.
+    var cover = (0.0, 0.0); private var nowCover = (0.0, 0.0), nowAspect = 1.0
+    var aside: V3 { let tall = 2 * nowRadius * tan(fov / 2), c = cos(nowAlpha), s = sin(nowAlpha), right = V3(-s, 0, c), up = V3(-c * cos(nowBeta), sin(nowBeta), -s * cos(nowBeta)); return right * (nowCover.0 / 2 * tall * nowAspect) - up * (nowCover.1 / 2 * tall) }
     private(set) var nowAlpha = 2.32, nowBeta = 1.02, nowRadius = 34.0, nowX = 16.0, nowZ = 18.0, nowY = 1.6; private var fling = (0.0, 0.0), aspect = 0.5, set = false
     var look: V3 { V3(nowX, nowY, nowZ) }
     var eye: V3 { look + V3(cos(nowAlpha) * sin(nowBeta), cos(nowBeta), sin(nowAlpha) * sin(nowBeta)) * nowRadius }
@@ -139,7 +142,7 @@ final class Orbit {
     func zoom(_ k: Double) { radius = clamp(radius / k, 3.2, 70) }
     func tilt(_ d: Double) { beta = clamp(beta + d, 0.2, 1.42) }
     func update(_ dt: Double, _ size: CGSize) {
-        fov = lens(size); if let f = follow { if let p = f() { x = p.x; z = p.z; nowY = damp(nowY, p.y, 5, dt) } else { follow = nil } } else { nowY = damp(nowY, 0.4 + clamp((radius - 8) / 12, 0, 1) * 1.6, 5, dt) }
+        fov = lens(size); nowAspect = Double(size.width / max(1, size.height)); nowCover = (damp(nowCover.0, cover.0, 9, dt), damp(nowCover.1, cover.1, 9, dt)); if let f = follow { if let p = f() { x = p.x; z = p.z; nowY = damp(nowY, p.y, 5, dt) } else { follow = nil } } else { nowY = damp(nowY, 0.4 + clamp((radius - 8) / 12, 0, 1) * 1.6, 5, dt) }
         if abs(fling.0) + abs(fling.1) > 12 { pan(fling.0 * dt, fling.1 * dt, Double(max(1, size.height))); let e = exp(-4.2 * dt); fling = (fling.0 * e, fling.1 * e) }; alpha += drift * dt
         if !set { set = true; nowAlpha = alpha; nowBeta = beta; nowRadius = radius; nowX = x; nowZ = z }; let r = 13.0; nowAlpha = damp(nowAlpha, alpha, r, dt); nowBeta = damp(nowBeta, beta, r, dt); nowRadius = damp(nowRadius, radius, r, dt); nowX = damp(nowX, x, r, dt); nowZ = damp(nowZ, z, r, dt)
     }

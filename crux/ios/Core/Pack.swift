@@ -2,7 +2,7 @@ import Foundation
 
 /// A file of shapes made by tools/export.cjs: a description in JSON followed by the numbers.
 public final class Pack {
-    public struct Mesh: Decodable { public var name: String, mat: String, n: Int, lo: [Float], hi: [Float], p: Int, m: Int, i: Int, k: Int, wide: Bool?, c: Int?, uv: Int?, bi: Int?, bw: Int?, i2: Int?, k2: Int? }
+    public struct Mesh: Decodable { public var name: String, mat: String, n: Int, lo: [Float], hi: [Float], p: Int, m: Int, i: Int, k: Int, wide: Bool?, c: Int?, uv: Int?, bi: Int?, bw: Int?, i2: Int?, k2: Int?, i3: Int?, k3: Int?, i4: Int?, k4: Int? }
     public struct Material: Decodable { public var rough: Float?, metal: Float?, alpha: Float?, color: [Float]?, glow: [Float]?, unlit: Bool?, two: Bool?, tex: String?, nrm: String?, rgh: String?, glowTex: String?, bump: Float?, cut: Bool? }
     public struct Human: Decodable { public struct Extra: Decodable { public var parent: Int, pos: [Double] }; public var tag: String, female: Bool, age: Int, mesh: Int, height: Double, scale: Double, joints: [[Double]], extra: [Extra], tips: [[Double]] }
     public struct Held: Decodable { public var src: String, size: [Float]?, track: Int }
@@ -15,7 +15,8 @@ public final class Pack {
     public init(_ raw: Data) throws { let n = raw.withUnsafeBytes { Int($0.loadUnaligned(as: UInt32.self)) }; head = try JSONDecoder().decode(Head.self, from: raw.subdata(in: 4..<4 + n)); base = 4 + n; data = raw }
     public func numbers<T>(_ at: Int, _ n: Int, _: T.Type) -> [T] { data.withUnsafeBytes { r in Array(UnsafeRawBufferPointer(rebasing: r[(base + at)..<(base + at + n * MemoryLayout<T>.stride)]).bindMemory(to: T.self)) } }
     public func points(_ m: Mesh) -> [SIMD3<Float>] { let q = numbers(m.p, m.n * 3, UInt16.self), s = SIMD3<Float>(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]) / 65535, o = SIMD3<Float>(m.lo[0], m.lo[1], m.lo[2]); return (0..<m.n).map { SIMD3<Float>(Float(q[3 * $0]), Float(q[3 * $0 + 1]), Float(q[3 * $0 + 2])) * s + o } }
-    public func triangles(_ m: Mesh, second: Bool = false) -> [UInt32] { let at = second ? m.i2 ?? m.i : m.i, n = second ? m.k2 ?? m.k : m.k; return m.wide == true ? numbers(at, n, UInt32.self) : numbers(at, n, UInt16.self).map(UInt32.init) }
+    /// `second`: the other pair of shoes. `full`: every triangle, for close up.
+    public func triangles(_ m: Mesh, second: Bool = false, full: Bool = false) -> [UInt32] { var at = second ? m.i2 ?? m.i : m.i, n = second ? m.k2 ?? m.k : m.k; if full, let a = second ? m.i4 : m.i3, let k = second ? m.k4 : m.k3 { at = a; n = k }; return m.wide == true ? numbers(at, n, UInt32.self) : numbers(at, n, UInt16.self).map(UInt32.init) }
 }
 
 /// Movement worked out ahead of time, played back smoothly.

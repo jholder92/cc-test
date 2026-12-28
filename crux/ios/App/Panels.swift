@@ -4,7 +4,7 @@ import Charts
 struct PanelView: View { var panel: Panel
     var body: some View { switch panel { case .build: BuildPanel(); case .team: TeamPanel(); case .wants: WantsPanel(); case .goals: GoalsPanel(); case .money: MoneyPanel(); case .nights: NightsPanel(); case .news: NewsPanel(); case .settings: MorePanel() } } }
 
-struct Scroller<C: View>: View { @ViewBuilder var content: C; var body: some View { ScrollView { VStack(alignment: .leading, spacing: 10) { content }.padding(.horizontal, 14).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading) }.scrollIndicators(.hidden) } }
+struct Scroller<C: View>: View { @Environment(Game.self) private var game; @ViewBuilder var content: C; var body: some View { ScrollView { VStack(alignment: .leading, spacing: 10) { content }.padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: Double.self) { Double($0.size.height) } action: { if game.panel == nil, abs($0 - game.tall) > 1 { game.tall = $0 } } }.scrollIndicators(.hidden) } }
 
 // ---------------------------------------------------------------- building
 struct BuildPanel: View { @Environment(Game.self) private var game; @State private var kind = BuildPanel.last; static var last = "Walls"
