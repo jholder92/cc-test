@@ -84,7 +84,7 @@ final class World {
     }
     func wallNode(_ type: String, _ width: Int, _ color: String) -> SCNNode { let n = SCNNode(); n.addChildNode(World.flooring(type, width)); for i in shapes.pack.head.walls!["\(type)_\(width)"] ?? [] { let m = shapes.pack.head.meshes[i]; if m.mat == "mat" || m.mat == "webbing" { continue }; let q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { q.geometry = shapes.shape(i).copy() as? SCNGeometry; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) }; return n }
     func thingNode(_ type: String) -> SCNNode {
-        let n = SCNNode(), d = Content.object(type); for (from, i) in things.parts(type) { let m = from.pack.head.meshes[i]; if type == "treadwall" && m.mat != "joinery" { continue }
+        let n = SCNNode(), d = Content.object(type); for (from, i) in goods.parts(type) { let m = from.pack.head.meshes[i]; if type == "treadwall" && m.mat != "joinery" { continue }
             // a few shop goods were left behind at the corner of the room when the models were written out
             let g = from.shape(i) { $0.x > -0.6 && $0.z < 0.6 && $0.x < Float(d.w) + 0.6 }; let q = SCNNode(geometry: g); q.castsShadow = !["glow", "cabinet glass", "sign", "sizes"].contains(m.mat); n.addChildNode(q) }; return n
     }

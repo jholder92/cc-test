@@ -29,7 +29,9 @@ class Pack:
             else: # colour runs on under the cut-out parts, so edges stay clean from far away
                 q = np.asarray(im).astype(float); m = q[..., 3:] > 100; q[..., :3] = np.where(m, q[..., :3], (q[..., :3] * m).sum((0, 1)) / max(1, m.sum())); im = Image.fromarray(q.astype('u1'), 'RGBA')
             if max(w, h) > size: im = im.resize((size, size * h // w), Image.LANCZOS)
-            im.save(os.path.join(IOS, 'Data', 'pics', n + '.webp'), quality=quality, method=6); s.pics[n] = 1
+            f = os.path.join(IOS, 'Data', 'pics', n + '.webp'); s.pics[n] = 1
+            # the plants and the furniture share some: the bigger one stays
+            if not (os.path.exists(f) and Image.open(f).width >= im.width): im.save(f, quality=quality, method=6)
         return n
     def save(s, name, **more):
         head = json.dumps(dict(meshes=s.meshes, materials=s.materials, items=s.items, **more), separators=(',', ':')).encode(); head += b' ' * (-len(head) % 4)

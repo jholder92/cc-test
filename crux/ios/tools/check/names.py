@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Finds a property named twice in one Swift type, which only a Mac would otherwise notice (App/ needs Apple's libraries). Exits 1 if there is one."""
+import collections, glob, os, re, sys
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); bad = 0
+def clean(s): return re.sub(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/', lambda m: '""' + '\n' * m.group().count('\n'), s)
+def close(s, i):
+    d = 0
+    for j in range(i, len(s)):
+        d += (s[j] in '{([') - (s[j] in '})]')
+        if d == 0: return j
+    return len(s)
+for f in sorted(glob.glob('App/*.swift') + glob.glob('Core/*.swift')):
+    s = clean(open(f).read())
+    for m in re.finditer(r'\b(?:class|struct|enum|actor)\s+(\w+)[^{}\n]*\{', s):
+        b = s[m.end():close(s, m.end() - 1)]; flat = ''; i = 0
+        while i < len(b): # keep only what is directly inside
+            if b[i] in '{([': j = close(b, i); flat += '()' + '\n' * b.count('\n', i, j); i = j + 1
+            else: flat += b[i]; i += 1
+        n = collections.Counter()
+        for st in re.finditer(r'((?:static|class)\s+)?\b(?:let|var)\s+([^\n;]*)', flat):
+            for part in re.split(r',(?![^<]*>)', st.group(2)):
+                k = re.match(r'\s*(\w+)\s*(?:[:=(]|$)', part)
+                if k: n[(bool(st.group(1)), k.group(1))] += 1
+        for (_, k), c in n.items():
+            if c > 1: print(f'{f}: {m.group(1)}.{k} is declared {c} times'); bad = 1
+print('names are fine' if not bad else ''); sys.exit(bad)
