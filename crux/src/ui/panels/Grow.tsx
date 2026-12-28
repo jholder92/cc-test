@@ -6,7 +6,7 @@ import { WALL_TYPES } from '../../content/walls';
 import { wallNeeds } from '../../sim/layout';
 import { bookInspection, buyImprovement, candidates, courseBlock, courseCost, courseDays, courseDone, gradeChecks, gymGrade, improvementBlock, moveOn, nextGrade, nextPremises, nextRoof, onCourse, raiseRoof, tooLow, sendOnCourse } from '../../sim/growth';
 import { newGame } from '../../sim/create';
-import { saveGame } from '../../sim/save';
+import { autosave, saveGame } from '../../sim/save';
 import type { Result } from '../../sim/actions';
 import { money } from '../common';
 import { audio } from '../../audio/audio';
@@ -101,7 +101,7 @@ function BuildingTab({ ctx, done }: P) {
   const kinds = [...WALL_TYPES].map((w) => ({ w, need: wallNeeds(w.id) })).filter((x) => x.need > 5).sort((a, b) => a.need - b.need), top = Math.max(18, h ?? 0);
   const move = () => {
     if (!next) return;
-    saveGame(st, 'auto'); saveGame(st, `${st.gymName}`.slice(0, 24));
+    autosave(st); saveGame(st, `${st.gymName}`.slice(0, 24));
     const g = newGame(next.next.id, { seed: (Math.random() * 1e9) | 0, deposit: next.deposit });
     ctx.load(g.st);
   };

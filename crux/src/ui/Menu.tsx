@@ -3,7 +3,8 @@ import { useState } from 'react';
 import type { GameState, Settings } from '../sim/types';
 import { SCENARIOS, type ScenarioDef } from '../content/progression';
 import { newGame } from '../sim/create';
-import { listSaves, loadGame, deleteSave, scenarioProgress } from '../sim/save';
+import { listSaves, loadGame, deleteSave, isAuto, scenarioProgress } from '../sim/save';
+import { BringIn, CodeBox, SendSave } from './SaveCodes';
 import { DeleteSave, Stars, money, Slider } from './common';
 import { SettingsBody } from './panels/SettingsPanel';
 
@@ -16,13 +17,15 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
   const [showSettings, setShowSettings] = useState(false);
   // anything you've already played stays open, even if the path to it has changed since
   const unlocked = (s: ScenarioDef) => !s.unlockAfter || (prog[s.unlockAfter] ?? 0) >= 1 || (prog[s.id] ?? 0) >= 1 || saves.some((v) => v.scenarioId === s.id) || (window as any).__unlockAll || new URLSearchParams(location.search).has('unlock');
-  const auto = saves.find((s) => s.slot === 'auto');
+  const auto = saves.find((s) => isAuto(s.slot)); // the newest one
   const begin = () => {
     if (!pick) return;
     const { st } = newGame(pick.id, { seed: (Math.random() * 1e9) | 0, gymName: name.trim() || undefined, sandbox: pick.sandbox ? sb : undefined });
     onStart(st);
   };
   const load = (slot: string) => { const st = loadGame(slot); if (st) onStart(st); };
+  const [code, setCode] = useState(''), [added, setAdded] = useState('');
+  const arrived = (slot: string) => { setSaves(listSaves()); setAdded(slot); };
 
   return (
     <div className={`menu ${look.pixel ? 'pixel' : ''}`}>
@@ -34,7 +37,7 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
             <div className="muted" style={{ fontSize: 15, marginTop: 6 }}>Design, set, run and grow the gym everyone wants to climb at.</div>
           </div>
           <span className="spacer" />
-          {auto && <button className="btn primary" style={{ padding: '10px 18px', fontSize: 14 }} onClick={() => load('auto')}>Continue · {auto.gymName}, day {auto.day + 1}</button>}
+          {auto && <button className="btn primary" style={{ padding: '10px 18px', fontSize: 14 }} onClick={() => load(auto.slot)}>Continue · {auto.gymName}, day {auto.day + 1}</button>}
           <button className="btn" style={{ padding: '10px 14px' }} onClick={() => setShowSettings(true)}>Settings</button>
         </div>
 
@@ -70,14 +73,15 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
             <h4>Saved games</h4>
             <div className="card" style={{ padding: 0 }}>
               <table>
-                <thead><tr><th>Gym</th><th>Scenario</th><th>Day</th><th>Cash</th><th>Members</th><th>Rep</th><th>Saved</th><th /></tr></thead>
+                <thead><tr><th>Gym</th><th>Scenario</th><th>Day</th><th>Cash</th><th>Members</th><th>Rep</th><th>Saved</th><th /><th /></tr></thead>
                 <tbody>
                   {saves.sort((a, b) => b.savedAt - a.savedAt).map((m) => (
                     <tr key={m.slot} className="clickable" onClick={() => load(m.slot)}>
-                      <td><b>{m.gymName}</b> {m.slot === 'auto' && <span className="tag">auto</span>}</td>
+                      <td><b>{m.gymName}</b> {isAuto(m.slot) && <span className="tag">auto</span>}</td>
                       <td className="muted">{SCENARIOS.find((s) => s.id === m.scenarioId)?.name}</td>
                       <td>{m.day + 1}</td><td>{money(m.money)}</td><td>{m.members}</td><td><Stars v={m.reputation} size={11} /></td>
                       <td className="muted">{new Date(m.savedAt).toLocaleString()}</td>
+                      <td><SendSave slot={m.slot} onCode={setCode} /></td>
                       <td><DeleteSave onDelete={() => { deleteSave(m.slot); setSaves(listSaves()); }} /></td>
                     </tr>
                   ))}
@@ -86,6 +90,9 @@ export function Menu({ onStart, settings, setSettings }: { onStart: (st: GameSta
             </div>
           </div>
         )}
+        {code && <CodeBox code={code} onClose={() => setCode('')} />}
+        {added && <div className="card" role="status">{`“${added}” has been added to your saved games.`}</div>}
+        <BringIn onSaved={arrived} />
         <div className="dim desktop-only" style={{ fontSize: 12 }}>Drag to move · right-drag to turn · pinch or wheel to zoom · Q/E turn · Space pause · 1–4 speed · R rotates what you're placing · Ctrl+Z undo</div>
         <div className="dim touch-only" style={{ fontSize: 12.5, lineHeight: 1.5 }}>One finger moves the view. Pinch to zoom, twist to turn, and slide two fingers up or down to tilt.</div>
       </div>

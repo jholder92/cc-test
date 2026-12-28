@@ -15,7 +15,7 @@ import * as A from '../sim/actions';
 import { captureBlueprint, commitPlan, facingFor, myBlueprints, planBlueprint, planRow, planRun, planWall, saveBlueprints, type Plan } from '../sim/planning';
 import { undo } from '../sim/undo';
 import type { Blueprint } from '../content/blueprints';
-import { saveGame, recordScenarioStars } from '../sim/save';
+import { autosave, recordScenarioStars } from '../sim/save';
 import { audio } from '../audio/audio';
 import { handheld, watchPlay } from '../engine/device';
 import { V3 } from '../util/math';
@@ -143,17 +143,17 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
         const s = sim.st;
         const stars = s.objectives.filter((o) => o.done).reduce((m, o) => Math.max(m, o.star), 0);
         if (stars && !s.cheated && !s.sandbox) recordScenarioStars(s.scenarioId, stars);
-        if (settingsRef.current.autosave && !saveGame(s, 'auto') && !full) { full = true; toast('bad', 'Could not autosave', 'This browser’s storage is full. Delete an old save to make room.'); }
+        if (settingsRef.current.autosave && !autosave(s) && !full) { full = true; toast('bad', 'Could not autosave', 'This browser’s storage is full. Delete an old save to make room.'); }
       },
     });
     let full = false; const canvas = canvasRef.current!; let hiddenAt = -1e9;
-    const keep = () => { hiddenAt = performance.now(); if (settingsRef.current.autosave) saveGame(sim.st, 'auto'); };
+    const keep = () => { hiddenAt = performance.now(); if (settingsRef.current.autosave) autosave(sim.st); };
     const watch = playRef.current = watchPlay(() => settingsRef.current.quality, keep);
     const lost = () => {
       if (disposed) return;
       // phones also take the graphics away from a page that has been in the background; that is no fault of the setting
       const idle = document.hidden || performance.now() - hiddenAt < 5000, again = performance.now() - lostAt < 20000; lostAt = performance.now();
-      if (settingsRef.current.autosave) saveGame(sim.st, 'auto');
+      if (settingsRef.current.autosave) autosave(sim.st);
       if (again && settingsRef.current.quality === 'low') { setReady(false); setErr('This device ran out of graphics memory. Your gym is saved.'); return; }
       const go = () => { if (!disposed) onLost(sim.st, !idle); };
       if (document.hidden) document.addEventListener('visibilitychange', go, { once: true }); else go();
@@ -190,7 +190,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { if (viewRef.current?.cam) { viewRef.current.cam.edgeScroll = settings.edgeScroll; viewRef.current.cam.scroll = settings.scroll ?? 'auto'; } if (viewRef.current?.rig && viewRef.current.quality !== settings.quality) { if (handheld && settings.autosave && simRef.current) saveGame(simRef.current.st, 'auto'); playRef.current?.mark(); viewRef.current.setQuality(settings.quality); } }, [settings.edgeScroll, settings.quality, settings.scroll]);
+  useEffect(() => { if (viewRef.current?.cam) { viewRef.current.cam.edgeScroll = settings.edgeScroll; viewRef.current.cam.scroll = settings.scroll ?? 'auto'; } if (viewRef.current?.rig && viewRef.current.quality !== settings.quality) { if (handheld && settings.autosave && simRef.current) autosave(simRef.current.st); playRef.current?.mark(); viewRef.current.setQuality(settings.quality); } }, [settings.edgeScroll, settings.quality, settings.scroll]);
 
   // ------------------------------------------------------------ 3D labels
   const labelPool = useRef<HTMLDivElement[]>([]);
@@ -566,7 +566,7 @@ export function GameScreen({ initial, settings, setSettings, onExit, onLoad, onL
     select: (s) => { if (s) setOpen(null); if (compact && s) { setPanel(null); setDrawer(null); setMore(false); } select(s); }, tick, settings, setSettings, toast, undo: undoLast, carry, duplicate,
     openPanel: (p, tab) => { if (fresh) { if (toolRef.current.kind !== 'select') setTool({ kind: 'select' }); if (p) select(null); setOpen(p ? { ...openFor(p, tab), n: Math.random() } : null); return; } if (tab?.startsWith('hire') || p !== 'town' && p !== 'grow') tab = undefined; setMore(false); if (compact) setDrawer(null); setPanel(p ? { id: p, tab } : null); },
     build: ({ object, walls, cat }) => { if (fresh) { select(null); setOpen({ id: 'build', tab: cat ?? (object ? catOfObject(object) : catOfWalls(walls ?? '')) }); setTool(object && !cat ? { kind: 'object', type: object, rot: 0, auto: true } : { kind: 'select' }); return; } setMore(false); setPanel(null); select(null); if (object) { if (compact) setDrawer(null); else { setDrawerCat(OBJ_BY_ID[object].cat); setDrawer('build'); } setTool({ kind: 'object', type: object, rot: 0, auto: true }); } else { setDrawerCat(walls); setDrawer('walls'); } },
-    exit: () => { if (settings.autosave) saveGame(sim.st, 'auto'); onExit(); },
+    exit: () => { if (settings.autosave) autosave(sim.st); onExit(); },
     load: onLoad,
   } : null;
 

@@ -88,6 +88,37 @@ export function saveGame(st: GameState, slot: string) {
 
 /** The game as it would come back from a save, without needing one. */
 export const copyGame = (st: GameState): GameState => migrate(JSON.parse(JSON.stringify(st, (k, v) => (k.startsWith('_') ? undefined : v))));
+// Each gym has an autosave of its own, so starting another one never writes over it.
+const AUTO = 'auto', autoSlot = (st: GameState) => `${AUTO}.${st.seed}`;
+export const isAuto = (slot: string) => slot === AUTO || slot.startsWith(AUTO + '.');
+let tidied = false;
+export function autosave(st: GameState) {
+  const ok = saveGame(st, autoSlot(st));
+  // there used to be one for everybody: it goes once the gym that was in it has its own
+  if (ok && !tidied) { tidied = true; if (loadGame(AUTO)?.seed === st.seed) deleteSave(AUTO); }
+  return ok;
+}
+
+// ---- a saved gym as text, to send to somebody or move to another phone or browser ----
+const CODE = 'GYM1-';
+const through = async (bytes: Uint8Array, by: GenericTransformStream) => new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(by as ReadableWritablePair<Uint8Array, Uint8Array>)).arrayBuffer());
+export async function gymCode(slot: string): Promise<string | null> {
+  const st = loadGame(slot); if (!st) return null;
+  const z = await through(new TextEncoder().encode(JSON.stringify(st, (k, v) => (k.startsWith('_') ? undefined : v))), new CompressionStream('gzip'));
+  let s = ''; for (let i = 0; i < z.length; i += 8192) s += String.fromCharCode(...z.subarray(i, i + 8192)); return CODE + btoa(s);
+}
+/** Puts one away as a save and says which slot it went in, or null if that wasn't a gym. */
+export async function addGym(code: string): Promise<string | null> {
+  try {
+    const t = code.replace(/\s+/g, ''); if (!t.startsWith(CODE) || t.length > 8e6) return null;
+    const st = migrate(JSON.parse(new TextDecoder().decode(await through(Uint8Array.from(atob(t.slice(CODE.length)), (c) => c.charCodeAt(0)), new DecompressionStream('gzip')))));
+    if (!Number.isFinite(st.day) || !Number.isFinite(st.money) || ![st.walls, st.objects, st.people, st.staff].every(Array.isArray) || typeof st.gymName !== 'string') return null;
+    const have = new Set(listSaves().map((m) => m.slot)), name = st.gymName.slice(0, 24) || 'Gym'; let slot = name; for (let n = 2; have.has(slot); n++) slot = `${name} ${n}`;
+    st.seed = (Math.random() * 1e9) | 0; // its own autosave, apart from the one it was copied from
+    return saveGame(st, slot) ? slot : null;
+  } catch { return null; }
+}
+
 export function loadGame(slot: string): GameState | null {
   try {
     const s = localStorage.getItem(PREFIX + slot);

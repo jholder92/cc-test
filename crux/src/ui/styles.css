@@ -509,3 +509,5 @@ button.polaroid:hover { translate: 0 -3px; }
 .game:has(.crisis) :is(.f-tick, .f-wants) { display: none; }
 .devgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; } .devgrid .btn { min-height: 44px; height: auto; flex-direction: column; white-space: normal; line-height: 1.2; } .devgrid .btn small { display: block; font-size: 11px; font-weight: 400; opacity: .85; margin-top: 2px; }
 @media (prefers-reduced-motion: reduce) { .crisis { animation: none; } }
+
+textarea.code { width: 100%; font: 16px/1.4 ui-monospace, Menlo, monospace; word-break: break-all; resize: none; padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.25); color: inherit; user-select: text; -webkit-user-select: text; }

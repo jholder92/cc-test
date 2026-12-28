@@ -10,7 +10,8 @@ import { DeleteSave, money, pct, sumVals, Slider, Stars, StatLine, clock } from 
 import * as A from '../../sim/actions';
 import { activeMembers, metric } from '../../sim/progress';
 import { MILESTONES, SCENARIO_BY_ID } from '../../content/progression';
-import { saveGame, listSaves, loadGame, deleteSave } from '../../sim/save';
+import { saveGame, listSaves, loadGame, deleteSave, isAuto } from '../../sim/save';
+import { BringIn, CodeBox, SendSave } from '../SaveCodes';
 import { StaffPanel, PeoplePanel, RoutesPanel, ProgrammePanel } from './Manage';
 import { ContractsPanel } from './Progress';
 import { GrowPanel, MoveOnCard } from './Grow';
@@ -214,22 +215,25 @@ function MessagesPanel({ ctx }: { ctx: Ctx }) {
 
 function SavePanel({ ctx }: { ctx: Ctx }) {
   const [saves, setSaves] = useState(listSaves);
-  const [name, setName] = useState(ctx.sim.st.gymName);
+  const [name, setName] = useState(ctx.sim.st.gymName), [code, setCode] = useState('');
   const save = (slot: string) => { if (saveGame(ctx.sim.st, slot)) { ctx.toast('good', 'Game saved', slot); setSaves(listSaves()); } else ctx.toast('bad', 'Could not save', 'Browser storage is full.'); };
   return <>
     <div className="card col">
       <h4>Save</h4>
       <div className="row"><input type="text" value={name} onChange={(e) => setName(e.target.value)} style={{ flex: 1 }} /><button className="btn primary" onClick={() => save(name.trim() || 'Save')}>Save</button></div>
-      <span className="dim" style={{ fontSize: 11 }}>Autosave runs at the end of every day{ctx.settings.autosave ? '' : ' (currently off)'}.</span>
+      <span className="dim" style={{ fontSize: 11 }}>Every gym has its own autosave, made at the end of each day and whenever you leave{ctx.settings.autosave ? '' : ' (currently off)'}.</span>
     </div>
+    {code && <CodeBox code={code} onClose={() => setCode('')} />}
+    <BringIn onSaved={(slot) => { setSaves(listSaves()); ctx.toast('good', 'Gym added', slot); }} />
     <div className="card col" style={{ padding: 0 }}>
       <table>
         <thead><tr><th>Slot</th><th>Day</th><th>Cash</th><th>Saved</th><th /></tr></thead>
         <tbody>{saves.sort((a, b) => b.savedAt - a.savedAt).map((m) => (
           <tr key={m.slot}>
-            <td><b>{m.slot}</b><div className="dim" style={{ fontSize: 11 }}>{m.gymName}</div></td><td>{m.day + 1}</td><td>{money(m.money)}</td><td className="dim">{new Date(m.savedAt).toLocaleTimeString()}</td>
+            <td><b>{isAuto(m.slot) ? 'Autosave' : m.slot}</b><div className="dim" style={{ fontSize: 11 }}>{m.gymName}</div></td><td>{m.day + 1}</td><td>{money(m.money)}</td><td className="dim">{new Date(m.savedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
             <td><div className="row" style={{ justifyContent: 'flex-end' }}>
-              <button className="btn small" onClick={() => save(m.slot)}>Overwrite</button>
+              {!isAuto(m.slot) && <button className="btn small" onClick={() => save(m.slot)}>Overwrite</button>}
+              <SendSave slot={m.slot} onCode={setCode} />
               <button className="btn small" onClick={() => { const st = loadGame(m.slot); if (st) ctx.load(st); }}>Load</button>
               <DeleteSave onDelete={() => { deleteSave(m.slot); setSaves(listSaves()); }} />
             </div></td>
