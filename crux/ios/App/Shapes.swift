@@ -47,7 +47,8 @@ final class Models {
         var finish = Finish.all[name] ?? Finish(); if d.leaf == true { finish.leaf = true }; Look.dress(p, finish, glows: d.glowTex != nil || glow.max()! > 0.002, tint: d.tex != nil)
         if let a = d.alpha, a < 1 { p.transparency = CGFloat(a); p.blendMode = .alpha; p.writesToDepthBuffer = false; p.transparencyMode = .dualLayer }
         if d.cut == true && d.leaf != true { p.blendMode = .alpha }
-        if name == "contact" { p.diffuse.contents = UIColor.white; p.blendMode = .alpha; p.writesToDepthBuffer = false; p.transparencyMode = .aOne }
+        // soft shadows darken whatever is under them. Never see-through: SceneKit draws anything it takes for solid without blending, hard edges and all
+        if name == "contact" { let q = SCNMaterial(); q.name = name; q.lightingModel = .constant; q.diffuse.contents = UIColor.white; q.blendMode = .multiply; q.writesToDepthBuffer = false; q.transparency = 0.999; paints[name] = q; return q }
         return p
     }
 

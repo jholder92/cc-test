@@ -55,6 +55,6 @@ public struct Moulds {
 public extension Pack {
     private static let toLight: [Float] = (0...255).map { Float(pow(Double($0) / 255, 2.2)) }
     func normals(_ m: Mesh) -> [F3] { let q = numbers(m.m, m.n * 3, Int8.self); return (0..<m.n).map { (i: Int) -> F3 in let j = 3 * i, v = F3(Float(q[j]), Float(q[j + 1]) + 1e-5, Float(q[j + 2])); return v / (v * v).sum().squareRoot() } }
-    /// Amounts of light, with how solid it is in w.
-    func colours(_ m: Mesh) -> [F4]? { m.c.map { let q = numbers($0, m.n * 4, UInt8.self), l = Pack.toLight; if m.mat == "contact" { return (0..<m.n).map { F4(0.012, 0.012, 0.016, Float(q[4 * $0 + 3]) / 255) } }; return (0..<m.n).map { (i: Int) -> F4 in let j = 4 * i, a = Float(q[j + 3]) / 255; return F4(l[Int(q[j])], l[Int(q[j + 1])], l[Int(q[j + 2])], a) } } }
+    /// Amounts of light. Soft shadows on the floor are how much light they let past, because graphics chips are told to ignore see-through corners.
+    func colours(_ m: Mesh) -> [F4]? { m.c.map { let q = numbers($0, m.n * 4, UInt8.self), l = Pack.toLight; if m.mat == "contact" { return (0..<m.n).map { let k = 1 - 0.985 * Float(q[4 * $0 + 3]) / 255; return F4(k, k, k, 1) } }; return (0..<m.n).map { (i: Int) -> F4 in let j = 4 * i, a = Float(q[j + 3]) / 255; return F4(l[Int(q[j])], l[Int(q[j + 1])], l[Int(q[j + 2])], a) } } }
 }
