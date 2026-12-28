@@ -11,7 +11,7 @@ public struct ObjectDef: Codable, Identifiable {
 public struct WallDef: Codable, Identifiable {
     public struct Seg: Codable { public var len: Double, angle: Double }
     public struct Relief: Codable { public var tile: Double, rows: [Double], h: [[Double]] }
-    public var id: String, name: String, discipline: String, group: String, profile: [Seg], fold: Double?, relief: Relief?, defW: Double, fallZone: Double, costPerM: Double, upkeepPerM: Double, laneWidth: Double, appeal: Double, gradeRange: [Double], unlock: String?, desc: String, widths: [Int], foot: [Int]
+    public var id: String, name: String, discipline: String, group: String, profile: [Seg], fold: Double?, relief: Relief?, defW: Double, fallZone: Double, costPerM: Double, upkeepPerM: Double, laneWidth: Double, appeal: Double, gradeRange: [Double], unlock: String?, desc: String, widths: [Int], foot: [Int], style: String?
 }
 
 public struct RoleDef: Codable, Identifiable { public var id: String, name: String, baseSalary: Double, desc: String }

@@ -177,7 +177,8 @@ const inPage = async () => {
 
   // ---------------------------------------------------------------- climbing walls, one for each width you can build
   const WALLS = { b_vertical: [3, 4, 5, 6, 7, 8], b_slab: [3, 4, 5, 6, 7], b_overhang: [3, 4, 5, 6, 7, 8], b_steep: [3, 4, 5, 6], b_arete: [3, 4, 5], b_dihedral: [3, 4, 5], b_wave: [5, 6, 8], k_kids: [3, 4, 5],
-    b_feature: [6, 8, 10], r_vertical: [4, 5, 6, 7, 8], r_slab: [4, 5, 6, 7, 8], r_feature: [4, 5, 7, 9], r_auto8: [3, 5, 7], r_auto: [3, 5, 7], l_lead: [5, 8, 10], l_feature: [4, 6, 8], l_comp: [8, 10], a_speed: [6] };
+    b_feature: [6, 8, 10], r_vertical: [4, 5, 6, 7, 8], r_slab: [4, 5, 6, 7, 8], r_feature: [4, 5, 7, 9], r_auto8: [3, 5, 7], r_auto: [3, 5, 7], l_lead: [5, 8, 10], l_feature: [4, 6, 8], l_comp: [8, 10], a_speed: [6],
+    b_comp: [8, 10, 12], t_spray: [3, 4, 5, 6] };
   if (wanted.includes('walls')) {
     const pack = new Pack(), walls = {}, st = __sim.st, keep = [st.objects, st.walls], create = await imp('sim/create'); st.objects = []; __sim.agents.length = 0; __sim.byId.clear();
     for (const [type, widths] of Object.entries(WALLS)) for (const width of widths) {

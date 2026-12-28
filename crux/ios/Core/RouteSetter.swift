@@ -192,6 +192,18 @@ public struct RouteSetter {
         return (out, start)
     }
 
+    /// A spray wall is covered in every hold anybody had spare. These are the ones no route happens to use; they always come out the same for the same wall.
+    static func spray(_ w: PlacedWall, colors: Int) -> [(hold: Hold, color: Int, box: Int)] {
+        var d = Dice(w.id &* 31 &+ 7), out: [(hold: Hold, color: Int, box: Int)] = []; let sh = w.frame.shape, W = Double(w.width), used = w.routes.flatMap(\.holds), kinds: [HoldShape] = [.jug, .edge, .crimp, .pinch, .pocket, .sloper, .edge, .foot, .crimp]
+        var s = 0.62; var row = 0
+        while s < sh.length - 0.18 { var u = 0.2 + (row & 1 == 0 ? 0 : 0.15)
+            while u < W - 0.16 {
+                let h = Hold(u: clamp(u + d.range(-0.05, 0.05), 0.16, W - 0.16), s: s + d.range(-0.05, 0.05), shape: d.pick(kinds), size: d.range(0.72, 1), rot: d.range(-0.7, 0.7), foot: false); u += 0.3
+                if used.contains(where: { hypot($0.u - h.u, $0.s - h.s) < 0.12 + $0.room + h.room * 0.5 }) { continue }; out.append((h, d.int(0, colors - 1), d.int(0, 6)))
+            }
+            s += 0.27; row += 1 }
+        return out
+    }
     /// All the routes for one wall: two lines to a strip, each in its own colour.
     public static func setWall(_ def: WallDef, width: Int, volumes: [Volume] = [], setter: String, skill: Double, day: Int, palette: Int, mix want: [Double], dice: inout Dice, id: () -> Int) -> [Route] {
         let shape = WallShape(def, width: Double(width), volumes: volumes), strips = max(1, Int((Double(width) / def.laneWidth).rounded(.down))), lane = Double(width) / Double(strips); var out: [Route] = [], color = dice.int(0, palette - 1)

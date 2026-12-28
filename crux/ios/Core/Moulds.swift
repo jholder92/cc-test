@@ -29,11 +29,11 @@ public struct Moulds {
         func cross(_ a: F3, _ b: F3) -> F3 { F3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
         func unit(_ a: F3) -> F3 { a / max(1e-9, (a * a).sum().squareRoot()) }
         let kinds = small ? far : near, white = F3(0.86, 0.85, 0.83), metal = F3(0.78, 0.77, 0.75)
-        for r in w.routes where only == nil || r.id == only {
-            let tint = tints[r.color % tints.count], used = Float(0.5 + 0.5 * (1 - r.freshness(today)))
-            // a setter mostly reaches into one box of holds for a route
-            let box = Int(r.id) % 7
-            for h in r.holds where !h.isVolume {
+        // a setter mostly reaches into one box of holds for a route
+        var all: [(h: Hold, tint: F3, used: Float, box: Int)] = []
+        for r in w.routes where only == nil || r.id == only { let tint = tints[r.color % tints.count], used = Float(0.5 + 0.5 * (1 - r.freshness(today))); for h in r.holds where !h.isVolume { all.append((h, tint, used, r.id % 7)) } }
+        if only == nil && w.def.style == "spray" { for (h, c, b) in RouteSetter.spray(w, colors: tints.count) { all.append((h, tints[c], 1, b)) } }
+        for (h, tint, used, box) in all {
                 guard let l = kinds[h.shape], !l.isEmpty else { continue }
                 let pick = Moulds.chance(h, 1) < 0.55 ? box % l.count : Int(Moulds.chance(h, 2) * Double(l.count)) % l.count, m = l[pick], flip: Float = Moulds.chance(h, 3) < 0.5 ? -1 : 1
                 let q = sh.point(h.u, h.s), at = F3(Float(W - q.x), Float(q.y), Float(-(base + q.z))), n = flat(sh.outward(h.u, h.s)), up0 = flat(sh.upward(h.u, h.s)), right0 = unit(cross(up0, n))
@@ -48,7 +48,7 @@ public struct Moulds {
                     let dust: Float = min(0.8, m.chalk[i] * chalky), a: F3 = tint * (1 - dust), b: F3 = white * dust; o.c.append((a + b) * m.pale[i]); o.t.append(dual ? m.gloss[i] : 0); o.t.append(0)
                 }
                 if flip > 0 { for j in m.i { o.i.append(j + from) } } else { for f in stride(from: 0, to: m.i.count, by: 3) { o.i.append(m.i[f] + from); o.i.append(m.i[f + 2] + from); o.i.append(m.i[f + 1] + from) } }
-            } }
+        }
         return o.i.isEmpty ? nil : o
     }
 }

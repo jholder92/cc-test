@@ -1520,6 +1520,88 @@
    ]
   },
   {
+   "id": "b_comp",
+   "name": "Competition Boulder Wall",
+   "discipline": "boulder",
+   "group": "Bouldering",
+   "relief": {
+    "tile": 2,
+    "rows": [
+     0,
+     1,
+     2.8,
+     4.8
+    ],
+    "h": [
+     [
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0.1,
+      0,
+      0.3,
+      0
+     ],
+     [
+      0.42,
+      0.04,
+      0,
+      0.36
+     ],
+     [
+      0,
+      0.3,
+      0.1,
+      0
+     ]
+    ]
+   },
+   "profile": [
+    {
+     "len": 1,
+     "angle": 0
+    },
+    {
+     "len": 1.8,
+     "angle": 15
+    },
+    {
+     "len": 2,
+     "angle": 35
+    }
+   ],
+   "minW": 8,
+   "maxW": 18,
+   "defW": 10,
+   "fallZone": 4,
+   "costPerM": 5200,
+   "upkeepPerM": 5,
+   "laneWidth": 2.4,
+   "appeal": 1.7,
+   "gradeRange": [
+    3,
+    17
+   ],
+   "unlock": "r_compwall",
+   "stars": 2,
+   "style": "free",
+   "comp": true,
+   "desc": "Multi-angle, volume-heavy wall built to IFSC-style spec. Required for bouldering competitions.",
+   "widths": [
+    8,
+    10,
+    12
+   ],
+   "foot": [
+    7,
+    7,
+    7
+   ]
+  },
+  {
    "id": "b_feature",
    "name": "Feature Boulder Wall",
    "discipline": "boulder",
@@ -2222,6 +2304,50 @@
     6
    ],
    "foot": [
+    6
+   ]
+  },
+  {
+   "id": "t_spray",
+   "name": "Spray Wall",
+   "discipline": "training",
+   "group": "Training",
+   "profile": [
+    {
+     "len": 0.4,
+     "angle": 0
+    },
+    {
+     "len": 3.8,
+     "angle": 40
+    }
+   ],
+   "minW": 3,
+   "maxW": 8,
+   "defW": 4,
+   "fallZone": 2.5,
+   "costPerM": 3000,
+   "upkeepPerM": 2.5,
+   "laneWidth": 1.4,
+   "appeal": 0.9,
+   "minAbility": 2.2,
+   "gradeRange": [
+    2,
+    15
+   ],
+   "unlock": "r_spray",
+   "style": "spray",
+   "desc": "Densely covered 40° wall where climbers invent their own problems. Loved by strong regulars.",
+   "widths": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "foot": [
+    6,
+    6,
+    6,
     6
    ]
   }
