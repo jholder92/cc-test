@@ -15,13 +15,6 @@
   },
   "sessions": {
     "2026-12-30": {
-      "run": "easy 15 GA COMMUTE",
-      "steps": [
-        "Leave about 7:40, at work by 9:05 @ easy",
-        "15 km canal run-commute @ easy"
-      ]
-    },
-    "2026-12-31": {
       "run": "hard 14 LT 25 MIN",
       "steps": [
         "Easy warm-up, about 3-4 km @ easy",
