@@ -1,0 +1,37 @@
+import SwiftUI
+
+enum Ink { static let deep = c(0x131a31), panel = c(0x1c2645), panel2 = c(0x2a3660), panel3 = c(0x3b4a7e), line = Color.white.opacity(0.13), text2 = c(0xbdc9ea), text3 = c(0xa2b0d8), accent = c(0x3a9bff), sky = c(0x6fc0ff), good = c(0x46dd8a), warn = c(0xffbe3b), bad = c(0xff6f66)
+    static func c(_ v: UInt32) -> Color { Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255) }
+    static func mood(_ v: Double) -> Color { v < 0.4 ? bad : v < 0.6 ? warn : good } }
+extension Color { init(hex: String) { self.init(uiColor: UIColor(hex: hex)) } }
+func pounds(_ n: Double) -> String { (n < 0 ? "−£" : "£") + abs(n.rounded()).formatted(.number.precision(.fractionLength(0))) }
+func clock(_ m: Double) -> String { String(format: "%02d:%02d", Int(m) / 60 % 24, Int(m) % 60) }
+let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+struct Card: ViewModifier { var fill = Ink.panel, r = 16.0; func body(content: Content) -> some View { content.background(fill, in: .rect(cornerRadius: r)).overlay(RoundedRectangle(cornerRadius: r).strokeBorder(Ink.line)) } }
+extension View { func card(_ fill: Color = Ink.panel, r: Double = 16) -> some View { modifier(Card(fill: fill, r: r)) }
+    func small() -> some View { font(.footnote).foregroundStyle(Ink.text2) } }
+
+/// The one button style, in a few strengths.
+struct Push: ButtonStyle { var fill = Ink.panel3, ink = Color.white, wide = false; @Environment(\.isEnabled) private var on
+    func makeBody(configuration c: Configuration) -> some View { c.label.font(.subheadline.weight(.bold)).foregroundStyle(ink).padding(.horizontal, 14).frame(maxWidth: wide ? .infinity : nil, minHeight: 44).background(fill, in: .capsule).opacity(on ? 1 : 0.4).scaleEffect(c.isPressed ? 0.96 : 1).animation(.snappy(duration: 0.15), value: c.isPressed) } }
+extension ButtonStyle where Self == Push { static var push: Push { Push() }; static var main: Push { Push(fill: Ink.accent) }; static var go: Push { Push(fill: Ink.good, ink: Ink.deep) }; static var risky: Push { Push(fill: Ink.c(0x6d2d42)) } }
+
+struct Meter: View { var value: Double, tint = Ink.accent; var body: some View { GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Ink.text2.opacity(0.18)); Capsule().fill(tint).frame(width: max(6, g.size.width * clamp(value, 0, 1))) } }.frame(height: 6).accessibilityHidden(true) } }
+struct Stars: View { var value: Double; var body: some View { HStack(spacing: 1) { ForEach(0..<5, id: \.self) { i in Image(systemName: value >= Double(i) + 0.75 ? "star.fill" : value >= Double(i) + 0.25 ? "star.leadinghalf.filled" : "star").foregroundStyle(value >= Double(i) + 0.25 ? Ink.warn : Ink.text3.opacity(0.6)) } }.font(.caption2).accessibilityElement().accessibilityLabel("Reputation \(value.formatted(.number.precision(.fractionLength(1)))) of 5") } }
+
+/// Pictures of the real models, taken when first needed.
+struct Photo: View { @Environment(Game.self) private var game; var type = "", wall = false, look = ""; @State private var image: UIImage?
+    var body: some View { Group { if let i = image { Image(uiImage: i).resizable().scaledToFit().transition(.opacity) } else { Color.clear } }.task(id: type + look) { try? await Task.sleep(for: .milliseconds(30)); image = look.isEmpty ? Photos.shared.thing(type, wall: wall, game.world) : Photos.shared.face(look, game.world) }.accessibilityHidden(true) } }
+struct Face: View { var look: String, size = 52.0; var body: some View { Photo(look: look).frame(width: size, height: size).background(Ink.panel3).clipShape(.circle) } }
+
+struct Line: View { var label: String, value: String, tint = Color.white; var body: some View { HStack { Text(label).foregroundStyle(Ink.text2); Spacer(); Text(value).fontWeight(.bold).monospacedDigit().foregroundStyle(tint) }.font(.subheadline).padding(.vertical, 3).accessibilityElement(children: .combine) } }
+struct Heading: View { var text: String; init(_ t: String) { text = t }; var body: some View { Text(text).font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader) } }
+
+/// Rows of buttons that wrap on to the next line.
+struct Wrap: Layout { var gap = 8.0
+    private func rows(_ w: CGFloat, _ s: Subviews) -> [(CGPoint, CGSize)] { var x = 0.0, y = 0.0, h = 0.0, o: [(CGPoint, CGSize)] = []; for v in s { let q = v.sizeThatFits(.unspecified); if x > 0 && x + q.width > w { x = 0; y += h + gap; h = 0 }; o.append((CGPoint(x: x, y: y), q)); x += q.width + gap; h = max(h, q.height) }; return o }
+    func sizeThatFits(proposal p: ProposedViewSize, subviews s: Subviews, cache: inout ()) -> CGSize { let w = p.width ?? 320, r = rows(w, s); return CGSize(width: w, height: r.map { $0.0.y + $0.1.height }.max() ?? 0) }
+    func placeSubviews(in b: CGRect, proposal p: ProposedViewSize, subviews s: Subviews, cache: inout ()) { for (v, r) in zip(s, rows(b.width, s)) { v.place(at: CGPoint(x: b.minX + r.0.x, y: b.minY + r.0.y), proposal: .unspecified) } } }
+struct Chips<T: Hashable>: View { var items: [(T, String)]; @Binding var pick: T
+    var body: some View { ScrollView(.horizontal) { HStack(spacing: 6) { ForEach(items, id: \.0) { i in Button(i.1) { pick = i.0 }.buttonStyle(Push(fill: pick == i.0 ? Ink.accent : Ink.panel2)).accessibilityAddTraits(pick == i.0 ? .isSelected : []) } } }.scrollIndicators(.hidden) } }

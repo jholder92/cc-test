@@ -1,0 +1,97 @@
+import SceneKit
+
+/// Everybody's bodies: loaded once, shared by everyone who looks the same.
+final class Cast {
+    let models: Models, moves: Moves, props: Models; private var skins: [String: (SCNGeometry, SCNGeometry, SCNGeometrySource, SCNGeometrySource)] = [:], inverse: [Int: [NSValue]] = [:], byTag: [String: [Int]] = [:]
+    init() {
+        models = Models("people"); props = Models("clips"); moves = Moves(props.pack); for (i, h) in models.pack.head.people!.enumerated() { byTag[h.tag, default: []].append(i) }
+        let f = models.paint("fabric"); f.roughness.contents = NSNumber(value: 0.78)
+    }
+    /// Which body goes with a name like "woman3" or "reception/1".
+    func index(_ look: String) -> Int {
+        if let s = look.firstIndex(of: "/") { let r = String(look[..<s]), n = Int(look[look.index(after: s)...]) ?? 0; if let l = byTag[r] { return l[n % l.count] }; let l = byTag[["cafe": "reception", "chef": "maintenance", "retail": "instructor"][r] ?? "reception"]!; return l[n % l.count] }
+        if let l = byTag[look] { return l[0] }; let word = look.prefix { $0.isLetter }, n = Int(look.dropFirst(word.count)) ?? 0, l = byTag[String(word)] ?? byTag["man"]!; return l[n % l.count]
+    }
+    func human(_ i: Int) -> Pack.Human { models.pack.head.people![i] }
+    private func skin(_ i: Int) -> (SCNGeometry, SCNGeometry, SCNGeometrySource, SCNGeometrySource) {
+        let key = String(i); if let s = skins[key] { return s }; let m = models.pack.head.meshes[human(i).mesh], src = models.sources(m), p = models.pack
+        let a = SCNGeometry(sources: src, elements: [Models.element(p.triangles(m))]), b = SCNGeometry(sources: src, elements: [Models.element(p.triangles(m, second: true))]), f = models.paint(m.mat); a.materials = [f]; b.materials = [f]
+        let bw = p.numbers(m.bw!, m.n * 4, UInt8.self), bi = p.numbers(m.bi!, m.n * 4, UInt8.self); var w: [SIMD4<Float>] = []; w.reserveCapacity(m.n)
+        for v in 0..<m.n { let q = SIMD4(Float(bw[4 * v]), Float(bw[4 * v + 1]), Float(bw[4 * v + 2]), Float(bw[4 * v + 3])); w.append(q / max(1, q.sum())) }
+        let wide = bi.map(UInt16.init), which = wide.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: .boneIndices, vectorCount: m.n, usesFloatComponents: false, componentsPerVector: 4, bytesPerComponent: 2, dataOffset: 0, dataStride: 8) }
+        let s = (a, b, Models.source4(w, .boneWeights), which); skins[key] = s; return s
+    }
+    static func spots(_ h: Pack.Human) -> [V3] { h.joints.map { V3($0[0], $0[1], $0[2]) } + h.extra.map { V3($0.pos[0], $0.pos[1], $0.pos[2]) } }
+    /// A node with a body in it, and the bones that move it.
+    func dress(_ i: Int, bones: [SCNNode], climbing: Bool) -> SCNNode {
+        let s = skin(i), n = SCNNode(); n.geometry = climbing ? s.1 : s.0
+        let inv = inverse[i] ?? Cast.spots(human(i)).map { NSValue(scnMatrix4: SCNMatrix4MakeTranslation(Float(-$0.x), Float(-$0.y), Float(-$0.z))) }; inverse[i] = inv
+        let k = SCNSkinner(baseGeometry: n.geometry, bones: bones, boneInverseBindTransforms: inv, boneWeights: s.2, boneIndices: s.3); k.skeleton = bones[0]; n.skinner = k; return n
+    }
+}
+
+/// One person in the room.
+final class Figure {
+    let root = SCNNode(), cast: Cast, who: Int, human: Pack.Human, seed: Double; private(set) var bones: [SCNNode] = []; private var shoes: SCNNode?, rubber: SCNNode?, held: [SCNNode] = [], heldClip = ""
+    private var now = Pose(), old = Pose(), blend = 1.0, clip = "", frame = 0.0, climb: ClimbPose?, climbing: Climb?, slide = V3(), yaw = 0.0, first = true, brow = V3(), blinkAt = 1.0, mouth = 0.0, wantY = 0.0
+    private(set) var at = V3(), chest = V3(), chalk = 0.0
+    init(_ c: Cast, look: String, id: Int) {
+        cast = c; who = c.index(look); human = c.human(who); seed = Double(id % 97) + 0.31; let p = Cast.spots(human)
+        for b in 0..<p.count { let n = SCNNode(); bones.append(n); let up = b == 0 ? -1 : b < 20 ? Body.parent[b] : human.extra[b - 20].parent; let q = up < 0 ? p[b] : p[b] - p[up]; n.position = vec(q); if up < 0 { root.addChildNode(n) } else { bones[up].addChildNode(n) } }
+        brow = spot(bones[28].position); if bones.count > 31 { bones[31].scale = SCNVector3(0.001, 0.001, 0.001) }; blinkAt = 1 + seed.truncatingRemainder(dividingBy: 3); wear(false)
+    }
+    private func wear(_ climbing: Bool) {
+        if climbing { if rubber == nil { let n = cast.dress(who, bones: bones, climbing: true); rubber = n; root.addChildNode(n) } } else if shoes == nil { let n = cast.dress(who, bones: bones, climbing: false); shoes = n; root.addChildNode(n) }
+        rubber?.isHidden = !climbing; shoes?.isHidden = climbing
+    }
+    /// Bring the body up to date with what this person is doing.
+    func update(_ a: Agent, time: Double, dt: Double, near: Bool) {
+        if a.climbing != (rubber != nil && rubber!.isHidden == false) { wear(a.climbing) }
+        var to = Pose(), place: V3, face: Double; chalk = 0
+        if let c = a.climb {
+            if climbing !== c { climbing = c; climb = ClimbPose(Body(human), c, seed: Int(seed)); old = now; blend = 0; clip = "" }
+            let r = climb!.pose(time, max(dt, 1e-4)); to = r.pose; place = r.root; face = r.yaw; chalk = climb!.chalking
+        } else {
+            if climbing != nil { climbing = nil; climb = nil; old = now; blend = 0; first = false; slideFrom = true }
+            let name = a.speed > 0.05 ? (a.speed > 0.85 ? "walk" : "stroll") : a.clip == "walk" ? "idle0" : a.clip
+            if name != clip { old = now; blend = 0; if name != "walk" && name != "stroll" || !(clip == "walk" || clip == "stroll") { frame = name == "walk" || name == "stroll" ? 0 : seed * 7 }; if cast.moves.clips[name]?.loop == false { frame = 0 }; clip = name; hold(name) }
+            if let c = cast.moves.clips[name] { frame += c.stride.map { a.speed * dt / ($0 * human.scale) * Double(c.frames) } ?? c.fps * dt }
+            cast.moves.pose(name, at: frame, into: &to); to.pelvis = to.pelvis * human.scale; if name.hasPrefix("sit") || name == "shoes0" || name == "eat0" { to.pelvis.y += a.seat - 0.45 * human.scale }
+            to.grip = Figure.grips[String(name.prefix { !$0.isNumber })] ?? (0.32, 0.32); place = V3(a.x, a.y, a.z); face = a.yaw
+        }
+        // turning and changing activity both take a moment
+        yaw = first ? face : yaw + turnBetween(yaw, face) * (1 - exp(-(a.climb != nil ? 10 : 16) * dt))
+        if slideFrom || (!first && (place - at).length > 0.5 && a.climb == nil) { slideFrom = false; let was = world(now.pelvis), next = place + turned(to.pelvis); slide = V3(was.x - next.x, 0, was.z - next.z); if slide.length > 2.5 { slide = V3() } }
+        slide = slide * exp(-6 * dt); first = false; at = place + slide; blend = min(1, blend + dt / 0.28); if blend < 1 { to.ease(from: old, smoother(blend)) }; now = to
+        root.position = scene(at); root.eulerAngles = SCNVector3(0, Float(-yaw), 0); chest = world(V3(now.pelvis.x, now.pelvis.y + 0.45 * human.scale, now.pelvis.z))
+        for b in 1..<20 { let q = now.q[b]; bones[b].orientation = SCNQuaternion(Float(q.x), Float(q.y), Float(q.z), Float(q.w)) }; bones[1].position = vec(now.pelvis)
+        if near { express(a, time, dt) }; if !held.isEmpty { carry() }
+    }
+    private var slideFrom = false
+    private func turned(_ p: V3) -> V3 { let c = cos(yaw), s = sin(yaw), z = -p.z; return V3(p.x * c + z * s, p.y, -p.x * s + z * c) }
+    private func world(_ p: V3) -> V3 { at + turned(p) }
+    static let grips: [String: (Double, Double)] = ["walk": (0.42, 0.42), "stroll": (0.42, 0.42), "sit": (0.3, 0.3), "talk": (0.22, 0.22), "phone": (0.3, 0.62), "drink": (0.34, 0.66), "hang": (0.62, 0.62), "pullup": (0.95, 0.95), "clean": (0.95, 0.95), "instruct": (0.12, 0.12), "cheer": (0.5, 0.5), "setting": (0.4, 0.9), "inspect": (0.7, 0.55), "eat": (0.4, 0.6), "shoes": (0.6, 0.6), "wave": (0.3, 0.02)]
+
+    /// Blinking, glancing, talking and fingers: only worth doing when you're close enough to see.
+    private func express(_ a: Agent, _ time: Double, _ dt: Double) {
+        func turn(_ b: Int, _ x: Double, _ y: Double, _ z: Double, _ ang: Double) { let s = sin(ang / 2), l = (x * x + y * y + z * z).squareRoot(); bones[b].orientation = SCNQuaternion(Float(-x / l * s), Float(-y / l * s), Float(z / l * s), Float(cos(ang / 2))) }
+        for i in 0..<2 { let g = i == 0 ? now.grip.0 : now.grip.1, d = i == 0 ? 1.0 : -1.0; turn(20 + 2 * i, 0, 0, 1, d * (g * 1.35 - 0.04)); turn(21 + 2 * i, 0, 0, 1, d * (0.08 + g * 1.45)); turn(24 + i, 0.35, 0, 0.94, d * (g * 0.75 - 0.1)) }
+        if time > blinkAt { blinkAt = time + 1.6 + (seed * 7.3 + time * 1.7).truncatingRemainder(dividingBy: 1) * 3.8 }; let since = blinkAt - time, open = since < 0.18 ? smooth(abs(since - 0.07) / 0.09) : 1
+        turn(26, 1, 0, 0, (1 - open) * 1.02 + 0.02); let gx = sin(time * 0.37 + seed * 3) * sin(time * 0.83 + seed) * 0.3, gy = sin(time * 0.29 + seed * 5) * 0.09; for b in [29, 30] { bones[b].eulerAngles = SCNVector3(Float(-gy), Float(-gx), 0) }
+        let speaking = clip.hasPrefix("talk") && Int(time / 2.4 + seed) % 2 == 0 || clip == "instruct0" || clip == "present0", glad = a.cheer > 0 || clip == "cheer0", m = speaking ? max(0, sin(time * 13 + seed) * 0.5 + sin(time * 8.3) * 0.4 + 0.2) : glad ? 0.95 : 0; mouth = damp(mouth, m, 18, dt)
+        let wide = mouth > 0.1, o = min(1, mouth); bones[27].scale = wide ? SCNVector3(0.001, 0.001, 0.001) : SCNVector3(1, Float(1 + o), 1); bones[31].scale = wide ? SCNVector3(Float(speaking ? 0.62 + o * 0.12 : 0.72 + o * 0.28), Float(0.16 + 0.84 * o), 1) : SCNVector3(0.001, 0.001, 0.001)
+        bones[28].position = vec(brow + V3(0, glad ? 0.004 : speaking ? sin(time * 1.3) * 0.003 : 0, 0))
+    }
+    /// Phones, mugs, mops and drills, following the hand as they were animated.
+    private func hold(_ name: String) {
+        held.forEach { $0.removeFromParentNode() }; held = []; heldClip = name; guard let c = cast.moves.clips[name] else { return }
+        for h in c.held { guard let i = cast.props.pack.head.props?[h.src] else { continue }; let n = SCNNode(geometry: cast.props.shape(i)); n.scale = SCNVector3(h.size[0], h.size[1], h.size[2]); root.addChildNode(n); held.append(n) }; carry()
+    }
+    private func carry() {
+        guard let c = cast.moves.clips[heldClip] else { return }; let n = Double(c.frames), t = c.loop ? frame - (frame / n).rounded(.down) * n : min(frame, n - 1.001), i = max(0, min(c.frames - 1, Int(t))) * 7, j = (Int(t) + 1) % c.frames * 7, k = Float(t - t.rounded(.down)), s = Float(human.scale)
+        for (h, node) in zip(c.held, held) { let a = h.track; guard j + 6 < a.count else { continue }; func l(_ o: Int) -> Float { a[i + o] + (a[j + o] - a[i + o]) * k }; node.position = SCNVector3(l(0) * s, l(1) * s, l(2) * s); let q0 = simd_quatf(ix: a[i + 3], iy: a[i + 4], iz: a[i + 5], r: a[i + 6]), q1 = simd_quatf(ix: a[j + 3], iy: a[j + 4], iz: a[j + 5], r: a[j + 6]); node.simdOrientation = simd_slerp(q0, q1, k); node.opacity = CGFloat(smooth(blend * 2 - 1)) }
+    }
+    /// A still, for pictures in the menus.
+    func still(_ name: String, at f: Double) { var p = Pose(); cast.moves.pose(name, at: f, into: &p); p.pelvis = p.pelvis * human.scale; p.grip = (0.3, 0.3); now = p; for b in 1..<20 { let q = p.q[b]; bones[b].orientation = SCNQuaternion(Float(q.x), Float(q.y), Float(q.z), Float(q.w)) }; bones[1].position = vec(p.pelvis) }
+    var headHeight: Double { human.height }
+}

@@ -60,5 +60,11 @@ final class PlayTests: XCTestCase {
                     last = b.wp } } }
             misses.sort(); print(def.id, "frames", frames, "median miss", String(format: "%.3f 95%% %.3f worst %.3f", misses[misses.count / 2], misses[misses.count * 95 / 100], misses.last!), "biggest step", String(format: "%.3f", jump), "over 5cm (hands, feet, while moving)", by, worst, pops.sorted { $0.value > $1.value }.prefix(9).map { "\($0.key): \($0.value)" }); XCTAssertLessThan(misses[misses.count * 95 / 100], 0.1) }
     }
+    /// A save from an older version, with things missing, still opens with everything it did have.
+    func testOldSavesOpen() throws {
+        var g = Gym.arch(seed: 4, name: "Old one"); g.money = 1234; g.day = 9; var o = try JSONSerialization.jsonObject(with: JSONEncoder().encode(g)) as! [String: Any]; o["bigNights"] = nil; o["unlimited"] = nil
+        var w = o["walls"] as! [[String: Any]]; for i in w.indices { w[i]["condition"] = nil; var r = w[i]["routes"] as! [[String: Any]]; for j in r.indices { r[j]["wear"] = nil }; w[i]["routes"] = r }; o["walls"] = w
+        let d = try JSONSerialization.data(withJSONObject: o), back = Keep.open(d); XCTAssertEqual(back?.money, 1234); XCTAssertEqual(back?.day, 9); XCTAssertEqual(back?.walls.map(\.routes.count), g.walls.map(\.routes.count)); XCTAssertEqual(back?.name, "Old one"); XCTAssertEqual(back?.people.count, g.people.count)
+    }
     func testSaving() throws { let s = play(seed: 4, days: 2); let data = try JSONEncoder().encode(s.saved), g = try JSONDecoder().decode(Gym.self, from: data); XCTAssertEqual(g.money, s.gym.money); XCTAssertEqual(g.walls.count, s.gym.walls.count); let t = Sim(g); for _ in 0..<3000 { t.tick(0.1) }; print("save size", data.count) }
 }

@@ -9,7 +9,8 @@ public final class Pack {
     public struct Clip: Decodable { public var name: String, frames: Int, fps: Double, loop: Bool, q: Int, p: Int, held: [Held], stride: Double? }
     public struct Fixed: Decodable { public var mesh: Int, mask: Int }
     public struct Placed: Decodable { public var mesh: Int, at: [Float], car: Int?, mask: Int }
-    public struct Head: Decodable { public var meshes: [Mesh], materials: [String: Material], people: [Human]?, clips: [Clip]?, props: [String: Int]?, items: [String: [Int]]?, holds: [String: Int]?, walls: [String: [Int]]?, fixed: [Fixed]?, places: [Placed]? }
+    public struct Sun: Decodable { public var dir: [Double], power: Double }
+    public struct Head: Decodable { public var meshes: [Mesh], materials: [String: Material], people: [Human]?, clips: [Clip]?, props: [String: Int]?, items: [String: [Int]]?, holds: [String: Int]?, walls: [String: [Int]]?, fixed: [Fixed]?, places: [Placed]?, sun: Sun? }
     public let head: Head, data: Data, base: Int
     public init(_ raw: Data) throws { let n = raw.withUnsafeBytes { Int($0.loadUnaligned(as: UInt32.self)) }; head = try JSONDecoder().decode(Head.self, from: raw.subdata(in: 4..<4 + n)); base = 4 + n; data = raw }
     public func numbers<T>(_ at: Int, _ n: Int, _: T.Type) -> [T] { data.withUnsafeBytes { r in Array(UnsafeRawBufferPointer(rebasing: r[(base + at)..<(base + at + n * MemoryLayout<T>.stride)]).bindMemory(to: T.self)) } }
