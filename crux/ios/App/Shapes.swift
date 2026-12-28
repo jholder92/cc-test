@@ -56,8 +56,8 @@ final class Models {
     static func element(_ i: [UInt32]) -> SCNGeometryElement { i.withUnsafeBufferPointer { SCNGeometryElement(data: Data(buffer: $0), primitiveType: .triangles, primitiveCount: i.count / 3, bytesPerIndex: 4) } }
     static let toLight: [Float] = (0...255).map { pow(Float($0) / 255, 2.2) }
 
-    func normals(_ m: Pack.Mesh) -> [F3] { let q = pack.numbers(m.m, m.n * 3, Int8.self); return (0..<m.n).map { simd_normalize(F3(Float(q[3 * $0]), Float(q[3 * $0 + 1]), Float(q[3 * $0 + 2])) + F3(0, 1e-5, 0)) } }
-    func colours(_ m: Pack.Mesh) -> [SIMD4<Float>]? { m.c.map { let q = pack.numbers($0, m.n * 4, UInt8.self), l = Models.toLight; return (0..<m.n).map { SIMD4(l[Int(q[4 * $0])], l[Int(q[4 * $0 + 1])], l[Int(q[4 * $0 + 2])], Float(q[4 * $0 + 3]) / 255) } } }
+    func normals(_ m: Pack.Mesh) -> [F3] { let q = pack.numbers(m.m, m.n * 3, Int8.self); return (0..<m.n).map { (i: Int) -> F3 in let j = 3 * i, x = Float(q[j]), y = Float(q[j + 1]) + 1e-5, z = Float(q[j + 2]); return simd_normalize(F3(x, y, z)) } }
+    func colours(_ m: Pack.Mesh) -> [SIMD4<Float>]? { m.c.map { let q = pack.numbers($0, m.n * 4, UInt8.self), l = Models.toLight; return (0..<m.n).map { (i: Int) -> SIMD4<Float> in let j = 4 * i, a = Float(q[j + 3]) / 255; return SIMD4<Float>(l[Int(q[j])], l[Int(q[j + 1])], l[Int(q[j + 2])], a) } } }
     func sources(_ m: Pack.Mesh) -> [SCNGeometrySource] {
         var s = [Models.source(pack.points(m), .vertex), Models.source(normals(m), .normal)]; if let c = colours(m) { s.append(Models.source4(c, .color)) }; if let u = m.uv { s.append(Models.source2(pack.numbers(u, m.n * 2, Float.self))) }; return s
     }

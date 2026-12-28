@@ -58,7 +58,7 @@ final class World {
             // a few shop goods were left behind at the corner of the room when the models were written out
             let g = items.shape(i) { $0.x > -0.6 && $0.z < 0.6 && $0.x < Float(d.w) + 0.6 }; let q = SCNNode(geometry: g); q.castsShadow = !["glow", "cabinet glass", "sign", "sizes"].contains(m.mat); n.addChildNode(q) }; return n
     }
-    private func pop(_ n: SCNNode) { n.scale = SCNVector3(0.01, 0.01, 0.01); let a = SCNAction.customAction(duration: 0.45) { n, t in let k = Double(t) / 0.45, s = Float(1 + 2.4 * pow(k - 1, 3) + 1.4 * pow(k - 1, 2)); n.scale = SCNVector3(max(0.01, s), max(0.01, s), max(0.01, s)) }; n.runAction(a) }
+    private func pop(_ n: SCNNode) { n.scale = SCNVector3(0.01, 0.01, 0.01); let a = SCNAction.customAction(duration: 0.45) { n, t in let k: Double = Double(t) / 0.45 - 1, cube: Double = 2.4 * k * k * k, square: Double = 1.4 * k * k, s: Float = max(0.01, Float(1 + cube + square)); n.scale = SCNVector3(s, s, s) }; n.runAction(a) }
     func sync(_ g: Gym, quiet: Bool) {
         var keep = Set<Int>()
         for w in g.walls { keep.insert(w.id); let key = "\(w.type)/\(w.width)/\(w.color)/\(w.x)/\(w.z)/\(w.rot)", set = w.routes.map { "\($0.id)" }.joined(separator: ",")
