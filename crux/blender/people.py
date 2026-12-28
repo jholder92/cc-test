@@ -181,7 +181,7 @@ class Swung(Blob):
     def __init__(s, inner, side): s.inner, s.side, s.color, s.to, s.r1 = inner, side, inner.color, None, 0; q = np.array([armed(flip(inner.at + inner.size * np.array(k), side), side) for k in ((1, 1, 1), (1, -1, 1), (-1, 1, 1), (-1, -1, 1), (1, 1, -1), (1, -1, -1), (-1, 1, -1), (-1, -1, -1))]); s.at, s.size = (q.min(0) + q.max(0)) / 2, (q.max(0) - q.min(0)) / 2
     def dist(s, p): return s.inner.dist(swing(p, jt('arm', s.side), -OPEN, s.side) * np.array([s.side, 1, 1]))
 LEFT = {ARM[1]: ARM[-1], FORE[1]: FORE[-1], HAND[1]: HAND[-1], FING: 20, TIP: 21, THUMB: 24}
-def bare_body(name, tris, region=None, cloth=(), creases=None, edges=(), height=.0042, hem=.0095):
+def bare_body(name, tris, region=None, cloth=(), creases=None, edges=(), height=.0042, hem=.0095, voxel=.0046):
     """Chest, arms and hands in one skin. A vest is part of the same surface: the skin is cut cleanly along the
     line where `region` crosses zero, everything inside becomes cloth raised a few millimetres, with a bound edge."""
     chest = [trunk(-.004, low=-.1, color=SKIN)] + [l for s in S2 for l in limb2('arm', s, [(-.1, .032, .046), (.06, .05, .06), (.18, .058, .064), (.32, .05, .055)], SKIN)] + [Blob((s * .07, 1.265, .067), (.064, .044, .027), SKIN) for s in S2] + [Blob((s * .06, 1.3, -.105), (.07, .08, .03), SKIN, (0, 0, s * .3)) for s in S2] + [limb((s * .02, 1.398, .055), (s * .15, 1.405, .0), .011, .011, SKIN) for s in S2] + [limb((s * .085, 1.388, -.026), (s * .165, 1.366, -.03), .033, .034, SKIN) for s in S2]
@@ -190,7 +190,7 @@ def bare_body(name, tris, region=None, cloth=(), creases=None, edges=(), height=
         d = np.zeros(len(g))
         if region is None: return d
         near = np.abs(g[:, 0]) < .3; q = g[near]; k = smooth(-region(q) / .03); d[near] = k * (field(q, list(cloth), .016) - field(q, chest, .02, grooves) + (creases(q) if creases else 0)); return d
-    reset(); hi = sculpt([torso] + arms, .0046, .0035, ripple=ripple); ob = lighter(hi, tris); bpy.data.objects.remove(hi); ob.data.calc_loop_triangles()
+    reset(); hi = sculpt([torso] + arms, voxel, .0035, ripple=ripple); ob = lighter(hi, tris); bpy.data.objects.remove(hi); ob.data.calc_loop_triangles()
     p = verts(ob); t = np.array([x.vertices[:] for x in ob.data.loop_triangles]); cn = np.empty(len(ob.data.loops) * 3); ob.data.corner_normals.foreach_get('vector', cn); n = np.zeros_like(p); np.add.at(n, np.array([l.vertex_index for l in ob.data.loops]), cn.reshape(-1, 3)[:, [0, 2, 1]]); n /= np.linalg.norm(n, axis=1, keepdims=True); w = bones_of(ob)
     for s in S2:                                              # wrists, fingers and thumbs
         q = swing(p, jt('arm', s), -OPEN, s) * np.array([s, 1, 1]); far = (p[:, 0] * s > .24) & (q[:, 1] < J['fore'][1] + .06); k = aw(q[far]); m = np.zeros_like(k)

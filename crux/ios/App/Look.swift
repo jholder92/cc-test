@@ -93,14 +93,48 @@ enum Look {
     float3 gC = _surface.diffuse.rgb; float gRough = _surface.roughness;
     #ifdef GYM_FOLK
     float3 gR = float3(_surface.diffuseTexcoord, _surface.multiplyTexcoord.x); float gSkin = clamp(_surface.multiplyTexcoord.y, 0.0, 1.0), gHair = clamp(_surface.emissionTexcoord.x, 0.0, 1.0), gHard = clamp(_surface.emissionTexcoord.y, 0.0, 1.0), gCloth = clamp(1.0 - gSkin - gHair - gHard, 0.0, 1.0), gComb = step(1.5, _surface.emissionTexcoord.x);
+    // below zero, the same numbers say what cloth is woven from, what is printed on it and how near a seam it is; shoes keep that above one
+    float gWov = floor(max(0.0, -_surface.multiplyTexcoord.y) + 0.5), gArt = floor(max(0.0, -_surface.emissionTexcoord.x) + 0.5), gEdge = _surface.emissionTexcoord.y, gSew = (1.0 - clamp(gEdge < 0.0 ? -gEdge : gEdge - 1.0, 0.0, 1.0)) * 0.016;
     float gStrand = 0.5, gH = 0.0; float3 gLay = float3(0.0, 1.0, 0.0);
     {
       float pix = length(fwidth(gR)), fine = 1.0 - smoothstep(0.0012, 0.003, pix);
       // cloth hangs in soft folds, with a knit you only see up close
-      float2 q = float2(gR.x * 8.0 + gR.z * 5.0, gR.y * 9.0 + gR.x * 3.0); float fold = gymNoise(q + 3.7) * 0.65 + gymNoise(q * 2.1 + 9.2) * 0.35, knit = sin((gR.x + gR.z) * 1250.0) * sin(gR.y * 1000.0);
-      gH = gCloth * (fold * 0.015 + knit * 0.00022 * fine); gC *= 1.0 + gCloth * ((fold - 0.5) * 0.2 + knit * 0.05 * fine);
+      float2 q = float2(gR.x * 8.0 + gR.z * 5.0, gR.y * 9.0 + gR.x * 3.0), w = float2(gR.x * 0.8 + gR.z * 0.6, gR.y); float fold = gymNoise(q + 3.7) * 0.65 + gymNoise(q * 2.1 + 9.2) * 0.35, close = 1.0 - smoothstep(0.0003, 0.0011, pix), mid = 1.0 - smoothstep(0.0008, 0.0035, pix);
+      if (gArt > 0.5) {
+        // printed tops: a dark ink on pale cloth and a pale one on dark
+        float lum = dot(gC, float3(0.3, 0.55, 0.15)), soft = max(0.0006, pix * 0.7); float3 ink = lum > 0.16 ? float3(0.018, 0.024, 0.045) : float3(0.74, 0.68, 0.56), warm = gC.r > gC.b * 2.2 ? ink : float3(0.78, 0.27, 0.05); float on = 0.0, hot = 0.0, body = step(abs(gR.x), 0.17);
+        if (gArt < 1.5) { float s = abs(fract(gR.y / 0.036) - 0.5) * 0.036; on = 1.0 - smoothstep(0.0062 - soft, 0.0062 + soft, s); }
+        else if (gArt < 2.5) { float s = abs(gR.y - 1.19); on = 1.0 - smoothstep(0.03 - soft, 0.03 + soft, s); hot = (1.0 - smoothstep(0.0035 - soft, 0.0035 + soft, abs(s - 0.041))); }
+        else if (gArt > 5.5) { on = 1.0 - smoothstep(-soft, soft, gR.y - 1.13); hot = 1.0 - smoothstep(0.004 - soft, 0.004 + soft, abs(gR.y - 1.138)); }
+        else {
+          bool rear = gArt > 4.5 && gR.z > 0.0; float grow = rear ? 0.098 : 0.074;
+          if (gArt < 3.5 || rear) {
+            float2 p = float2(rear ? -gR.x : gR.x, gR.y - 1.215) / grow; soft /= grow; if (gArt < 3.5 && gR.z > 0.0) p = float2(9.0);
+            float hill = max(0.62 - abs(p.x + 0.2) * 1.15, 0.3 - abs(p.x - 0.5) * 0.95), jag = 0.07 * abs(fract(p.x * 3.2) - 0.5); on = smoothstep(-soft, soft, hill - p.y) * smoothstep(-soft, soft, p.y + 0.42);
+            on *= 1.0 - smoothstep(-soft, soft, p.y - hill + 0.3 - jag * 2.0) * smoothstep(-soft, soft, hill - p.y - 0.07); hot = 1.0 - smoothstep(0.19 - soft, 0.19 + soft, length(p - float2(0.52, 0.55)));
+            float word = step(abs(p.y + 0.62), 0.075) * step(abs(p.x), 0.8) * step(0.3, fract(p.x * 4.6 + 0.2)); on = max(on, word); on *= body; hot *= body;
+          } else if (gR.z < 0.0) {
+            float2 p = float2(abs(gR.x) - 0.068, gR.y - 1.265); if (gR.x < 0.0) p = float2(9.0); float r = length(p), a = atan2(p.y, p.x);
+            on = (1.0 - smoothstep(0.0026 - soft, 0.0026 + soft, abs(r - 0.0185))) * step(0.55, abs(a)); hot = 1.0 - smoothstep(0.0068 - soft, 0.0068 + soft, r);
+          }
+        }
+        float worn = 0.9 + 0.1 * gymNoise(w * 900.0); gC = mix(gC, ink, on * worn); gC = mix(gC, warm, hot * worn);
+      }
+      float knit = 0.0, slub = 0.0;
+      if (gWov > 2.5 && gWov < 3.5) { knit = sin((w.x + w.y) * 2900.0); slub = gymNoise(float2(w.x * 760.0, w.y * 70.0)) * 0.6 + gymNoise(float2(w.x * 90.0, w.y * 800.0)) * 0.4 - 0.5; }
+      else if (gWov > 3.5 && gWov < 4.5) { knit = gymNoise(w * 1300.0) * 2.0 - 1.0; slub = gymNoise(w * 420.0) - 0.5; }
+      else if (gWov > 6.5) { knit = sin(w.x * 1700.0) * sin((w.y + gR.z * 0.8) * 1700.0); }
+      else if (gWov < 5.5) { knit = sin(w.x * 2600.0) * (0.6 + 0.4 * sin(w.y * 3800.0)); slub = gymNoise(float2(w.x * 240.0, w.y * 900.0)) - 0.5; }
+      float weave = max(gCloth, step(6.5, gWov)); gH = gCloth * fold * 0.005 + weave * (knit * 0.00013 * close + slub * 0.00035 * mid); gC *= 1.0 + weave * ((fold - 0.5) * 0.09 + knit * 0.07 * close + slub * 0.17 * mid);
+      if (gWov > 0.5 && gSew < 0.0158) {
+        // seams: the join itself, two rows of stitches beside it, and cloth that puckers and wears along them
+        float wide = max(0.0007, pix * 0.75), join = (1.0 - smoothstep(wide, wide * 2.4, gSew)) * (1.0 - smoothstep(0.003, 0.012, pix)), run = fract((gR.y + gR.x * 0.77 + gR.z * 0.63) * 260.0), row = 1.0 - smoothstep(0.0003, 0.0008, abs(gSew - 0.0040));
+        float sew = row * smoothstep(0.08, 0.2, run) * (1.0 - smoothstep(0.66, 0.8, run)) * mid, by = exp(-gSew * 260.0); float lum = dot(gC, float3(0.3, 0.55, 0.15));
+        gH += (sew * 0.0007 - join * 0.0011 - row * 0.0003 * mid + by * 0.0011 * (gymNoise(float2((gR.y + gR.x * 0.77 + gR.z * 0.63) * 130.0, gSew * 200.0)) - 0.5) * mid) * weave;
+        gC *= 1.0 - 0.5 * join; if (gWov > 2.5 && gWov < 3.5) gC *= 1.0 + 0.3 * by * gymNoise(w * 170.0); gC = mix(gC, lum > 0.2 ? gC * 0.62 : gC * 1.5 + 0.035, sew * 0.8);
+      }
       // pores and small blotches
-      float blotch = gymNoise(gR.xy * 90.0 + gR.z * 60.0), pore = gymNoise(float2(gR.x + gR.z * 0.7, gR.y - gR.z * 0.4) * 900.0); gC *= 1.0 + gSkin * ((blotch - 0.5) * 0.07 + (pore - 0.5) * 0.06 * fine); gH += gSkin * pore * 0.00016 * fine;
+      float blotch = gymNoise(gR.xy * 90.0 + gR.z * 60.0), pore = gymNoise(float2(gR.x + gR.z * 0.7, gR.y - gR.z * 0.4) * 900.0); gC *= 1.0 + gSkin * ((blotch - 0.5) * 0.07 + (pore - 0.5) * 0.06 * fine); gH += gSkin * pore * 0.00006 * fine;
       if (gHair > 0.01) {
         if (gComb > 0.5) {
           // hair modelled lock by lock knows which way it is combed: x runs across it and y along it
@@ -114,13 +148,13 @@ enum Look {
         }
       }
       // a little warmth in the cheeks and the tip of the nose
-      float3 cheek = float3(abs(gR.x), gR.y, gR.z) - float3(0.071, -0.044, 0.094), nose = gR - float3(0.0, -0.037, 0.13);
+      float3 cheek = float3(abs(gR.x), gR.y, -gR.z) - float3(0.071, -0.044, 0.094), nose = float3(gR.x, gR.y, -gR.z) - float3(0.0, -0.037, 0.13);
       gC *= mix(float3(1.0), float3(1.12, 0.79, 0.76), 0.55 * gSkin * max(exp(-dot(cheek, cheek) * 1500.0), 0.6 * exp(-dot(nose, nose) * 4200.0)));
       // tilt the surface to match
       float3 px = dfdx(gP), py = dfdy(gP), a = cross(py, gN), b = cross(gN, px); float det = dot(px, a);
       gN = normalize(abs(det) * gN - sign(det) * (dfdx(gH) * a + dfdy(gH) * b) + gN * 1e-9);
     }
-    gRough = mix(mix(mix(0.92, 0.48, gSkin), 0.55, gHair), 0.3, gHard);
+    gRough = mix(mix(mix(gWov > 5.5 ? 0.62 : gWov > 2.5 && gWov < 3.5 ? 0.86 : 0.94, 0.5, gSkin), 0.55, gHair), gWov > 6.5 ? 0.58 : 0.3, gHard);
     #endif
     float gGrip = 1.0, gFine = 95.0;
     #ifdef GYM_PAD

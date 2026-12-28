@@ -17,6 +17,24 @@ final class PictureTests: XCTestCase {
     }
     private func stand(_ p: Placement) -> ((F3) -> F3, (F3) -> F3) { let o = p.world(0, 0), a = p.world(1, 0), y = atan2(a.z - o.z, a.x - o.x), c = Float(cos(y)), s = Float(sin(y)), at = F3(Float(o.x), 0, Float(-o.z)); func r(_ v: F3) -> F3 { F3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c) }; return ({ r($0) + at }, r) }
 
+    /// somebody, bent into a pose
+    @discardableResult private func person(_ folk: Pack, _ h: Pack.Human, _ pose: Pose, _ place: V3, _ yaw: Double, climbing: Bool, full: Bool) -> ([V3], [Quat]) {
+        let m = folk.head.meshes[h.mesh]
+        let rest = h.joints.map { V3($0[0], $0[1], $0[2]) } + h.extra.map { V3($0.pos[0], $0.pos[1], $0.pos[2]) }; var P = rest, Q = [Quat](repeating: Quat(), count: rest.count), big = [Double](repeating: 1, count: rest.count); let base = Quat(axis: V3.up, angle: -yaw), root = V3(place.x, place.y, -place.z)
+        for b in 0..<rest.count { let up = b == 0 ? -1 : b < 20 ? Body.parent[b] : h.extra[b - 20].parent; if up < 0 { P[b] = root + base * rest[b]; Q[b] = base; continue }; let off = b == 1 ? pose.pelvis : rest[b] - rest[up]; P[b] = P[up] + Q[up] * off; Q[b] = b < 20 ? Q[up] * pose.q[b] : Q[up]; if b == 31 { big[b] = 0.001 } }
+        let v = folk.points(m), nn = folk.normals(m), bi = folk.numbers(m.bi!, m.n * 4, UInt8.self), bw = folk.numbers(m.bw!, m.n * 4, UInt8.self); var p = v, n = nn
+        for i in 0..<m.n { var q = V3(), d = V3(), all = 0.0; let x = V3(Double(v[i].x), Double(v[i].y), Double(v[i].z)), y = V3(Double(nn[i].x), Double(nn[i].y), Double(nn[i].z)); for k in 0..<4 { let w = Double(bw[4 * i + k]); if w == 0 { continue }; let b = Int(bi[4 * i + k]); all += w; q += (P[b] + Q[b] * ((x - rest[b]) * big[b])) * w; d += (Q[b] * y) * w }; q /= max(1, all); d = d.unit; p[i] = F3(Float(q.x), Float(q.y), Float(q.z)); n[i] = F3(Float(d.x), Float(d.y), Float(d.z)) }
+        write("fabric", p, n, folk.colours(m), nil, folk.makings(m), folk.triangles(m, second: climbing, full: full)); return (P, Q)
+    }
+    /// People on their own in a row, for looking at closely: GYM_FOLK=0,4,9 or a tag, GYM_CLIP, GYM_FEW for the far copies.
+    func testPeople() throws {
+        let env = ProcessInfo.processInfo.environment; guard let to = env["GYM_PEOPLE"] else { return }; let folk = PlayTests.pack(env["GYM_PACK"] ?? "people"), moves = Moves(PlayTests.pack("clips")), all = folk.head.people!, turn = Double(env["GYM_TURN"] ?? "0")!
+        let who = (env["GYM_FOLK"] ?? "0,9").split(separator: ",").compactMap { q in Int(q) ?? all.firstIndex { $0.tag == q } }
+        write("floor_concrete", [F3(2, 0, -6), F3(26, 0, -6), F3(26, 0, -28), F3(2, 0, -28)], [F3](repeating: F3(0, 1, 0), count: 4), nil, [0, 0, 8, 0, 8, 7, 0, 7], nil, [0, 1, 2, 0, 2, 3])
+        for (k, i) in who.enumerated() { let h = all[i]; var pose = Pose(); moves.pose(env["GYM_CLIP"] ?? "idle0", at: 1.3 + Double(k) * 2.1, into: &pose); pose.pelvis = pose.pelvis * h.scale; person(folk, h, pose, V3(12 + Double(k) * 0.8, 0, 16), turn, climbing: env["GYM_CLIMB"] != nil, full: env["GYM_FEW"] == nil); print("who", i, h.tag, h.height) }
+        var d = Data(); d.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); d.append(out); try d.write(to: URL(fileURLWithPath: to + "/scene.bin"))
+    }
+
     func testPicture() throws {
         guard let to = ProcessInfo.processInfo.environment["GYM_LOOK"] else { return }; let env = ProcessInfo.processInfo.environment, minute = Double(env["GYM_MINUTE"] ?? "") ?? 1080
         let arch = PlayTests.pack("arch"), fitout = PlayTests.pack("fitout"), scans = PlayTests.pack("scans"), walls = PlayTests.pack("walls"), folk = PlayTests.pack("people"), clips = PlayTests.pack("clips"), moves = Moves(clips), s = Sim(Gym.arch(seed: 3, name: "Test"))
@@ -34,11 +52,7 @@ final class PictureTests: XCTestCase {
             let look = a.look, who: Int; if let q = look.firstIndex(of: "/") { let l = tags[String(look[..<q])] ?? tags["reception"]!; who = l[(Int(look[look.index(after: q)...]) ?? 0) % l.count] } else if let l = tags[look] { who = l[0] } else { let w = String(look.prefix { $0.isLetter }), l = tags[w] ?? tags["man"]!; who = l[(Int(look.dropFirst(w.count)) ?? 0) % l.count] }
             let h = folk.head.people![who], m = folk.head.meshes[h.mesh], seed = Double(a.id % 97) + 0.31; var pose = Pose(), place = V3(a.x, a.y, a.z), yaw = a.yaw
             if let c = a.climb { let p = ClimbPose(Body(h), c, seed: Int(seed)); var r = p.pose(s.time - 0.5, 0.02); for k in 0..<25 { r = p.pose(s.time - 0.48 + Double(k) * 0.02, 0.02) }; pose = r.pose; place = r.root; yaw = r.yaw } else { let n = a.speed > 0.05 ? "walk" : a.clip == "walk" ? "idle0" : a.clip; moves.pose(n, at: seed * 7, into: &pose); pose.pelvis = pose.pelvis * h.scale; if n.hasPrefix("sit") || n == "shoes0" || n == "eat0" { pose.pelvis.y += a.seat - 0.45 * h.scale } }
-            let rest = h.joints.map { V3($0[0], $0[1], $0[2]) } + h.extra.map { V3($0.pos[0], $0.pos[1], $0.pos[2]) }; var P = rest, Q = [Quat](repeating: Quat(), count: rest.count), big = [Double](repeating: 1, count: rest.count); let base = Quat(axis: V3.up, angle: -yaw), root = V3(place.x, place.y, -place.z)
-            for b in 0..<rest.count { let up = b == 0 ? -1 : b < 20 ? Body.parent[b] : h.extra[b - 20].parent; if up < 0 { P[b] = root + base * rest[b]; Q[b] = base; continue }; let off = b == 1 ? pose.pelvis : rest[b] - rest[up]; P[b] = P[up] + Q[up] * off; Q[b] = b < 20 ? Q[up] * pose.q[b] : Q[up]; if b == 31 { big[b] = 0.001 } }
-            let v = folk.points(m), nn = folk.normals(m), bi = folk.numbers(m.bi!, m.n * 4, UInt8.self), bw = folk.numbers(m.bw!, m.n * 4, UInt8.self); var p = v, n = nn
-            for i in 0..<m.n { var q = V3(), d = V3(), all = 0.0; let x = V3(Double(v[i].x), Double(v[i].y), Double(v[i].z)), y = V3(Double(nn[i].x), Double(nn[i].y), Double(nn[i].z)); for k in 0..<4 { let w = Double(bw[4 * i + k]); if w == 0 { continue }; let b = Int(bi[4 * i + k]); all += w; q += (P[b] + Q[b] * ((x - rest[b]) * big[b])) * w; d += (Q[b] * y) * w }; q /= max(1, all); d = d.unit; p[i] = F3(Float(q.x), Float(q.y), Float(q.z)); n[i] = F3(Float(d.x), Float(d.y), Float(d.z)) }
-            write("fabric", p, n, folk.colours(m), nil, folk.makings(m), folk.triangles(m, second: a.climbing, full: true)); let hip = P[1], chest = P[1] + Q[1] * V3(0, 0.45 * h.scale, 0); crowd.append([Float(hip.x), Float(a.climb == nil && a.speed >= 0 ? max(0.25, hip.y - 0.6) : hip.y), Float(-hip.z), 0.2, Float(chest.x), Float(chest.y), Float(-chest.z), 0]); print("person", look, a.climb == nil ? a.clip : "climbing", chest.x, chest.y, chest.z)
+            let (P, Q) = person(folk, h, pose, place, yaw, climbing: a.climbing, full: true); let hip = P[1], chest = P[1] + Q[1] * V3(0, 0.45 * h.scale, 0); crowd.append([Float(hip.x), Float(a.climb == nil && a.speed >= 0 ? max(0.25, hip.y - 0.6) : hip.y), Float(-hip.z), 0.2, Float(chest.x), Float(chest.y), Float(-chest.z), 0]); print("person", look, a.climb == nil ? a.clip : "climbing", chest.x, chest.y, chest.z)
         }
         var all = Data(); all.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); all.append(out); try all.write(to: URL(fileURLWithPath: to + "/scene.bin"))
         // light

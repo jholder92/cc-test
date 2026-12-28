@@ -5,12 +5,12 @@ import limbs from '../models/limbs.json';
 import { V3 } from '../util/math';
 import { B, computeJoints } from './skeletonDef';
 
-export interface Packed { n: number; lo: number[]; hi: number[]; p: string; m: string; c: string; i: string; b?: string; w?: string; t?: string; s?: string; k?: number }
+export interface Packed { n: number; lo: number[]; hi: number[]; p: string; m: string; c: string; i: string; b?: string; w?: string; t?: string; s?: string; k?: number; /** phone models only: how far each point is from a seam, and what it is woven from */ e?: string }
 const ALL = { ...tops, ...coats, ...limbs } as Record<string, Packed>;
 export type Piece = keyof typeof tops | keyof typeof coats | keyof typeof limbs;
 /** What a point is made of. Same order as in people.py. */
 export const enum M { skin, top, legs, hair, dark, trim, pale, upper, sole, toe, lace, collar }
-export interface Cut { n: number; p: Float32Array; m: Float32Array; tone: Float32Array; cls: Uint8Array; i: Uint16Array; b: Uint8Array | null; w: Float32Array | null; /** its own colours, linear, where it has them */ rgb?: Float32Array; /** hair: how far across and along the strands */ comb?: Float32Array; /** `rgb` says how much lighter or darker than the person's own colour each point is */ ratio?: boolean }
+export interface Cut { n: number; p: Float32Array; m: Float32Array; tone: Float32Array; cls: Uint8Array; i: Uint16Array; b: Uint8Array | null; w: Float32Array | null; /** its own colours, linear, where it has them */ rgb?: Float32Array; /** hair: how far across and along the strands */ comb?: Float32Array; /** `rgb` says how much lighter or darker than the person's own colour each point is */ ratio?: boolean; sewn?: Uint8Array }
 const bytes = (s: string) => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
 const cache = new Map<string, Cut>();
 export function piece(name: Piece): Cut {
@@ -23,7 +23,7 @@ export function unpack(d: Packed): Cut {
   for (let i = 0; i < d.n; i++) { tone[i] = c[2 * i] / 200; cls[i] = c[2 * i + 1]; }
   const rgb = d.t ? Float32Array.from(new Uint8Array(bytes(d.t)), (x) => (d.k ? (x / 255) * 1.5 : x / 255) ** 2.2) : undefined;
   const comb = d.s ? Float32Array.from(new Int16Array(bytes(d.s)), (x) => x / 1e4) : undefined;
-  return { n: d.n, p, m, rgb, comb, ratio: !!d.k, tone, cls, i: new Uint16Array(bytes(d.i)), b: d.b ? new Uint8Array(bytes(d.b)) : null, w: d.w ? Float32Array.from(new Uint8Array(bytes(d.w)), (x) => x / 255) : null };
+  return { n: d.n, sewn: d.e ? new Uint8Array(bytes(d.e)) : undefined, p, m, rgb, comb, ratio: !!d.k, tone, cls, i: new Uint16Array(bytes(d.i)), b: d.b ? new Uint8Array(bytes(d.b)) : null, w: d.w ? Float32Array.from(new Uint8Array(bytes(d.w)), (x) => x / 255) : null };
 }
 
 const STD = computeJoints({ height: 1.75, female: false, build: 0.3, muscle: 0.4, shoulder: 1.03, hip: 0.98, ape: 1, legRatio: 0.965, headScale: 1.2, age: 28 }).joints;

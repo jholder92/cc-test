@@ -7,7 +7,7 @@
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const OUT = path.join(__dirname, '..', 'Data'), PARTS = process.argv.slice(2), want = (p) => !PARTS.length || PARTS.includes(p);
 const inPage = async () => {
-  const V = __view, sc = V.rig.scene, imp = (p) => import('/src/' + p + '.ts'), out = {};
+  const V = window.__view, sc = V?.rig.scene, imp = (p) => import('/src/' + p + '.ts'), out = {};
   const pictures = {};
   class Pack {
     constructor() { this.chunks = []; this.n = 0; this.meshes = []; this.materials = {}; }
@@ -25,7 +25,9 @@ const inPage = async () => {
       if (g.c) { const c = new Uint8Array(n * 4); for (let i = 0; i < n * 4; i++) { const v = Math.max(0, Math.min(1, g.c[i] ?? 1)); c[i] = Math.round((i % 4 === 3 ? v : v ** (1 / 2.2)) * 255); } e.c = this.put(c); }
       if (g.uv) e.uv = this.put(Float32Array.from(g.uv));
       if (g.rest) { // where each point is on the body or across and along its lock of hair, and what it is made of: skin, hair (2 when combed), hard
-        const w = 6, t = new Float32Array(n * w); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) t[w * i + k] = g.rest[3 * i + k] * (k === 2 ? -1 : 1); const [s, h, d, o] = g.kind.subarray(4 * i, 4 * i + 4); t[w * i + 3] = s; t[w * i + 4] = h ? (o === 0.5 ? 2 : 1) : 0; t[w * i + 5] = d; }
+        const w = 6, t = new Float32Array(n * w); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) t[w * i + k] = g.rest[3 * i + k] * (k === 2 ? -1 : 1); const [s, h, d, o] = g.kind.subarray(4 * i, 4 * i + 4); t[w * i + 3] = s; t[w * i + 4] = h ? (o === 0.5 ? 2 : 1) : 0; t[w * i + 5] = d;
+          // cloth keeps its weave, its print and how near a seam it is below zero, where skin, hair and gloss would be; shoes keep theirs above one
+          if (g.weave) { const [near, wov, art] = g.weave.subarray(3 * i, 3 * i + 3); if (d >= 1 && wov === 7) { t[w * i + 5] = 1 + near; } else if (!s && !h) { t[w * i + 3] = -wov; t[w * i + 4] = -art; if (!d) t[w * i + 5] = -near; } } }
         const a = Array(w).fill(1e9), b = Array(w).fill(-1e9); for (let i = 0; i < t.length; i++) { a[i % w] = Math.min(a[i % w], t[i]); b[i % w] = Math.max(b[i % w], t[i]); }
         const r = new Uint16Array(n * w); for (let i = 0; i < t.length; i++) { const k = i % w; r[i] = b[k] > a[k] ? Math.round(((t[i] - a[k]) / (b[k] - a[k])) * 65535) : 0; } e.t = this.put(r); e.tlo = a; e.thi = b;
       }
@@ -87,7 +89,7 @@ const inPage = async () => {
     const take = (a, w) => { if (!a) return null; const b = new Float32Array(k * w); for (let q = 0; q < n; q++) if (map[q] >= 0) for (let j = 0; j < w; j++) b[map[q] * w + j] = a[q * w + j]; return b; };
     return { p: take(g.p, 3), n: take(g.n, 3), c: take(g.c, 4), uv: take(g.uv, 2), i: idx };
   };
-  __sim.paused = true;
+  if (window.__sim) __sim.paused = true;
 
   // ---------------------------------------------------------------- people
   const A = await imp('character/appearance'), H = await imp('character/humanMesh'), G = await imp('content/progression');
@@ -99,13 +101,13 @@ const inPage = async () => {
   if (wanted.includes('people')) {
     const pack = new Pack(), people = [];
     for (const c of cast) {
-      const g = H.buildHuman(c.ap), near = H.shod(g, false), climb = H.shod(g, true), joined = thin.pieces(g.positions, g.indices, false), cell = thin.CELLS[0] * g.layout.scaleY;
+      const g = H.buildHuman(c.ap), near = H.shod(g, false), climb = H.shod(g, true), joined = thin.pieces(g.positions, g.indices, false), cell = thin.CELLS[0] * g.layout.scaleY * 1.35;
       // street shoes and climbing shoes, each with fewer triangles for far away (i, i2) and all of them for close up (i3, i4)
       const less = (I) => thin.sparse(g.positions, I, joined, cell);
       const col = Float32Array.from(g.colors); H.shoeColors(g, col, c.ap.streetShoe, [0.16, 0.17, 0.19], false);
       const own = (k) => { for (const q of g.pairs) if (q.climbing === k) return [q.from, q.to]; };
       const col2 = Float32Array.from(col); H.shoeColors(g, col2, c.ap.climbShoe, [0.16, 0.17, 0.19], true); for (const q of g.pairs) if (q.climbing) col.set(col2.subarray(q.from * 4, q.to * 4), q.from * 4);
-      const mesh = pack.mesh(c.tag, 'fabric', { p: g.positions, n: g.normals, c: col, i: less(near), i2: less(climb), i3: near, i4: climb, bi: g.boneIdx, bw: g.boneW, rest: g.rest, kind: g.kind }), xyz = (p) => [p.x, p.y, -p.z].map((v) => +v.toFixed(5));
+      const mesh = pack.mesh(c.tag, 'fabric', { p: g.positions, n: g.normals, c: col, i: less(near), i2: less(climb), i3: near, i4: climb, bi: g.boneIdx, bw: g.boneW, rest: g.rest, kind: g.kind, weave: g.weave }), xyz = (p) => [p.x, p.y, -p.z].map((v) => +v.toFixed(5));
       people.push({ tag: c.tag, female: !!c.female, age: c.age, mesh, height: c.ap.body.height, scale: g.layout.scaleY, joints: g.layout.joints.map(xyz), extra: g.extra.map((e) => ({ parent: e.parent, pos: xyz(e.pos) })), tips: [g.layout.handTipL, g.layout.handTipR, g.layout.toeL, g.layout.toeR, g.layout.headTop].map(xyz), full: near.length / 3, few: pack.meshes[mesh].k / 3 });
       void own;
     }
@@ -220,9 +222,10 @@ const inPage = async () => {
 (async () => {
   const b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'clips', 'props', 'walls', 'arch'].filter(want);
   p.on('pageerror', (e) => console.log('page:', e.message.slice(0, 200)));
-  await p.addInitScript(() => localStorage.setItem('crux.settings', JSON.stringify({ look: '3d', quality: 'low', picked: true })));
-  await p.goto((process.env.GYM_SITE || 'http://localhost:5173') + '/?unlock'); await p.locator('.scard h3', { hasText: 'Railway' }).first().click(); await p.click('text=Open the doors');
-  await p.waitForFunction(() => window.__sim && window.__view && !document.querySelector('.loading'), null, { timeout: 100000 });
+  await p.addInitScript(() => { window.__fine = 2; }); await p.addInitScript(() => localStorage.setItem('crux.settings', JSON.stringify({ look: '3d', quality: 'low', picked: true })));
+  await p.goto((process.env.GYM_SITE || 'http://localhost:5173') + '/?unlock'); const alone = all.every((x) => x === 'people'); // people are built without a gym round them
+  if (alone) await p.locator('.scard h3').first().waitFor(); else { await p.locator('.scard h3', { hasText: 'Railway' }).first().click(); await p.click('text=Open the doors'); }
+  if (!alone) await p.waitForFunction(() => window.__sim && window.__view && !document.querySelector('.loading'), null, { timeout: 100000 });
   if (process.env.GYM_FOLIAGE) await p.evaluate((t) => { window.__leaves = JSON.parse(t); }, fs.readFileSync(process.env.GYM_FOLIAGE, 'utf8'));
   const r = await p.evaluate(`(${inPage.toString().replace('WANT', JSON.stringify(all))})()`); await b.close(); fs.mkdirSync(path.join(OUT, 'pics'), { recursive: true });
   for (const k of ['people', 'clips', 'props', 'walls', 'arch']) if (r[k]) {

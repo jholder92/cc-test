@@ -17,6 +17,8 @@ export interface HumanGeometry {
   rest: Float32Array;
   /** what each point is made of: skin, hair, hard (rubber, plastic, eyes), and whether it is on the head. Anything else is cloth. */
   kind: Float32Array;
+  /** finely made clothes: how near a seam each point is (0 to 1), what it is woven from, and what is printed on it */
+  weave?: Float32Array;
   indices: Uint32Array;
   boneIdx: Float32Array;
   boneW: Float32Array;
@@ -30,6 +32,8 @@ export interface HumanGeometry {
   pairs: { from: number; to: number; climbing: boolean }[];
 }
 
+/** more sides to everything round, for models shown much closer up than in the browser */
+const FINE = (globalThis as { __fine?: number }).__fine ?? 1;
 /** Bones after the shared rig. Order matters: skin indices refer to it. */
 export const X = { fingL: 20, tipL: 21, fingR: 22, tipR: 23, thumbL: 24, thumbR: 25, eyes: 26, mouth: 27, brows: 28, gazeL: 29, gazeR: 30, laugh: 31 } as const;
 export interface ExtraBone { parent: number; pos: V3 }
@@ -245,12 +249,12 @@ export function buildHuman(ap: Appearance): HumanGeometry {
       color: () => c,
       offset: (v: number) => rib * s * Math.cos(v * 18),
     }));
-    tube(bd, rings, seg, true, true);
+    tube(bd, rings, seg * FINE, true, true);
   }
   // Ellipsoids use a single vertex at each pole.
   function oval(b: number, p: V3, x: number, y: number, z: number, c: RGB, n = 12, tilt = 0) {
     const d = new V3(Math.sin(tilt), Math.cos(tilt), 0);
-    const v = Math.max(6, Math.ceil(n * 0.56)),
+    const v = Math.max(6, Math.ceil(n * 0.56)) * FINE,
       rings: Section[] = [];
     for (let j = 1; j < v; j++) {
       const a = (Math.PI * j) / v;
@@ -279,6 +283,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
   const extra: ExtraBone[] = [], pairs: HumanGeometry['pairs'] = [];
   const breadth = (0.958 + body.build * 0.16) * (body.female ? 0.96 : 1);
   const combs: number[] = []; // hair that knows which way it's combed
+  const sewn: number[] = []; // point, how far from a seam, fabric
   const coats: [number, number, number][] = []; // where the shiny outerwear is, and how shiny
   const puffer = ap.coat === 'puffer';
   const sleeveless = ap.top === 'tank' || ap.top === 'sportsbra';
@@ -295,7 +300,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
       else (o.roomy ? roomy : fit)(x * sx, y, z, g.b!, g.w!, 4 * i, !!o.mirror, q);
       const base = () => o.tint?.(x, y, z, m) ?? (m === M.trim ? o.trim ?? accent : paint(m)), c = own && g.ratio ? tinted(base(), own, 3 * i) : own ? shade([own[3 * i], own[3 * i + 1], own[3 * i + 2]], m === M.skin ? 1.17 : 1) : base(), k = bd.v(q, shade(c, g.tone[i]), B.head);
       if (g.b) for (let j = 0; j < 4; j++) { const b = g.b[4 * i + j]; bd.bi[4 * k + j] = o.mirror ? otherSide(b) : b; bd.bw[4 * k + j] = g.w![4 * i + j]; }
-      bd.nrm[3 * k] = g.m[3 * i] * sx; bd.nrm[3 * k + 1] = g.m[3 * i + 1]; bd.nrm[3 * k + 2] = g.m[3 * i + 2]; bd.cls[k] = m; if (g.comb) combs.push(k, g.comb[2 * i], g.comb[2 * i + 1]); return k;
+      bd.nrm[3 * k] = g.m[3 * i] * sx; bd.nrm[3 * k + 1] = g.m[3 * i + 1]; bd.nrm[3 * k + 2] = g.m[3 * i + 2]; bd.cls[k] = m; if (g.comb) combs.push(k, g.comb[2 * i], g.comb[2 * i + 1]); if (g.sewn) sewn.push(k, g.sewn[2 * i], g.sewn[2 * i + 1]); return k;
     };
     if (!used) for (let i = 0; i < g.n; i++) add(i);
     const id = (i: number) => (used ? (used[i] < 0 ? (used[i] = add(i)) : used[i]) : start + i);
@@ -462,28 +467,28 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     const disc = (b: number, R: number, a1: number, tint: (j: number, i: number) => RGB, rows: number, tx = 0, ty = 0, cols = 14) => patch(b, rows, cols, (j, i) => { const a = j * a1, q = i * Math.PI * 2, x = Math.sin(a) * Math.cos(q), y = Math.sin(a) * Math.sin(q), z = Math.cos(a); return [R * (x + tx * z), R * (y + ty * z), R * (z - tx * x - ty * y)]; }, tint, M.dark);
     {
       // the white sits in the shade of the lid and goes pinker into the corners; the iris is lit from above, so it glows at the bottom
-      const N = 16, up = (j: number, i: number, rows: number, a1: number) => Math.sin((j / rows) * a1) * Math.sin((i / N) * Math.PI * 2), side = (j: number, i: number) => Math.sin((j / 7) * 1.75) * Math.cos((i / N) * Math.PI * 2);
-      disc(B.head, r, 1.75, (j, i) => { const k = 1 - 0.42 * clamp((up(j, i, 7, 1.75) - 0.02) / 0.42, 0, 1), c = clamp((Math.abs(side(j, i)) - 0.55) / 0.4, 0, 1) * 0.4; return [0.9 * k, 0.88 * k * (1 - c * 0.42), 0.85 * k * (1 - c * 0.4)]; }, 7, 0, 0, N);
-      disc(g, r + 0.0006, iris, (j, i) => { const v = Math.sin((i / N) * Math.PI * 2), k = [0.5, 0.6, 1.0, 1.08, 0.86, 0.3][j] * (1 - 0.5 * v * (j > 1 && j < 5 ? 1 : 0.2)); return [eyeC[0] * k * (1.12 - 0.1 * v), eyeC[1] * k, eyeC[2] * k]; }, 5, 0, 0, N);
-      disc(g, r + 0.0011, iris * 0.44, () => [0.012, 0.009, 0.009], 2);
-      disc(B.head, r + 0.0022, 0.135, () => [1, 1, 1], 2, -0.17, 0.22); disc(B.head, r + 0.0021, 0.06, () => [0.8, 0.84, 0.9], 1, 0.2, -0.2);
+      const N = 16 * FINE, up = (j: number, i: number, rows: number, a1: number) => Math.sin((j / rows) * a1) * Math.sin((i / N) * Math.PI * 2), side = (j: number, i: number) => Math.sin((j / (7 * FINE)) * 1.75) * Math.cos((i / N) * Math.PI * 2);
+      disc(B.head, r, 1.75, (j, i) => { const k = 1 - 0.42 * clamp((up(j, i, 7 * FINE, 1.75) - 0.02) / 0.42, 0, 1), c = clamp((Math.abs(side(j, i)) - 0.55) / 0.4, 0, 1) * 0.4; return [0.9 * k, 0.88 * k * (1 - c * 0.42), 0.85 * k * (1 - c * 0.4)]; }, 7 * FINE, 0, 0, N);
+      disc(g, r + 0.0006, iris, (j, i) => { const v = Math.sin((i / N) * Math.PI * 2), u = j / FINE, a = Math.min(4, Math.floor(u)), T = [0.5, 0.6, 1.0, 1.08, 0.86, 0.3], fibre = FINE > 1 && u > 1.6 && u < 4.8 ? 1 + 0.3 * Math.sin(i * 2.4 + Math.sin(i * 1.7) * 2) : 1, k = lerp(T[a], T[a + 1], u - a) * (1 - 0.5 * v * (u > 1 && u < 5 ? 1 : 0.2)) * fibre; return [eyeC[0] * k * (1.12 - 0.1 * v), eyeC[1] * k, eyeC[2] * k]; }, 5 * FINE, 0, 0, N);
+      disc(g, r + 0.0011, iris * 0.44, () => [0.012, 0.009, 0.009], 2, 0, 0, FINE > 1 ? N : 14);
+      disc(B.head, r + 0.0022, 0.135, () => [1, 1, 1], 2, -0.17, 0.22, 14 * FINE); disc(B.head, r + 0.0021, 0.06, () => [0.8, 0.84, 0.9], 1, 0.2, -0.2, 14 * FINE);
       oval(B.head, head(d * (ex - er * 0.86), ey - er * 0.12, ez + er * 0.42), 0.0056, 0.005, 0.005, mix(skin, [0.8, 0.3, 0.27], 0.55), 8);
     }
     {
       const up = 0.31 + (look.up ?? 0.36) * 0.5, tilt = look.tilt ?? 0, lc = look.lid ? lin(look.lid) : shade(skin, 0.93), dark = look.lash ? ink : shade(skin, 0.2), R = r + 0.0042, tw = look.liner ?? 0;
       // lids have an edge with some thickness to it: dark along the lashes above, damp and pale below
-      const rimmed = (b: number, R1: number, a0: number, a1: number, tl: number, inner: RGB, edge: RGB, fill: RGB) => patch(b, 7, 14, (j, i) => { const u = (i * 2 - 1) * Math.PI * 0.5, t = Math.max(0, j * 7 - 1) / 6, a = a0 + (a1 - a0) * t * t * (1.6 - 0.6 * t) + tl * (i * 2 - 1) * d * (1 - t), R0 = j === 0 ? r - 0.0004 : R1, x = Math.sin(u), q = Math.cos(u); return [R0 * x, R0 * q * Math.sin(a), R0 * q * Math.cos(a)]; }, (j) => (j === 0 ? inner : j === 1 ? edge : j === 2 ? mix(edge, fill, 0.8) : fill), M.skin);
+      const rimmed = (b: number, R1: number, a0: number, a1: number, tl: number, inner: RGB, edge: RGB, fill: RGB) => patch(b, 7 * FINE, 14 * FINE, (j, i) => { const u = (i * 2 - 1) * Math.PI * 0.5, t = Math.max(0, j * 7 * FINE - 1) / (7 * FINE - 1), a = a0 + (a1 - a0) * t * t * (1.6 - 0.6 * t) + tl * (i * 2 - 1) * d * (1 - t) - (FINE > 1 && j === 0 ? Math.sign(a1 - a0) * 0.03 : 0), R0 = j === 0 ? r - 0.0004 : R1, x = Math.sin(u), q = Math.cos(u); return [R0 * x, R0 * q * Math.sin(a), R0 * q * Math.cos(a)]; }, (j) => (j === 0 ? inner : j === 1 ? edge : j <= 2 * FINE ? mix(edge, fill, 0.8) : fill), M.skin);
       rimmed(X.eyes, R + 0.0008, up, 2.3, tilt, shade(skin, 0.16), dark, lc); rimmed(B.head, r + 0.0034, (look.low ?? -0.44) * 1.1 - 0.03, -2.2, tilt * 0.35, mix(skin, [0.95, 0.72, 0.68], 0.5), shade(skin, 0.72), shade(skin, 0.97));
       // a line along the edge of the lid, drawn out to a point, and a fan of lashes
       const edge = (u: number, out: number, lift: number): [number, number, number] => { const q = u * Math.PI * 0.5, a = up + tilt * u * d + lift, x = Math.sin(q), k = Math.cos(q); return [(R + out) * x, (R + out) * k * Math.sin(a), (R + out) * k * Math.cos(a)]; };
-      if (look.lash || tw) patch(X.eyes, 1, 16, (j, i) => { const u = i * 2 - 1, o = u * d; return edge(u, 0.0008 + j * 0.0006, j * (0.05 + tw * (0.6 + 0.6 * clamp(o, 0, 1))) - 0.03); }, () => ink, M.dark);
-      if (look.lash) { const n = 13; bd.begin(); for (let i = 0; i < n; i++) { const o = i / (n - 1) * 1.62 - 0.72, u = o * d, l = look.lash * (0.45 + 0.75 * clamp(o + 0.5, 0, 1.2)), e = 0.028, a = edge(u - e, 0.0006, 0), b = edge(u + e, 0.0006, 0), t = edge(u, l * 0.8, 0.0); t[0] += d * l * (0.12 + 0.55 * Math.max(0, o)); t[1] += l * 0.62; const ids = [a, b, t].map((p) => bd.v(new V3(c.x + p[0] * HEAD * s, c.y + p[1] * HEAD * s, c.z + p[2] * HEAD * s), ink, X.eyes)); for (const k of ids) { bd.cls[k] = M.dark; } bd.tri(ids[0], ids[1], ids[2]); bd.tri(ids[0], ids[2], ids[1]); } bd.end(); }
+      if (look.lash || tw) patch(X.eyes, 1, 16 * FINE, (j, i) => { const u = i * 2 - 1, o = u * d; return edge(u, 0.0008 + j * 0.0006, j * (0.05 + tw * (0.6 + 0.6 * clamp(o, 0, 1))) - 0.03); }, () => ink, M.dark);
+      if (look.lash) { const n = 9 + 4 * FINE + (FINE > 1 ? 6 : 0); bd.begin(); for (let i = 0; i < n; i++) { const o = i / (n - 1) * 1.62 - 0.72, u = o * d, l = look.lash * (0.45 + 0.75 * clamp(o + 0.5, 0, 1.2)), e = 0.028 / FINE, a = edge(u - e, 0.0006, 0), b = edge(u + e, 0.0006, 0), t = edge(u, l * 0.8, 0.0); t[0] += d * l * (0.12 + 0.55 * Math.max(0, o)); t[1] += l * 0.62; const ids = [a, b, t].map((p) => bd.v(new V3(c.x + p[0] * HEAD * s, c.y + p[1] * HEAD * s, c.z + p[2] * HEAD * s), ink, X.eyes)); for (const k of ids) { bd.cls[k] = M.dark; } bd.tri(ids[0], ids[1], ids[2]); bd.tri(ids[0], ids[2], ids[1]); } bd.end(); }
     }
   }
   // the open mouth for laughing, cheering and talking: teeth, tongue and a soft lip. It is folded away the rest of the time
   extra[X.laugh - 20] = { parent: B.head, pos: head(0, -0.1175 + low, kit.mouth[0] - 0.004) };
   {
-    const L = 14, W = 0.05, U = (q: number, p: number) => Math.max(0, 1 - Math.abs(q) ** 2.4) ** p, y0 = -0.1185 + low, up = (x: number) => 0.009 * (x / W) ** 2, mz = kit.mouth, zAt = (x: number, y: number) => (mz[0] + 0.0016 + (mz[2] - mz[0]) * (x / 0.05) ** 2) - 0.05 * Math.max(0, -0.128 + low - y);
+    const L = 14 * FINE, W = 0.05, U = (q: number, p: number) => Math.max(0, 1 - Math.abs(q) ** 2.4) ** p, y0 = -0.1185 + low, up = (x: number) => 0.009 * (x / W) ** 2, mz = kit.mouth, zAt = (x: number, y: number) => (mz[0] + 0.0016 + (mz[2] - mz[0]) * (x / 0.05) ** 2) - 0.05 * Math.max(0, -0.128 + low - y);
     const sheet = (c: (j: number) => RGB, hi: (q: number) => number, lo: (q: number) => number, dz: number, bulge = 0.002) => {
       const at: number[][] = [], R = 5; for (let i = 0; i <= L; i++) { const q = (i / L) * 2 - 1, x = q * W; at.push(Array.from({ length: R + 1 }, (_, j) => { const y = y0 + up(x) + hi(q) + (lo(q) - hi(q)) * (j / R), k = head(x, y, zAt(x, y) + dz + bulge * Math.sin((j / R) * Math.PI)); return bd.v(k, c(j / R), X.laugh); })); }
       for (let i = 0; i < L; i++) for (let j = 0; j < R; j++) bd.quad(at[i][j], at[i][j + 1], at[i + 1][j + 1], at[i + 1][j]);
@@ -500,9 +505,9 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     const wire = ap.frames === 'wire', bold = ap.frames === 'bold', boxy = bold || (wire && !!ap.exact), rx = boxy ? 0.056 : wire ? 0.056 : 0.053, ry = bold ? 0.044 : boxy ? 0.037 : wire ? 0.052 : 0.047, th = wire ? 0.0036 : bold ? 0.0082 : 0.0068, gy = boxy ? 0.0 : -0.013;
     const rim: RGB = wire ? [0.06, 0.055, 0.055] : bold ? [0.022, 0.018, 0.016] : ap.seed % 3 ? [0.03, 0.028, 0.03] : [0.3, 0.17, 0.07];
     for (const d of [-1, 1]) {
-      const N = wire || bold ? 26 : 16, c0 = head(d * (boxy ? 0.0775 : 0.073), gy, bold ? 0.208 : 0.203);
+      const N = (wire || bold ? 26 : 16) * FINE, c0 = head(d * (boxy ? 0.0775 : 0.073), gy, bold ? 0.208 : 0.203);
       const pt = (k: number) => { const a = (k / N) * Math.PI * 2; const sq = bold ? 0.72 : boxy ? 0.6 : 1, cx = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** sq, sy = Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** sq; return new V3(c0.x + cx * rx * (boxy && sy < 0 ? 1 + sy * 0.14 : 1) * HEAD * s, c0.y + sy * ry * HEAD * s, c0.z - Math.abs(Math.cos(a)) * 0.004 * s); };
-      tube(bd, Array.from({ length: N + 1 }, (_, k) => { const c = pt(k); return { c, t: V3.sub(pt(k + 1), pt(k - 1)).normalize(), front, rx: th * HEAD * s, rz: th * HEAD * s * (bold ? 1.25 : 1), b0: B.head, b1: B.head, w1: 0, color: () => rim }; }), 7, false, false);
+      tube(bd, Array.from({ length: N + 1 }, (_, k) => { const c = pt(k); return { c, t: V3.sub(pt(k + 1), pt(k - 1)).normalize(), front, rx: th * HEAD * s, rz: th * HEAD * s * (bold ? 1.25 : 1), b0: B.head, b1: B.head, w1: 0, color: () => rim }; }), 7 * FINE, false, false);
       // the arms follow the side of the head and hook over the ears
       const arm = [head(d * (0.0745 + rx), gy + 0.012, 0.199), head(d * 0.164, gy + 0.011, 0.105), head(d * 0.1855, 0.004, 0.035), head(d * 0.191, 0.002, -0.008)];
       for (let i = 0; i < 3; i++) lathe(B.head, arm[i], arm[i + 1], rim, [[0, th * (1.05 - i * 0.06)], [1, th * (0.99 - i * 0.06)]], 5);
@@ -566,6 +571,13 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     kind[w + 3] = onHead ? 1 : 0;
   }
   for (let i = 0; i < combs.length; i += 3) { const k = combs[i]; rest[3 * k] = combs[i + 1]; rest[3 * k + 1] = combs[i + 2]; rest[3 * k + 2] = 0; if (kind[4 * k + 1]) kind[4 * k + 3] = 0.5; }
+  let weave: Float32Array | undefined;
+  if (sewn.length) {
+    // what is printed on a top: stripes, a band across the chest, a mountain, a small badge or a big one on the back
+    const plain = ap.coat || star || ap.swim || ap.sequins || ap.dress || ap.rollneck, q = Math.abs(ap.seed * 31 + (ap.seed >> 3)) % 12, art = plain ? 0 : ap.top === 'staff' ? 4 : ap.exact ? 0 : ap.top === 'hoodie' ? [0, 3, 0, 4, 5, 0][q % 6] : ap.top === 'tee' || ap.top === 'longsleeve' ? [1, 3, 0, 2, 5, 4, 3, 0, 1, 6, 5, 0][q] : 0;
+    weave = new Float32Array(n * 3); for (let i = 0; i < n; i++) weave[3 * i + 1] = kind[4 * i] || kind[4 * i + 1] || kind[4 * i + 2] ? 0 : 1;
+    for (let i = 0; i < sewn.length; i += 3) { const k = sewn[i]; weave[3 * k] = 1 - sewn[i + 1] / 255; weave[3 * k + 1] = kind[4 * k] ? 0 : sewn[i + 2]; weave[3 * k + 2] = bd.cls[k] === M.top ? art : 0; }
+  }
   // subtle ambient occlusion baked into vertex colours (darken creases / downward faces)
   const colors = new Float32Array(bd.col);
   for (let i = 0; i < positions.length / 3; i++) {
@@ -579,6 +591,7 @@ export function buildHuman(ap: Appearance): HumanGeometry {
     colors,
     rest,
     kind,
+    weave,
     indices,
     boneIdx: new Float32Array(bd.bi),
     boneW: new Float32Array(bd.bw),
