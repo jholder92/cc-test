@@ -5,7 +5,7 @@ Heads are in units of the face, as in people.py. Everything here carries its own
 Run with:  python blender/stars.py [who ...]"""
 from people import *
 import people, kit
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'models', 'stars')
+OUT_DIR = os.path.join(os.path.abspath(OUT), 'stars')
 MOUTH, BROWS, WIDE = 27, 28, 32
 mixc = lambda a, b, k: np.array(a) * (1 - np.asarray(k)[..., None]) + np.array(b) * np.asarray(k)[..., None]
 near = lambda q, at, size: np.exp(-(((q - np.array(at)) / np.array(size)) ** 2).sum(1))

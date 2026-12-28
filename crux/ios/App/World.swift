@@ -17,7 +17,7 @@ final class World {
     var tick = 0
 
     init() {
-        holds = HoldMaker(items); dust = World.smudge(); chalk = World.chalkPuff(); scene.background.contents = UIColor.black; let pack = arch.pack, d = pack.head.sun!.dir; toFloor = V3(d[0], d[1], d[2]); panes = pack.head.fixed!.filter { pack.head.meshes[$0.mesh].mat == "glass" }.flatMap { pack.panes(pack.head.meshes[$0.mesh]) }
+        holds = HoldMaker(); dust = World.smudge(); chalk = World.chalkPuff(); scene.background.contents = UIColor.black; let pack = arch.pack, d = pack.head.sun!.dir; toFloor = V3(d[0], d[1], d[2]); panes = pack.head.fixed!.filter { pack.head.meshes[$0.mesh].mat == "glass" }.flatMap { pack.panes(pack.head.meshes[$0.mesh]) }
         let still = SCNNode(); scene.rootNode.addChildNode(still); let skip: Set<String> = ["hull", "sunbeams", "wash"]
         for f in arch.pack.head.fixed! where !skip.contains(arch.pack.head.meshes[f.mesh].mat) { let n = SCNNode(geometry: arch.shape(f.mesh)); n.castsShadow = !["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "roadPaint", "floor_concrete", "floor_tile"].contains(arch.pack.head.meshes[f.mesh].mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } }
         for p in arch.pack.head.places! where !skip.contains(arch.pack.head.meshes[p.mesh].mat) {
@@ -76,7 +76,13 @@ final class World {
     /// Stands something with its own floor plan in the room.
     static func stand(_ n: SCNNode, _ p: Placement) { let o = p.world(0, 0), a = p.world(1, 0); n.position = SCNVector3(Float(o.x), 0, Float(-o.z)); n.eulerAngles = SCNVector3(0, Float(atan2(a.z - o.z, a.x - o.x)), 0) }
     private func ply(_ c: String) -> SCNMaterial { if let p = plys[c] { return p }; let p = shapes.paint("panel").copy() as! SCNMaterial, l = UIColor(hex: c.isEmpty ? "#c8a57a" : c).light; let k = F3(0.97, 0.96, 0.95) * l * 1.25, top = max(1, k.max()); p.multiply.contents = UIColor(light: Double(k.x / top), Double(k.y / top), Double(k.z / top)); p.diffuse.intensity = CGFloat(top); Look.dress(p, Finish.all["panel"]!, tint: true); plys[c] = p; return p }
-    func wallNode(_ type: String, _ width: Int, _ color: String) -> SCNNode { let n = SCNNode(); for i in shapes.pack.head.walls!["\(type)_\(width)"] ?? [] { let m = shapes.pack.head.meshes[i], q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { q.geometry = shapes.shape(i).copy() as? SCNGeometry; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) }; return n }
+    private static let pad: SCNMaterial = { let m = SCNMaterial(); m.name = "pad"; m.lightingModel = .physicallyBased; m.diffuse.contents = UIColor.white; m.roughness.contents = NSNumber(value: 0.5); m.metalness.contents = NSNumber(value: 0); Look.dress(m, Finish(macro: 0.1, pad: true)); return m }()
+    private static var floors: [String: SCNGeometry] = [:]
+    private static func flooring(_ type: String, _ width: Int) -> SCNNode {
+        let key = "\(type)/\(width)"; if let g = floors[key] { return SCNNode(geometry: g) }; let s = Flooring.under(type, width, seed: width * 5 + type.count); var from = [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color)]; for t in s.t { from.append(Models.source2(t)) }
+        let g = SCNGeometry(sources: from, elements: [Models.element(s.i)]); g.materials = [World.pad]; floors[key] = g; return SCNNode(geometry: g)
+    }
+    func wallNode(_ type: String, _ width: Int, _ color: String) -> SCNNode { let n = SCNNode(); n.addChildNode(World.flooring(type, width)); for i in shapes.pack.head.walls!["\(type)_\(width)"] ?? [] { let m = shapes.pack.head.meshes[i]; if m.mat == "mat" || m.mat == "webbing" { continue }; let q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { q.geometry = shapes.shape(i).copy() as? SCNGeometry; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) }; return n }
     func thingNode(_ type: String) -> SCNNode {
         let n = SCNNode(), d = Content.object(type); for i in items.pack.head.items![type] ?? [] { let m = items.pack.head.meshes[i]; if type == "treadwall" && m.mat != "joinery" { continue }
             // a few shop goods were left behind at the corner of the room when the models were written out
@@ -86,8 +92,8 @@ final class World {
     func sync(_ g: Gym, quiet: Bool) {
         var keep = Set<Int>()
         for w in g.walls { keep.insert(w.id); let key = "\(w.type)/\(w.width)/\(w.color)/\(w.x)/\(w.z)/\(w.rot)", set = w.routes.map { "\($0.id)" }.joined(separator: ",")
-            if walls[w.id]?.key != key { let new = walls[w.id] == nil, was = walls[w.id]; was?.node.removeFromParentNode(); let n = wallNode(w.type, w.width, w.color), h = was?.holds ?? SCNNode(); n.addChildNode(h); World.stand(n, Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)); scene.rootNode.addChildNode(n); walls[w.id] = (key, n, h, was?.set ?? "-"); if new && !quiet { pop(n) } }
-            if walls[w.id]!.set != set { let h = walls[w.id]!.holds; h.geometry = holds.shape(w); walls[w.id]!.set = set; if !quiet { h.opacity = 0; h.runAction(.fadeIn(duration: 0.4)) } } }
+            if walls[w.id]?.key != key { let new = walls[w.id] == nil, was = walls[w.id]; was?.node.removeFromParentNode(); let n = wallNode(w.type, w.width, w.color); let h = was?.holds ?? SCNNode(); n.addChildNode(h); World.stand(n, Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)); scene.rootNode.addChildNode(n); walls[w.id] = (key, n, h, was?.set ?? "-"); if new && !quiet { pop(n) } }
+            if walls[w.id]!.set != set { let h = walls[w.id]!.holds; h.geometry = holds.shape(w, today: g.day); walls[w.id]!.set = set; if !quiet { h.opacity = 0; h.runAction(.fadeIn(duration: 0.4)) } } }
         for (id, w) in walls where !keep.contains(id) { w.node.removeFromParentNode(); walls[id] = nil }
         keep = []
         for o in g.objects { keep.insert(o.id); let key = "\(o.x)/\(o.z)/\(o.rot)"

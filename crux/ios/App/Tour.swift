@@ -15,6 +15,7 @@ enum Tour {
         if let a = up() ?? g.sim.agents.first { o.x = a.x; o.z = a.z; o.radius = 13; await wait(3); await shot("04-wall"); g.pick = .person(a.id); await wait(1); await shot("05-person"); g.pick = nil }
         if let a = up() { o.x = a.x; o.z = a.z; o.radius = 5; o.beta = 1.3; await wait(3); await shot("06-climber"); await shot("07-climber") }
         if let w = g.sim.gym.objects.first(where: { $0.type.contains("desk") }) { let p = w.place.size; o.x = Double(w.x) + p.w / 2; o.z = Double(w.z) + p.d / 2; o.radius = 7; o.beta = 1.15; await wait(3); await shot("08-desk") }
+        o.x = 12.5; o.z = 11; o.radius = 9; o.beta = 1.2; o.alpha = 1.9; await wait(3); await shot("09-mats"); o.x = 30; o.z = 32; o.radius = 24; o.beta = 1.2; await wait(3); await shot("09-street")
         o.home(g.view?.bounds.size ?? .zero); await wait(2)
         for p in [Panel.build, .team, .wants, .goals, .money, .nights, .settings] { g.panel = p; await wait(4); await shot("10-\(p.rawValue)") }; g.panel = nil
         g.begin("bench", wall: false); await wait(2); await shot("11-placing"); g.plan = nil

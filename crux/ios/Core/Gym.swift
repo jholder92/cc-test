@@ -5,9 +5,9 @@ public struct PlacedObject: Codable, Identifiable, Equatable { public var id: In
     public var place: Placement { Placement(x: Double(x), z: Double(z), rot: rot, w: Double(def.w), d: Double(def.d)) }
     public func spot(_ i: Int) -> (x: Double, z: Double, yaw: Double, h: Double) { let s = def.spots[i], p = place.world(s.x, s.z); return (p.x, p.z, s.yaw + Placement.yaw(rot), s.h ?? 0) }
 }
-public struct PlacedWall: Codable, Identifiable { public var id: Int, type: String, x: Int, z: Int, rot: Int, width: Int, color: String, bought: Int, routes: [Route] = [], condition = 1.0
+public struct PlacedWall: Codable, Identifiable { public var id: Int, type: String, x: Int, z: Int, rot: Int, width: Int, color: String, bought: Int, routes: [Route] = [], condition = 1.0, volumes: [Volume]? = nil
     public var def: WallDef { Content.wall(type) }
-    public var frame: WallFrame { WallFrame(def, x: x, z: z, rot: rot, width: width) }
+    public var frame: WallFrame { WallFrame(def, x: x, z: z, rot: rot, width: width, volumes: volumes ?? []) }
     public var lanes: Int { max(1, Int((Double(width) / def.laneWidth).rounded(.down))) }
     public var age: Int { routes.first?.day ?? 0 }
 }
@@ -58,7 +58,7 @@ public struct Gym: Codable {
         for _ in 0..<c.arch.members { var p = person(&g, &d); p.pass = .member; p.weekly = clamp(d.bell(2.3, 0.7), 1, 4.5); p.happy = d.range(0.55, 0.75); p.visits = d.int(3, 30); g.people.append(p) }
         // the two regulars everybody knows
         for (n, l, a) in [("Ash", "puffer", 4.2), ("Sam", "flight", 5.1)] { var p = person(&g, &d, age: 30, able: a); p.name = n; p.look = l; p.female = false; p.friend = true; p.shoes = true; p.weekly = 1.2; g.people.append(p) }
-        for i in g.walls.indices { let w = g.walls[i]; var n = g.next; g.walls[i].routes = RouteSetter.setWall(w.def, width: w.width, setter: g.team[1].name, skill: 0.45, day: -d.int(4, 16), palette: c.holdColors.count, mix: [3, 3, 2, 0.8, 0.1], dice: &d) { n += 1; return n }; g.next = n }
+        for i in g.walls.indices { let w = g.walls[i], v = Volume.arrange(w.def, width: w.width, dice: &d); var n = g.next; g.walls[i].volumes = v; g.walls[i].routes = RouteSetter.setWall(w.def, width: w.width, volumes: v, setter: g.team[1].name, skill: 0.45, day: -d.int(4, 16), palette: c.holdColors.count, mix: [3, 3, 2, 0.8, 0.1], dice: &d) { n += 1; return n }; g.next = n }
         g.startMembers = g.members; g.startWalls = g.walls.count; g.dice = d; g.refreshApplicants(); return g
     }
     public var roles: [RoleDef] { Content.shared.roles.filter { r in switch r.id { case "reception", "setter", "cleaner", "instructor", "maintenance": true; case "cafe": objects.contains { $0.type == "cafe_counter" }; case "chef": objects.contains { $0.type == "pizza_counter" }; case "retail": objects.contains { $0.type == "shop_counter" }; default: false } } }

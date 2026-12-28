@@ -365,7 +365,7 @@ public final class Sim {
         a.task = task; let b = Gym.bounds; for _ in 0..<8 { let x = dice.range(b.x0 + 1, b.x1 - 1), z = dice.range(b.z0 + 1, b.z1 - 1); if nav.open(x, z), let k = nav.at(x, z), nav.cost[k] < 0.5 { a.todo = [.walk(x, z, 0.4), .pose(clip, dice.range(7, 13))]; return } }; a.todo = [.pose(clip, 6)]
     }
     func newRoutes(_ id: Int, by w: Worker) {
-        guard let i = gym.walls.firstIndex(where: { $0.id == id }) else { return }; let q = gym.walls[i]; var n = gym.next, d = dice; gym.walls[i].routes = RouteSetter.setWall(q.def, width: q.width, setter: w.name, skill: w.skill, day: gym.day, palette: Content.shared.holdColors.count, mix: [3, 3, 2.2, 1, 0.3], dice: &d) { n += 1; return n }; gym.next = n; dice = d; gym.routesSet += gym.walls[i].routes.count; gym.walls[i].condition = min(1, q.condition + 0.05); changed.insert("walls"); let p = q.frame.stand(Double(q.width) / 2)
+        guard let i = gym.walls.firstIndex(where: { $0.id == id }) else { return }; let q = gym.walls[i]; var n = gym.next, d = dice; let v = Volume.arrange(q.def, width: q.width, dice: &d); gym.walls[i].volumes = v; gym.walls[i].routes = RouteSetter.setWall(q.def, width: q.width, volumes: v, setter: w.name, skill: w.skill, day: gym.day, palette: Content.shared.holdColors.count, mix: [3, 3, 2.2, 1, 0.3], dice: &d) { n += 1; return n }; gym.next = n; dice = d; gym.routesSet += gym.walls[i].routes.count; gym.walls[i].condition = min(1, q.condition + 0.05); changed.insert("walls"); let p = q.frame.stand(Double(q.width) / 2)
         tell(.good, "Fresh routes are up", "\(w.name) has set \(gym.walls[i].routes.count) new ones on the \(q.def.name.lowercased()).", x: p.x, z: p.z)
     }
 }

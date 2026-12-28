@@ -24,7 +24,7 @@ enum Picture {
         guard let c = CGContext(data: nil, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return i }
         c.draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height)); let out = c.makeImage() ?? i; kept[n] = out; return out
     }
-    static func draw(_ w: Int, _ h: Int, _ f: (CGContext) -> Void) -> UIImage { let r = UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false; return f }()); return r.image { f($0.cgContext) } }
+    static func draw(_ w: Int, _ h: Int, _ f: (CGContext) -> Void) -> UIImage { let r = UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false; f.preferredRange = .standard; return f }()); return r.image { f($0.cgContext) } }
 }
 
 /// One of the packs of models, and the shapes and materials made from it so far.
@@ -56,21 +56,28 @@ final class Models {
     static func source2(_ v: [Float]) -> SCNGeometrySource { v.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: .texcoord, vectorCount: v.count / 2, usesFloatComponents: true, componentsPerVector: 2, bytesPerComponent: 4, dataOffset: 0, dataStride: 8) } }
     static func element(_ i: [UInt32]) -> SCNGeometryElement { i.withUnsafeBufferPointer { SCNGeometryElement(data: Data(buffer: $0), primitiveType: .triangles, primitiveCount: i.count / 3, bytesPerIndex: 4) } }
     func sources(_ m: Pack.Mesh) -> [SCNGeometrySource] {
-        var s = [Models.source(pack.points(m), .vertex), Models.source(pack.normals(m), .normal)]; if let c = pack.colours(m) { s.append(Models.source4(c, .color)) }; if let u = m.uv { s.append(Models.source2(pack.numbers(u, m.n * 2, Float.self))) }; for t in pack.makings(m) ?? [] { s.append(Models.source2(t)) }; return s
+        var s = [Models.source(pack.points(m), .vertex), Models.source(pack.normals(m), .normal)]; if let c = pack.colours(m) { s.append(Models.source4(c, .color)) }; if let u = m.uv { s.append(Models.source2(pack.numbers(u, m.n * 2, Float.self))) } else if m.t == nil { s.append(Models.source2([Float](repeating: 0, count: m.n * 2))) }; for t in pack.makings(m) ?? [] { s.append(Models.source2(t)) }; return s
     }
     func shape(_ i: Int, keep: ((F3) -> Bool)? = nil) -> SCNGeometry {
-        if let g = made[i] { return g }; let m = pack.head.meshes[i]; var t = pack.triangles(m)
-        if let keep { let p = pack.points(m); var o: [UInt32] = []; o.reserveCapacity(t.count); for f in stride(from: 0, to: t.count, by: 3) where keep(p[Int(t[f])]) { o += t[f..<f + 3] }; t = o }
-        let g = SCNGeometry(sources: sources(m), elements: [Models.element(t)]); g.materials = [paint(m.mat)]; made[i] = g; return g
+        if let g = made[i] { return g }; let m = pack.head.meshes[i], from = sources(m); func lay(full: Bool) -> SCNGeometry {
+        var t = pack.triangles(m, full: full); if let keep { let p = pack.points(m); var o: [UInt32] = []; o.reserveCapacity(t.count); for f in stride(from: 0, to: t.count, by: 3) where keep(p[Int(t[f])]) { o += t[f..<f + 3] }; t = o }
+        let g = SCNGeometry(sources: from, elements: [Models.element(t)]); g.materials = [paint(m.mat)]; return g }
+        // finely made things have a lighter copy for across the room
+        let g = lay(full: true); if m.k3 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: 11)] }; made[i] = g; return g
     }
 }
 
 /// Holds of every colour on one wall, in one shape.
 struct HoldMaker {
     private let moulds: Moulds; let paint: SCNMaterial
-    init(_ m: Models) { moulds = Moulds(m.pack); paint = SCNMaterial(); paint.name = "hold"; paint.lightingModel = .physicallyBased; paint.diffuse.contents = UIColor.white; paint.roughness.contents = NSNumber(value: 0.5); paint.metalness.contents = NSNumber(value: 0); Look.dress(paint, Finish(coat: 0.25, grit: 0.36)) }
-    func shape(_ w: PlacedWall, only: Int? = nil) -> SCNGeometry? {
-        guard let s = moulds.shape(w, tints: Content.shared.holdColors.map { UIColor(hex: $0.value).light }, only: only) else { return nil }
-        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color)], elements: [Models.element(s.i)]); g.materials = [paint]; return g
+    init() { moulds = Moulds(Models.open("moulds")); paint = SCNMaterial(); paint.name = "hold"; paint.lightingModel = .physicallyBased; paint.diffuse.contents = UIColor.white; paint.roughness.contents = NSNumber(value: 0.5); paint.metalness.contents = NSNumber(value: 0); Look.dress(paint, Finish(coat: 0.8, grit: 0.5, mould: true)) }
+    func shape(_ w: PlacedWall, only: Int? = nil, today: Int = 0) -> SCNGeometry? {
+        guard let g = made(w, only, false, today) else { return nil }
+        // from across the room, a tenth of the triangles looks the same
+        if let less = made(w, only, true, today) { g.levelsOfDetail = [SCNLevelOfDetail(geometry: less, worldSpaceDistance: 13)] }; return g
+    }
+    private func made(_ w: PlacedWall, _ only: Int?, _ small: Bool, _ today: Int) -> SCNGeometry? {
+        guard let s = moulds.shape(w, tints: Content.shared.holdColors.map { UIColor(hex: $0.value).light }, only: only, small: small, today: today) else { return nil }
+        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [paint]; return g
     }
 }

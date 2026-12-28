@@ -1,6 +1,8 @@
 // Turns the models, people, animations and scenery made for the browser game into files the iPhone app loads.
 // Nothing here ships in the app: it runs on a computer, against `npm run dev`, and writes ios/Data.
 //   node ios/tools/export.cjs [part ...]      parts: content people clips props walls arch
+// People and props come from finer models than the browser gets: ios/tools/fine.sh builds those and serves them, then
+//   GYM_SITE=http://localhost:5180 node ios/tools/export.cjs people props
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const OUT = path.join(__dirname, '..', 'Data'), PARTS = process.argv.slice(2), want = (p) => !PARTS.length || PARTS.includes(p);
 const inPage = async () => {
@@ -155,7 +157,7 @@ const inPage = async () => {
       const before = new Set(sc.meshes); V.props.reset(); V.props.sync(st.objects); V.props.restock(st.objects); V.frame(0.02); V.frame(0.5); for (let i = 0; i < 6; i++) V.frame(0.1);
       const root = V.props.inst.get(o.id), kin = sc.meshes.filter((m) => { if (!m.isEnabled() || m.isVisible === false && m !== root) return false; if (!(m.sourceMesh || m).getTotalVertices()) return false; let p = m; while (p) { if (p === root) return true; p = p.parent; } return !before.has(m) && /^goods|stock|obj/.test(m.name); });
       if (!root) { out.miss = (out.miss || '') + ' ' + d.id; continue; }
-      const back = Mx.Invert(root.computeWorldMatrix(true)), list = await parts(pack, kin, back); items[d.id] = list.map((q) => pack.mesh(d.id, q.key, slim(q.g, 15000)));
+      const back = Mx.Invert(root.computeWorldMatrix(true)), list = await parts(pack, kin, back); items[d.id] = list.map((q) => { const g = slim(q.g, 42000); if (g.i.length < 7500) return pack.mesh(d.id, q.key, g); const J = thin.pieces(g.p, g.i, false); let few = g.i; for (let cell = 0.006; cell < 0.09 && few.length > g.i.length / 5; cell *= 1.25) few = thin.sparse(g.p, g.i, J, cell); return pack.mesh(d.id, q.key, { ...g, i: few, i3: g.i, i4: g.i }); });
     }
     // sitting where the object's middle is; the app needs to know where the browser put that
     out.anchor = [V.props.inst.size];
@@ -215,7 +217,7 @@ const inPage = async () => {
   const b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'clips', 'props', 'walls', 'arch'].filter(want);
   p.on('pageerror', (e) => console.log('page:', e.message.slice(0, 200)));
   await p.addInitScript(() => localStorage.setItem('crux.settings', JSON.stringify({ look: '3d', quality: 'low', picked: true })));
-  await p.goto('http://localhost:5173/?unlock'); await p.locator('.scard h3', { hasText: 'Railway' }).first().click(); await p.click('text=Open the doors');
+  await p.goto((process.env.GYM_SITE || 'http://localhost:5173') + '/?unlock'); await p.locator('.scard h3', { hasText: 'Railway' }).first().click(); await p.click('text=Open the doors');
   await p.waitForFunction(() => window.__sim && window.__view && !document.querySelector('.loading'), null, { timeout: 100000 });
   const r = await p.evaluate(`(${inPage.toString().replace('WANT', JSON.stringify(all))})()`); await b.close(); fs.mkdirSync(path.join(OUT, 'pics'), { recursive: true });
   for (const k of ['people', 'clips', 'props', 'walls', 'arch']) if (r[k]) {

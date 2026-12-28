@@ -64,7 +64,7 @@ public struct RouteSetter {
     }
     /// Moves a hold the least it can so it doesn't sit on somebody else's, nor in a hollow no arm could reach round to.
     private func clear(_ h: Hold) -> Hold {
-        let faceted = shape.relief != nil || shape.fold != 0; if taken.isEmpty && !faceted { return h }
+        let faceted = shape.relief != nil || shape.fold != 0 || !shape.volumes.isEmpty; if taken.isEmpty && !faceted { return h }
         let near = taken.filter { !$0.isVolume && abs($0.u - h.u) < 0.8 && abs($0.s - h.s) < 0.8 }, room = h.room, L = shape.length
         func gap(_ u: Double, _ s: Double) -> Double { near.reduce(9) { min($0, hypot($1.u - u, $1.s - s) - room - $1.room) } }
         func dip(_ u: Double, _ s: Double) -> Double { faceted ? snag(u, s) * (h.foot ? 0.5 : 0.7) : 0 }
@@ -85,6 +85,11 @@ public struct RouteSetter {
         holds.append(h); return holds.count - 1
     }
 
+    /// The nearest free face of a volume.
+    private func perch(_ u: Double, _ s: Double, near: Double, _ ok: ((u: Double, s: Double)) -> Bool) -> (u: Double, s: Double)? {
+        var best: (u: Double, s: Double)?, d = near; for v in shape.volumes { for p in v.perches where p.u > left + 0.12 && p.u < right - 0.12 && ok(p) { let q = hypot(p.u - u, p.s - s); if q < d && !(taken + holds).contains(where: { hypot($0.u - p.u, $0.s - p.s) < 0.2 }) { d = q; best = p } } }; return best
+    }
+
     struct Goal { var hold: Int, dyno: Bool, crux: Bool }
     var low = 0.0, person = 0.93
 
@@ -103,6 +108,8 @@ public struct RouteSetter {
             tu = lead == 0 ? min(tu, other.u - 0.08, right - 0.5) : max(tu, other.u + 0.08, left + 0.5)
             let span = hypot(tu - other.u, ts - other.s), most = mix(0.92, 1.08, g) * (kids ? 0.75 : 1)
             if span > most { let k = most / span; tu = other.u + (tu - other.u) * k; ts = other.s + (ts - other.s) * k; if ts <= high + 0.15 { ts = high + 0.25 } }
+            // a hold bolted to a volume is better than one beside it
+            if ts < top, dice.chance(0.8), let p = perch(tu, ts, near: 0.45, { $0.s > high + 0.14 && hypot($0.u - other.u, $0.s - other.s) < most && (lead == 0 ? $0.u < other.u - 0.06 : $0.u > other.u + 0.06) }) { tu = p.u; ts = p.s }
             let last = ts >= top - 0.01; var h = make(tu, ts, foot: false, &dice); h.top = last; let i = add(h)
             let goal = Goal(hold: i, dyno: gap > 0.62 && g > 0.35 && dice.chance(0.35 + g * 0.4), crux: dice.chance(0.12)); if line.last?.hold != i { line.append(goal) }
             if lead == 0 { lh = i } else { rh = i }
@@ -110,7 +117,6 @@ public struct RouteSetter {
             if last { holds[i].top = true; holds[i].size = max(holds[i].size, 1.1); break }
         }
         let plan = beta(line, hands, &dice)
-        for _ in 0..<(taken.isEmpty ? dice.int(1, 2) : dice.int(0, 1)) { holds.append(Hold(u: centre + dice.range(-half * 0.7, half * 0.7), s: dice.range(0.8, top - 0.6), shape: .volume, size: dice.range(1.1, 1.8), rot: dice.range(0, .pi), foot: true)) }
         if shift == 0 { for _ in 0..<dice.int(1, 3) { holds.append(make(centre + dice.range(-half, half), dice.range(low, top - 0.5), foot: true, &dice)) } }
         return plan
     }
@@ -178,8 +184,8 @@ public struct RouteSetter {
     }
 
     /// All the routes for one wall: two lines to a strip, each in its own colour.
-    public static func setWall(_ def: WallDef, width: Int, setter: String, skill: Double, day: Int, palette: Int, mix want: [Double], dice: inout Dice, id: () -> Int) -> [Route] {
-        let shape = WallShape(def, width: Double(width)), strips = max(1, Int((Double(width) / def.laneWidth).rounded(.down))), lane = Double(width) / Double(strips); var out: [Route] = [], color = dice.int(0, palette - 1)
+    public static func setWall(_ def: WallDef, width: Int, volumes: [Volume] = [], setter: String, skill: Double, day: Int, palette: Int, mix want: [Double], dice: inout Dice, id: () -> Int) -> [Route] {
+        let shape = WallShape(def, width: Double(width), volumes: volumes), strips = max(1, Int((Double(width) / def.laneWidth).rounded(.down))), lane = Double(width) / Double(strips); var out: [Route] = [], color = dice.int(0, palette - 1)
         let bands: [(Double, Double)] = [(0, 2.5), (2.5, 5), (5, 8), (8, 11.5), (11.5, 16)]
         for i in 0..<strips {
             var taken: [Hold] = []; let lines = def.group == "Kids" || lane < 1.4 ? 1 : 2
@@ -190,6 +196,9 @@ public struct RouteSetter {
                 out.append(Route(id: id(), name: name(&dice), lane: i, left: s.left, right: s.right, at: (s.left + s.right) / 2 + shift, grade: grade, color: color, setter: setter, day: day, quality: clamp(0.35 + skill * 0.45 + dice.range(-0.08, 0.18), 0.05, 1), holds: s.holds, moves: plan.moves, start: plan.start)); taken += s.holds
             }
         }
+        // nothing is bolted up bare: what the climbing didn't use gets a foothold or two
+        for v in volumes { let all = out.flatMap(\.holds); var on = all.filter { !$0.isVolume && v.height($0.u, $0.s) > 0.01 }.count
+            for p in v.perches where on < 2 && !all.contains(where: { !$0.isVolume && hypot($0.u - p.u, $0.s - p.s) < 0.17 }) { guard let i = out.indices.min(by: { abs(out[$0].at - p.u) < abs(out[$1].at - p.u) }) else { break }; out[i].holds.append(Hold(u: p.u, s: p.s, shape: dice.chance(0.5) ? .edge : .foot, size: dice.range(0.9, 1.2), rot: dice.range(-0.4, 0.4), foot: true)); on += 1 } }
         return out
     }
 }

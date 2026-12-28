@@ -9,7 +9,9 @@ import bpy, numpy as np
 from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
 
-OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'models')
+OUT = os.environ.get('GYM_MODELS') or os.path.join(os.path.dirname(__file__), '..', 'src', 'models')
+# the iPhone game takes far more detail than a browser: GYM_DETAIL=5 keeps five times the triangles, from finer sculpts
+DETAIL = float(os.environ.get('GYM_DETAIL', 1)); FINE = DETAIL ** -.3
 P = lambda x, y, z: Vector((x, z, y))            # game axes to Blender's
 
 def reset():
@@ -51,6 +53,7 @@ def limb(a, b, r0, r1, color): return Blob(a, r0, color, to=b, r1=r1)
 
 def sculpt(blobs, voxel, blend=0.012, cut=(), ripple=None):
     """Melt the shapes into one skin: a smooth union sampled on a grid, then skinned by Blender's remesher."""
+    voxel *= FINE
     lo, hi = np.full(3, 1e9), np.full(3, -1e9)
     for b in blobs:
         for c, r in ([(b.at, b.size.max())] + ([(b.to, b.r1)] if b.to is not None else [])): lo = np.minimum(lo, c - r); hi = np.maximum(hi, c + r)
@@ -130,7 +133,7 @@ def finish(ob, tris, smooth=0):
     """bring it down to a sensible number of triangles for the browser"""
     if smooth: mod(ob, 'SMOOTH', factor=0.5, iterations=smooth)
     n = sum(len(p.vertices) - 2 for p in ob.data.polygons)
-    if n > tris: mod(ob, 'DECIMATE', ratio=tris / n)
+    if n > tris * DETAIL: mod(ob, 'DECIMATE', ratio=tris * DETAIL / n)
     return ob
 
 MODELS = {}

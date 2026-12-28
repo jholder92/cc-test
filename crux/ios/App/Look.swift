@@ -4,8 +4,8 @@ import UIKit
 
 /// How a surface wears and shines beyond its pictures.
 struct Finish {
-    /// slow, room-sized changes of tone; how much those change the shine; a clear coat on top; a fine cast grain; a person's skin, hair and clothes
-    var macro = 0.0, polish = 0.0, coat = 0.0, grit = 0.0, folk = false
+    /// slow, room-sized changes of tone; how much those change the shine; a clear coat on top; a fine cast grain; a person's skin, hair and clothes; a climbing hold, rough where you grip it and glossy or steel where it says so; a fall mat
+    var macro = 0.0, polish = 0.0, coat = 0.0, grit = 0.0, folk = false, mould = false, pad = false
     static let all: [String: Finish] = ["floor_concrete": Finish(macro: 0.24, polish: 1, coat: 0.55), "floor_tile": Finish(polish: 0.9, coat: 0.3), "stock": Finish(macro: 0.26), "mat": Finish(macro: 0.16, polish: 0.35), "plaster": Finish(macro: 0.12), "dado": Finish(macro: 0.14, polish: 0.5), "slate": Finish(macro: 0.4, polish: 0.4), "asphalt": Finish(macro: 0.42, polish: 0.35), "ground": Finish(macro: 0.4, polish: 0.35), "flags": Finish(macro: 0.24, polish: 0.2), "lawn": Finish(macro: 0.5), "soil": Finish(macro: 0.4), "townBrick": Finish(macro: 0.3), "kerb": Finish(macro: 0.2), "stone": Finish(macro: 0.14), "roadPaint": Finish(macro: 0.5), "volume": Finish(macro: 0.06, grit: 0.22), "joinery": Finish(polish: 0.3), "ceramic": Finish(coat: 0.9), "townGlass": Finish(coat: 1), "carPaint": Finish(coat: 1), "carGlass": Finish(coat: 1), "glass": Finish(coat: 1), "panel": Finish(macro: 0.12, polish: 0.12), "fabric": Finish(folk: true)]
 }
 
@@ -17,7 +17,8 @@ enum Look {
     static let crowd = 40
     /// Row 0 and 1: each person's hips and chest. Row 2: how many there are, the open air, and the sky's colours.
     static let table = texture(.rgba32Float, crowd, 3), mirror = texture(.rgba16Float, LightField.around.w, LightField.around.h, mips: true), glow = texture(.rgba16Float, LightField.grid.px * LightField.grid.py, LightField.grid.pz * 3)
-    private static let white = Picture.draw(4, 4) { c in c.setFillColor(UIColor.white.cgColor); c.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+    private static func plain(_ k: UIColor) -> UIImage { Picture.draw(4, 4) { c in c.setFillColor(k.cgColor); c.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) } }
+    private static let white = plain(.white)
     private static func bind(_ m: SCNMaterial, _ t: MTLTexture?, _ name: String) { if let t { m.setValue(SCNMaterialProperty(contents: t), forKey: name) } }
     /// Sizes that never change for one building.
     private static let space: String = { let g = LightField.grid, b = Gym.bounds, H = Content.shared.arch.height, e = LightField.eye; return words(["O": [g.x, g.y, g.z], "N": [Double(g.px), Double(g.py), Double(g.pz)], "A": [b.x0, 0, b.z0], "B": [b.x1, H + 1.5, b.z1], "E": [e.x, e.y, e.z]]) }()
@@ -30,7 +31,9 @@ enum Look {
         if m.lightingModel == .constant { m.shaderModifiers = [.fragment: film]; return }
         var flags = ["#define GYM_MACRO \(Float(f.macro))", "#define GYM_POLISH \(Float(f.polish))", "#define GYM_COAT \(Float(f.coat))", "#define GYM_GRIT \(Float(f.grit))"]
         if glows { flags.append("#define GYM_GLOWS") } else { m.emission.contents = UIColor(white: 0.02, alpha: 1) }
-        if f.folk { flags.append("#define GYM_FOLK"); for (i, p) in [m.diffuse, m.multiply, m.emission].enumerated() { p.contents = white; p.mappingChannel = i } } else if tint { flags.append("#define GYM_TINT") }
+        if f.folk || f.pad { flags.append(f.pad ? "#define GYM_PAD" : "#define GYM_FOLK"); for (i, p) in [m.diffuse, m.multiply, m.emission].enumerated() { p.contents = white; p.mappingChannel = i } } else if f.mould { flags.append("#define GYM_MOULD"); m.diffuse.contents = white; m.diffuse.mappingChannel = 0 } else if tint { flags.append("#define GYM_TINT") }
+        // a surface with no picture at all is not drawn once it has shading of its own, so plain colours are pictures too
+        if let k = m.diffuse.contents as? UIColor { m.diffuse.contents = plain(k); m.diffuse.mappingChannel = 0 }
         // these are filled in below, but only if SceneKit thinks there is something there to begin with
         m.selfIllumination.contents = UIColor(white: 0.5, alpha: 1)
         m.shaderModifiers = [.surface: "#pragma arguments\ntexture2d<float> gymGlow;\ntexture2d<float> gymMirror;\ntexture2d<float> gymTable;\n#pragma declaration\n" + flags.joined(separator: "\n") + "\n" + space + noise + light + "\n#pragma body\n" + surface, .fragment: film]
@@ -114,19 +117,52 @@ enum Look {
     }
     gRough = mix(mix(mix(0.92, 0.48, gSkin), 0.55, gHair), 0.3, gHard);
     #endif
+    float gGrip = 1.0, gFine = 95.0;
+    #ifdef GYM_PAD
+    {
+      // vinyl stretched over foam: a leathery grain, creases by the joins, stitching, and what climbers leave behind
+      float2 u = _surface.diffuseTexcoord; float busy = _surface.multiplyTexcoord.x, flap = smoothstep(0.4, 0.6, _surface.multiplyTexcoord.y), crease = _surface.emissionTexcoord.x, seam = _surface.emissionTexcoord.y;
+      float3 g3 = abs(gG); float2 q = g3.y > 0.6 ? gP.xz : g3.x > g3.z ? float2(gP.z, gP.y) : gP.xy; float pix = length(fwidth(q)), fine = 1.0 - smoothstep(0.0009, 0.003, pix), mid = 1.0 - smoothstep(0.004, 0.014, pix);
+      float grain = gymNoise(q * 420.0) * 0.6 + gymNoise(q * 910.0 + 5.0) * 0.4, weave = sin(q.x * 1900.0) * sin(q.y * 1900.0) * 0.5 + 0.5;
+      float h = mix(grain, weave, flap) * 0.0003 * fine;
+      float2 bend = q + 0.12 * float2(gymNoise(q * 3.0 + 1.0), gymNoise(q * 3.0 + 8.0)); float r1 = 1.0 - abs(gymNoise(bend * float2(7.0, 21.0)) * 2.0 - 1.0), r2 = 1.0 - abs(gymNoise(bend * float2(19.0, 6.0) + 30.0) * 2.0 - 1.0);
+      h += (r1 * r1 * r1 + r2 * r2 * r2) * (0.0011 * crease + 0.0003) * (1.0 - 0.8 * flap);
+      // thread: short stitches in a shallow groove
+      float run = fract((gP.x + gP.y + gP.z) * 105.0), thread = (1.0 - smoothstep(0.0007, 0.0016, seam)) * smoothstep(0.1, 0.2, run) * (1.0 - smoothstep(0.72, 0.84, run)), groove = 1.0 - smoothstep(0.001, 0.007, seam);
+      h += (thread * 0.0008 - groove * 0.0012) * mid; gC = mix(gC * (1.0 - 0.3 * groove), float3(0.36, 0.37, 0.38), thread * mid * 0.8);
+      // chalk: a fine haze that settles where people land and brush off, thickest in soft patches
+      float top = smoothstep(0.55, 0.9, gG.y), cloud = gymNoise(q * 1.1 + 3.0) * 0.5 + gymNoise(q * 2.9 + 17.0) * 0.3 + gymNoise(q * 8.3) * 0.2, speck = gymNoise(q * 60.0) * 0.6 + gymNoise(q * 170.0) * 0.4;
+      float dust = top * (0.05 + 0.75 * busy) * smoothstep(0.42, 0.85, cloud) * (0.5 + speck * mix(0.5, 1.0, mid)); dust += top * busy * 0.05;
+      // and the prints of shoes, some in chalk and some in black rubber
+      float marks = 0.0, rubber = 0.0;
+      if (top > 0.0 && pix < 0.02) for (int k = 0; k < 2; k++) {
+        float2 at = q * 2.3 + float(k) * 7.37, c = floor(at); float a = gymHash(c + 1.7), b = gymHash(c + 9.1), s = gymHash(c + 4.3); if (s > 0.06 + busy * 0.4) continue;
+        float2 d = (at - c - 0.5 - 0.3 * (float2(a, b) - 0.5)) / 2.3; float w = a * 6.2832, cs = cos(w), sn = sin(w); d = float2(cs * d.x - sn * d.y, sn * d.x + cs * d.y);
+        float2 ball = (d - float2(0.006, 0.055)) / float2(0.047, 0.078), heel = (d + float2(0.0, 0.075)) / float2(0.031, 0.042); float foot = max(1.0 - smoothstep(0.75, 1.05, length(ball)), 1.0 - smoothstep(0.7, 1.05, length(heel)));
+        foot *= smoothstep(0.05, 0.6, gymNoise(q * 24.0 + b * 20.0)) * (0.6 + 0.4 * sin(d.y * 420.0) * mid) * (0.25 + 0.75 * b * b); if (a > 0.45) marks += foot; else rubber += foot;
+      }
+      dust = clamp(dust + marks * 0.34, 0.0, 0.75) * (1.0 - 0.35 * flap); gC *= 1.0 - 0.45 * clamp(rubber, 0.0, 1.0); gC = mix(gC, float3(0.6, 0.62, 0.65), dust * 0.55);
+      // the grain is pressed smooth in the busy part, and chalk is dull
+      gRough = mix(0.5 - 0.1 * busy * (1.0 - cloud), 0.88, max(flap, clamp(dust * 1.6, 0.0, 1.0)));
+      float3 px = dfdx(gP), py = dfdy(gP), a = cross(py, gN), b = cross(gN, px); float det = dot(px, a); gN = normalize(abs(det) * gN - sign(det) * (dfdx(h) * a + dfdy(h) * b) + gN * 1e-9);
+    }
+    #endif
+    #ifdef GYM_MOULD
+    { float gloss = clamp(_surface.diffuseTexcoord.x, 0.0, 1.0), steel = step(0.5, _surface.diffuseTexcoord.y); gloss = smoothstep(0.35, 0.65, gloss); gGrip = (1.0 - gloss) * (1.0 - steel); gFine = 620.0; gRough = mix(mix(0.66, 0.2, gloss), 0.34, steel); _surface.metalness = steel; gC *= 1.0 - 0.12 * gloss * (1.0 - steel); }
+    #endif
     float3 gM = abs(gG); float2 gQ = gM.y > 0.6 ? gP.xz : gM.x > gM.z ? float2(gP.z, gP.y) : gP.xy; float gTone = 0.0;
     if (GYM_MACRO > 0.0) {
       // room-sized drift, patches and faint wear
       gTone = (gymNoise(gQ * 0.17 + 3.1) - 0.5) * 1.1 + (gymNoise(gQ * 0.61 + 11.7) - 0.5) * 0.7 + (gymNoise(gQ * 2.2) - 0.5) * 0.3; gC *= 1.0 + GYM_MACRO * gTone;
     }
     if (GYM_GRIT > 0.0) {
-      float2 w = fwidth(gQ * 95.0); float fade = 1.0 - smoothstep(0.35, 1.0, max(w.x, w.y));
+      float2 w = fwidth(gQ * gFine); float fade = 1.0 - smoothstep(0.35, 1.0, max(w.x, w.y));
       if (fade > 0.0) {
-        float2 q = gQ * 95.0, x = q + float2(0.45, 0.0), y = q + float2(0.0, 0.45);
+        float2 q = gQ * gFine, x = q + float2(0.45, 0.0), y = q + float2(0.0, 0.45);
         #define GYM_GRAIN(v) (gymNoise(float2(0.8 * v.x - 0.6 * v.y, 0.6 * v.x + 0.8 * v.y)) * 0.6 + gymNoise(float2(0.67 * v.x - 1.74 * v.y, 1.74 * v.x + 0.67 * v.y) + 7.3) * 0.4)
         float c0 = GYM_GRAIN(q), cx = GYM_GRAIN(x), cy = GYM_GRAIN(y);
         float3 ax = gM.y > 0.6 || gM.x <= gM.z ? float3(1.0, 0.0, 0.0) : float3(0.0, 0.0, 1.0), ay = gM.y > 0.6 ? float3(0.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0);
-        gN = normalize(gN - GYM_GRIT * fade * (ax * (cx - c0) + ay * (cy - c0))); gC *= 1.0 - 0.16 * fade * (0.5 - c0);
+        gN = normalize(gN - GYM_GRIT * gGrip * fade * (ax * (cx - c0) + ay * (cy - c0))); gC *= 1.0 - 0.16 * gGrip * fade * (0.5 - c0);
       }
     }
     // ---- light that has been round the room
@@ -175,13 +211,13 @@ enum Look {
       gShine += gHard * gE * pow(max(0.0, dot(reflect(-gV, gN), normalize(float3(0.35, 1.0, 0.25)))), 60.0) * 0.5;
     }
     #endif
-    if (GYM_COAT > 0.0) { float c = GYM_COAT * (0.045 + 0.955 * pow(1.0 - gNV, 5.0)); gE *= 1.0 - c; gShine = gShine * (1.0 - c) + gClear * c; }
+    if (GYM_COAT > 0.0) { float c = GYM_COAT * (1.25 - gGrip) * (0.045 + 0.955 * pow(1.0 - gNV, 5.0)); gE *= 1.0 - c; gShine = gShine * (1.0 - c) + gClear * c; }
     #ifdef GYM_GLOWS
     _surface.emission.rgb += gShine * gSeen;
     #else
     _surface.emission = float4(gShine * gSeen, 1.0);
     #endif
-    #ifdef GYM_FOLK
+    #if defined(GYM_FOLK) || defined(GYM_PAD)
     _surface.multiply = float4(1.0);
     #endif
     // corners darken in the colour of what they are made of, rather than to grey

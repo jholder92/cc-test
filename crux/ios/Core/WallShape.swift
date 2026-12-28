@@ -4,10 +4,12 @@ import Foundation
 /// `u` runs to the climber's right, `s` runs up the wall. In the wall's own space x = u, y is up and z comes out towards the climber.
 public struct WallShape {
     public let profile: [WallDef.Seg], fold: Double, width: Double, relief: WallDef.Relief?
+    public var volumes: [Volume]
     public let length: Double, height: Double, lowest: Double, furthest: Double
     let columns: Int
 
-    public init(_ def: WallDef, width: Double) {
+    public init(_ def: WallDef, width: Double, volumes: [Volume] = []) {
+        self.volumes = volumes
         profile = def.profile; fold = def.fold ?? 0; self.width = width; relief = def.relief; length = def.profile.reduce(0) { $0 + $1.len }
         columns = relief.map { max(2, Int((width / $0.tile).rounded())) } ?? 0
         var y = 0.0, z = 0.0, a = 0.0, b = 0.0, top = 0.0
@@ -27,7 +29,8 @@ public struct WallShape {
     /// How far the panel leans at a height, in degrees: more than 0 is overhanging.
     public func lean(_ s: Double) -> Double { let p = along(s); return atan2(p.tz, p.ty) * 180 / .pi }
 
-    private func bulge(_ u: Double, _ s: Double) -> Double {
+    private func bulge(_ u: Double, _ s: Double) -> Double { var most = 0.0; for v in volumes { most = max(most, v.height(u, s)) }; return panel(u, s) + most }
+    private func panel(_ u: Double, _ s: Double) -> Double {
         var out = fold == 0 ? 0 : fold * (1 - abs(2 * u / width - 1)); guard let r = relief else { return out }
         let w = width / Double(columns), i = max(0, min(columns - 1, Int((u / w).rounded(.down)))); var j = 0; while j < r.rows.count - 2 && s > r.rows[j + 1] { j += 1 }
         let x = clamp((u - Double(i) * w) / w, 0, 1), y = clamp((s - r.rows[j]) / (r.rows[j + 1] - r.rows[j]), 0, 1)
@@ -49,17 +52,21 @@ public struct WallShape {
 public struct WallFrame {
     public let def: WallDef, shape: WallShape, x: Double, z: Double, rot: Int, depth: Double, base: Double
     public var mat: Double { def.discipline == "autobelay" ? 0.03 : 0.34 }
-    public init(_ def: WallDef, x: Int, z: Int, rot: Int, width: Int) {
-        self.def = def; shape = WallShape(def, width: Double(width)); self.x = Double(x); self.z = Double(z); self.rot = rot & 3
+    public init(_ def: WallDef, x: Int, z: Int, rot: Int, width: Int, volumes: [Volume] = []) {
+        self.def = def; shape = WallShape(def, width: Double(width), volumes: volumes); self.x = Double(x); self.z = Double(z); self.rot = rot & 3
         base = max(0.6, ((-shape.lowest + 0.45) * 2).rounded(.up) / 2); depth = (base + max(0, shape.furthest) + def.fallZone).rounded(.up)
     }
     public func floor(_ fx: Double, _ fz: Double) -> (x: Double, z: Double) { Placement(x: x, z: z, rot: rot, w: shape.width, d: depth).world(fx, fz) }
     func turned(_ d: V3) -> V3 { let r = Placement.turn(rot, -d.x, d.z); return V3(r.x, d.y, r.z) }
     public func point(_ u: Double, _ s: Double) -> V3 { let p = shape.point(u, s), q = floor(shape.width - p.x, base + p.z); return V3(q.x, p.y, q.z) }
     public func outward(_ u: Double, _ s: Double) -> V3 { turned(shape.outward(u, s)) }
+    /// Straight out from the panel, whatever is on it.
+    func square(_ s: Double) -> V3 { let p = shape.along(s); return turned(V3(0, -p.tz, p.ty)) }
     public func upward(_ u: Double, _ s: Double) -> V3 { turned(shape.upward(u, s)) }
-    /// Somewhere to stand in front of the wall.
-    public func stand(_ u: Double, _ out: Double = 0.62) -> V3 { let q = floor(shape.width - u, base + out); return V3(q.x, mat, q.z) }
+    /// How far the wall and what's bolted to it come out at head height and below, either side of a place.
+    func front(_ u: Double) -> Double { var m = 0.0; for du in [-0.24, 0, 0.24] { let v = clamp(u + du, 0.02, shape.width - 0.02); var s = 0.2; while s < shape.length { let p = shape.point(v, s); if p.y > mat + 1.86 { break }; m = max(m, p.z); s += 0.12 } }; return m }
+    /// Somewhere to stand in front of the wall, clear of it from head to toe.
+    public func stand(_ u: Double, _ out: Double = 0.62) -> V3 { let q = floor(shape.width - u, base + max(out, min(front(u) + 0.3, depth - base - 0.35))); return V3(q.x, mat, q.z) }
     public var facing: Double { [.pi, .pi / 2, 0, -.pi / 2][rot] }
 }
 

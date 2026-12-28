@@ -7,7 +7,7 @@ from stars import *
 import stars, sys
 ROOM = 1.5            # how much brighter than the base colour a point may be
 REF, HREF, LREF = 0xe8b596, 0x808080, 0xc07a6c
-OUT_ = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'models')
+OUT_ = os.path.abspath(OUT)
 inner = stars.pack
 def relative(name, p, n, tri, cls, rgb, W, tone, comb=None):
     base = np.array([hexc({'head': REF, 'lips': LREF, 'grin': LREF}.get(name, HREF))] * len(p), float)

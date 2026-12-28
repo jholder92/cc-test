@@ -57,32 +57,34 @@ struct Follow { var p = V3(), v = V3(), on = false
 /// Puts a climber's hands and feet on the actual holds, and works out what the rest of the body does about it.
 public final class ClimbPose {
     let body: Body, climb: Climb, f: WallFrame, r: Route, hp: [V3], hn: [V3], hu: [V3], root: V3, yaw: Double, seed: Double
-    private var pel = Follow(), hands = Follow(), nn = Follow(), uu = Follow(), gaze = Follow(), fing = [Follow(), Follow()], palm = [Follow(), Follow()], toe = [Follow(), Follow()], hipS = 1.0, headS = 1.6, released = V3(), falling = false, at = V3()
+    private var pel = Follow(), hands = Follow(), nn = Follow(), uu = Follow(), gaze = Follow(), fing = [Follow(), Follow()], palm = [Follow(), Follow()], toe = [Follow(), Follow()], hipS = 1.0, headS = 1.6, released = V3(), falling = false, at = V3(), standing: Pose?, bow = [0.0, 0.0, 0.0, 0.0]
     /// Where hands and feet ended up, to check they are where they should be.
     var aims: [V3?] = [nil, nil, nil, nil]
     public private(set) var chalking = 0.0
     public init(_ b: Body, _ c: Climb, seed: Int) { body = b; climb = c; f = c.frame; r = c.route; self.seed = Double(seed % 97); hn = r.holds.map { c.frame.outward($0.u, $0.s) }; hu = r.holds.map { c.frame.upward($0.u, $0.s) }; let n = hn; hp = r.holds.enumerated().map { c.frame.point($1.u, $1.s) + ($1.isVolume ? n[$0] * (0.05 * $1.size) : V3()) }; root = c.frame.stand(c.route.at); yaw = c.frame.facing }
     private func local(_ p: V3) -> V3 { turn(p - root) }
+    func world(_ p: V3) -> V3 { let c = cos(yaw), s = sin(yaw); return root + V3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c) }
     private func turn(_ d: V3) -> V3 { let c = cos(yaw), s = sin(yaw); return V3(d.x * c - d.z * s, d.y, d.x * s + d.z * c) }
     func hand(_ i: Int) -> V3 { let h = r.holds[i], q = h.reach, s = body.scale, over = h.shape == .sloper ? 0.3 : h.shape == .pinch ? 0.1 : 0.62; return hp[i] + hn[i] * (q.out * (h.shape == .pinch ? 0.7 : 0.94) + 0.036 * s) + hu[i] * (q.up * over - 0.074 * s) }
     func foot(_ i: Int) -> V3 { let q = r.holds[i].reach, s = body.scale; return hp[i] + hn[i] * max(0.125 * s, q.out * 0.45 + 0.1 * s) + hu[i] * (q.up * 0.8 + 0.066 * s) + V3(0, 0.008, 0) }
     /// How far a point is from the panel, and which way is out.
     private func gap(_ p: V3, _ hint: inout Double) -> (d: Double, n: V3) {
         let u = clamp(uAlong(p), 0.05, f.shape.width - 0.05), L = f.shape.length; var best = 1e9, s = hint; for k in -4...4 { let q = clamp(hint + Double(k) * 0.12, 0.02, L), d = (f.point(u, q) - p).length; if d < best { best = d; s = q } }
-        for k in [-0.05, 0.05, -0.025, 0.025] { let q = clamp(s + k, 0.02, L), d = (f.point(u, q) - p).length; if d < best { best = d; s = q } }; hint = s; let n = f.outward(u, s); return ((p - f.point(u, s)).dot(n), n)
+        for k in [-0.06, 0.06, -0.03, 0.03, -0.015, 0.015, -0.007, 0.007] { let q = clamp(s + k, 0.02, L), d = (f.point(u, q) - p).length; if d < best { best = d; s = q } }; hint = s; let v = p - f.point(u, s), side = v.dot(f.square(s)) < 0 ? -1.0 : 1.0; return (best * side, best > 0.04 ? v * (side / best) : f.outward(u, s))
     }
     private func uAlong(_ p: V3) -> Double { let a = f.point(0, 0.3), b = f.point(f.shape.width, 0.3), d = (b - a).unit; return (p - a).dot(d) }
 
     public func pose(_ time: Double, _ dt: Double) -> (pose: Pose, root: V3, yaw: Double) {
         let s = body.scale, ph = climb.phase; chalking = 0; body.dt = dt; aims = [nil, nil, nil, nil]
         if ph == .fall || ph == .jump { fall(time); var p = body.pose; p.grip = (0.3, 0.3); return (p, root, yaw) }
-        if ph == .chalkup || ph == .approach { falling = false; pel.on = false; chalk(time); return (body.pose, root, yaw) }
+        if ph == .chalkup || ph == .approach { falling = false; pel.on = false; chalk(time); standing = body.pose; return (body.pose, root, yaw) }
         falling = false; let from = r.contacts(climb.step), moving = ph == .move && climb.step < r.moves.count ? r.moves[climb.step] : nil, l = moving?.limb ?? -1, mt = clamp(climb.t / max(0.05, climb.dur), 0, 1), dyn = moving?.dyno == true, live = pel.on
         var P = from.enumerated().map { $0 < 2 ? hand($1) : ($1 >= 0 ? foot($1) : V3()) }; let free = from.map { $0 < 0 }
         var n = V3(), up = V3(); for h in from where h >= 0 { n += hn[h]; up += hu[h] }; n = n.unit; up = up.unit; let over = clamp(-n.y, -0.5, 1)
         // the limb on the move: hips go first, then the hand or foot follows in a small arc
         let failing = climb.failAt == climb.step
         if let m = moving { let a = free[l] ? (l < 2 ? hand(m.hold) : foot(m.hold)) - up * 0.4 : P[l], b = l < 2 ? hand(m.hold) : foot(m.hold); var k = dyn ? (mt < 0.45 ? 0 : smoother((mt - 0.4) / 0.52)) : smoother((mt - 0.16) / 0.72); if failing { k = min(k, 0.82 + sin(time * 30) * 0.03) }; let arc = sin(.pi * k); P[l] = mix(a, b, k) + n * ((l < 2 ? 0.1 : 0.12) * s * arc * (dyn ? 0.4 : 1)) + (l < 2 && !dyn ? up * (0.035 * arc * s) : V3()) }
+        if l >= 0 { var s0 = clamp(P[l].y, 0.1, f.shape.length); let g = gap(P[l], &s0), need = (l < 2 ? 0.075 : 0.1) * s; if g.d < need { P[l] += g.n * ((need - g.d) * sin(.pi * clamp((mt - 0.05) / 0.9, 0, 1)).squareRoot()) } }
         var right = up.cross(-n).unit, offK = 0.0, off = -1, offDir = V3()
         if ph == .chalk { let k = mt, next = climb.step < r.moves.count ? r.moves[climb.step].limb : 0; off = next < 2 ? next : 0; let sd = off == 1 ? 1.0 : -1.0, inBag = smooth((k - 0.2) / 0.1) * (1 - smooth((k - 0.56) / 0.1)), bag = pel.p + n * (0.17 * s) + right * (sd * 0.012 * sin(climb.t * 15) * inBag) + V3(0, (0.07 - 0.12 * inBag) * s, 0), wide = pel.p + right * (sd * 0.34 * s) + n * 0.16 + V3(0, 0.12 * s, 0), to = k < 0.2 ? mix(wide, bag, smooth((k - 0.06) / 0.14)) : k > 0.62 ? mix(bag, wide, smooth((k - 0.62) / 0.1)) : bag
             offK = smoother(k / 0.16) * (1 - smoother((k - 0.8) / 0.18)); P[off] = mix(P[off], to, offK); offDir = mix((V3(0, -0.5, 0) + right * sd).unit, V3(0, -1, 0) + n * 0.1, inBag).unit; chalking = inBag }
@@ -104,14 +106,18 @@ public final class ClimbPose {
         func held(_ i: Int) -> Double { free[i] || i == off ? 0 : i != l ? 1 : failing ? 1 - smooth(mt / 0.2) : max(1 - smooth(mt / 0.2), smooth((mt - 0.6) / 0.38)) }
         for _ in 0..<4 { for _ in 0..<3 { for i in [2, 3, 0, 1] { let w = held(i); if w == 0 { continue }; let leg = i > 1, sd = i & 1 == 1 ? 1.0 : -1.0, a = leg ? c + right * (sd * 0.09 * s) - bu * (0.045 * s) : c + bu * shH + right * (sd * shW), d = P[i] - a, q = d.length, most = leg ? body.leg * 0.985 : body.arm * 0.995; if q > most { c += d * ((q - most) / q * (leg ? 0.8 : 1) * w) } } }
             bu = mix((h - c).unit, up, 0.5).unit; let a = gap(c, &hipS); if a.d < 0.175 * s { c += a.n * ((0.175 * s - a.d) * 0.9) }; let b = gap(c + bu * (0.68 * s), &headS); if b.d < 0.235 * s { c += b.n * ((0.235 * s - b.d) * 0.9) } }
+        // nobody moves faster than this, however far apart their hands and feet are
+        if live, dt > 0 { let go = c - at, q = go.length, most = 6 * dt; if q > most { c = at + go * (most / q) } }
         at = c; let chest = mix((h - c).unit, up, 0.5).unit, twist = over > 0.3 && l >= 0 && l < 2 ? (l == 0 ? 1.0 : -1.0) * 0.28 * sin(.pi * mt) : 0
         body.torso(local(c), up: turn(mix(chest, up, 0.5)), front: turn(right * twist - n), chestUp: turn(chest), chestFront: turn(-n - right * (twist * 0.5)))
         for i in 0..<2 { let sd = i == 0 ? -1.0 : 1.0; var fi = (up - n * 0.62).unit, pa = -n; if i == off { let k = smooth((offK - 0.1) / 0.6); fi = (mix(fi, offDir, k) + right * (sd * 0.9 * sin(.pi * k))).unit } else if i != l, from[i] >= 0 { let g = r.holds[from[i]]; if g.shape == .pinch { fi = (fi - right * (sd * 0.7)).unit } else if g.shape == .sloper { fi = (fi + n * 0.3).unit }; fi = (fi + right * (sin(g.rot) * 0.4)).unit }
-            fi = fing[i].to(fi, 15, dt).unit; pa = palm[i].to(pa, 15, dt).unit; body.reach(sd, to: local(P[i]), pole: turn(right * (sd * (0.55 + over * 0.3)) - up * 0.8 + n * (0.35 - over * 0.2)), fingers: turn(fi), palm: turn(pa)); if i != l && i != off { aims[i] = local(P[i]) } }
+            fi = fing[i].to(fi, 15, dt).unit; pa = palm[i].to(pa, 15, dt).unit; body.reach(sd, to: local(P[i]), pole: turn(right * (sd * (0.55 + over * 0.3)) - up * 0.8 + n * (0.35 - over * 0.2 + bow[i])), fingers: turn(fi), palm: turn(pa)); if i != l && i != off { aims[i] = local(P[i]) } }
         for i in 2..<4 { let sd = i == 2 ? -1.0 : 1.0; var to = P[i], t = (up * -0.35 - n * 0.85).unit; if free[i] && i != l { let w = sin(time * 2.1 + Double(i) + seed) * 0.05 * s; to = c - V3(0, legR * 0.88, 0) + right * (sd * 0.12 * s + w * 0.3) + n * (0.12 * s + w); t = (V3(0, -0.6, 0) - n * 0.4).unit } else if i != l { aims[i] = local(to) }
-            t = toe[i - 2].to(t, 15, dt).unit; body.stand(sd, on: local(to), pole: turn(right * (sd * 0.9) - n * 0.3 + up * (0.3 + over * 0.3)), toe: turn(t), up: turn((up + n * 0.4).unit)) }
+            t = toe[i - 2].to(t, 15, dt).unit; body.stand(sd, on: local(to), pole: turn(right * (sd * 0.9) + n * (bow[i] - 0.3) + up * (0.3 + over * 0.3)), toe: turn(t), up: turn((up + n * 0.4).unit)) }
+        // elbows and knees swing out from whatever they would otherwise go through
+        for i in 0..<4 { let b = [7, 11, 14, 17][i], a = world(body.wp[b]), e = world(body.wp[b + 1]), w = world(body.wp[b + 2]); var d = 9.0; for (p, need) in [(e, i < 2 ? 0.06 : 0.09), (mix(e, w, 0.5), i < 2 ? 0.055 : 0.07), (mix(a, e, 0.6), i < 2 ? 0.06 : 0.09)] { var q = clamp(p.y, 0.1, f.shape.length); d = min(d, gap(p, &q).d - need * s) }; bow[i] = clamp(bow[i] + (d < 0 ? min(-d, 0.1) * 90 : -min(d, 0.1) * 12) * dt, 0, 3) }
         let see: V3; if let m = moving { see = l < 2 ? hand(m.hold) : foot(m.hold) } else if ph == .top { see = c + n * 2 + V3(0, -1 + sin(time) * 0.5, 0) + right * (sin(time * 0.7) * 2) } else if climb.step < r.moves.count { see = hp[r.moves[climb.step].hold] } else { see = c + n * 0.6 - V3(0, 1.5, 0) }
-        body.look(turn(gaze.to((see - c - chest * (0.62 * s)).unit, 8, dt)), up: turn(chest)); var p = body.pose; p.grip = (l == 0 ? 0.3 + 0.35 * abs(1 - 2 * mt) : off == 0 ? 0.35 : 0.65, l == 1 ? 0.3 + 0.35 * abs(1 - 2 * mt) : off == 1 ? 0.35 : 0.65); return (p, root, yaw)
+        body.look(turn(gaze.to((see - c - chest * (0.62 * s)).unit, 8, dt)), up: turn(chest)); var p = body.pose; if ph == .mount, let q = standing { p.ease(from: q, smoother(climb.t / max(0.3, climb.dur * 0.85))) } else { standing = nil }; p.grip = (l == 0 ? 0.3 + 0.35 * abs(1 - 2 * mt) : off == 0 ? 0.35 : 0.65, l == 1 ? 0.3 + 0.35 * abs(1 - 2 * mt) : off == 1 ? 0.35 : 0.65); return (p, root, yaw)
     }
     /// Standing at the bottom, clapping some chalk on and looking up the route.
     private func chalk(_ time: Double) {
@@ -134,6 +140,8 @@ public final class ClimbPose {
             body.reach(sd, to: local(hd), pole: turn(right * sd - V3.up), fingers: turn(mix(right * sd + V3(0, 0.5, 0), fw + V3(0, -0.6 + crouch, 0), air ? 0 : touch).unit), palm: turn(right * -sd)) }
         body.look(turn(fw + V3(0, air ? -0.7 : back * 0.5, 0)))
     }
+    /// How far the middles of the head, chest, elbows, forearms, knees and shins are from the wall, for checking nobody goes through it.
+    var clearances: [Double] { let w = body.wp.map(world); return [mix(w[5], w[4], -1), w[3], w[8], w[12], mix(w[8], w[9], 0.5), mix(w[12], w[13], 0.5), w[15], w[18], mix(w[15], w[16], 0.5), mix(w[18], w[19], 0.5)].map { p in var q = clamp(p.y, 0.1, f.shape.length); return gap(p, &q).d } }
     /// How far the worst gripping hand or standing foot is from where it should be.
     var miss: Double { var m = 0.0; for (i, a) in aims.enumerated() { if let a { m = max(m, (body.wp[[9, 13, 16, 19][i]] - a).length) } }; return m }
 }
