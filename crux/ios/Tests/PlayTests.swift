@@ -60,6 +60,9 @@ final class PlayTests: XCTestCase {
                     last = b.wp } } }
             misses.sort(); print(def.id, "frames", frames, "median miss", String(format: "%.3f 95%% %.3f worst %.3f", misses[misses.count / 2], misses[misses.count * 95 / 100], misses.last!), "biggest step", String(format: "%.3f", jump), "over 5cm (hands, feet, while moving)", by, worst, pops.sorted { $0.value > $1.value }.prefix(9).map { "\($0.key): \($0.value)" }); XCTAssertLessThan(misses[misses.count * 95 / 100], 0.1) }
     }
+    /// Quick enough for a phone: checking a place for something, and running the gym.
+    func testSpeed() { let g = Gym.arch(seed: 3, name: ""); var t = Date(), n = 0, fits = 0; for x in 8..<22 { for z in 8..<24 { n += 1; if g.objection(type: "bench", wall: false, width: 0, x: x, z: z, rot: 0) == nil { fits += 1 } } }
+        print("a place takes", Date().timeIntervalSince(t) / Double(n) * 1000, "ms;", fits, "of", n, "fit"); let s = Sim(g); s.gym.minute = 1050; for _ in 0..<2000 { s.tick(0.034) }; t = Date(); for _ in 0..<2000 { s.tick(0.034) }; print("a tick takes", Date().timeIntervalSince(t) / 2, "ms for", s.agents.count, "people"); t = Date(); let d = try! JSONEncoder().encode(s.saved); print("saving", Date().timeIntervalSince(t) * 1000, "ms", d.count) }
     /// A save from an older version, with things missing, still opens with everything it did have.
     func testOldSavesOpen() throws {
         var g = Gym.arch(seed: 4, name: "Old one"); g.money = 1234; g.day = 9; var o = try JSONSerialization.jsonObject(with: JSONEncoder().encode(g)) as! [String: Any]; o["bigNights"] = nil; o["unlimited"] = nil

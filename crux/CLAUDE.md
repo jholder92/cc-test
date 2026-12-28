@@ -47,3 +47,20 @@ The game has two looks, and players can switch at any time in Settings: **3D** (
 After changing the T. rex: `npx tsx scripts/rex.ts` (a visit to every gym), `npx tsx scripts/rexwalk.ts <gym> <fps> <speed>` (feet and tail, frame by frame; try 30 fps and 3x too) and `npx tsx scripts/rexodd.ts odd` / `events` / `often`. The model is `blender/rex.py`.
 
 Every disaster is in the `DISASTERS` list in `src/sim/disasters.ts`, which also gives it its Dev mode button and its place in the schedule (never before day 12, at least 20 days apart). After changing one: `npx tsx scripts/disasters.ts <gym|all> <disaster|all> <pay|wait|other>`.
+
+## Saves
+
+Every browser gym has its own autosave (`src/game/`), so opening one never writes over another. A gym can be copied out as a code and pasted back in. `scripts/saves.ts` checks both; run it after touching saves.
+
+## The iPhone game (`ios/`)
+
+A native Swift app: SwiftUI menus and a SceneKit view. No web view and no JavaScript in it. It has its own copy of the rules, so a change to the browser game does not reach it by itself. For now it is The Railway Arch only, in 3D only.
+
+- `Core/` rules, route setting, path finding, climbing movement. Plain Swift, no Apple frameworks, so it is tested on Linux too (`Package.swift`, `Tests/`).
+- `App/` the 3D view (`World`, `People`, `Shapes`), the running game (`Game`) and the menus.
+- `Data/` models, people, movement and scenery written out from the browser game by `node ios/tools/export.cjs [part]` with `npm run dev` running. Run it again when a model changes.
+- Core works in the browser game's coordinates (left-handed). `Data/` is already turned round for SceneKit: a place (x, y, z) in Core is (x, y, -z) on screen, and a turn is negated.
+- `.gym` files are compressed (raw deflate). `testClimbersHoldOn` needs `people` and `clips` unpacked as `.raw` in the folder named by `GYM_RAW`.
+- New files in `Core/`, `App/` or `Data/` join the app without touching the Xcode project.
+- Saves: one file per gym plus a spare, in Application Support. `Keep.open` fills in anything an older save is missing, so give every new property a default.
+- There is no Mac here. `.github/workflows/ios.yml` builds the app, plays it on a simulated iPhone and keeps the screenshots and the unsigned `ClimbingGym.ipa`. Look at the screenshots before calling anything finished.
