@@ -60,7 +60,7 @@ jobs:
       - if: always()
         working-directory: crux/ios
         run: |
-          xcrun simctl spawn booted log show --last 20m --style compact --predicate 'process == "ClimbingGym" AND (subsystem CONTAINS "scenekit" OR subsystem CONTAINS "metal" OR eventMessage CONTAINS "shader" OR eventMessage CONTAINS "SceneKit")' 2>/dev/null | cut -c1-1500 | awk '!seen[substr($0,60)]++' | head -400 > shots/graphics.log || true
+          xcrun simctl spawn booted log show --last 20m --style compact --predicate 'process == "ClimbingGym" AND (subsystem CONTAINS "scenekit" OR subsystem CONTAINS "metal" OR eventMessage CONTAINS "shader" OR eventMessage CONTAINS "SceneKit")' 2>/dev/null | cut -c1-1500 | grep -vE 'SceneKit\] [0-9]+: ?' | awk '!seen[substr($0,60)]++' | head -400 > shots/graphics.log || true
           cp tour.log shots/ || true; cp ~/Library/Logs/DiagnosticReports/ClimbingGym* shots/ 2>/dev/null || true; ls shots
       - if: always()
         uses: actions/upload-artifact@v4

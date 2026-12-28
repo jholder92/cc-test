@@ -3,6 +3,7 @@
 //   node ios/tools/export.cjs [part ...]      parts: content people clips props walls arch
 // People and props come from finer models than the browser gets: ios/tools/fine.sh builds those and serves them, then
 //   GYM_SITE=http://localhost:5180 node ios/tools/export.cjs people props
+// The street's trees and hedges come from blender/plants.py: GYM_FOLIAGE=<file it wrote> node ios/tools/export.cjs arch
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const OUT = path.join(__dirname, '..', 'Data'), PARTS = process.argv.slice(2), want = (p) => !PARTS.length || PARTS.includes(p);
 const inPage = async () => {
@@ -62,17 +63,20 @@ const inPage = async () => {
   };
   const tiling = (m) => { const t = m && (m.albedoTexture || m.diffuseTexture || m.bumpTexture || m.emissiveTexture); return t ? { u: t.uScale, v: t.vScale, a: t.uOffset, b: t.vOffset } : null; };
   /** a mesh's shape, moved by `world` when given */
+  const leaves = window.__leaves || {}, leafy = (m) => leaves[({ 'far tree': 'far' })[(m.sourceMesh || m).name] || (m.sourceMesh || m).name];
   const shape = (mesh, world, mat) => {
-    const src = mesh.sourceMesh || mesh, p = Float32Array.from(src.getVerticesData('position')), nn = Float32Array.from(src.getVerticesData('normal') || new Float32Array(p.length)), n = p.length / 3, c = src.getVerticesData('color'), u = src.getVerticesData('uv'), t = tiling(mat);
+    const src = mesh.sourceMesh || mesh, own = leafy(mesh), p = Float32Array.from(own?.p || src.getVerticesData('position')), nn = Float32Array.from(own?.n || src.getVerticesData('normal') || new Float32Array(p.length)), n = p.length / 3, c = own?.c || src.getVerticesData('color'), u = src.getVerticesData('uv'), t = tiling(mat);
     if (world) { const M = world.m; for (let i = 0; i < n; i++) { const o = 3 * i, [x, y, z] = [p[o], p[o + 1], p[o + 2]], [a, b, d] = [nn[o], nn[o + 1], nn[o + 2]]; for (let k = 0; k < 3; k++) { p[o + k] = x * M[k] + y * M[4 + k] + z * M[8 + k] + M[12 + k]; nn[o + k] = a * M[k] + b * M[4 + k] + d * M[8 + k]; } const l = Math.hypot(nn[o], nn[o + 1], nn[o + 2]) || 1; nn[o] /= l; nn[o + 1] /= l; nn[o + 2] /= l; } }
     let col = null; if (c) { const w = c.length / n; col = new Float32Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) col[4 * i + k] = k < w ? c[w * i + k] : 1; }
     let uv = null; if (u && t) { uv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { uv[2 * i] = u[2 * i] * t.u + t.a; uv[2 * i + 1] = 1 - (u[2 * i + 1] * t.v + t.b); } }
-    const sub = src.subMeshes?.length === 1 ? src.subMeshes[0] : null, ix = src.getIndices(), i = sub && sub.indexCount < ix.length ? ix.slice(sub.indexStart, sub.indexStart + sub.indexCount) : ix;
+    const sub = src.subMeshes?.length === 1 ? src.subMeshes[0] : null, ix = own?.i || src.getIndices(), i = own ? ix : sub && sub.indexCount < ix.length ? ix.slice(sub.indexStart, sub.indexStart + sub.indexCount) : ix;
     // only the points that are used
-    const map = new Int32Array(n).fill(-1), idx = new Uint32Array(i.length); let k = 0; for (let f = 0; f < i.length; f++) { if (map[i[f]] < 0) map[i[f]] = k++; idx[f] = map[i[f]]; }
+    const map = new Int32Array(n).fill(-1), idx = new Uint32Array(i.length); let k = 0; if (own) for (; k < n; k++) map[k] = k; for (let f = 0; f < i.length; f++) { if (map[i[f]] < 0) map[i[f]] = k++; idx[f] = map[i[f]]; }
     const take = (a, w) => { if (!a) return null; const b = new Float32Array(k * w); for (let q = 0; q < n; q++) if (map[q] >= 0) for (let j = 0; j < w; j++) b[map[q] * w + j] = a[q * w + j]; return b; };
     return { p: take(p, 3), n: take(nn, 3), c: take(col, 4), uv: take(uv, 2), i: idx };
   };
+  /** one plain colour all over, for a car */
+  const painted = (src, c) => { const g = shape(src, null, null), q = new Float32Array(g.p.length / 3 * 4); for (let i = 0; i < q.length; i += 4) q.set([c.r, c.g, c.b, 1], i); return { c: q }; };
   const join = (list) => { const n = list.reduce((s, g) => s + g.p.length / 3, 0), any = (k) => list.some((g) => g[k]), o = { p: new Float32Array(n * 3), n: new Float32Array(n * 3), c: any('c') ? new Float32Array(n * 4).fill(1) : null, uv: any('uv') ? new Float32Array(n * 2) : null, i: new Uint32Array(list.reduce((s, g) => s + g.i.length, 0)) }; let v = 0, q = 0; for (const g of list) { o.p.set(g.p, v * 3); o.n.set(g.n, v * 3); if (g.c) o.c.set(g.c, v * 4); if (g.uv) o.uv.set(g.uv, v * 2); for (const i of g.i) o.i[q++] = i + v; v += g.p.length / 3; } return o; };
   const wanted = WANT, thin = await imp('world/thin');
   /** heavy furniture, brought down to a size a phone is happy with */
@@ -190,7 +194,7 @@ const inPage = async () => {
     for (const m of list) {
       const mat = await material(pack, m.material), mask = masks.get(m), inst = m.thinInstanceCount || 0, wm = m.computeWorldMatrix(true);
       let chain = ''; for (let p = m; p; p = p.parent) chain = p.name + '/' + chain; const car = /car/.test(chain) && m.sourceMesh;
-      if (car || (m.sourceMesh && /tree/.test(chain))) { const src = m.sourceMesh, t = [...wm.m]; if (mx(t[12], t[14]) > (car ? 34 : 60)) continue; let id = shared.get(src); if (id === undefined) shared.set(src, (id = pack.mesh(src.name, mat, shape(src, null, m.material)))); places.push({ mesh: id, at: t, car: car ? m.parent?.uniqueId : undefined, mask }); continue; }
+      if (car || (m.sourceMesh && /tree/.test(chain))) { const src = m.sourceMesh, t = [...wm.m]; if (mx(t[12], t[14]) > (car ? 34 : 60)) continue; const paint = car && m.instancedBuffers?.color, as = paint ? src.name + [paint.r, paint.g, paint.b].map((v) => v.toFixed(3)) : src; let id = shared.get(as); if (id === undefined) shared.set(as, (id = pack.mesh(src.name, mat, { ...shape(src, null, m.material), ...(paint && painted(src, paint)), ...(leafy(src)?.near && { i: leafy(src).few, i3: leafy(src).near, i4: leafy(src).near }) }))); places.push({ mesh: id, at: t, car: car ? m.parent?.uniqueId : undefined, mask }); continue; }
       const key = mat + '|' + mask; if (!groups.has(key)) groups.set(key, { mat, mask, l: [] });
       if (inst) { const T = m.thinInstanceGetWorldMatrices(); let n = 0; const g = groups.get(key); for (const t of T.slice(0, inst)) { const w = t.multiply(wm); if (mx(w.m[12], w.m[14]) > 34) continue; g.l.push(shape(m, w, m.material)); n++; } } else groups.get(key).l.push(shape(m, wm, m.material));
     }
@@ -219,6 +223,7 @@ const inPage = async () => {
   await p.addInitScript(() => localStorage.setItem('crux.settings', JSON.stringify({ look: '3d', quality: 'low', picked: true })));
   await p.goto((process.env.GYM_SITE || 'http://localhost:5173') + '/?unlock'); await p.locator('.scard h3', { hasText: 'Railway' }).first().click(); await p.click('text=Open the doors');
   await p.waitForFunction(() => window.__sim && window.__view && !document.querySelector('.loading'), null, { timeout: 100000 });
+  if (process.env.GYM_FOLIAGE) await p.evaluate((t) => { window.__leaves = JSON.parse(t); }, fs.readFileSync(process.env.GYM_FOLIAGE, 'utf8'));
   const r = await p.evaluate(`(${inPage.toString().replace('WANT', JSON.stringify(all))})()`); await b.close(); fs.mkdirSync(path.join(OUT, 'pics'), { recursive: true });
   for (const k of ['people', 'clips', 'props', 'walls', 'arch']) if (r[k]) {
     const head = Buffer.from(JSON.stringify(r[k].head)), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), size = Buffer.alloc(4); size.writeUInt32LE(head.length + pad.length); const raw = Buffer.concat([size, head, pad, Buffer.from(r[k].blob, 'base64')]), z = zlib.deflateRawSync(raw, { level: 9 });

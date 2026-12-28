@@ -3,7 +3,7 @@ import Foundation
 /// A file of shapes made by tools/export.cjs: a description in JSON followed by the numbers.
 public final class Pack {
     public struct Mesh: Decodable { public var name: String, mat: String, n: Int, lo: [Float], hi: [Float], p: Int, m: Int, i: Int, k: Int, wide: Bool?, c: Int?, uv: Int?, bi: Int?, bw: Int?, i2: Int?, k2: Int?, i3: Int?, k3: Int?, i4: Int?, k4: Int?, t: Int?, tlo: [Float]?, thi: [Float]? }
-    public struct Material: Decodable { public var rough: Float?, metal: Float?, alpha: Float?, color: [Float]?, glow: [Float]?, unlit: Bool?, two: Bool?, tex: String?, nrm: String?, rgh: String?, glowTex: String?, bump: Float?, cut: Bool? }
+    public struct Material: Decodable { public var rough: Float?, metal: Float?, alpha: Float?, color: [Float]?, glow: [Float]?, unlit: Bool?, two: Bool?, tex: String?, nrm: String?, rgh: String?, glowTex: String?, bump: Float?, cut: Bool?, leaf: Bool? }
     public struct Human: Decodable { public struct Extra: Decodable { public var parent: Int, pos: [Double] }; public var tag: String, female: Bool, age: Int, mesh: Int, height: Double, scale: Double, joints: [[Double]], extra: [Extra], tips: [[Double]] }
     public struct Held: Decodable { public var src: String, size: [Float]?, track: Int }
     public struct Clip: Decodable { public var name: String, frames: Int, fps: Double, loop: Bool, q: Int, p: Int, held: [Held], stride: Double? }

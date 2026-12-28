@@ -11,7 +11,7 @@ struct Plan: Equatable { var type: String, wall: Bool, width: Int, color: String
 
 /// The gym as you see it.
 final class World {
-    let scene = SCNScene(), camera = SCNNode(), orbit = Orbit(), arch = Models("arch"), items = Models("props"), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
+    let scene = SCNScene(), camera = SCNNode(), orbit = Orbit(), arch = Models("arch"), things = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
     private var hides: [(node: SCNNode, twin: SCNNode?, mask: Int)] = [], side = -1, walls: [Int: (key: String, node: SCNNode, holds: SCNNode, set: String)] = [:], things: [Int: (key: String, node: SCNNode)] = [:], people: [Int: Figure] = [:], dirt: [Int: SCNNode] = [:], plys: [String: SCNMaterial] = [:]
     private let sun = SCNNode(), ghost = SCNNode(), ring = SCNNode(), frame = SCNNode(), heavens = SCNNode(), dust: SCNMaterial; private var ghostKey = "", bubbles: [Int: (Want, SCNNode)] = [:], chalk: SCNParticleSystem, puffAt: [Int: Double] = [:], skyKey = -1
     var tick = 0
@@ -84,9 +84,9 @@ final class World {
     }
     func wallNode(_ type: String, _ width: Int, _ color: String) -> SCNNode { let n = SCNNode(); n.addChildNode(World.flooring(type, width)); for i in shapes.pack.head.walls!["\(type)_\(width)"] ?? [] { let m = shapes.pack.head.meshes[i]; if m.mat == "mat" || m.mat == "webbing" { continue }; let q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { q.geometry = shapes.shape(i).copy() as? SCNGeometry; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) }; return n }
     func thingNode(_ type: String) -> SCNNode {
-        let n = SCNNode(), d = Content.object(type); for i in items.pack.head.items![type] ?? [] { let m = items.pack.head.meshes[i]; if type == "treadwall" && m.mat != "joinery" { continue }
+        let n = SCNNode(), d = Content.object(type); for (from, i) in things.parts(type) { let m = from.pack.head.meshes[i]; if type == "treadwall" && m.mat != "joinery" { continue }
             // a few shop goods were left behind at the corner of the room when the models were written out
-            let g = items.shape(i) { $0.x > -0.6 && $0.z < 0.6 && $0.x < Float(d.w) + 0.6 }; let q = SCNNode(geometry: g); q.castsShadow = !["glow", "cabinet glass", "sign", "sizes"].contains(m.mat); n.addChildNode(q) }; return n
+            let g = from.shape(i) { $0.x > -0.6 && $0.z < 0.6 && $0.x < Float(d.w) + 0.6 }; let q = SCNNode(geometry: g); q.castsShadow = !["glow", "cabinet glass", "sign", "sizes"].contains(m.mat); n.addChildNode(q) }; return n
     }
     private func pop(_ n: SCNNode) { n.scale = SCNVector3(0.01, 0.01, 0.01); let a = SCNAction.customAction(duration: 0.45) { n, t in let k: Double = Double(t) / 0.45 - 1, cube: Double = 2.4 * k * k * k, square: Double = 1.4 * k * k, s: Float = max(0.01, Float(1 + cube + square)); n.scale = SCNVector3(s, s, s) }; n.runAction(a) }
     func sync(_ g: Gym, quiet: Bool) {

@@ -44,9 +44,9 @@ final class Models {
             if let t = d.rgh { tile(p.roughness, t); p.roughness.textureComponents = .green; p.roughness.intensity = CGFloat(d.rough ?? 1) } else { p.roughness.contents = NSNumber(value: d.rough ?? 0.8) }
             p.metalness.contents = NSNumber(value: d.metal ?? 0); if let t = d.glowTex { tile(p.emission, t); p.emission.intensity = 0.6 } else if glow.max()! > 0 { p.emission.contents = UIColor(light: glow[0], glow[1], glow[2]) }
         }
-        Look.dress(p, Finish.all[name] ?? Finish(), glows: d.glowTex != nil || glow.max()! > 0.002, tint: d.tex != nil)
+        var finish = Finish.all[name] ?? Finish(); if d.leaf == true { finish.leaf = true }; Look.dress(p, finish, glows: d.glowTex != nil || glow.max()! > 0.002, tint: d.tex != nil)
         if let a = d.alpha, a < 1 { p.transparency = CGFloat(a); p.blendMode = .alpha; p.writesToDepthBuffer = false; p.transparencyMode = .dualLayer }
-        if d.cut == true { p.blendMode = .alpha }
+        if d.cut == true && d.leaf != true { p.blendMode = .alpha }
         if name == "contact" { p.diffuse.contents = UIColor.white; p.blendMode = .alpha; p.writesToDepthBuffer = false; p.transparencyMode = .aOne }
         return p
     }
@@ -65,6 +65,12 @@ final class Models {
         // finely made things have a lighter copy for across the room
         let g = lay(full: true); if m.k3 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: 11)] }; made[i] = g; return g
     }
+}
+
+/// Furniture and plants: the newest models first, and the older ones for whatever has not been made again yet.
+final class Things {
+    private let packs = [Models("scans"), Models("props")]
+    func parts(_ type: String) -> [(models: Models, mesh: Int)] { for p in packs { if let l = p.pack.head.items?[type] { return l.map { (p, $0) } } }; return [] }
 }
 
 /// Holds of every colour on one wall, in one shape.

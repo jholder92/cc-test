@@ -4,9 +4,9 @@ import UIKit
 
 /// How a surface wears and shines beyond its pictures.
 struct Finish {
-    /// slow, room-sized changes of tone; how much those change the shine; a clear coat on top; a fine cast grain; a person's skin, hair and clothes; a climbing hold, rough where you grip it and glossy or steel where it says so; a fall mat
-    var macro = 0.0, polish = 0.0, coat = 0.0, grit = 0.0, folk = false, mould = false, pad = false
-    static let all: [String: Finish] = ["floor_concrete": Finish(macro: 0.24, polish: 1, coat: 0.55), "floor_tile": Finish(polish: 0.9, coat: 0.3), "stock": Finish(macro: 0.26), "mat": Finish(macro: 0.16, polish: 0.35), "plaster": Finish(macro: 0.12), "dado": Finish(macro: 0.14, polish: 0.5), "slate": Finish(macro: 0.4, polish: 0.4), "asphalt": Finish(macro: 0.42, polish: 0.35), "ground": Finish(macro: 0.4, polish: 0.35), "flags": Finish(macro: 0.24, polish: 0.2), "lawn": Finish(macro: 0.5), "soil": Finish(macro: 0.4), "townBrick": Finish(macro: 0.3), "kerb": Finish(macro: 0.2), "stone": Finish(macro: 0.14), "roadPaint": Finish(macro: 0.5), "volume": Finish(macro: 0.06, grit: 0.22), "joinery": Finish(polish: 0.3), "ceramic": Finish(coat: 0.9), "townGlass": Finish(coat: 1), "carPaint": Finish(coat: 1), "carGlass": Finish(coat: 1), "glass": Finish(coat: 1), "panel": Finish(macro: 0.12, polish: 0.12), "fabric": Finish(folk: true)]
+    /// slow, room-sized changes of tone; how much those change the shine; a clear coat on top; a fine cast grain; a person's skin, hair and clothes; a climbing hold, rough where you grip it and glossy or steel where it says so; a fall mat; leaves, which light shines through
+    var macro = 0.0, polish = 0.0, coat = 0.0, grit = 0.0, folk = false, mould = false, pad = false, leaf = false
+    static let all: [String: Finish] = ["foliage leaf": Finish(leaf: true), "floor_concrete": Finish(macro: 0.24, polish: 1, coat: 0.55), "floor_tile": Finish(polish: 0.9, coat: 0.3), "stock": Finish(macro: 0.26), "mat": Finish(macro: 0.16, polish: 0.35), "plaster": Finish(macro: 0.12), "dado": Finish(macro: 0.14, polish: 0.5), "slate": Finish(macro: 0.4, polish: 0.4), "asphalt": Finish(macro: 0.42, polish: 0.35), "ground": Finish(macro: 0.4, polish: 0.35), "flags": Finish(macro: 0.24, polish: 0.2), "lawn": Finish(macro: 0.5), "soil": Finish(macro: 0.4), "townBrick": Finish(macro: 0.3), "kerb": Finish(macro: 0.2), "stone": Finish(macro: 0.14), "roadPaint": Finish(macro: 0.5), "volume": Finish(macro: 0.06, grit: 0.22), "joinery": Finish(polish: 0.3), "ceramic": Finish(coat: 0.9), "townGlass": Finish(coat: 1), "carPaint": Finish(coat: 1), "carGlass": Finish(coat: 1), "glass": Finish(coat: 1), "panel": Finish(macro: 0.12, polish: 0.12), "fabric": Finish(folk: true)]
 }
 
 /// The game's own shading, added to what SceneKit does: light that has bounced round the room, soft shadows under people, reflections, skin, hair and cloth, and a film-like finish.
@@ -30,6 +30,7 @@ enum Look {
     static func dress(_ m: SCNMaterial, _ f: Finish, glows: Bool = false, tint: Bool = false) {
         if m.lightingModel == .constant { m.shaderModifiers = [.fragment: film]; return }
         var flags = ["#define GYM_MACRO \(Float(f.macro))", "#define GYM_POLISH \(Float(f.polish))", "#define GYM_COAT \(Float(f.coat))", "#define GYM_GRIT \(Float(f.grit))"]
+        if f.leaf { flags.append("#define GYM_LEAF") }
         if glows { flags.append("#define GYM_GLOWS") } else { m.emission.contents = UIColor(white: 0.02, alpha: 1) }
         if f.folk || f.pad { flags.append(f.pad ? "#define GYM_PAD" : "#define GYM_FOLK"); for (i, p) in [m.diffuse, m.multiply, m.emission].enumerated() { p.contents = white; p.mappingChannel = i } } else if f.mould { flags.append("#define GYM_MOULD"); m.diffuse.contents = white; m.diffuse.mappingChannel = 0 } else if tint { flags.append("#define GYM_TINT") }
         // a surface with no picture at all is not drawn once it has shading of its own, so plain colours are pictures too
@@ -85,6 +86,10 @@ enum Look {
     #ifdef GYM_TINT
     _surface.diffuse.rgb *= _surface.multiply.rgb; _surface.multiply = float4(1.0);
     #endif
+    #ifdef GYM_LEAF
+    if (_surface.diffuse.a < 0.4) discard_fragment();
+    _surface.diffuse.a = 1.0;
+    #endif
     float3 gC = _surface.diffuse.rgb; float gRough = _surface.roughness;
     #ifdef GYM_FOLK
     float3 gR = float3(_surface.diffuseTexcoord, _surface.multiplyTexcoord.x); float gSkin = clamp(_surface.multiplyTexcoord.y, 0.0, 1.0), gHair = clamp(_surface.emissionTexcoord.x, 0.0, 1.0), gHard = clamp(_surface.emissionTexcoord.y, 0.0, 1.0), gCloth = clamp(1.0 - gSkin - gHair - gHard, 0.0, 1.0), gComb = step(1.5, _surface.emissionTexcoord.x);
@@ -128,8 +133,8 @@ enum Look {
       float2 bend = q + 0.12 * float2(gymNoise(q * 3.0 + 1.0), gymNoise(q * 3.0 + 8.0)); float r1 = 1.0 - abs(gymNoise(bend * float2(7.0, 21.0)) * 2.0 - 1.0), r2 = 1.0 - abs(gymNoise(bend * float2(19.0, 6.0) + 30.0) * 2.0 - 1.0);
       h += (r1 * r1 * r1 + r2 * r2 * r2) * (0.0011 * crease + 0.0003) * (1.0 - 0.8 * flap);
       // thread: short stitches in a shallow groove
-      float run = fract((gP.x + gP.y + gP.z) * 105.0), thread = (1.0 - smoothstep(0.0007, 0.0016, seam)) * smoothstep(0.1, 0.2, run) * (1.0 - smoothstep(0.72, 0.84, run)), groove = 1.0 - smoothstep(0.001, 0.007, seam);
-      h += (thread * 0.0008 - groove * 0.0012) * mid; gC = mix(gC * (1.0 - 0.3 * groove), float3(0.36, 0.37, 0.38), thread * mid * 0.8);
+      float run = fract((gP.x + gP.y + gP.z) * 105.0), stitch = (1.0 - smoothstep(0.0007, 0.0016, seam)) * smoothstep(0.1, 0.2, run) * (1.0 - smoothstep(0.72, 0.84, run)), groove = 1.0 - smoothstep(0.001, 0.007, seam);
+      h += (stitch * 0.0008 - groove * 0.0012) * mid; gC = mix(gC * (1.0 - 0.3 * groove), float3(0.36, 0.37, 0.38), stitch * mid * 0.8);
       // chalk: a fine haze that settles where people land and brush off, thickest in soft patches
       float top = smoothstep(0.55, 0.9, gG.y), cloud = gymNoise(q * 1.1 + 3.0) * 0.5 + gymNoise(q * 2.9 + 17.0) * 0.3 + gymNoise(q * 8.3) * 0.2, speck = gymNoise(q * 60.0) * 0.6 + gymNoise(q * 170.0) * 0.4;
       float dust = top * (0.05 + 0.75 * busy) * smoothstep(0.42, 0.85, cloud) * (0.5 + speck * mix(0.5, 1.0, mid)); dust += top * busy * 0.05;
@@ -173,6 +178,10 @@ enum Look {
     if (gP.y > 250.0) { gFar = 1.0; gUp = float3(0.95, 0.93, 0.9); gDown = float3(0.5, 0.46, 0.42); }
     float3 gE = max(float3(0.0), float3(gr.w, gg.w, gb.w) + 0.667 * float3(dot(gr.xyz, gN), dot(gg.xyz, gN), dot(gb.xyz, gN)));
     gE = mix(gE, mix(gDown, gUp, gN.y * 0.5 + 0.5), gFar);
+    #ifdef GYM_LEAF
+    // light from the other side comes through a leaf warmer and greener
+    { float3 back = mix(max(float3(0.0), float3(gr.w, gg.w, gb.w) - 0.667 * float3(dot(gr.xyz, gN), dot(gg.xyz, gN), dot(gb.xyz, gN))), mix(gDown, gUp, 0.5 - gN.y * 0.5), gFar); gE = gE * 0.75 + back * float3(0.5, 0.62, 0.22); }
+    #endif
     float gSeen = _surface.ambientOcclusion;
     #ifndef GYM_FOLK
     if (gFar < 1.0) {
