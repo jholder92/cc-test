@@ -7,7 +7,8 @@ public final class Pack {
     public struct Human: Decodable { public struct Extra: Decodable { public var parent: Int, pos: [Double] }; public var tag: String, female: Bool, age: Int, mesh: Int, height: Double, scale: Double, joints: [[Double]], extra: [Extra], tips: [[Double]] }
     public struct Held: Decodable { public var src: String, size: [Float]?, track: Int }
     public struct Clip: Decodable { public var name: String, frames: Int, fps: Double, loop: Bool, q: Int, p: Int, held: [Held], stride: Double? }
-    public struct Fixed: Decodable { public var mesh: Int, mask: Int }
+    /// `tall`: only while the roof has been raised this many times.
+    public struct Fixed: Decodable { public var mesh: Int, mask: Int, tall: Int? }
     public struct Placed: Decodable { public var mesh: Int, at: [Float], car: Int?, mask: Int }
     public struct Sun: Decodable { public var dir: [Double], power: Double }
     public struct Head: Decodable { public var meshes: [Mesh], materials: [String: Material], people: [Human]?, clips: [Clip]?, props: [String: Int]?, items: [String: [Int]]?, holds: [String: Int]?, walls: [String: [Int]]?, fixed: [Fixed]?, places: [Placed]?, sun: Sun?, town: [Standing]?, traffic: [Lane]?, down: Double? }

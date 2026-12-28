@@ -50,7 +50,7 @@ def paint(again):
     h = fuzz(512, 2, (60, .7, 1), (9, .6, .5)); save('f_brush_n', bumps(h, .05), 512); save('f_brush_r', Image.fromarray(np.clip(150 + h * 22, 60, 235).astype('u1')), 512)
     h = fuzz(512, 3, (1, 1, 1), (2.4, 2.4, .6)); save('f_grit_n', bumps(h, .16), 512); a = 214 + h * 8; save('f_grit', Image.fromarray(np.clip(a, 0, 255).astype('u1')), 512)
     surface('paint', .12, .42, tex='f_white', nrm='f_peel_n', bump=.6); surface('plastic', .12, .4, tex='f_white', nrm='f_peel_n', bump=.35); surface('gloss', 1, .1, tex='f_white'); surface('rubber', .09, .88, tex='f_grit', nrm='f_grit_n')
-    surface('metal', .4, .62, 1, tex='f_white', nrm='f_brush_n', rgh='f_brush_r', bump=.5); surface('chrome', 1, .1, 1, tex='f_white'); surface('glass', 1, .04, alpha=.2, color=(.8, .9, .9)); surface('rug', 1, .95, tex='f_print'); surface('glow', 1, 1, tex='f_white', unlit=True, glow=[1., .86, .62])
+    surface('metal', .4, .62, 1, tex='f_white', nrm='f_brush_n', rgh='f_brush_r', bump=.5); surface('chrome', 1, .1, 1, tex='f_white'); surface('anod', .1, .3, .92, tex='f_white', nrm='f_peel_n', bump=.12); surface('glass', 1, .04, alpha=.2, color=(.8, .9, .9)); surface('rug', 1, .95, tex='f_print'); surface('glow', 1, 1, tex='f_white', unlit=True, glow=[1., .86, .62])
     # plywood seen edge on: thin layers, light and dark by turns
     r = np.random.default_rng(5); n = 256; a = np.zeros((n, 512, 3)); f = fuzz(512, 6, (40, 1.2, 1))[:n]
     for k in range(9): b = slice(k * n // 9, (k + 1) * n // 9); a[b] = (np.array([226, 196, 150]) if k % 2 == 0 else np.array([176, 134, 88])) * r.uniform(.94, 1.05); a[b.stop - 2:b.stop] *= .78
@@ -71,12 +71,20 @@ def paint(again):
     for j in range(N):
         for i in range(N): t = np.clip((e - 3) / 5, 0, 1); a[j * c:(j + 1) * c, i * c:(i + 1) * c] = t[..., None] * r.uniform(.72, 1.) * 246 + (1 - t[..., None]) * 176; hh[j * c:(j + 1) * c, i * c:(i + 1) * c] = np.sqrt(np.clip(e - 3, 0, 14) / 14) * 5 + r.normal() * .05 * x / 9 + r.normal() * .05 * y / 9
     a *= 1 + fuzz(1024, 13, (12, 12, .02))[..., None]; save('f_tile', Image.fromarray(np.clip(a, 0, 255).astype('u1')), 1024); save('f_tile_n', bumps(hh + fuzz(1024, 14, (16, 16, .12)), .5), 1024); surface('tile', .8, .2, tex='f_tile', nrm='f_tile_n')
+    # a rope's woven sheath: once round is one width of the picture. Two flecks of another colour run round it
+    N = 128; y, x = np.mgrid[0:N, 0:N] / N; k = 8; u, v = (x * k + y * k) % 1, (x * k - y * k) % 1; over = ((np.floor(x * k + y * k) + np.floor(x * k - y * k)) % 2 == 0); t = np.where(over, u, v); w = np.where(over, v, u); h = np.sin(np.pi * t) ** .6 * (.75 + .25 * np.sin(np.pi * w)); line = np.floor((x * k + y * k)) % 8
+    if again: save('f_cord_n', bumps(h, .9), 128)
+    for q, a0, b0 in (('red', (206, 74, 42), (244, 226, 196)), ('blue', (52, 126, 170), (245, 205, 96))): save('f_cord' + q, Image.fromarray(np.clip(np.where(((line == 0) | (line == 4))[..., None] & over[..., None], np.array(b0), np.array(a0)) * (.42 + .62 * h[..., None]), 0, 255).astype('u1')), 128, 92); surface('cord' + q, .0346, .82, tex='f_cord' + q, nrm='f_cord_n', bump=.8)
+    h2 = .5 + .5 * np.sin(y * 2 * np.pi * 8 + np.where(np.floor(x * 16) % 2 == 0, 0, np.pi)); save('f_tape', Image.fromarray(np.clip(np.where((abs(x - .25) < .035)[..., None] | (abs(x - .75) < .035)[..., None], np.array((214, 160, 60)), np.array((74, 80, 88))) * (.55 + .5 * h2[..., None]), 0, 255).astype('u1')), 128, 92); surface('cordtape', .05, .8, tex='f_tape')
+    r_ = .5 + .5 * np.sin(y * 2 * np.pi * 10); c_ = .8 + .2 * np.cos(x * 2 * np.pi * 16 + np.floor(y * 10) * np.pi); a = .5 + .5 * r_ ** .7 * c_; save('f_sling', Image.fromarray((np.clip(a, 0, 1) * 255).astype('u1')).convert('RGB'), 128, 92)
+    if again: save('f_sling_n', bumps(a, .8), 128)
+    surface('sling', .02, .86, tex='f_sling', nrm='f_sling_n', bump=.8)
     surface('print', 1, .55, tex='f_print'); surface('screen', 1, .2, tex='f_print', glowTex='f_print', color=(.1, .1, .1), glow=[.6, .6, .6]); surface('sticker', 1, .55, tex='f_print', cut=True)
 
 # ---------------------------------------------------------------- printed things: signs, posters, labels and screens share one big picture
 FONT = lambda w, s: ImageFont.truetype(next(p for d in ('/usr/share/fonts', '/usr/local/share/fonts', os.path.expanduser('~/.fonts')) for r, _, f in os.walk(d) for n in f if n == f'InterDisplay-{w}.otf' for p in [os.path.join(r, n)]), max(6, int(s)))
 class Prints:
-    SIZE, TALL = 2048, 3072
+    SIZE, TALL = 2048, 3584
     def __init__(s): s.im = Image.new('RGBA', (s.SIZE, s.TALL), (255, 255, 255, 0)); s.x = s.y = 2; s.h = 0; s.done = {}
     def add(s, key, w, h, draw):
         """w, h in dots. draw(d, w, h, image) works at twice the size. Returns the corner points of the place it went."""

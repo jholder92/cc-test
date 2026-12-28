@@ -16,12 +16,19 @@ public struct Hold: Codable {
 }
 
 /// One movement: which limb, and to which hold. Limbs are 0 left hand, 1 right hand, 2 left foot, 3 right foot.
-public struct Move: Codable { public var limb: Int, hold: Int, dyno = false, crux = false }
+public struct Move: Codable { public var limb: Int, hold: Int, dyno = false, crux = false; /// Which draw to clip once this hold is in hand.
+    public var clip: Int? = nil }
 
 public struct Route: Codable, Identifiable {
     public var id: Int, name: String, lane: Int, left: Double, right: Double, at: Double, grade: Double, color: Int, setter: String, day: Int, quality: Double
     public var holds: [Hold], moves: [Move], start: [Int], wear = 0.0
     public var tries = 0, sends = 0, triesToday = 0
+    /// Roped routes know how high their draws are (none, on a top rope), and where the rope runs at the top.
+    public var draws: [Double]? = nil, topAt: Double? = nil
+    public var top: Double { topAt ?? holds.map(\.s).max() ?? 1 }
+    /// The middle of its strip, which every route on it shares a rope with.
+    public var middle: Double { (left + right) / 2 }
+    public var label: String { draws == nil ? Grade.label(grade) : Grade.sport(grade) }
     /// Which hold each limb is on after `n` moves.
     public func contacts(_ n: Int) -> [Int] { var c = start; for m in moves.prefix(n) { c[m.limb] = m.hold }; return c }
     public func freshness(_ today: Int) -> Double { clamp(1 - Double(today - day) / 42, 0, 1) }
@@ -34,6 +41,8 @@ public struct Route: Codable, Identifiable {
 
 public enum Grade {
     static let v = ["VB", "V0", "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16"]
+    static let french = ["4", "4+", "5a", "5b", "5c", "6a", "6a+", "6b", "6b+", "6c", "6c+", "7a", "7a+", "7b", "7b+", "7c", "7c+", "8a", "8a+", "8b", "8b+", "8c", "8c+", "9a"]
+    public static func sport(_ d: Double) -> String { french[max(0, min(french.count - 1, Int((d * 1.4 + 0.6).rounded())))] }
     public static func label(_ d: Double) -> String { v[max(0, min(v.count - 1, Int(d.rounded())))] }
 }
 
@@ -94,7 +103,7 @@ public struct RouteSetter {
     var low = 0.0, person = 0.93
 
     mutating func set(_ dice: inout Dice) -> (moves: [Move], start: [Int]) {
-        let kids = def.group == "Kids", g = clamp(grade / 16, 0, 1), centre = (left + right) / 2 + shift, half = (right - left) / 2 - 0.15 - abs(shift) * 0.5, top = shape.length - 0.3, mat = 0.34
+        let kids = def.group == "Kids", g = clamp(grade / 16, 0, 1), centre = (left + right) / 2 + shift, half = (right - left) / 2 - 0.15 - abs(shift) * 0.5, top = shape.length - (def.roped ? 0.35 : 0.3), mat = def.discipline == "autobelay" ? 0.03 : 0.34
         low = mat + (kids ? 0.15 : 0.2); person = kids ? 0.66 : 0.93
         let gapUp = mix(0.42, 0.78, g), lateral = mix(0.34, 0.6, g) * min(1, half / 0.6), from = mat + (kids ? 0.92 : mix(1.36, 1.24, g) + dice.range(-0.08, 0.1))
         var lh: Int, rh: Int
@@ -193,12 +202,24 @@ public struct RouteSetter {
                 let band = dice.pick(bands, weights: want), lo = def.gradeRange[0], hi = def.gradeRange[1], grade = clamp(dice.range(band.0, band.1), lo, hi), shift = lines == 1 ? 0 : (n == 0 ? -1 : 1) * lane * 0.17
                 var s = RouteSetter(def: def, shape: shape, left: Double(i) * lane, right: Double(i + 1) * lane, grade: grade, taken: taken, shift: shift); let plan = s.set(&dice)
                 color = (color + dice.int(1, 3)) % palette; if out.last?.color == color { color = (color + 1) % palette }
-                out.append(Route(id: id(), name: name(&dice), lane: i, left: s.left, right: s.right, at: (s.left + s.right) / 2 + shift, grade: grade, color: color, setter: setter, day: day, quality: clamp(0.35 + skill * 0.45 + dice.range(-0.08, 0.18), 0.05, 1), holds: s.holds, moves: plan.moves, start: plan.start)); taken += s.holds
+                out.append(Route(id: id(), name: name(&dice), lane: i, left: s.left, right: s.right, at: (s.left + s.right) / 2 + shift, grade: grade, color: color, setter: setter, day: day, quality: clamp(0.35 + skill * 0.45 + dice.range(-0.08, 0.18), 0.05, 1), holds: s.holds, moves: plan.moves, start: plan.start)); if def.roped { out[out.count - 1].rig(shape, lead: def.discipline == "lead") }; taken += s.holds
             }
         }
         // nothing is bolted up bare: what the climbing didn't use gets a foothold or two
         for v in volumes { let all = out.flatMap(\.holds); var on = all.filter { !$0.isVolume && v.height($0.u, $0.s) > 0.01 }.count
             for p in v.perches where on < 2 && !all.contains(where: { !$0.isVolume && hypot($0.u - p.u, $0.s - p.s) < 0.17 }) { guard let i = out.indices.min(by: { abs(out[$0].at - p.u) < abs(out[$1].at - p.u) }) else { break }; out[i].holds.append(Hold(u: p.u, s: p.s, shape: dice.chance(0.5) ? .edge : .foot, size: dice.range(0.9, 1.2), rot: dice.range(-0.4, 0.4), foot: true)); on += 1 } }
         return out
+    }
+}
+
+public extension WallShape {
+    /// How high the bolts are on a lead wall: closer together near the ground, where a fall matters most.
+    var draws: [Double] { var out: [Double] = [], s = 2.1; while s < length - 0.85 { out.append(s); s += out.count < 3 ? 1.05 : mix(1.2, 1.4, s / length) }; return out }
+}
+extension Route {
+    /// Give it a rope: which hand movement each draw gets clipped after.
+    mutating func rig(_ shape: WallShape, lead: Bool) {
+        topAt = shape.length - 0.3; draws = []; guard lead else { return }; let all = shape.draws; draws = all; var next = 0
+        for i in moves.indices where moves[i].limb < 2 && !holds[moves[i].hold].top { if next < all.count, holds[moves[i].hold].s >= all[next] + 0.12 { moves[i].clip = next; next += 1 } }
     }
 }

@@ -853,6 +853,162 @@ def send_bell(b):
     with b.at(.34, 2.17, z): b.lathe('chrome', [(0, 0), (.028, -.002), (.052, -.014), (.072, -.045), (.08, -.1), (.092, -.155), (.122, -.2), (.134, -.225), (.13, -.234), (.112, -.222), (.082, -.16), (.068, -.06), (0, -.03)], BRASS, 40); a = np.arange(36) / 36 * 6.283; None if b.far else [b.tube('chrome', np.stack([r * np.cos(a), np.full(36, y), r * np.sin(a)], 1), .0025, BRASS, n=6, smooth=1, closed=True) for r, y in ((.0815, -.1), (.0935, -.157))]; b.tube('canvas', [(0, -.05, 0), (.002, -.4, .003), (0, -.74, 0)], .0085, CREAM, n=8, smooth=8); b.skin('chrome', lambda t, q: np.stack([.022 * np.sin(t) * np.cos(q), -.2 + .022 * np.cos(t), .022 * np.sin(t) * np.sin(q)], -1), (0, 3.1416, 8), (0, 6.283, 14), '#8a8d92', around=True); [b.skin('canvas', lambda t, q: np.stack([s * np.sin(t) * np.cos(q), y + s * np.cos(t), s * np.sin(t) * np.sin(q)], -1), (0, 3.1416, 8), (0, 6.283, 14), c, around=True) for y, s, c in ((-.75, .03, RUST), (-.71, .017, CREAM))]
     b.box('oak', .53, 1.32, z + .035, .79, 1.5, z + .05, r=.004); b.sign('ringit', .24, .16, lambda d, w, h, im: (d.rounded_rectangle((0, 0, w - 1, h - 1), h * .08, fill=TEAL), d.text((w / 2, h * .33), 'SENT IT?', font=FONT('Black', h * .27), fill=CREAM, anchor='mm'), d.text((w / 2, h * .69), 'RING IT!', font=FONT('Black', h * .27), fill=GOLD, anchor='mm')), dots=520, at=(.66, 1.41, z + .0508))
 
+# ---------------------------------------------------------------- ropes
+@thing(2, 1)
+def rope_store(b):
+    """harnesses to hire on a steel rail, helmets above, ropes coiled in the cubbies and a log book for checking them"""
+    X0, X1 = .04, 1.96; rack(b, X0, X1, .06, 2.0, c='oak'); headboard(b, X0 + .06, X1 - .06, 2.04, 2.3, .13, 'HARNESS HIRE', TEAL); b.box('oak', X0 + .04, 1.74, .09, X1 - .04, 1.765, .44, r=.004)
+    [helmet(b, .27 + i * .29, 1.768, .27, [WHITE, RUST, WHITE, TEAL, GOLD, WHITE][i], .35 * math.sin(i * 2.6)) for i in range(6)]
+    b.rod('chrome', (X0 + .05, 1.6, .3), (X1 - .05, 1.6, .3), .014, STEEL, n=16); [(b.rod('metal', (x, 1.6, .09), (x, 1.6, .3), .009, BLACK, n=10), b.rod('metal', (x, 1.6, .092), (x, 1.6, .1), .026, BLACK, n=16)) for x in (.18, 1, 1.82)]
+    for i in range(8):
+        x = .23 + i * .22; c, c2 = [(RUST, CREAM), (TEAL, GOLD), (INK, RUST), (NAVY, SKY), (GOLD, INK), (SAGE, CREAM), (PLUM, GOLD), (BRICK, INK)][i]; b.tube('chrome', [(x, 1.585, .3), (x, 1.612, .31), (x, 1.618, .3), (x, 1.6, .285), (x, 1.56, .3), (x, 1.545, .31)], .0028, STEEL, n=6, smooth=3); harness(b, x, 1.545, .215, c, c2, yaw=.95 + .12 * math.sin(i * 1.9)); ticket(b, x, 1.752, .4415, ['S', 'M', 'L', 'XL'][i % 4], [CREAM, GOLD, SKY, SAGE][i % 4])
+    # cubbies of ropes, each with its number
+    Y = (.05, .44, .82); b.box('oak', X0 + .02, 0, .06, X1 - .02, .05, .62, r=.004); [b.box('oak', X0 + .02, y - .024, .06, X1 - .02, y, .6, r=.004) for y in Y[1:]]; [b.box('oak', x, .05, .06, x + .025, .8, .58, r=.003, along='y') for x in (X0 + .02, .665, 1.31, X1 - .045)]
+    for j in range(2):
+        for i in range(3):
+            x = .37 + i * .64; [rope(b, x + .01 * k, Y[j] + .002 + k * .03, .33 - .01 * k, HUES[(i * 3 + j * 2 + k * 5) % 8], [CREAM, INK, GOLD][(i + k + j) % 3], .2, yaw=k * 2 + i) for k in range(4 if (i + j) % 2 else 3)]; ticket(b, x, Y[j + 1] - .012, .6015, f'{i + 1 + 3 * j}')
+    # the counter: the log, spare krabs in a tray, two belay devices and a pen on a string
+    b.box('stone', X0 + .0, .82, .06, X1, .846, .64, r=.006); [rope(b, .34, .848 + k * .03, .34, [SKY, RUST][k], [INK, CREAM][k], .17, yaw=k) for k in range(2)]
+    with b.at(1.0, .848, .42, yaw=.12): b.box('hide', -.17, 0, -.12, .17, .012, .12, RUST, r=.004); b.box('card', -.16, .008, -.112, -.004, .02, .112, '#fbf7ec', r=.003); b.box('card', .004, .008, -.112, .16, .02, .112, '#fbf7ec', r=.003); [b.sign('ropelog', .14, .2, ropelog, dots=460, at=(q, .0206, 0), pitch=-math.pi / 2) for q in (-.082, .082)]
+    tubbox(b, 1.5, .848, .4, .3, .22, .06, INK); [krab(b, 1.41 + .032 * i, .93, .33 + .03 * (i % 3), .4 * i, [STEEL, GOLD, RUST, STEEL, SKY, STEEL][i], STEEL, pitch=1.2, roll=i) for i in range(6 if not b.far else 2)]; device(b, 1.76, .87, .42, RUST, .5, lay=1); device(b, 1.84, .87, .5, TEAL, -.4, lay=1)
+def ropelog(d, w, h, im): d.rectangle((0, 0, w, h), fill='#fbf7ec'); d.text((w * .08, h * .07), 'ROPE CHECKS', font=FONT('Black', h * .062), fill='#c8552b', anchor='lm'); r = np.random.default_rng(4); [(d.line((w * .06, h * (.15 + .065 * k), w * .94, h * (.15 + .065 * k)), fill='#c9c1ae', width=2), d.rectangle((w * .08, h * (.17 + .065 * k), w * (.2 + r.uniform(0, .3)), h * (.187 + .065 * k)), fill='#4b5a73'), d.line((w * .8, h * (.18 + .065 * k), w * .83, h * (.19 + .065 * k), w * .89, h * (.165 + .065 * k)), fill='#2f8a55', width=5)) for k in range(12)]
+def device(b, x, y, z, c, yaw=0, lay=0):
+    """a tube belay device: two deep slots side by side for the rope, a big eye at one end, a small one at the other, and a wire loop behind that keeps it on the karabiner"""
+    with b.at(x, y, z, yaw=yaw, pitch=-math.pi / 2 * lay):
+        o = np.array([(-29, -5), (-27, -10.5), (-19, -13), (0, -13.6), (17, -13), (27, -10), (30.5, -3), (30.5, 7), (27, 12.2), (20, 12.6), (12, 8.6), (4, 5), (-6, 4.6), (-15, 8), (-22, 9), (-27, 6)]) / 1000; q, _ = bent(np.vstack([o, o[:1]]), 41 if not b.far else 13); q = q[:-1]
+        for x0, x1 in ((-.0185, -.0148), (-.0017, .0017), (.0148, .0185)): m = np.array([0, -.004]); P = [np.c_[np.full(len(q), e), m + (q - m) * k] for k, e in ((.002, x0), (.95, x0), (1, x0 + .0011), (1, x1 - .0011), (.95, x1), (.002, x1))]; b.sheet('anod', np.array(P), c, around=True, mid=((x0 + x1) / 2, 0, -.004))
+        for y0, y1, z1 in ((.022, .0302, .0085), (-.0288, -.021, .0055)): b.box('anod', -.0182, y0, -.0106, .0182, y1, z1, c, r=.0032, seg=3)
+        # the eyes, forged from the same piece
+        for yy, ry, rz, r in ((.0405, .0135, .0118, .0044), (-.0325, .0062, .0066, .0027)): a = np.arange(18) / 18 * 6.283; b.tube('anod', np.stack([np.zeros(18), yy + ry * np.cos(a), -.0015 + rz * np.sin(a)], 1), r, c, n=12, smooth=1, closed=True)
+        # the wire, laid up out of strands
+        a = np.linspace(-.35, math.pi + .35, 46 if not b.far else 9); w = np.stack([np.zeros(len(a)), .0185 * np.cos(a), -.0175 - .0215 * np.sin(a)], 1); b.tube('metal', w, .00125 * (1 + .1 * np.cos(np.arange(len(a)) * math.pi)), '#c9ccd0', n=8, smooth=1)
+@thing(0, 0)
+def gear_device(b): device(b, 0, 0, 0, '#ea6a30')
+def bent(P, n):
+    """a smooth line through places, evenly spaced"""
+    P = np.array(P, float); o = []
+    for j in range(len(P) - 1):
+        a, b_, c, d = P[max(0, j - 1)], P[j], P[j + 1], P[min(len(P) - 1, j + 2)]
+        for t in np.arange(12) / 12: o.append(.5 * (2 * b_ + (c - a) * t + (2 * a - 5 * b_ + 4 * c - d) * t * t + (3 * b_ - a - 3 * c + d) * t ** 3))
+    o = np.array(o + [P[-1]]); l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(o, axis=0), axis=1))]; q = np.linspace(0, l[-1], n); return np.stack([np.interp(q, l, o[:, k]) for k in range(2)], 1), q / l[-1]
+def forged(b, P, wide, c, thick=.0088, groove=(.3, .72), n=58):
+    """a hot-forged karabiner body lying flat in x and y: rounded where the rope runs, with a groove down both faces to save weight. `wide`: how broad it is at each of the places."""
+    n = n if not b.far else 13; q, t = bent(P, n); w = np.interp(t, np.linspace(0, 1, len(wide)), wide); T = unit(np.gradient(q, axis=0)); mid = q.mean(0); N = np.stack([-T[:, 1], T[:, 0]], 1); N = N if ((q - mid) * N).sum() > 0 else -N
+    g = soft(t, [(0, 0), (.05, .5), (.12, .8), (groove[0] - .08, .6), (groove[0], 1), (groove[1], 1), (groove[1] + .1, .7), (.96, .4), (1, 0)]) if not b.far else np.zeros(n)
+    # from the inside of the loop, over one face, to the outside
+    H = [(-.5, 0, 0), (-.47, .24, 0), (-.38, .41, 0), (-.25, .5, 0), (-.14, .5, 0), (-.09, .47, .1), (-.05, .5, .62), (.17, .5, .62), (.21, .47, .1), (.26, .5, 0), (.38, .47, 0), (.47, .3, 0), (.5, 0, 0)] if not b.far else [(-.5, 0, 0), (-.3, .48, 0), (.35, .48, 0), (.5, 0, 0)]
+    ring = [(u, z, d, 1) for u, z, d in H] + [(u, z, d, -1) for u, z, d in H[-2:0:-1]]; R = np.stack([np.concatenate([q + N * (w * u)[:, None], (s * thick * (z - .72 * d * g))[:, None]], 1) for u, z, d, s in ring], 1); b.sheet('anod', R, c, around=True, mid=True)
+    for k in (0, -1): r = R[k]; o = r.mean(0) + np.r_[T[k] * (-.0012 if k == 0 else .0012), 0]; b.sheet('anod', np.stack([r, r * .5 + o * .5 + (o - r.mean(0)) * .4, np.tile(o, (len(r), 1))]), c, around=True, mid=tuple(r.mean(0) - np.r_[T[k], 0] * (.01 if k else -.01)))
+    return q, N, w
+def slots(b, at, c='#0c0d0f', z=.0044):
+    """the little windows forged through the broad ends"""
+    if b.far: return
+    for x, y, a, l in at:
+        for s in (-1, 1):
+            with b.at(x, y, s * z, roll=a): t = np.arange(16) / 16 * 6.283; o = np.stack([np.cos(t) * .00135 + np.sign(np.cos(t)) * (l / 2 - .00135), np.sin(t) * .00135, np.zeros(16)], 1); b.sheet('rubber', np.stack([o * .02, o]), c, around=True, mid=(0, 0, -s))
+def rivet(b, x, y, z=.0052): [b.rod('chrome', (x, y, s * (z - .001)), (x, y, s * (z + .0006)), .0017, '#d6d9dd', n=12, bev=.0005) for s in (-1, 1)] if not b.far else None
+PX = 1 / 4800.
+def snapkrab(b, c, gate, curved=False, flip=False):
+    """one of a quickdraw's pair. The broad end is at the top, with the metal's middle there at the origin; `flip` turns it over for the end the rope runs through."""
+    k = -1 if flip else 1; f = lambda l: [((x - 806) * PX, (55 - y) * PX * k) for x, y in l]
+    P = f([(603, 226), (612, 170), (645, 116), (700, 74), (765, 54), (820, 54), (855, 78), (864, 122), (858, 210), (849, 310), (838, 408), (822, 452), (786, 473), (738, 468), (694, 443), (660, 412)]); q, N, w = forged(b, P, [.0042, .0078, .0118, .0112, .0118, .0125, .0118, .0112, .0106, .0104, .0104, .0102, .0098, .0096, .0106, .0098], c)
+    slots(b, [(*f([(653, 116)])[0], k * .95, .0066), (*f([(692, 78)])[0], k * .5, .0066), (*f([(682, 442)])[0], -k * .6, .005)])
+    # the gate: a round bar that tapers, dished where your thumb goes, and bowed on the end you clip
+    G = f([(652, 408), (640, 330), (632, 262), (628, 178)] if not curved else [(652, 408), (668, 330), (660, 255), (632, 176)]); m, t = bent(G, 18 if not b.far else 5); r = np.interp(t, [0, .06, .5, .75, .94, 1], [.0044, .005, .0046, .0052, .0054, .0044]); T = unit(np.gradient(m, axis=0)); M = np.stack([-T[:, 1], T[:, 0]], 1) * k; a = np.arange(16 if not b.far else 6) / (16 if not b.far else 6) * 6.283; dish = np.exp(-((t - .52) / .2) ** 2) * (.0016 if not curved else .0009)
+    g = np.stack([np.concatenate([m + M * (r * np.cos(x) - dish * max(0, np.cos(x)) ** 2)[:, None], (r * .98 * np.sin(x))[:, None]], 1) for x in a], 1); b.sheet('anod', g, gate, around=True, closed=(True, True), mid=True); rivet(b, *f([(652, 398)])[0], .005)
+def lockkrab(b, c='#e0a01e', sleeve='#c4c8cd'):
+    """a big pear-shaped locking karabiner: a knurled sleeve screws up over the gate, and a red band shows if you forgot. Broad end down, narrow end at the origin."""
+    A = math.radians(15.5); R = np.array([[math.cos(A), -math.sin(A)], [math.sin(A), math.cos(A)]]); f = lambda l: ((np.array(l, float) - (352, 632)) * (1, -1) / 5650) @ R.T * (1, -1)
+    P = f([(160, 262), (164, 196), (204, 124), (288, 68), (392, 52), (484, 62), (532, 104), (541, 176), (512, 300), (464, 450), (420, 562), (388, 616), (342, 634), (296, 612), (262, 568)]); forged(b, P, [.0068, .0098, .0122, .0132, .0142, .0132, .012, .0114, .011, .0108, .0106, .0106, .0106, .0106, .0086], c, .0108, groove=(.44, .8))
+    g0, g1 = f([(268, 566), (170, 262)]); d = g1 - g0; L = np.linalg.norm(d); u = d / L; at = lambda t: (*(g0 + u * L * t), 0); b.rod('anod', at(-.03), at(1.0), .0056, sleeve, n=20, bev=.001); b.rod('gloss', at(.79), at(.875), .0066, '#c8201c', n=24); b.rod('anod', at(.875), at(1.02), .0068, sleeve, n=24, bev=.0014); rivet(b, *(g0 + u * L * .06), .0056)
+    if b.far: b.rod('anod', at(.3), at(.79), .009, sleeve, n=10); return
+    # the knurling: two sets of slanting cuts, crossing
+    n, m = 56, 17; t = np.linspace(0, 1, m); a = np.arange(n) / n * 6.283; x = np.array([-u[1], u[0], 0]); z = np.array([0, 0, 1.]); body = np.interp(t, [0, .05, .3, .34, .66, .7, .95, 1], [.0072, .0084, .0084, .0091, .0091, .0084, .0084, .0072]); K = ((np.arange(m)[:, None] + np.arange(n)[None]) % 2) * .00055 * ((t > .1) & (t < .9))[:, None]; rr = body[:, None] + K
+    b.sheet('anod', np.array(at(.3))[None, None] + np.r_[u, 0][None, None] * (t * L * .49)[:, None, None] + rr[..., None] * (x * np.cos(a)[None, :, None] + z * np.sin(a)[None, :, None]), sleeve, around=True, closed=(True, True), mid=True)
+@thing(0, 0)
+def gear_krab(b): lockkrab(b)
+def webbing(b, y0, y1, wide, c, stitch, fat=.0052):
+    """a sewn sling between two karabiners, folded round both and broader through the middle"""
+    n = 26 if not b.far else 4; t = np.linspace(0, 1, n); y = y0 + (y1 - y0) * t; w = np.interp(t, *zip(*wide)) / 2; e = np.interp(t, [0, .09, .2, .8, .91, 1], [.0068, .0058, fat / 2, fat / 2, .0058, .0068]); k = 9 if not b.far else 2; u = np.linspace(-1, 1, k)
+    # the ribs of the weave run across it
+    rib = .00022 * np.cos(np.arange(n) * math.pi)[:, None] if not b.far else 0
+    for s in (-1, 1): z = s * (e[:, None] * (1 - .12 * np.abs(u)[None] ** 8) + rib); b.sheet('sling', np.stack([w[:, None] * u[None], np.tile(y[:, None], (1, k)), z], -1), c, mid=(0, (y0 + y1) / 2, 0))
+    for s in (-1, 1): b.sheet('sling', np.stack([np.stack([w * s, y, e * .88 * q], 1) for q in (-1, 0, 1)], 1) + np.array([[[0, 0, 0], [s * .0006, 0, 0], [0, 0, 0]]]), light(c) * .8, mid=(0, (y0 + y1) / 2, 0))
+    for yy, ww, o in ((y0, w[0], 1 if y0 > y1 else -1), (y1, w[-1], -1 if y0 > y1 else 1)): a = np.linspace(-math.pi / 2, math.pi / 2, 9 if not b.far else 3); b.sheet('sling', np.stack([np.stack([np.full(len(a), x * ww), yy + o * np.cos(a) * .0072, np.sin(a) * .0068], 1) for x in (-1, 0, 1)], 1), c, mid=(0, yy, 0))
+    if b.far: return
+    for j in range(5):
+        yy = y0 + (y1 - y0) * (.34 + .098 * j); ww = float(np.interp(.34 + .098 * j, *zip(*wide))) * .32
+        for s in (-1, 1): z = np.arange(17); b.tube('canvas', np.stack([-ww + 2 * ww * z / 16, yy + .0017 * (1 - 2 * (z % 2)), np.full(17, s * (fat / 2 + .0004))], 1), .00046, stitch, n=4, smooth=1)
+@thing(0, 0)
+def gear_bolt(b):
+    """a steel hanger on its bolt: the plate lies on the wall and its ear bends out to take a karabiner"""
+    c = '#b9bdc2'; a = np.linspace(0, 6.283, 25)[:-1]; o = np.stack([.0175 * np.cos(a) * (1 - .12 * np.sin(a)), .021 * np.sin(a) + .004], 1); P = np.array([[(u * q, v * q, e) for u, v in o] for q, e in ((.05, .0045), (.93, .0045), (1, .0038), (1, .0005), (.96, 0))]); b.sheet('metal', P, c, around=True, mid=(0, 0, .002))
+    b.rod('metal', (0, .004, .0045), (0, .004, .0065), .0115, '#d2d5d9', n=26, bev=.0006); b.rod('metal', (0, .004, .0065), (0, .004, .0145), .0092, '#a5a9ae', n=6, bev=.0012); b.rod('metal', (0, .004, .0145), (0, .004, .018), .0048, '#8d9196', n=14, bev=.0008)
+    b.tube('metal', [(0, -.012, .002), (0, -.02, .006), (0, -.024, .013), (0, -.026, .018)], .001, c, flat=(.03, .004), up=(0, 0, 1), smooth=4); b.tube('metal', [(-.0105, -.026, .017), (-.012, -.04, .021), (0, -.05, .023), (.012, -.04, .021), (.0105, -.026, .017), (0, -.022, .016)], .0032, c, n=9, smooth=5, closed=True)
+@thing(0, 0)
+def gear_draw(b):
+    """hangs from the bolt by its own top; the rope runs through the bottom at 25 cm down"""
+    snapkrab(b, '#b9bdc0', '#6a6c70')
+    with b.at(0, -.262, 0): snapkrab(b, '#d9642b', '#e8ab22', True, True)
+    # it sits against each karabiner's narrow end
+    with b.at(-.003, 0, 0): webbing(b, -.0855, -.1765, [(0, .0185), (.2, .0195), (.42, .0245), (.75, .0265), (1, .021)], '#26272b', '#9a917a')
+    # the rubber that holds the bottom one the right way up: narrow round the metal, with two horns above
+    n, a = (14, 24) if not b.far else (3, 6); t = np.linspace(0, 1, n); q = np.arange(a) / a * 6.283; w = np.interp(t, [0, .08, .3, .7, 1], [.0088, .0102, .0104, .0132, .0158]); d = np.interp(t, [0, .08, .6, 1], [.0074, .0092, .0088, .0058]); y = -.1935 + .0185 * t; x = np.cos(q); X = np.sign(x) * np.abs(x) ** .55; Z = np.sign(np.sin(q)) * np.abs(np.sin(q)) ** .55
+    b.sheet('rubber', np.stack([-.003 + w[:, None] * X[None], y[:, None] + (t ** 2)[:, None] * (.0105 * np.abs(X) ** 5)[None], d[:, None] * Z[None]], -1), '#3a3b3f', around=True, closed=(True, False), mid=True)
+@thing(0, 0)
+def gear_anchor(b):
+    """where a top rope turns round: a fat steel bar on two arms from the wall, with a pair of lowering hooks as a spare"""
+    b.rod('metal', (-.15, 0, 0), (.15, 0, 0), .03, '#a9adb2', n=30, bev=.003); [(b.rod('metal', (x, 0, 0), (x + s * .008, 0, 0), .05, '#34373c', n=30, bev=.002), b.bar('paint', (x + s * .004, 0, 0), (x + s * .004, .05, -.42), .012, .055, '#34373c', r=.003)) for x, s in ((-.15, -1), (.15, 1))]
+    b.box('paint', -.2, -.02, -.44, .2, .12, -.425, '#34373c', r=.004); [b.rod('metal', (x, y, -.425), (x, y, -.415), .011, '#a5a9ae', n=6, bev=.001) for x in (-.17, .17) for y in (.005, .095)]
+@thing(0, 0)
+def gear_auto(b):
+    """the auto belay itself. Its middle is the origin, the wall is behind and the webbing leaves by the nozzle, 26 cm down and 32 cm out"""
+    G = '#2d3035'; b.box('paint', -.13, -.02, -.0, .13, .42, .012, G, r=.004); [b.rod('metal', (x, y, .012), (x, y, .022), .011, '#a5a9ae', n=6, bev=.001) for x in (-.1, .1) for y in (.03, .37)]
+    b.bar('paint', (0, .36, .01), (0, .36, .32), .05, .05, G, r=.004); b.bar('paint', (0, .06, .01), (0, .33, .26), .03, .03, G, r=.003); krab(b, 0, .345, .3, math.pi / 2, STEEL, STEEL, k=1.35); b.tube('metal', [(-.035, .2, .3), (-.03, .235, .3), (0, .25, .3), (.03, .235, .3), (.035, .2, .3)], .009, '#a5a9ae', n=12, smooth=5)
+    # a rounded case with cooling fins, a coloured face and a name plate
+    def ring(r, z): a = np.linspace(0, 6.283, 41 if not b.far else 15)[:-1]; return np.stack([r * np.cos(a) * 1.0, r * np.sin(a) * 1.06 - np.where(np.sin(a) < -.7, .02 * (-np.sin(a) - .7) / .3, 0), np.full(len(a), z)], 1)
+    prof = [(.02, .172), (.15, .172), (.186, .18), (.2, .2), (.203, .24)]; [prof.extend([(.203, .25 + .014 * k), (.194, .252 + .014 * k), (.194, .258 + .014 * k), (.203, .26 + .014 * k)]) for k in range(5 if not b.far else 0)]; prof += [(.203, .335), (.2, .36), (.186, .378), (.165, .384)]
+    b.sheet('paint', np.array([ring(r, z) for r, z in prof]), '#3a3f46', around=True, mid=(0, 0, .28)); b.sheet('gloss', np.array([ring(r, z) for r, z in ((.165, .384), (.16, .392), (.145, .397), (.02, .4))]), RUST, around=True, mid=(0, 0, .3)); [screw(b, .178 * math.cos(a), .188 * math.sin(a), .38, .006) for a in np.arange(6) * 1.047 + .5]
+    b.sign('autoname', .22, .15, lambda d, w, h, im: (d.text((w / 2, h * .32), 'GECKO', font=FONT('Black', h * .42), fill=CREAM, anchor='mm'), d.text((w / 2, h * .74), 'AUTO BELAY', font=FONT('Bold', h * .2), fill=CREAM, anchor='mm')), dots=560, mat='sticker', at=(0, .015, .4012))
+    b.box('plastic', -.03, -.262, .296, .03, -.19, .344, INK, r=.008, seg=2); b.box('rubber', -.02, -.268, .31, .02, -.255, .33, '#0c0d0f', r=.001); b.wrap('servicetag', .2045, .05, words('CHECKED THIS SPRING', INK, GOLD, fit=.9, tall=.5), .9, dots=420, mat='sticker', n=10) if False else None
+GATE = dict(low=.72, high=.76, half=.8)
+def gatehalf(b, y0, y1):
+    """half of the padded triangle that stands across the foot of an auto belay until somebody clips in. It hinges along its bottom edge."""
+    H = GATE['low'] + GATE['high']; wide = lambda y: GATE['half'] + (.05 - GATE['half']) * (y / H); T = .015; keep = b.far
+    def face(U, V, side, up=0.):
+        y = y0 + (y1 - y0) * V; e = np.minimum(1 - np.abs(U), .12) / .12; g = np.minimum(np.minimum(V, 1 - V) * (y1 - y0), .03) / .03; puff = T * (.45 + .55 * np.sqrt(np.clip(e, 0, 1)) * np.sqrt(np.clip(g, 0, 1))) + .0035 * np.sin(U * 9 + V * 4) * np.sin(V * 11) * e * g
+        return np.stack([U * wide(y), (y - y0) + .003 * (1 - 2 * V), side * (puff + up)], -1)
+    n = 26 if not b.far else 5; U, V = np.meshgrid(np.r_[-1, -.992, -.97, np.linspace(-.93, .93, n), .97, .992, 1], np.r_[0, .008, .03, np.linspace(.07, .93, n // 2), .97, .992, 1], indexing='ij')
+    for side, key, art, col in ((1, 'gatefront', gatefront, '#dc5a2e'), (-1, 'gateback', gateback, '#e9b52b')):
+        b.sheet('hide', face(U, V, side), col, mid=(0, (y1 - y0) / 2, 0)); r = PRINTS.add(key, 620, 574, art); y = y0 + (y1 - y0) * V; x = U * wide(y); u = .5 + x / (2 * GATE['half']) * side; v = 1 - y / H if side > 0 else y / H
+        if side < 0: u = .5 + x / (2 * GATE['half'])
+        uv = np.stack([r[0] + (r[2] - r[0]) * u, 1 - (r[1] + (r[3] - r[1]) * v)], -1) if PRINT_UP else np.stack([r[0] + (r[2] - r[0]) * u, r[1] + (r[3] - r[1]) * v], -1); P = face(U, V, side, .0012); a, m = U.shape; K = np.arange(a * m).reshape(a, m); i = np.stack([K[:-1, :-1], K[1:, :-1], K[1:, 1:], K[:-1, :-1], K[1:, 1:], K[:-1, 1:]], -1); b.add('sticker', P, np.tile((0., 0, side), (a * m, 1)), i, uv)
+    c = [(-wide(y0), 0, 0), (-wide(y1), y1 - y0, 0)], [(wide(y0), 0, 0), (wide(y1), y1 - y0, 0)]; [b.tube('rubber', q, .011, INK, n=10, smooth=1) for q in c]; b.tube('rubber', [c[0][0], c[1][0]], .011, INK, n=10, smooth=1) if y0 == 0 else None
+    if y0 == 0: [(b.box('canvas', x - .03, -.02, -.19, x + .03, -.012, .0, INK, r=.002), b.box('metal', x - .034, -.024, -.04, x + .034, -.008, -.02, STEEL, r=.002)) for x in (-.5, .5)]
+    else: b.tube('rubber', [c[0][1], c[1][1]], .011, INK, n=10, smooth=1); b.tube('canvas', [(0, y1 - y0 - .03, .004), (.022, y1 - y0 + .03, .004), (.018, y1 - y0 + .1, 0), (-.018, y1 - y0 + .1, 0), (-.022, y1 - y0 + .03, -.004), (0, y1 - y0 - .03, -.004)], .001, INK, flat=(.026, .005), up=(0, 0, 1), smooth=5)
+PRINT_UP = False
+def gatefront(d, w, h, im):
+    c = CREAM; d.text((w / 2, h * .79), 'CLIP IN', font=FONT('Black', h * .15), fill=c, anchor='mm'); d.text((w / 2, h * .9), 'BEFORE YOU CLIMB', font=FONT('ExtraBold', h * .068), fill=c, anchor='mm')
+    k = w / 1024; X = w / 2; d.rounded_rectangle((X - 64 * k, 340 * k, X + 64 * k, 564 * k), 62 * k, outline=c, width=int(28 * k)); d.line((X, 338 * k, X, 226 * k), fill=c, width=int(22 * k)); d.arc((X - 50 * k, 540 * k, X + 50 * k, 652 * k), -20, 200, fill=c, width=int(24 * k))
+def gateback(d, w, h, im):
+    # upside down on purpose: once the gate is flat this reads the right way up for anybody walking towards the wall
+    k = w / 1024; X = w / 2; [d.polygon([(x * k, 74 * k), ((x + 46) * k, 74 * k), ((x + 100) * k, 0), ((x + 54) * k, 0)], fill=INK) for x in range(-80, 1100, 92)]; d.text((X, 148 * k), 'CLIMBER ABOVE', font=FONT('Black', 88 * k), fill=INK, anchor='mm'); d.text((X, 238 * k), 'KEEP CLEAR', font=FONT('ExtraBold', 60 * k), fill=INK, anchor='mm')
+    d.ellipse((X - 150 * k, 302 * k, X + 150 * k, 602 * k), outline=INK, width=int(20 * k)); d.ellipse((X - 10 * k, 348 * k, X + 38 * k, 396 * k), fill=INK)
+    for pts, t in (([(6, 412), (-2, 478)], 40), ([(8, 408), (52, 368), (50, 336)], 17), ([(0, 410), (-46, 386), (-52, 350)], 17), ([(4, 486), (46, 512), (30, 556)], 20), ([(-8, 486), (-40, 530), (-34, 572)], 20)): d.line([(X + u * k, v * k) for u, v in pts], fill=INK, width=int(t * k), joint='curve'); [d.ellipse((X + u * k - t * k / 2, v * k - t * k / 2, X + u * k + t * k / 2, v * k + t * k / 2), fill=INK) for u, v in pts]
+    d.polygon([(X, 742 * k), (X - 40 * k, 676 * k), (X + 40 * k, 676 * k)], fill=INK)
+@thing(0, 0)
+def gear_low(b): gatehalf(b, 0, GATE['low'])
+@thing(0, 0)
+def gear_high(b): gatehalf(b, GATE['low'], GATE['low'] + GATE['high'])
+@thing(0, 0)
+def gear_coil(b, mat='cordred'):
+    """the slack at a belayer's feet: not tidy, but not a tangle"""
+    for l in range(3 if not b.far else 2): n = 150 if not b.far else 30; t = np.linspace(0, 1, n); a = t * 6.283 * 6 + l * 2; q = .13 + .05 * np.sin(t * 17 + l) + .03 * np.sin(t * 41 + l * 3); b.tube(mat, np.stack([q * np.cos(a) + .03 * np.sin(t * 9 + l), .007 + l * .012 + .008 * np.abs(np.sin(t * 23)), q * np.sin(a) * .9 + .03 * np.cos(t * 7)], 1), .0055 if not b.far else .011, n=7, smooth=1)
+@thing(0, 0)
+def gear_coilb(b): gear_coil(b, 'cordblue')
+@thing(0, 0)
+def gear_cloth(b): [b.box(m, 0, 0, 0, .001, .001, .001) for m in ('cordred', 'cordblue', 'cordtape', 'canvas')]
+
 # ---------------------------------------------------------------- back rooms
 def chair(b, x, z, yaw=0, c='#ffffff', h=.46):
     """bent ply on slim steel legs"""

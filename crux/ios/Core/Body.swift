@@ -56,28 +56,44 @@ struct Follow { var p = V3(), v = V3(), on = false
 
 /// Puts a climber's hands and feet on the actual holds, and works out what the rest of the body does about it.
 public final class ClimbPose {
-    let body: Body, climb: Climb, f: WallFrame, r: Route, hp: [V3], hn: [V3], hu: [V3], root: V3, yaw: Double, seed: Double
-    private var pel = Follow(), hands = Follow(), nn = Follow(), uu = Follow(), gaze = Follow(), fing = [Follow(), Follow()], palm = [Follow(), Follow()], toe = [Follow(), Follow()], hipS = 1.0, headS = 1.6, released = V3(), falling = false, at = V3(), standing: Pose?, bow = [0.0, 0.0, 0.0, 0.0]
+    let body: Body, climb: Climb, f: WallFrame, r: Route, hp: [V3], hn: [V3], hu: [V3], yaw: Double, seed: Double; var root: V3
+    // on a rope
+    var steps = Steps(), dang = [Follow(), Follow()], swinging = false, hangT = 0.0, ceiling = 0.0, fallen = 0.0, speed = V3()
+    /// Which hand has the rope in it while it's being clipped: -1 left, 1 right.
+    public private(set) var ropeHand = 0
+    private var before: Pose?, last = Pose(), lastPhase: Climb.Phase?, change = 1.0
+    var pel = Follow(), hands = Follow(), nn = Follow(), uu = Follow(), gaze = Follow(); private var fing = [Follow(), Follow()], palm = [Follow(), Follow()]; var toe = [Follow(), Follow()], hipS = 1.0, at = V3(); private var headS = 1.6, released = V3(), falling = false, standing: Pose?, bow = [0.0, 0.0, 0.0, 0.0]
     /// Where hands and feet ended up, to check they are where they should be.
     var aims: [V3?] = [nil, nil, nil, nil]
     public private(set) var chalking = 0.0
     public init(_ b: Body, _ c: Climb, seed: Int) { body = b; climb = c; f = c.frame; r = c.route; self.seed = Double(seed % 97); hn = r.holds.map { c.frame.outward($0.u, $0.s) }; hu = r.holds.map { c.frame.upward($0.u, $0.s) }; let n = hn; hp = r.holds.enumerated().map { c.frame.point($1.u, $1.s) + ($1.isVolume ? n[$0] * (0.05 * $1.size) : V3()) }; root = c.frame.stand(c.route.at); yaw = c.frame.facing }
-    private func local(_ p: V3) -> V3 { turn(p - root) }
+    func local(_ p: V3) -> V3 { turn(p - root) }
     func world(_ p: V3) -> V3 { let c = cos(yaw), s = sin(yaw); return root + V3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c) }
-    private func turn(_ d: V3) -> V3 { let c = cos(yaw), s = sin(yaw); return V3(d.x * c - d.z * s, d.y, d.x * s + d.z * c) }
+    func turn(_ d: V3) -> V3 { let c = cos(yaw), s = sin(yaw); return V3(d.x * c - d.z * s, d.y, d.x * s + d.z * c) }
     func hand(_ i: Int) -> V3 { let h = r.holds[i], q = h.reach, s = body.scale, over = h.shape == .sloper ? 0.3 : h.shape == .pinch ? 0.1 : 0.62; return hp[i] + hn[i] * (q.out * (h.shape == .pinch ? 0.7 : 0.94) + 0.036 * s) + hu[i] * (q.up * over - 0.074 * s) }
     func foot(_ i: Int) -> V3 { let q = r.holds[i].reach, s = body.scale; return hp[i] + hn[i] * max(0.125 * s, q.out * 0.45 + 0.1 * s) + hu[i] * (q.up * 0.8 + 0.066 * s) + V3(0, 0.008, 0) }
     /// How far a point is from the panel, and which way is out.
-    private func gap(_ p: V3, _ hint: inout Double) -> (d: Double, n: V3) {
+    func gap(_ p: V3, _ hint: inout Double) -> (d: Double, n: V3) {
         let u = clamp(uAlong(p), 0.05, f.shape.width - 0.05), L = f.shape.length; var best = 1e9, s = hint; for k in -4...4 { let q = clamp(hint + Double(k) * 0.12, 0.02, L), d = (f.point(u, q) - p).length; if d < best { best = d; s = q } }
         for k in [-0.06, 0.06, -0.03, 0.03, -0.015, 0.015, -0.007, 0.007] { let q = clamp(s + k, 0.02, L), d = (f.point(u, q) - p).length; if d < best { best = d; s = q } }; hint = s; let v = p - f.point(u, s), side = v.dot(f.square(s)) < 0 ? -1.0 : 1.0; return (best * side, best > 0.04 ? v * (side / best) : f.outward(u, s))
     }
     private func uAlong(_ p: V3) -> Double { let a = f.point(0, 0.3), b = f.point(f.shape.width, 0.3), d = (b - a).unit; return (p - a).dot(d) }
 
     public func pose(_ time: Double, _ dt: Double) -> (pose: Pose, root: V3, yaw: Double) {
+        if climb.kind == .free { return move(time, dt) }; let ph = climb.phase; ropeHand = 0
+        // an auto belay's gate folds down where you'd stand, so they back off to give it room and then walk in over it
+        if climb.kind == .auto { let k = clamp(climb.t / max(0.05, climb.dur), 0, 1), G = Rig.Gate.self, out: Double = ph == .clipin ? mix(G.near, G.clear, Rig.ramp(k, 0.22, 0.44)) : ph == .chalkup ? G.clear : ph == .approach ? (climb.attempt == 0 ? mix(G.clear, 0.62, smooth(k)) : 0.62) : ph == .clipout ? mix(mix(0.62, G.clear + 0.05, Rig.ramp(k, 0, 0.22)), G.near, Rig.ramp(k, 0.38, 0.58)) : 0.62; root = f.stand(r.at, out) }
+        if let l = lastPhase, l != ph, l.grounded || l.loaded || ph.loaded || ph.grounded, ph != .mount { before = last; change = 0 }; lastPhase = ph; change += dt
+        var o: (pose: Pose, root: V3, yaw: Double); switch ph {
+        case .clipin, .clipout, .tiein, .check, .untie: swinging = false; pel.on = false; body.dt = dt; aims = [nil, nil, nil, nil]; chalking = 0; let g = ritual(time, dt); var p = body.pose; p.grip = g; standing = p; o = (p, root, yaw)
+        case .hang, .take, .lower, .touch: body.dt = dt; aims = [nil, nil, nil, nil]; chalking = 0; let g = dangle(time, dt); var p = body.pose; p.grip = g; standing = p; o = (p, root, yaw)
+        default: if swinging { swinging = false; pel.on = false }; o = move(time, dt) }
+        if let b = before, change < 0.38 { o.pose.ease(from: b, smoother(change / 0.38)) } else { before = nil }; last = o.pose; return o
+    }
+    private func move(_ time: Double, _ dt: Double) -> (pose: Pose, root: V3, yaw: Double) {
         let s = body.scale, ph = climb.phase; chalking = 0; body.dt = dt; aims = [nil, nil, nil, nil]
         if ph == .fall || ph == .jump { fall(time); var p = body.pose; p.grip = (0.3, 0.3); return (p, root, yaw) }
-        if ph == .chalkup || ph == .approach { falling = false; pel.on = false; chalk(time); standing = body.pose; return (body.pose, root, yaw) }
+        if ph == .chalkup || ph == .approach { falling = false; pel.on = false; chalk(time, dt); standing = body.pose; return (body.pose, root, yaw) }
         falling = false; let from = r.contacts(climb.step), moving = ph == .move && climb.step < r.moves.count ? r.moves[climb.step] : nil, l = moving?.limb ?? -1, mt = clamp(climb.t / max(0.05, climb.dur), 0, 1), dyn = moving?.dyno == true, live = pel.on
         var P = from.enumerated().map { $0 < 2 ? hand($1) : ($1 >= 0 ? foot($1) : V3()) }; let free = from.map { $0 < 0 }
         var n = V3(), up = V3(); for h in from where h >= 0 { n += hn[h]; up += hu[h] }; n = n.unit; up = up.unit; let over = clamp(-n.y, -0.5, 1)
@@ -88,6 +104,11 @@ public final class ClimbPose {
         var right = up.cross(-n).unit, offK = 0.0, off = -1, offDir = V3()
         if ph == .chalk { let k = mt, next = climb.step < r.moves.count ? r.moves[climb.step].limb : 0; off = next < 2 ? next : 0; let sd = off == 1 ? 1.0 : -1.0, inBag = smooth((k - 0.2) / 0.1) * (1 - smooth((k - 0.56) / 0.1)), bag = pel.p + n * (0.17 * s) + right * (sd * 0.012 * sin(climb.t * 15) * inBag) + V3(0, (0.07 - 0.12 * inBag) * s, 0), wide = pel.p + right * (sd * 0.34 * s) + n * 0.16 + V3(0, 0.12 * s, 0), to = k < 0.2 ? mix(wide, bag, smooth((k - 0.06) / 0.14)) : k > 0.62 ? mix(bag, wide, smooth((k - 0.62) / 0.1)) : bag
             offK = smoother(k / 0.16) * (1 - smoother((k - 0.8) / 0.18)); P[off] = mix(P[off], to, offK); offDir = mix((V3(0, -0.5, 0) + right * sd).unit, V3(0, -1, 0) + n * 0.1, inBag).unit; chalking = inBag }
+        if ph == .clip, climb.step > 0, let q = r.moves[climb.step - 1].clip {
+            // reach down for the rope, draw it up past the face, push it through the gate
+            off = r.holds[max(0, from[0])].s <= r.holds[max(0, from[1])].s ? 0 : 1; let k = mt, sd = off == 1 ? 1.0 : -1.0, loop = pel.p - n * (0.1 * s) + V3(0, 0.02, 0), by = loop + V3(0, 0.5 * s, 0) + n * 0.16 + right * (sd * 0.14), u = clamp((k - 0.26) / 0.4, 0, 1), snap = exp(-pow((k - 0.72) / 0.035, 2)) * 0.03, d = Rig.draw(climb, q) + n * (0.04 - snap) - V3(0, 0.06, 0), a = smooth(u), low = mix(loop, by, a), high = mix(by, d, a)
+            offK = smoother(k / 0.2) * (1 - smoother((k - 0.78) / 0.2)); P[off] = mix(P[off], mix(low, high, a), offK); offDir = (mix(V3(0, -1, 0) - n * 0.3, up - n * 0.2, smooth((u - 0.2) / 0.4)) + right * 0.05).unit; if k > 0.2 && k < 0.74 { ropeHand = off == 1 ? 1 : -1 }
+        }
         // two hands on one hold sit side by side
         do { let d = P[1] - P[0], w = d.dot(right), room = 0.118 * s * (1 - smooth((abs(d.dot(up)) - 0.05 * s) / (0.1 * s))) * (1 - smooth((abs(d.dot(n)) - 0.1 * s) / (0.12 * s))); if w < room { let k = w > -0.12 * s ? 1 : 1 - smooth((-w - 0.12 * s) / (0.1 * s)); P[0] -= right * ((room - w) / 2 * k); P[1] += right * ((room - w) / 2 * k) } }
         // hips, between the hands and the feet
@@ -96,7 +117,7 @@ public final class ClimbPose {
         h = hands.to(h, 9, dt); n = nn.to(n, 7, dt).unit; up = uu.to(up, 7, dt).unit; right = up.cross(-n).unit
         var c = mix(ft, h, over > 0.5 ? 0.52 : over > 0.15 ? 0.44 : over < -0.1 ? 0.34 : 0.4) + n * ((over < -0.1 ? 0.4 : over > 0.5 ? 0.3 : over > 0.15 ? 0.29 : 0.3) * s)
         if let m = moving, l < 2 { let b = hand(m.hold); c += right * ((b - c).dot(right) * 0.24 * smooth(mt * 1.35)); if dyn { let pump = mt < 0.45 ? -sin(mt / 0.45 * .pi / 2) * 0.14 : -0.14 + smooth((mt - 0.45) / 0.25) * 0.38 - smooth((mt - 0.7) / 0.3) * 0.12; c += up * (pump * s) + n * (mt < 0.45 ? -0.05 : 0.04) } else { c += up * (0.09 * s * sin(.pi * min(1, mt * 1.1))) } }
-        if l >= 2 { c += n * (0.06 * sin(.pi * mt)) }; c += n * (sin(time * 2.2 + seed) * 0.006)
+        if l >= 2 { c += n * (0.06 * sin(.pi * mt)) }; if ph == .clip, off >= 0 { let k = smooth(mt / 0.45) * (1 - smooth((mt - 0.78) / 0.22)), sd = off == 1 ? 1.0 : -1.0, to = P[off] - (c + up * (body.joints[7].y - body.joints[1].y) + right * (sd * abs(body.joints[7].x))), q = to.length, far = q - body.arm * 0.97; if far > 0 { c += to * (min(0.3, far) / q * k) } }; c += n * (sin(time * 2.2 + seed) * 0.006)
         let J = body.joints, shH = J[7].y - J[1].y, shW = abs(J[7].x), reach = body.arm * 0.985, legR = body.leg * 0.97; var bu = up
         for _ in 0..<4 { bu = mix((h - c).unit, up, 0.45).unit
             for i in 0..<2 { let sd = i == 0 ? -1.0 : 1.0, d = P[i] - (c + bu * shH + right * (sd * shW)), q = d.length, w = i == off ? 1 - offK : 1; if q > reach { c += d * ((q - reach) / q * (i == l ? 0.85 : 1) * w) }; let straight = reach * (over > 0.15 ? 0.93 : 0.86) * (0.92 + clamp(climb.ability / 12, 0, 1) * 0.08); if i != l && q < straight { c -= d * ((straight - q) / max(0.05, q) * 0.45 * w) } }
@@ -120,9 +141,9 @@ public final class ClimbPose {
         body.look(turn(gaze.to((see - c - chest * (0.62 * s)).unit, 8, dt)), up: turn(chest)); var p = body.pose; if ph == .mount, let q = standing { p.ease(from: q, smoother(climb.t / max(0.3, climb.dur * 0.85))) } else { standing = nil }; p.grip = (l == 0 ? 0.3 + 0.35 * abs(1 - 2 * mt) : off == 0 ? 0.35 : 0.65, l == 1 ? 0.3 + 0.35 * abs(1 - 2 * mt) : off == 1 ? 0.35 : 0.65); return (p, root, yaw)
     }
     /// Standing at the bottom, clapping some chalk on and looking up the route.
-    private func chalk(_ time: Double) {
+    private func chalk(_ time: Double, _ dt: Double) {
         let s = body.scale, k = climb.phase == .chalkup ? smooth(climb.t / 0.4) * (1 - smooth((climb.t - climb.dur + 0.4) / 0.4)) : 0, clap = abs(sin(time * 7)) * 0.05, h = body.restHips; body.torso(h + V3(sin(time * 1.1) * 0.012, sin(time * 2) * 0.003, 0), up: .up, front: V3(0, 0, 1), chestUp: V3(0, 1, -0.02), chestFront: V3(0, 0, 1))
-        for (i, sd) in [-1.0, 1.0].enumerated() { let rest = h + V3(sd * 0.25 * s, -0.09 * s, 0.05 * s), up = h + V3(sd * (0.035 + clap) * s, 0.2 * s, 0.3 * s); body.reach(sd, to: mix(rest, up, k), pole: V3(sd * 0.7, -0.6, -0.5), fingers: mix(V3(0, -1, 0.1), V3(-sd * 0.15, 0.35, 0.9), k).unit, palm: V3(-sd, 0, 0)); body.stand(sd, on: V3(sd * 0.105 * s, 0.085 * s, i == 0 ? 0.02 : -0.03), pole: V3(sd * 0.25, 0, 1), toe: V3(sd * 0.2, -0.08, 1), up: .up) }
+        var feet: [V3] = []; for (i, sd) in [-1.0, 1.0].enumerated() { let rest = h + V3(sd * 0.25 * s, -0.09 * s, 0.05 * s), up = h + V3(sd * (0.035 + clap) * s, 0.2 * s, 0.3 * s); body.reach(sd, to: mix(rest, up, k), pole: V3(sd * 0.7, -0.6, -0.5), fingers: mix(V3(0, -1, 0.1), V3(-sd * 0.15, 0.35, 0.9), k).unit, palm: V3(-sd, 0, 0)); feet.append(V3(sd * 0.105 * s, 0.085 * s, i == 0 ? 0.02 : -0.03)) }; if climb.kind == .auto { feet = steps.to(feet.map(world), dt).map(self.local) }; for (i, sd) in [-1.0, 1.0].enumerated() { body.stand(sd, on: feet[i], pole: V3(sd * 0.25, 0, 1), toe: V3(sd * 0.2, -0.08, 1), up: .up) }
         let to = local(f.point(clamp(r.at, 0.1, f.shape.width - 0.1), f.shape.length * (0.55 + 0.3 * sin(time * 0.6)))) - (h + V3(0, 0.6 * s, 0)); body.look(k > 0.5 ? V3(0, -0.45, 1) : V3(to.x * 0.5, min(to.y, 1.2), max(0.8, to.z)))
     }
     private func fall(_ time: Double) {

@@ -11,9 +11,16 @@ public struct PlacedWall: Codable, Identifiable { public var id: Int, type: Stri
     public var lanes: Int { max(1, Int((Double(width) / def.laneWidth).rounded(.down))) }
     public var age: Int { routes.first?.day ?? 0 }
 }
-public struct Worker: Codable, Identifiable { public var id: Int, name: String, role: String, female: Bool, skill: Double, mood: Double, wage: Double, look: Int, days = 0 }
+public struct Worker: Codable, Identifiable { public var id: Int, name: String, role: String, female: Bool, skill: Double, mood: Double, wage: Double, look: Int, days = 0
+    /// Away on a course until this day, and what they've passed.
+    public var away = -1, course = "", certs: [String] = [] }
+public extension WallDef { /// Climbed on a rope or an auto belay.
+    var roped: Bool { ["toprope", "lead", "autobelay"].contains(discipline) }; var tall: Double { profile.reduce(0) { $0 + cos($1.angle * .pi / 180) * $1.len } } }
 public enum Pass: String, Codable { case none, member }
-public struct Person: Codable, Identifiable { public var id: Int, name: String, female: Bool, age: Int, ability: Double, fitness: Double, patience: Double, spend: Double, look: String, pass: Pass = .none, happy = 0.6, visits = 0, last = -9, weekly = 2.0, since = 0, sends = 0, friend = false, shoes = false }
+public struct Person: Codable, Identifiable { public var id: Int, name: String, female: Bool, age: Int, ability: Double, fitness: Double, patience: Double, spend: Double, look: String, pass: Pass = .none, happy = 0.6, visits = 0, last = -9, weekly = 2.0, since = 0, sends = 0, friend = false, shoes = false
+    /// How much they like ropes, whether they can hold somebody else's and climb above their own, and whether the harness is theirs.
+    public var ropes = 0.5, belays = false, leads = false, harness = false }
+extension Person { func roped(_ dice: inout Dice) -> Person { var p = self; guard age >= 14 else { p.ropes = dice.range(0.3, 0.9); return p }; p.ropes = dice.range(0, 1); p.leads = dice.chance(clamp((ability - 1.6) / 4.5, 0, 0.75)); p.belays = p.leads || (ability > 1.2 && dice.chance(0.68)) || dice.chance(0.2); p.harness = p.leads || dice.chance(p.belays ? 0.55 : 0.12); return p } }
 public struct DayBook: Codable, Identifiable { public var day = 0, visitors = 0, joined = 0, left = 0, sends = 0, income: [String: Double] = [:], spent: [String: Double] = [:], happy = 0.0, members = 0, rep = 0.0, money = 0.0
     public var id: Int { day }; public var takings: Double { income.values.reduce(0, +) }; public var costs: Double { spent.values.reduce(0, +) } }
 public struct Note: Codable, Identifiable { public enum Kind: String, Codable { case good, info, warn, bad, goal }; public var id: Int, kind: Kind, title: String, body: String, day: Int, minute: Double, x: Double?, z: Double? }
@@ -27,14 +34,19 @@ public struct Gym: Codable {
     public var today = DayBook(), books: [DayBook] = [], notes: [Note] = [], steps: [String] = [], stars: [Int] = [], bookings: [Booking] = [], dirt: [Dirt] = [], floor = 0.08
     public var jobs: [Int] = [], autoSet = false, classes = false, adverts = 0.0, wants: [String: Int] = [:], applicants: [Worker] = [], dice = Dice(1)
     public var totalSends = 0, totalVisitors = 0, routesSet = 0, bigNights = 0, classesRun = 0, startMembers = 0, startWalls = 0, opened = false, sat = 0.0, satN = 0, finished = false, unlimited = false
+    /// Which building, how many times its roof has gone up, and what courses and improvements have opened.
+    public var site = "arch", raised = 0, unlocks: [String] = [], goodWeeks = 0
     public mutating func id() -> Int { next += 1; return next }
     public var members: Int { people.reduce(0) { $0 + ($1.pass == .member ? 1 : 0) } }
     public var clean: Double { clamp(1 - floor * 0.75 - min(0.35, dirt.reduce(0) { $0 + $1.amount } * 0.02), 0, 1) }
-    public func has(_ unlock: String?) -> Bool { guard let u = unlock else { return true }; return Content.shared.grades.contains { $0.n <= grade && $0.gives.contains(u) } }
+    public func has(_ unlock: String?) -> Bool { guard let u = unlock else { return true }; if unlocks.contains(u) { return true }; return Content.shared.grades.contains { $0.n <= grade && $0.gives.contains(u) } }
     public func providing(_ what: String) -> [PlacedObject] { objects.filter { !$0.broken && $0.def.provides.contains(what) } }
     public func price(_ k: String) -> Double { prices[k] ?? 0 }
     public func progress(_ c: Check) -> Double {
-        switch c.kind { case "walls_disc": Double(walls.filter { $0.def.discipline == c.param }.count); case "members": Double(members); case "objects": Double(objects.filter { $0.type == c.param }.count); case "cleanliness": clean; case "grade": Double(grade); case "bigEvents": Double(bigNights); default: 0 }
+        switch c.kind { case "walls_disc": Double(walls.filter { $0.def.discipline == c.param }.count); case "members": Double(members); case "objects": Double(objects.filter { $0.type == c.param }.count); case "cleanliness": clean; case "grade": Double(grade); case "bigEvents": Double(bigNights)
+        case "walls_roped": Double(walls.filter { $0.def.roped }.count); case "profitWeeks": Double(goodWeeks); case "staff": Double(team.count); case "stars": rep; case "disciplines": Double(Set(walls.map(\.def.discipline)).count)
+        case "satisfaction": { let l = books.suffix(7).filter { $0.visitors > 0 }; return l.isEmpty ? 0 : l.reduce(0) { $0 + $1.happy } / Double(l.count) }()
+        case "routes_band": Double(walls.flatMap(\.routes).filter { $0.grade >= 11.5 }.count); case "staff_role": Double(team.filter { $0.role == c.param }.count); default: 0 }
     }
     public func met(_ c: Check) -> Bool { progress(c) >= c.target }
     public var nextGrade: GymGrade? { Content.shared.grades.first { $0.n == grade + 1 } }
@@ -42,23 +54,41 @@ public struct Gym: Codable {
     static func person(_ g: inout Gym, _ dice: inout Dice, age: Int? = nil, able: Double? = nil) -> Person {
         let c = Content.shared!, woman = dice.chance(0.5), a = age ?? Int(clamp(dice.bell(29, 9), 16, 68)), ab = able ?? clamp(dice.bell(3.1, 2.1), 0, 11)
         let look = a < 14 ? (woman ? "girl" : "boy") : a > 52 ? (woman ? "olderwoman" : "olderman") : (woman ? "woman" : "man") + String(dice.int(0, 7))
-        return Person(id: g.id(), name: dice.pick(woman ? c.women : c.men) + " " + dice.pick(c.surnames), female: woman, age: a, ability: a < 14 ? dice.range(0, 1.6) : ab, fitness: dice.range(0.35, 0.95), patience: dice.range(0.3, 1), spend: dice.range(0.2, 1), look: look, shoes: ab > 3.4 || dice.chance(0.25))
+        return Person(id: g.id(), name: dice.pick(woman ? c.women : c.men) + " " + dice.pick(c.surnames), female: woman, age: a, ability: a < 14 ? dice.range(0, 1.6) : ab, fitness: dice.range(0.35, 0.95), patience: dice.range(0.3, 1), spend: dice.range(0.2, 1), look: look, shoes: ab > 3.4 || dice.chance(0.25)).roped(&dice)
     }
+    /// What stands between you and building something, in the order to do it.
+    public func steps(to type: String, wall: Bool) -> [String] {
+        let need: String?, out = wall ? Content.wall(type) : nil; var l: [String] = []; need = wall ? out!.unlock : Content.object(type).unlock
+        if let w = out, w.tall > Content.shared.arch.height + 1e-6 {
+            let left = Content.site(site).roof.dropFirst(raised); guard let to = left.first(where: { $0.to >= w.tall - 1e-6 }) else { return ["Needs \(String(format: "%g", (w.tall * 10).rounded(.up) / 10)) m of height. One for a taller building."] }
+            l.append("Raise the roof to \(String(format: "%g", to.to)) m")
+        }
+        if let u = need, !has(u) {
+            if let c = Content.shared.courses.first(where: { $0.gives.contains(u) }) { if let w = team.first(where: { $0.course == c.id }) { l.append("\(w.name) is on the course for this, back in \(max(1, w.away - day)) day\(w.away - day > 1 ? "s" : "")") } else { l.append("Send \(c.role[0] == "instructor" ? "an instructor" : "a \(c.role[0])") on the \(c.name) course") } }
+            else if let g = Content.shared.grades.first(where: { $0.gives.contains(u) }) { l.append("Become a \(g.name)") } else { l.append("Not open yet") }
+        }
+        return l
+    }
+    public var nextRoof: Site.Roof? { let r = Content.site(site).roof; return raised < r.count ? r[raised] : nil }
+    /// Where to go next, and the deposit your stars here are worth.
+    public var nextSite: (site: Site, deposit: Double)? { let l = Content.shared.gyms; guard let i = l.firstIndex(where: { $0.id == site }), i + 1 < l.count else { return nil }; return (l[i + 1], Double(stars.count) * 5000) }
+
     static func worker(_ g: inout Gym, _ dice: inout Dice, role: String, skill: Double? = nil) -> Worker {
         let c = Content.shared!, woman = dice.chance(0.5), s = skill ?? clamp(dice.bell(0.48, 0.16), 0.15, 0.95)
         return Worker(id: g.id(), name: dice.pick(woman ? c.women : c.men) + " " + dice.pick(c.surnames), role: role, female: woman, skill: s, mood: 0.7, wage: (Content.role(role).baseSalary * (0.72 + s * 0.6)).rounded(), look: dice.int(0, 1))
     }
 
-    /// The Railway Arch on the first morning.
-    public static func arch(seed: Int, name: String) -> Gym {
-        let c = Content.shared!; var d = Dice(seed), g = Gym(); g.seed = seed; g.name = name; g.money = c.arch.money; g.rep = c.arch.rep; g.prices = c.prices; g.steps = FirstStep.all.map(\.id)
+    public static func arch(seed: Int, name: String) -> Gym { start("arch", seed: seed, name: name) }
+    /// A building on its first morning. `extra` is what you brought from the last one.
+    public static func start(_ site: String, seed: Int, name: String, extra: Double = 0) -> Gym {
+        Content.enter(site); let c = Content.shared!, here = Content.site(site); var d = Dice(seed), g = Gym(); g.seed = seed; g.name = name; g.site = site; g.grade = here.grade; g.unlocks = here.unlocks; g.money = c.arch.money + extra; g.rep = c.arch.rep; g.prices = c.prices; g.steps = FirstStep.all.filter { site == "arch" ? !["course", "roof", "rope"].contains($0.id) : $0.late }.map(\.id)
         for w in c.startWalls { g.walls.append(PlacedWall(id: g.id(), type: w.type, x: w.x, z: w.z, rot: w.rot, width: w.width, color: w.color, bought: -1)) }
         for o in c.startObjects { g.objects.append(PlacedObject(id: g.id(), type: o.type, x: o.x, z: o.z, rot: o.rot, bought: -1)) }
-        g.team = [worker(&g, &d, role: "reception", skill: 0.5), worker(&g, &d, role: "setter", skill: 0.45)]
+        g.team = site == "arch" ? [worker(&g, &d, role: "reception", skill: 0.5), worker(&g, &d, role: "setter", skill: 0.45)] : here.team.map { worker(&g, &d, role: $0.role, skill: $0.skill) }; let setter = g.team.first { $0.role == "setter" }?.name ?? "Nobody"
         for _ in 0..<c.arch.members { var p = person(&g, &d); p.pass = .member; p.weekly = clamp(d.bell(2.3, 0.7), 1, 4.5); p.happy = d.range(0.55, 0.75); p.visits = d.int(3, 30); g.people.append(p) }
         // the two regulars everybody knows
-        for (n, l, a) in [("Ash", "puffer", 4.2), ("Sam", "flight", 5.1)] { var p = person(&g, &d, age: 30, able: a); p.name = n; p.look = l; p.female = false; p.friend = true; p.shoes = true; p.weekly = 1.2; g.people.append(p) }
-        for i in g.walls.indices { let w = g.walls[i], v = Volume.arrange(w.def, width: w.width, dice: &d); var n = g.next; g.walls[i].volumes = v; g.walls[i].routes = RouteSetter.setWall(w.def, width: w.width, volumes: v, setter: g.team[1].name, skill: 0.45, day: -d.int(4, 16), palette: c.holdColors.count, mix: [3, 3, 2, 0.8, 0.1], dice: &d) { n += 1; return n }; g.next = n }
+        for (n, l, a) in [("Ash", "puffer", 4.2), ("Sam", "flight", 5.1)] { var p = person(&g, &d, age: 30, able: a); p.name = n; p.look = l; p.female = false; p.friend = true; p.shoes = true; p.weekly = 1.2; p.belays = true; p.leads = true; p.harness = true; p.ropes = 0.8; g.people.append(p) }
+        for i in g.walls.indices { let w = g.walls[i], v = Volume.arrange(w.def, width: w.width, dice: &d); var n = g.next; g.walls[i].volumes = v; g.walls[i].routes = RouteSetter.setWall(w.def, width: w.width, volumes: v, setter: setter, skill: 0.45, day: -d.int(4, 16), palette: c.holdColors.count, mix: [3, 3, 2, 0.8, 0.1], dice: &d) { n += 1; return n }; g.next = n }
         g.startMembers = g.members; g.startWalls = g.walls.count; g.dice = d; g.refreshApplicants(); return g
     }
     public var roles: [RoleDef] { Content.shared.roles.filter { r in switch r.id { case "reception", "setter", "cleaner", "instructor", "maintenance": true; case "cafe": objects.contains { $0.type == "cafe_counter" }; case "chef": objects.contains { $0.type == "pizza_counter" }; case "retail": objects.contains { $0.type == "shop_counter" }; default: false } } }

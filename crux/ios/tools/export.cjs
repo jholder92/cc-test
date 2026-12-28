@@ -154,7 +154,7 @@ const inPage = async () => {
 
   // ---------------------------------------------------------------- furniture and holds
   const O = await imp('content/objects'), W = await imp('content/walls');
-  const DROP = ['lead', 'toprope', 'autobelay'], arch = (d) => !d.unlock || ['r_holds2', 'r_fingerboard', 'r_campus', 'r_strength', 'r_cafe', 'r_retail', 'r_showers'].includes(d.unlock);
+  const DROP = ['lead', 'toprope', 'autobelay'], arch = (d) => !d.unlock || ['r_holds2', 'r_fingerboard', 'r_campus', 'r_strength', 'r_cafe', 'r_retail', 'r_showers', 'r_ropes'].includes(d.unlock);
   const objs = O.OBJECTS.filter((d) => arch(d) && !d.stars && !['Spa', 'Events', 'Rewards'].includes(d.cat));
   const parts = async (pack, meshes, origin) => { const by = new Map(); for (const m of meshes) { const mat = m.material, key = await material(pack, mat); if (!by.has(key)) by.set(key, []); by.get(key).push(shape(m, origin ? m.computeWorldMatrix(true).multiply(origin) : m.computeWorldMatrix(true), mat)); } return [...by].map(([key, l]) => ({ key, g: join(l) })); };
   if (wanted.includes('props')) {
@@ -176,7 +176,8 @@ const inPage = async () => {
   }
 
   // ---------------------------------------------------------------- climbing walls, one for each width you can build
-  const WALLS = { b_vertical: [3, 4, 5, 6, 7, 8], b_slab: [3, 4, 5, 6, 7], b_overhang: [3, 4, 5, 6, 7, 8], b_steep: [3, 4, 5, 6], b_arete: [3, 4, 5], b_dihedral: [3, 4, 5], b_wave: [5, 6, 8], k_kids: [3, 4, 5] };
+  const WALLS = { b_vertical: [3, 4, 5, 6, 7, 8], b_slab: [3, 4, 5, 6, 7], b_overhang: [3, 4, 5, 6, 7, 8], b_steep: [3, 4, 5, 6], b_arete: [3, 4, 5], b_dihedral: [3, 4, 5], b_wave: [5, 6, 8], k_kids: [3, 4, 5],
+    b_feature: [6, 8, 10], r_vertical: [4, 5, 6, 7, 8], r_slab: [4, 5, 6, 7, 8], r_feature: [4, 5, 7, 9], r_auto8: [3, 5, 7], r_auto: [3, 5, 7], l_lead: [5, 8, 10], l_feature: [4, 6, 8], l_comp: [8, 10], a_speed: [6] };
   if (wanted.includes('walls')) {
     const pack = new Pack(), walls = {}, st = __sim.st, keep = [st.objects, st.walls], create = await imp('sim/create'); st.objects = []; __sim.agents.length = 0; __sim.byId.clear();
     for (const [type, widths] of Object.entries(WALLS)) for (const width of widths) {
@@ -228,51 +229,54 @@ const inPage = async () => {
   };
 
   // ---------------------------------------------------------------- the arch and its street
-  if (wanted.includes('arch')) {
-    const pack = new Pack(), st = __sim.st; st.objects = []; st.walls = []; __sim.agents.length = 0; __sim.byId.clear(); st.events = []; V.building.fullStreet = true; __sim.rebuildLayout(); for (let i = 0; i < 6; i++) V.frame(0.05);
+  if (wanted.includes('arch') || wanted.includes('local')) {
+    // the arch's own shell comes along with its street; later buildings are modelled in Blender (blender/shed.py) and only need the ground they stand on
+    const place = wanted.includes('local') ? 'local' : 'arch'; const pack = new Pack(), st = __sim.st; st.objects = []; st.walls = []; __sim.agents.length = 0; __sim.byId.clear(); st.events = []; V.building.fullStreet = true; __sim.rebuildLayout(); for (let i = 0; i < 6; i++) V.frame(0.05);
     const skip = /^(sky|route card|hold_|bolt|hooks|quickdraw|prop_|occlusion$|light pools|lit windows|clutter|glow|house |shop signs|blinds|street round|street iron|street bulbs|beacon|bulb$)/, places = [];
     const DIR = 16, masks = new Map(); for (let k = 0; k < DIR; k++) { const a = (k / DIR) * Math.PI * 2; V.building.applyCutaway(Math.cos(a), Math.sin(a)); for (const m of sc.meshes) if (m.isEnabled()) masks.set(m, (masks.get(m) || 0) | (1 << k)); }
     const list = sc.meshes.filter((m) => { if (!masks.get(m) || skip.test(m.name) || m.isVisible === false || !m.material || !(m.sourceMesh || m).getTotalVertices()) return false; let p = m; while (p.parent) p = p.parent; return ['neighbourhood', 'building', 'dressing'].includes(p.name) && !/doubleDecker|bus/i.test(m.name) && !(m.parent && /bus/i.test(m.parent.name)); });
-    const mx = (x0, z0) => Math.hypot(x0 - 16, z0 - 18), groups = new Map(), shared = new Map();
+    const own = (await imp('sim/site')).plotOf(st).slab, mx = (x0, z0) => Math.hypot(x0 - (own.x0 + own.x1) / 2, z0 - (own.z0 + own.z1) / 2), groups = new Map(), shared = new Map();
     for (const m of list) {
-      const mat = await material(pack, m.material), mask = masks.get(m), inst = m.thinInstanceCount || 0, wm = m.computeWorldMatrix(true);
+      let top = m; while (top.parent) top = top.parent; if (place !== 'arch' && top.name !== 'neighbourhood' && (masks.get(m) !== 0xffff || /web|awning/i.test(m.material.name))) continue; const mat = await material(pack, m.material), mask = masks.get(m), inst = m.thinInstanceCount || 0, wm = m.computeWorldMatrix(true);
       let chain = ''; for (let p = m; p; p = p.parent) chain = p.name + '/' + chain; const car = /car/.test(chain) && m.sourceMesh;
       if (car || (m.sourceMesh && /tree/.test(chain))) { const src = m.sourceMesh, t = [...wm.m]; if (mx(t[12], t[14]) > (car ? 34 : 60)) continue; const paint = car && m.instancedBuffers?.color, as = paint ? src.name + [paint.r, paint.g, paint.b].map((v) => v.toFixed(3)) : src; let id = shared.get(as); if (id === undefined) shared.set(as, (id = pack.mesh(src.name, mat, { ...shape(src, null, m.material), ...(paint && painted(src, paint)), ...(leafy(src)?.near && { i: leafy(src).few, i2: leafy(src).mid, i3: leafy(src).near }) }))); places.push({ mesh: id, at: t, car: car ? m.parent?.uniqueId : undefined, mask }); continue; }
       const key = mat + '|' + mask; if (!groups.has(key)) groups.set(key, { mat, mask, l: [] });
       if (inst) { const T = m.thinInstanceGetWorldMatrices(); let n = 0; const g = groups.get(key); for (const t of T.slice(0, inst)) { const w = t.multiply(wm); if (mx(w.m[12], w.m[14]) > 34) continue; g.l.push(shape(m, w, m.material)); n++; } } else groups.get(key).l.push(shape(m, wm, m.material));
     }
-    const fixed = []; for (const g of groups.values()) if (g.l.length) fixed.push({ mesh: pack.mesh('arch', g.mat, join(g.l)), mask: g.mask });
+    const fixed = []; for (const g of groups.values()) if (g.l.length) fixed.push({ mesh: pack.mesh(place, g.mat, join(g.l)), mask: g.mask });
     // scanned surfaces for the walls and the ground (tools: blender/town.py)
     for (const [m, t, c] of [['townBrick', 't_red', [0.98, 1.1, 1.2]], ['asphalt', 't_tarmac', [0.8, 0.82, 0.86]], ['flags', 't_paving', [1.12, 1.13, 1.13]]]) if (pack.materials[m]) Object.assign(pack.materials[m], { tex: t, nrm: t + '_n', rgh: t + '_r', color: c, bump: 1 });
     for (const m of ['kerb', 'stone']) if (pack.materials[m]) Object.assign(pack.materials[m], { tex: 't_ashlar', nrm: 't_ashlar_n', bump: 0.8 });
-    out.arch = pack.done({ fixed, places, ...(await street(st)), height: V.building.height, sun: (() => { const s = V.rig.sun; return s ? { dir: [s.direction.x, s.direction.y, -s.direction.z], power: s.intensity } : null; })() });
+    out[place] = pack.done({ fixed, places, ...(await street(st)), height: V.building.height, sun: (() => { const s = V.rig.sun; return s ? { dir: [s.direction.x, s.direction.y, -s.direction.z], power: s.intensity } : null; })() });
   }
 
   // ---------------------------------------------------------------- the rules: names, prices, sizes
   if (wanted.includes('content')) {
-    const GR = await imp('content/growth'), C = await imp('sim/create'), L = await imp('sim/layout'), F = await imp('climbing/wallFrame'), { st } = C.newGame('arch', { seed: 7 }), sc0 = G.SCENARIO_BY_ID.arch, clean = (o) => JSON.parse(JSON.stringify(o));
+    const GR = await imp('content/growth'), C = await imp('sim/create'), L = await imp('sim/layout'), F = await imp('climbing/wallFrame'), { st } = C.newGame('arch', { seed: 7 }), clean = (o) => JSON.parse(JSON.stringify(o));
+    const site = (id) => { const { st } = C.newGame(id, { seed: 7 }), s = G.SCENARIO_BY_ID[id], has = new Set(objs.map((o) => o.id)); return {
+      id, sub: s.subtitle, grade: s.grade, unlocks: s.unlocks, roof: s.roof ?? [], arch: { money: s.money, rep: s.rep, members: s.members, difficulty: s.difficulty, objectives: s.objectives, catchment: s.catchment, demand: s.marketDemand, abilityMix: s.abilityMix, name: s.name, desc: s.desc, height: st.lot.height, rent: st.lot.rentPerM2 },
+      lot: { w: st.lot.w, h: st.lot.h, plot: st.lot.plotSize, owned: st.lot.owned, entrance: st.lot.entrance }, partitions: st.partitions, team: st.staff.map((p) => ({ role: p.role, skill: +p.skill.toFixed(2) })),
+      startWalls: st.walls.map(({ type, x, z, rot, width, color }) => ({ type, x, z, rot, width, color })), startObjects: st.objects.filter((o) => has.has(o.type)).map(({ type, x, z, rot }) => ({ type, x, z, rot })) }; };
     out.content = clean({
       objects: objs.map(({ sells, ...d }) => ({ ...d, sells: sells && { item: sells.item.id ?? sells.item.name ?? 'thing', name: sells.item.name, price: sells.item.price, slots: sells.slots } })),
       walls: W.WALL_TYPES.filter((d) => WALLS[d.id]).map((d) => ({ ...d, widths: WALLS[d.id], foot: WALLS[d.id].map((w) => F.wallFootprint(d.id, w).d) })),
-      roles: G.ROLES, grades: GR.GYM_GRADES.slice(0, 2), women: G.FIRST_NAMES_F, men: G.FIRST_NAMES_M, surnames: G.LAST_NAMES, traits: G.STAFF_TRAITS,
-      arch: { money: sc0.money, rep: sc0.rep, members: sc0.members, difficulty: sc0.difficulty, objectives: sc0.objectives, catchment: sc0.catchment, demand: sc0.marketDemand, abilityMix: sc0.abilityMix, name: sc0.name, desc: sc0.desc, height: st.lot.height, rent: st.lot.rentPerM2 },
-      lot: { w: st.lot.w, h: st.lot.h, plot: st.lot.plotSize, owned: st.lot.owned, entrance: st.lot.entrance }, zones: st.zones, partitions: st.partitions, prices: st.prices,
-      startWalls: st.walls.map(({ type, x, z, rot, width, color }) => ({ type, x, z, rot, width, color })), startObjects: st.objects.map(({ type, x, z, rot }) => ({ type, x, z, rot })), palettes: W.WALL_PALETTES, holdColors: W.HOLD_COLORS, start: C.STEPS,
+      roles: G.ROLES, grades: GR.GYM_GRADES, women: G.FIRST_NAMES_F, men: G.FIRST_NAMES_M, surnames: G.LAST_NAMES, traits: G.STAFF_TRAITS,
+      ...site('arch'), gyms: ['arch', 'local'].map(site), courses: GR.COURSES.filter((c) => ['c_rope', 'c_lead', 'c_grade'].includes(c.id)), improvements: GR.IMPROVEMENTS, prices: st.prices, palettes: W.WALL_PALETTES, holdColors: W.HOLD_COLORS, start: C.STEPS,
     });
     void L;
   }
   out.pictures = pictures; return out;
 };
 (async () => {
-  const b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'clips', 'props', 'walls', 'arch'].filter(want);
+  const b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'clips', 'props', 'walls', 'arch', 'local'].filter(want);
   p.on('pageerror', (e) => console.log('page:', e.message.slice(0, 200)));
   await p.addInitScript(() => { window.__fine = 2; }); await p.addInitScript(() => localStorage.setItem('crux.settings', JSON.stringify({ look: '3d', quality: 'low', picked: true })));
   await p.goto((process.env.GYM_SITE || 'http://localhost:5173') + '/?unlock'); const alone = all.every((x) => x === 'people'); // people are built without a gym round them
-  if (alone) await p.locator('.scard h3').first().waitFor(); else { await p.locator('.scard h3', { hasText: 'Railway' }).first().click(); await p.click('text=Open the doors'); }
+  if (alone) await p.locator('.scard h3').first().waitFor(); else { await p.locator('.scard h3', { hasText: all.includes('local') ? 'Local Wall' : 'Railway' }).first().click(); await p.click('text=Open the doors'); }
   if (!alone) await p.waitForFunction(() => window.__sim && window.__view && !document.querySelector('.loading'), null, { timeout: 100000 });
   if (process.env.GYM_FOLIAGE) await p.evaluate((t) => { window.__leaves = JSON.parse(t); }, fs.readFileSync(process.env.GYM_FOLIAGE, 'utf8'));
   const r = await p.evaluate(`(${inPage.toString().replace('WANT', JSON.stringify(all))})()`); await b.close(); fs.mkdirSync(path.join(OUT, 'pics'), { recursive: true });
-  for (const k of ['people', 'clips', 'props', 'walls', 'arch']) if (r[k]) {
+  for (const k of ['people', 'clips', 'props', 'walls', 'arch', 'local']) if (r[k]) {
     const head = Buffer.from(JSON.stringify(r[k].head)), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), size = Buffer.alloc(4); size.writeUInt32LE(head.length + pad.length); const raw = Buffer.concat([size, head, pad, Buffer.from(r[k].blob, 'base64')]), z = zlib.deflateRawSync(raw, { level: 9 });
     fs.writeFileSync(path.join(OUT, k + '.gym'), z); console.log(k, r[k].head.meshes.length, 'meshes', (raw.length / 1e6).toFixed(1) + ' MB ->', (z.length / 1e6).toFixed(1) + ' MB;', r[k].head.meshes.reduce((s, m) => s + m.k / 3, 0), 'triangles');
   }

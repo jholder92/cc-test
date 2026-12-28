@@ -11,7 +11,7 @@ public struct ObjectDef: Codable, Identifiable {
 public struct WallDef: Codable, Identifiable {
     public struct Seg: Codable { public var len: Double, angle: Double }
     public struct Relief: Codable { public var tile: Double, rows: [Double], h: [[Double]] }
-    public var id: String, name: String, discipline: String, group: String, profile: [Seg], fold: Double?, relief: Relief?, defW: Int, fallZone: Double, costPerM: Double, upkeepPerM: Double, laneWidth: Double, appeal: Double, gradeRange: [Double], unlock: String?, desc: String, widths: [Int], foot: [Int]
+    public var id: String, name: String, discipline: String, group: String, profile: [Seg], fold: Double?, relief: Relief?, defW: Double, fallZone: Double, costPerM: Double, upkeepPerM: Double, laneWidth: Double, appeal: Double, gradeRange: [Double], unlock: String?, desc: String, widths: [Int], foot: [Int]
 }
 
 public struct RoleDef: Codable, Identifiable { public var id: String, name: String, baseSalary: Double, desc: String }
@@ -20,20 +20,39 @@ public struct GymGrade: Codable { public var n: Int, name: String, fee: Double, 
 public struct Tint: Codable, Identifiable { public var id: String, name: String, color: String?, hex: String?; public var value: String { color ?? hex ?? "#888888" } }
 public struct Edge: Codable, Hashable { public var x: Int, z: Int, dir: Int, door: Bool? }
 
+/// Something somebody on the team can go away and learn. It opens things up for the whole gym.
+public struct Course: Codable, Identifiable { public var id: String, name: String, role: [String], days: Int, cost: Double, grade: Int, after: String?, gives: [String], desc: String, list: [String] }
+public struct Improvement: Codable, Identifiable { public var id: String, name: String, group: String, cost: Double, grade: Int, after: String?, desc: String }
+/// A building you can run a gym in.
+public struct Site: Codable, Identifiable {
+    public struct Roof: Codable { public var to: Double, cost: Double }
+    public struct Start: Codable { public var role: String, skill: Double }
+    public var id: String, sub: String, grade: Int, unlocks: [String], roof: [Roof], arch: Content.Arch, lot: Content.Lot, partitions: [Edge], team: [Start], startWalls: [Content.StartWall], startObjects: [Content.StartObject]
+}
+
 public struct Content: Codable {
     public struct Arch: Codable { public var money: Double, rep: Double, members: Int, difficulty: Double, objectives: [Check], catchment: Double, demand: Double, abilityMix: Double, name: String, desc: String, height: Double, rent: Double }
     public struct Lot: Codable { public var w: Int, h: Int, plot: Int, owned: [Bool], entrance: Door }
     public struct Door: Codable { public var x: Int, z: Int, side: Int }
     public struct StartWall: Codable { public var type: String, x: Int, z: Int, rot: Int, width: Int, color: String }
     public struct StartObject: Codable { public var type: String, x: Int, z: Int, rot: Int }
-    public var objects: [ObjectDef], walls: [WallDef], roles: [RoleDef], grades: [GymGrade], women: [String], men: [String], surnames: [String], arch: Arch, lot: Lot, partitions: [Edge], prices: [String: Double], startWalls: [StartWall], startObjects: [StartObject], palettes: [Tint], holdColors: [Tint]
+    public var objects: [ObjectDef], walls: [WallDef], roles: [RoleDef], grades: [GymGrade], women: [String], men: [String], surnames: [String], arch: Arch, lot: Lot, partitions: [Edge], prices: [String: Double], startWalls: [StartWall], startObjects: [StartObject], gyms: [Site], courses: [Course], improvements: [Improvement], palettes: [Tint], holdColors: [Tint]
 
-    public private(set) static var shared: Content! = nil
+    public internal(set) static var shared: Content! = nil
     private static var object: [String: ObjectDef] = [:], wall: [String: WallDef] = [:], role: [String: RoleDef] = [:]
     public static func load(_ data: Data) throws {
         let c = try JSONDecoder().decode(Content.self, from: data); shared = c
         object = Dictionary(uniqueKeysWithValues: c.objects.map { ($0.id, $0) }); wall = Dictionary(uniqueKeysWithValues: c.walls.map { ($0.id, $0) }); role = Dictionary(uniqueKeysWithValues: c.roles.map { ($0.id, $0) })
     }
+    public static func site(_ id: String) -> Site { shared.gyms.first { $0.id == id } ?? shared.gyms[0] }
+    /// Which building everything else is asking about: one at a time, with its roof as high as it has been raised.
+    public private(set) static var here = "arch"
+    public static func enter(_ id: String, raised: Int = 0) {
+        let s = site(id); here = s.id; shared.arch = s.arch; shared.lot = s.lot; shared.partitions = s.partitions; shared.startWalls = s.startWalls; shared.startObjects = s.startObjects
+        if raised > 0, !s.roof.isEmpty { shared.arch.height = s.roof[min(raised, s.roof.count) - 1].to }
+    }
+    /// Improvements that do something here so far.
+    public static let useful: Set<String> = ["r_settools", "r_padding", "r_membership", "r_booking", "r_marketing", "r_hr", "r_safety"]
     public static func object(_ id: String) -> ObjectDef { object[id]! }
     public static func wall(_ id: String) -> WallDef { wall[id]! }
     public static func role(_ id: String) -> RoleDef { role[id]! }
@@ -41,15 +60,15 @@ public struct Content: Codable {
 
 /// What people can want and not get. Each has one obvious answer.
 public enum Want: String, Codable, CaseIterable {
-    case water, toilet, shoes, seat, food, space, fresh, clean, queue, harder, easier
-    public var title: String { switch self { case .water: "Nothing to drink"; case .toilet: "No toilet free"; case .shoes: "No hire shoes"; case .seat: "Nowhere to sit"; case .food: "Hungry"; case .space: "Not enough wall"; case .fresh: "Stale routes"; case .clean: "Dirty floor"; case .queue: "Waiting at the desk"; case .harder: "Too easy"; case .easier: "Too hard" } }
-    public var answer: String { switch self { case .water: "Build a water fountain."; case .toilet: "Build another toilet."; case .shoes: "Build a hire shoe rack."; case .seat: "Build a bench or a sofa."; case .food: "A vending machine will do to begin with."; case .space: "Build another wall, or a wider one."; case .fresh: "Reset your oldest wall."; case .clean: "Hire a cleaner."; case .queue: "Hire another receptionist, or build a second desk."; case .harder: "Build a steeper wall."; case .easier: "Build a slab, or reset with easier routes." } }
-    public var fix: String? { switch self { case .water: "fountain"; case .toilet: "toilet"; case .shoes: "shoe_rack"; case .seat: "bench"; case .food: "vending"; default: nil } }
-    public var symbol: String { switch self { case .water: "drop.fill"; case .toilet: "toilet.fill"; case .shoes: "shoe.fill"; case .seat: "chair.fill"; case .food: "takeoutbag.and.cup.and.straw.fill"; case .space: "person.3.fill"; case .fresh: "arrow.triangle.2.circlepath"; case .clean: "sparkles"; case .queue: "hourglass"; case .harder: "flame.fill"; case .easier: "tortoise.fill" } }
+    case water, toilet, shoes, seat, food, space, fresh, clean, queue, harder, easier, harness
+    public var title: String { switch self { case .water: "Nothing to drink"; case .toilet: "No toilet free"; case .shoes: "No hire shoes"; case .seat: "Nowhere to sit"; case .food: "Hungry"; case .space: "Not enough wall"; case .fresh: "Stale routes"; case .clean: "Dirty floor"; case .queue: "Waiting at the desk"; case .harder: "Too easy"; case .easier: "Too hard"; case .harness: "No harness to hire" } }
+    public var answer: String { switch self { case .water: "Build a water fountain."; case .toilet: "Build another toilet."; case .shoes: "Build a hire shoe rack."; case .seat: "Build a bench or a sofa."; case .food: "A vending machine will do to begin with."; case .space: "Build another wall, or a wider one."; case .fresh: "Reset your oldest wall."; case .clean: "Hire a cleaner."; case .queue: "Hire another receptionist, or build a second desk."; case .harder: "Build a steeper wall."; case .easier: "Build a slab, or reset with easier routes."; case .harness: "Build a rope and harness store." } }
+    public var fix: String? { switch self { case .water: "fountain"; case .toilet: "toilet"; case .shoes: "shoe_rack"; case .seat: "bench"; case .food: "vending"; case .harness: "rope_store"; default: nil } }
+    public var symbol: String { switch self { case .water: "drop.fill"; case .toilet: "toilet.fill"; case .shoes: "shoe.fill"; case .seat: "chair.fill"; case .food: "takeoutbag.and.cup.and.straw.fill"; case .space: "person.3.fill"; case .fresh: "arrow.triangle.2.circlepath"; case .clean: "sparkles"; case .queue: "hourglass"; case .harder: "flame.fill"; case .easier: "tortoise.fill"; case .harness: "figure.climbing" } }
 }
 
 /// The first things to do, with a small reward for each.
-public struct FirstStep: Identifiable { public let id: String, label: String, tip: String, pay: Double
+public struct FirstStep: Identifiable { public let id: String, label: String, tip: String, pay: Double; public var late = false
     public static let all = [
         FirstStep(id: "top", label: "Watch a climber top out", tip: "Tap somebody on a wall to follow them up.", pay: 100),
         FirstStep(id: "drink", label: "Give people a drink", tip: "Build, then Comforts: a water fountain is the quickest answer.", pay: 250),
@@ -58,8 +77,11 @@ public struct FirstStep: Identifiable { public let id: String, label: String, ti
         FirstStep(id: "v25", label: "Welcome 25 visitors", tip: "They’ll come. Keep the doors open.", pay: 300),
         FirstStep(id: "wall", label: "Build another wall", tip: "Build, then Walls. More climbing, happier people.", pay: 600),
         FirstStep(id: "s100", label: "See 100 routes finished", tip: "More walls means more climbing.", pay: 400),
-        FirstStep(id: "class", label: "Start a beginners’ class", tip: "Hire an instructor, then turn classes on in Team.", pay: 400),
-        FirstStep(id: "join", label: "Sign up 5 new members", tip: "Happy visitors join on their way out.", pay: 500),
+        FirstStep(id: "class", label: "Start a beginners’ class", tip: "Hire an instructor, then turn classes on in Team.", pay: 400, late: true),
+        FirstStep(id: "course", label: "Send an instructor on the rope course", tip: "Hire an instructor, then open Grow.", pay: 500, late: true),
+        FirstStep(id: "roof", label: "Raise the roof", tip: "It’s in Grow. The frame will take it.", pay: 800, late: true),
+        FirstStep(id: "rope", label: "Open your first roped wall", tip: "Build, then Ropes. People will need a harness store too.", pay: 1000, late: true),
+        FirstStep(id: "join", label: "Sign up 5 new members", tip: "Happy visitors join on their way out.", pay: 500, late: true),
     ]
 }
 

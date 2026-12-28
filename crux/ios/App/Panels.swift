@@ -10,11 +10,12 @@ struct Scroller<C: View>: View { @Environment(Game.self) private var game; @View
 struct BuildPanel: View { @Environment(Game.self) private var game; @State private var kind = BuildPanel.last; static var last = "Walls"
     static let kinds: [(String, String)] = [("Walls", "Walls"), ("Comforts", "Comforts"), ("Desk", "Desk"), ("Training", "Training"), ("Food", "Food"), ("Shop", "Shop"), ("Staff", "Staff"), ("Decor", "Decor")]
     static func shelf(_ cat: String) -> String { switch cat { case "Reception", "Changing": "Desk"; case "Hygiene", "Seating": "Comforts"; case "Café": "Food"; case "Retail": "Shop"; case "Safety": "Staff"; case "Extras": "Training"; default: cat } }
+    // roped walls and harness hire stay off the shelf until the app draws ropes
     var body: some View { let g = game.gym
         PanelHead(title: "Build", sub: g.unlimited ? nil : "\(pounds(g.money)) to spend"); Chips(items: BuildPanel.kinds, pick: $kind).padding(.horizontal, 14).padding(.bottom, 8).onChange(of: kind) { BuildPanel.last = kind; game.tick() }
         Scroller { LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-            if kind == "Walls" { ForEach(Content.shared.walls) { w in tile(w.id, w.name, w.costPerM, true, w.desc, g.has(w.unlock)) } }
-            else { ForEach(Content.shared.objects.filter { BuildPanel.shelf($0.cat) == kind || (kind == "Food" && $0.id == "vending") || (kind == "Comforts" && $0.id == "bench") }) { o in tile(o.id, o.name, o.cost, false, o.desc, g.has(o.unlock)) } } } }
+            if kind == "Walls" { ForEach(Content.shared.walls.filter { !$0.roped }) { w in tile(w.id, w.name, w.costPerM, true, w.desc, g.has(w.unlock)) } }
+            else { ForEach(Content.shared.objects.filter { $0.id != "rope_store" }.filter { BuildPanel.shelf($0.cat) == kind || (kind == "Food" && $0.id == "vending") || (kind == "Comforts" && $0.id == "bench") }) { o in tile(o.id, o.name, o.cost, false, o.desc, g.has(o.unlock)) } } } }
     }
     private func tile(_ id: String, _ name: String, _ cost: Double, _ wall: Bool, _ desc: String, _ open: Bool) -> some View {
         BuildTile(id: id, name: name, price: wall ? "\(pounds(cost)) a metre" : pounds(cost), wall: wall, desc: desc, open: open, rich: game.sim.can(wall ? cost * 4 : cost)) }
