@@ -106,7 +106,7 @@ public final class ClimbPose {
             offK = smoother(k / 0.16) * (1 - smoother((k - 0.8) / 0.18)); P[off] = mix(P[off], to, offK); offDir = mix((V3(0, -0.5, 0) + right * sd).unit, V3(0, -1, 0) + n * 0.1, inBag).unit; chalking = inBag }
         if ph == .clip, climb.step > 0, let q = r.moves[climb.step - 1].clip {
             // reach down for the rope, draw it up past the face, push it through the gate
-            off = r.holds[max(0, from[0])].s <= r.holds[max(0, from[1])].s ? 0 : 1; let k = mt, sd = off == 1 ? 1.0 : -1.0, loop = pel.p - n * (0.1 * s) + V3(0, 0.02, 0), by = loop + V3(0, 0.5 * s, 0) + n * 0.16 + right * (sd * 0.14), u = clamp((k - 0.26) / 0.4, 0, 1), snap = exp(-pow((k - 0.72) / 0.035, 2)) * 0.03, d = Rig.draw(climb, q) + n * (0.04 - snap) - V3(0, 0.06, 0), a = smooth(u), low = mix(loop, by, a), high = mix(by, d, a)
+            off = r.holds[max(0, from[0])].s <= r.holds[max(0, from[1])].s ? 0 : 1; let k = mt, sd = off == 1 ? 1.0 : -1.0, loop = pel.p - n * (0.17 * s) + V3(0, 0.02, 0), by = pel.p - n * (0.13 * s) + V3(0, 0.5 * s, 0) + right * (sd * 0.27 * s), u = clamp((k - 0.26) / 0.4, 0, 1), snap = exp(-pow((k - 0.72) / 0.035, 2)) * 0.03, d = Rig.draw(climb, q) + n * (0.04 - snap) - V3(0, 0.06, 0), a = smooth(u), low = mix(loop, by, a), high = mix(by, d, a)
             offK = smoother(k / 0.2) * (1 - smoother((k - 0.78) / 0.2)); P[off] = mix(P[off], mix(low, high, a), offK); offDir = (mix(V3(0, -1, 0) - n * 0.3, up - n * 0.2, smooth((u - 0.2) / 0.4)) + right * 0.05).unit; if k > 0.2 && k < 0.74 { ropeHand = off == 1 ? 1 : -1 }
         }
         // two hands on one hold sit side by side
