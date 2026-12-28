@@ -12,6 +12,7 @@ struct Plan: Equatable { var type: String, wall: Bool, width: Int, color: String
 /// The gym as you see it.
 final class World {
     let scene = SCNScene(), camera = SCNNode(), orbit = Orbit(), arch = Models("arch"), goods = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
+    private var street: Street!
     private var hides: [(node: SCNNode, twin: SCNNode?, mask: Int)] = [], side = -1, walls: [Int: (key: String, node: SCNNode, holds: SCNNode, set: String)] = [:], things: [Int: (key: String, node: SCNNode)] = [:], people: [Int: Figure] = [:], dirt: [Int: SCNNode] = [:], plys: [String: SCNMaterial] = [:]
     private let sun = SCNNode(), ghost = SCNNode(), ring = SCNNode(), frame = SCNNode(), heavens = SCNNode(), dust: SCNMaterial; private var ghostKey = "", bubbles: [Int: (Want, SCNNode)] = [:], chalk: SCNParticleSystem, puffAt: [Int: Double] = [:], skyKey = -1
     var tick = 0
@@ -19,12 +20,13 @@ final class World {
     init() {
         holds = HoldMaker(); dust = World.smudge(); chalk = World.chalkPuff(); scene.background.contents = UIColor.black; let pack = arch.pack, d = pack.head.sun!.dir; toFloor = V3(d[0], d[1], d[2]); panes = pack.head.fixed!.filter { pack.head.meshes[$0.mesh].mat == "glass" }.flatMap { pack.panes(pack.head.meshes[$0.mesh]) }
         let still = SCNNode(); scene.rootNode.addChildNode(still); let skip: Set<String> = ["hull", "sunbeams", "wash"]
-        for f in arch.pack.head.fixed! where !skip.contains(arch.pack.head.meshes[f.mesh].mat) { let n = SCNNode(geometry: arch.shape(f.mesh)); n.castsShadow = !["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "roadPaint", "floor_concrete", "floor_tile"].contains(arch.pack.head.meshes[f.mesh].mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } }
+        for f in arch.pack.head.fixed! where !skip.contains(arch.pack.head.meshes[f.mesh].mat) { let n = SCNNode(geometry: arch.shape(f.mesh)); n.castsShadow = !["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "flags", "soil", "roadPaint", "floor_concrete", "floor_tile"].contains(arch.pack.head.meshes[f.mesh].mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } }
         for p in arch.pack.head.places! where !skip.contains(arch.pack.head.meshes[p.mesh].mat) {
             let n = SCNNode(geometry: arch.shape(p.mesh)), a = p.at
             // Babylon keeps its axes in rows and z the other way round
             n.simdTransform = simd_float4x4(columns: (SIMD4(a[0], a[1], -a[2], 0), SIMD4(a[4], a[5], -a[6], 0), SIMD4(-a[8], -a[9], a[10], 0), SIMD4(a[12], a[13], -a[14], 1))); still.addChildNode(n); if p.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), p.mask)) }
         }
+        street = Street(arch.pack.head) { n, m in self.hides.append((n, nil, m)) }; scene.rootNode.addChildNode(street.root)
         let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .forward; l.shadowMapSize = CGSize(width: 4096, height: 4096); l.shadowSampleCount = 16; l.shadowRadius = 2.5; l.shadowBias = 1.5; l.automaticallyAdjustsShadowProjection = false; l.orthographicScale = 17; l.zNear = 5; l.zFar = 90; l.shadowColor = UIColor.black; sun.light = l; scene.rootNode.addChildNode(sun)
         let air = SCNSphere(radius: 380); air.segmentCount = 48; air.materials = [Look.sky()]; heavens.geometry = air; heavens.castsShadow = false; heavens.renderingOrder = -100; scene.rootNode.addChildNode(heavens); scene.fogStartDistance = 90; scene.fogEndDistance = 230
         let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = false; c.screenSpaceAmbientOcclusionIntensity = 0.6; c.screenSpaceAmbientOcclusionRadius = 0.28; c.screenSpaceAmbientOcclusionBias = 0.02; c.screenSpaceAmbientOcclusionDepthThreshold = 0.2; c.screenSpaceAmbientOcclusionNormalThreshold = 0.3; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
@@ -49,7 +51,7 @@ final class World {
     /// Mix the light for the time of day.
     private func light(_ minute: Double) {
         let key = Int(minute / 4); if key == skyKey || mixing { return }; skyKey = key; hour = LightField.hour(minute); let h = hour, l = sun.light!
-        l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1500 * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); haloPaint.diffuse.intensity = CGFloat(0.35 + 0.65 * max(h.night, h.golden * 0.6))
+        l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1500 * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); street.dark(max(h.night, h.golden * 0.35)); haloPaint.diffuse.intensity = CGFloat(0.35 + 0.65 * max(h.night, h.golden * 0.6))
         guard let f = field else { return }; mixing = true
         let mix = { () -> [[F4]] in var w = LightField.around.w, y = LightField.around.h, out = [f.sheet(h.mood), f.surroundings(h.mood)]; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }; return out }
         let show = { [self] (p: [[F4]]) in mixing = false; Look.fill(Look.glow, p[0]); for (i, q) in p.dropFirst().enumerated() { Look.fill(Look.mirror, q, level: i) } }
@@ -107,7 +109,7 @@ final class World {
     func update(_ sim: Sim, dt real: Double, gone dt: Double, size: CGSize) {
         tick += 1; orbit.update(real, size); camera.camera!.fieldOfView = CGFloat(orbit.fov * 180 / .pi); let aside = orbit.aside, eye = orbit.eye + aside, to = orbit.look + aside; camera.position = SCNVector3(Float(eye.x), Float(eye.y), Float(-eye.z)); camera.look(at: SCNVector3(Float(to.x), Float(to.y), Float(-to.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
         let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, t, m) in hides { let gone = m >> s & 1 == 0; n.isHidden = gone; t?.isHidden = !gone } }
-        if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute); aim(); heavens.position = camera.position
+        if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute); aim(); heavens.position = camera.position; street.update(real, eye)
         var here = Set<Int>()
         for a in sim.agents { here.insert(a.id); let f = people[a.id] ?? { let f = Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); return f }()
             let far = (V3(a.x, 1, a.z) - eye).length; f.update(a, time: sim.time, dt: dt, far: far);

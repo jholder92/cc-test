@@ -74,15 +74,22 @@ def blades(at, along, face, size, colour, slim=.36):
     side = np.cross(along, face); side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9); s = size[:, None]
     p = np.stack([at - along * s * .5, at - side * s * slim + face * s * .12 - along * s * .06, at + along * s * .5 - face * s * .1, at + side * s * slim + face * s * .12 - along * s * .06], 1); k = np.arange(len(at))[:, None] * 4
     c = np.repeat(colour[:, None], 4, 1) * np.array([.86, .93, 1.1, 1.04])[None, :, None]; return p.reshape(-1, 3), c.reshape(-1, 3), np.concatenate([k + [0, 1, 2], k + [0, 2, 3]], 1).reshape(-1, 3)
+def whole(at, along, face, size, colour, r, slim=.3):
+    """leaves with a proper outline: six triangles round a sunken rib. The same points also make a plain two-triangle leaf for further off"""
+    side = np.cross(along, face); side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-9); s = size[:, None]; curl = r.uniform(.02, .16, (len(at), 1)); out = []
+    for a, w, f in ((-.5, 0, 0), (-.2, -.94, .1), (.16, -.8, .07), (.5, 0, -1), (.16, .8, .07), (-.2, .94, .1), (-.02, 0, -.02)): out.append(at + along * s * a + side * s * slim * w + face * s * (f * curl if f < -.5 else f))
+    c = np.repeat(colour[:, None], 7, 1) * np.array([.8, .95, 1.03, 1.12, 1.03, .95, .84])[None, :, None]; k = np.arange(len(at))[:, None] * 7; j = lambda *t: np.concatenate([k + q for q in t], 1).reshape(-1, 3)
+    return np.stack(out, 1).reshape(-1, 3), c.reshape(-1, 3), j([0, 6, 1], [1, 6, 2], [2, 6, 3], [3, 6, 4], [4, 6, 5], [5, 6, 0]), j([0, 3, 1], [0, 5, 3])
 def scan_tree(green, seed, leaves, few, height, wide):
     r = np.random.default_rng(seed); o = TREE; H = o['top']; k = height / H; p0 = o['at']; pick = r.choice(len(p0), min(leaves, len(p0)), replace=False)
-    def crown(pick, grow):
+    def crown(pick, grow, fine=False):
         at = p0[pick] * (k * wide, k, k * wide); mid = o['mid'] * (k * wide, k, k * wide); out = at - mid; depth = np.linalg.norm(out / (o['size'] * (k * wide, k, k * wide)), axis=1); out /= np.linalg.norm(out, axis=1, keepdims=True)
         al = o['along'][pick] + r.normal(0, .35, (len(pick), 3)); al /= np.linalg.norm(al, axis=1, keepdims=True); fa = o['face'][pick] + out * .5 + (0, .4, 0); fa -= al * (fa * al).sum(1, keepdims=True); fa /= np.maximum(np.linalg.norm(fa, axis=1, keepdims=True), 1e-9)
         lit = (.34 + .72 * np.clip(depth, 0, 1) ** 1.6) * (.82 + .3 * np.clip(out[:, 1], -.4, 1)) * r.uniform(.78, 1.22, len(pick)); c = np.array(green)[None] * lit[:, None] * np.where(r.random(len(pick)) > .88, 1, 0)[:, None] * (.35, .12, 0) + np.array(green)[None] * lit[:, None]
-        p, c, i = blades(at, al, fa, r.uniform(.75, 1.25, len(pick)) * grow, c); n = np.repeat(out * .75 + fa * .55 + (0, .3, 0), 4, 0); return p, n / np.linalg.norm(n, axis=1, keepdims=True), c, i
+        q = r.uniform(.7, 1.3, len(pick)) * grow; m = 0; p, c, i, *m = whole(at, al, fa, q, c, r) if fine else blades(at, al, fa, q, c); n = np.repeat(out * .75 + fa * .55 + (0, .3, 0), 7 if fine else 4, 0); return p, n / np.linalg.norm(n, axis=1, keepdims=True), c, i, *m
     wood = lambda a: (a['p'] * (k * wide, k, k * wide), a['n'], a['c'], a['i'])
-    return [stack([wood(a), crown(q, g)]) for a, q, g in ((o['wood'], pick, .168 * height / 5.6), (o['twigs'], pick[:few], .31 * height / 5.6))]
+    u = height / 5.6; leaf = crown(pick, .168 * u * (8500 / len(pick)) ** .42, True); thin = crown(pick[:few], .31 * u * (1500 / few) ** .5); W, M, T = (wood(o[q]) for q in ('wood', 'limbs', 'twigs')); f = stack([W, leaf[:4], M, T, thin]); a, b, d, e = np.cumsum([len(q[0]) for q in (W, leaf, M, T)])
+    f['near'] = np.concatenate([W[3], leaf[3] + a]); f['mid'] = np.concatenate([M[3] + b, leaf[4] + a]); f['few'] = np.concatenate([T[3] + d, thin[3] + e]); return f, stack([T, thin])
 def stack(parts):
     at = 0; I = []
     for q in parts: I.append(q[3] + at); at += len(q[0])
@@ -95,7 +102,7 @@ def open_tree():
     def wood(tris):
         c = lighter(o, tris); q = arrays(c); im = next(x.image for x in o.material_slots[B].material.node_tree.nodes if x.type == 'TEX_IMAGE' and 'diff' in x.image.name); W, H = im.size; px = np.empty(W * H * 4, 'f4'); im.pixels.foreach_get(px); px = px.reshape(H, W, 4)[..., :3] ** 2.2
         u = (q['uv'][:, 0] % 1 * (W - 1)).astype(int); v = ((1 - q['uv'][:, 1]) % 1 * (H - 1)).astype(int); return dict(p=q['p'], n=q['n'], i=q['i'], c=px[v, u] * .9)
-    c = mid.mean(0); return dict(at=mid, along=al, face=fa, mid=c, size=np.quantile(np.abs(mid - c), .97, axis=0) + .05, top=p[:, 1].max(), wood=wood(5200), twigs=wood(900))
+    c = mid.mean(0); return dict(at=mid, along=al, face=fa, mid=c, size=np.quantile(np.abs(mid - c), .97, axis=0) + .05, top=p[:, 1].max(), wood=wood(14000), limbs=wood(4500), twigs=wood(1100))
 def bush(w, h, d, leaves, green, seed, size=.085, square=4., core=.4):
     """clipped to a soft box: a dark middle, and leaves in three layers so that you see into it"""
     r = np.random.default_rng(seed); v = r.normal(0, 1, (leaves, 3)); v /= (np.abs(v) ** square).sum(1, keepdims=True) ** (1 / square); v[:, 1] = np.where(v[:, 1] < -.75, -v[:, 1], v[:, 1]); out = np.sign(v) * np.abs(v) ** (square - 1) + v * .3; out /= np.linalg.norm(out, axis=1, keepdims=True); layer = r.choice([.8, .92, 1.03], leaves, p=[.18, .34, .48])
@@ -109,11 +116,11 @@ def bush(w, h, d, leaves, green, seed, size=.085, square=4., core=.4):
 def street(to):
     global TREE; TREE = open_tree(); out = {}
     for k, (g, s, h, w) in enumerate([((.075, .165, .022), 3, 5.7, 1.18), ((.115, .185, .026), 5, 5.2, 1.3), ((.05, .125, .024), 9, 6.1, 1.08)]):
-        full, few = scan_tree(g, s, 8500, 1500, h, w); f = stack([(full['p'], full['n'], full['c'], full['i']), (few['p'], few['n'], few['c'], few['i'])]); f['near'] = full['i']; f['few'] = few['i'] + len(full['p']); out[f'tree{k}'] = f
+        out[f'tree{k}'] = scan_tree(g, s, 20000, 5000, h, w)[0]
     out['far'] = scan_tree((.07, .13, .03), 21, 1500, 700, 5.6, 1.2)[1]
     out['hedge'] = bush(1.4, .98, .62, 700, (.05, .125, .022), 2, .105, 4., .3); out['shrub'] = bush(.9, .8, .9, 640, (.075, .15, .03), 4, .1, 2.4, .31)
     # the browser's own axes, where z runs the other way
-    json.dump({k: {q: np.round(v[q] * ((1, 1, -1) if q in 'pn' else 1), 4 if q not in ('i', 'near', 'few') else 0).reshape(-1).tolist() for q in v} for k, v in out.items()}, open(to, 'w'), separators=(',', ':')); print({k: len(v['i']) for k, v in out.items()}, os.path.getsize(to) // 1024, 'KB')
+    json.dump({k: {q: np.round(v[q] * ((1, 1, -1) if q in 'pn' else 1), 4 if q in 'pnc' else 0).reshape(-1).tolist() for q in v} for k, v in out.items()}, open(to, 'w'), separators=(',', ':')); print({k: len(v['i']) for k, v in out.items()}, os.path.getsize(to) // 1024, 'KB')
 if __name__ == '__main__':
     if len(sys.argv) > 2: street(sys.argv[2])
     else: indoors()

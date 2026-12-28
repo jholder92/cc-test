@@ -59,11 +59,11 @@ final class Models {
         var s = [Models.source(pack.points(m), .vertex), Models.source(pack.normals(m), .normal)]; if let c = pack.colours(m) { s.append(Models.source4(c, .color)) }; if let u = m.uv { s.append(Models.source2(pack.numbers(u, m.n * 2, Float.self))) } else if m.t == nil { s.append(Models.source2([Float](repeating: 0, count: m.n * 2))) }; for t in pack.makings(m) ?? [] { s.append(Models.source2(t)) }; return s
     }
     func shape(_ i: Int, keep: ((F3) -> Bool)? = nil) -> SCNGeometry {
-        if let g = made[i] { return g }; let m = pack.head.meshes[i], from = sources(m); func lay(full: Bool) -> SCNGeometry {
-        var t = pack.triangles(m, full: full); if let keep { let p = pack.points(m); var o: [UInt32] = []; o.reserveCapacity(t.count); for f in stride(from: 0, to: t.count, by: 3) where keep(p[Int(t[f])]) { o += t[f..<f + 3] }; t = o }
+        if let g = made[i] { return g }; let m = pack.head.meshes[i], from = sources(m); func lay(full: Bool, second: Bool = false) -> SCNGeometry {
+        var t = pack.triangles(m, second: second, full: full); if let keep { let p = pack.points(m); var o: [UInt32] = []; o.reserveCapacity(t.count); for f in stride(from: 0, to: t.count, by: 3) where keep(p[Int(t[f])]) { o += t[f..<f + 3] }; t = o }
         let g = SCNGeometry(sources: from, elements: [Models.element(t)]); g.materials = [paint(m.mat)]; return g }
         // finely made things have a lighter copy for across the room
-        let g = lay(full: true); if m.k3 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: 11)] }; made[i] = g; return g
+        let g = lay(full: true); if m.k2 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false, second: true), worldSpaceDistance: CGFloat(Town.leaves.0)), SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: CGFloat(Town.leaves.1))] } else if m.k3 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: 11)] }; made[i] = g; return g
     }
 }
 

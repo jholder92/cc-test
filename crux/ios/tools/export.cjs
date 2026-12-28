@@ -23,6 +23,7 @@ const inPage = async () => {
       for (let i = 0; i < n * 3; i++) { const k = i % 3; q[i] = hi[k] > lo[k] ? Math.round(((P[i] - lo[k]) / (hi[k] - lo[k])) * 65535) : 0; m[i] = Math.max(-127, Math.min(127, Math.round(N[i] * 127))); }
       const e = { name, mat, n, lo, hi, p: this.put(q), m: this.put(m), i: this.put(turn(I)), k: I.length, wide: n >= 65536 || undefined, ...extra };
       if (g.c) { const c = new Uint8Array(n * 4); for (let i = 0; i < n * 4; i++) { const v = Math.max(0, Math.min(1, g.c[i] ?? 1)); c[i] = Math.round((i % 4 === 3 ? v : v ** (1 / 2.2)) * 255); } e.c = this.put(c); }
+      if (!g.uv && /^(kerb|stone)$/.test(mat)) { const n = g.p.length / 3; g.uv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const x = g.p[3 * i], y = g.p[3 * i + 1], z = g.p[3 * i + 2], a = Math.abs(g.n[3 * i]), b = Math.abs(g.n[3 * i + 1]), c = Math.abs(g.n[3 * i + 2]); g.uv[2 * i] = (b > 0.6 || c >= a ? x : z) / 2; g.uv[2 * i + 1] = (b > 0.6 ? z : y) / 2; } }
       if (g.uv) e.uv = this.put(Float32Array.from(g.uv));
       if (g.rest) { // where each point is on the body or across and along its lock of hair, and what it is made of: skin, hair (2 when combed), hard
         const w = 6, t = new Float32Array(n * w); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) t[w * i + k] = g.rest[3 * i + k] * (k === 2 ? -1 : 1); const [s, h, d, o] = g.kind.subarray(4 * i, 4 * i + 4); t[w * i + 3] = s; t[w * i + 4] = h ? (o === 0.5 ? 2 : 1) : 0; t[w * i + 5] = d;
@@ -33,7 +34,8 @@ const inPage = async () => {
       }
       if (g.bi) { e.bi = this.put(Uint8Array.from(g.bi)); e.bw = this.put(Uint8Array.from(g.bw, (x) => Math.round(x * 255))); }
       if (g.i2) { const J = turn(Uint32Array.from(g.i2)); e.i2 = this.put(J); e.k2 = J.length; }
-      if (g.i3) { // most triangles are in both, so: only the first, both, only the second. Each is one run of the same list.
+      if (g.i3 && !g.i4) { e.i3 = this.put(turn(Uint32Array.from(g.i3))); e.k3 = g.i3.length; }
+      else if (g.i3) { // most triangles are in both, so: only the first, both, only the second. Each is one run of the same list.
         const name = (J, f) => `${J[f]},${J[f + 1]},${J[f + 2]}`, set = (J) => { const s = new Set(); for (let f = 0; f < J.length; f += 3) s.add(name(J, f)); return s; }, A = set(g.i3), B = set(g.i4), one = [], both = [], two = [];
         for (let f = 0; f < g.i3.length; f += 3) (B.has(name(g.i3, f)) ? both : one).push(g.i3[f], g.i3[f + 1], g.i3[f + 2]);
         for (let f = 0; f < g.i4.length; f += 3) if (!A.has(name(g.i4, f))) two.push(g.i4[f], g.i4[f + 1], g.i4[f + 2]);
@@ -186,22 +188,64 @@ const inPage = async () => {
     st.objects = keep[0]; st.walls = keep[1]; V.walls.reset(); out.walls = pack.done({ walls });
   }
 
+  /** Where everything out of doors stands: houses, shops, lamps, cars. Shapes are in town.gym; the plan of the streets is the game's own. */
+  const street = async (st) => {
+    const { plotOf, kerbs, terrace, kerbside, PAVE, ROAD, FAR_PAVE, GARDEN } = await imp('sim/site'), { hash2, RNG } = await imp('util/math'), p = plotOf(st), { X0, X1, Z0, Z1, RX0, RX1, RZ0, RZ1 } = kerbs(p), K = 0.13, town = [], traffic = [], S = p.slab, down = sc.getTransformNodeByName('neighbourhood').position.y;
+    const PAINT = ['#b3241d', '#23507f', '#d9d5cb', '#f1efe9', '#7d868d', '#3f6f63', '#c99a28', '#2a2e33', '#a9a59a', '#a84a22', '#3d5f80', '#14171b'], r3 = (v) => Math.round(v * 1000) / 1000;
+    const put = (i, x, y, z, yaw = 0, more = {}) => town.push({ i, at: [r3(x), r3(y), r3(z)], yaw: r3(yaw), ...more });
+    const seen = (nx, nz) => { let m = 0; for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2; if (nx * Math.cos(a) + nz * Math.sin(a) > 0.12) m |= 1 << k; } return m; };
+    const car = (x, z, yaw, seed, more) => { const r = new RNG(seed * 7 + 3); return { i: ['hatch', 'suv', 'saloon', 'van'][r.weighted([0, 1, 2, 3], [4, 3, 3, 1])], at: [r3(x), 0, r3(z)], yaw: r3(-yaw), tint: r.pick(PAINT), ...more }; };
+    for (const [ox, oz] of [[0, -1], [0, 1], [1, 0], [-1, 0]]) {
+      const { face, homes } = terrace(p, ox, oz), o = ox + oz, mask = seen(-ox, -oz), low = oz === -1 || ox === 1, yaw = oz === -1 ? 0 : oz === 1 ? Math.PI : ox === 1 ? Math.PI / 2 : -Math.PI / 2;
+      const at = (u, d) => (ox ? [face + o * d, u] : [u, face + o * d]), away = seen(ox, oz); void away; const mid = ox ? (Z0 + Z1) / 2 : (X0 + X1) / 2; let last = -1;
+      for (const { u, w, id, shop } of homes) {
+        const [x, z] = at(low ? u : u + w, 0), left = (id % 2 === 0) === low; let k = Math.floor(hash2(id, 3) * 4) * 2 + (left ? 0 : 1); if (k === last) k = (k + 2) % 8; last = k;
+        put(shop >= 0 ? 'shop' + (shop % 8) : 'house' + k, x, K, z, yaw, { sx: r3(w / 5.5), mask, still: Math.abs(u + w / 2 - mid) > 34 || undefined });
+      }
+      const lo = ox ? Z0 + 1 : RX0 - 46, hi = ox ? Z1 - 1 : RX1 + 46, wide = ox ? [Z0 - ROAD - 4, Z1 + ROAD + 4] : [RX0 - 80, RX1 + 80];
+      for (let u = lo + 2.75; u < hi; u += 5.5) { const [x, z] = at(u, 19); put('fence', x, K, z, yaw, { mask, still: true }); }
+      for (const [d0, g] of [[27, 0], [44, 1], [62, 2], [84, 3]]) for (let u = wide[0] + g * 3.7, q = 0; u < wide[1] - 10; u += 34.5, q++) { const [x, z] = at(low ? u : u + 32.4, d0); put('row' + ((q + g + o + 1) % 4), x, 0, z, yaw, { mask, still: true }); }
+      // lamps between the trees; their arms reach over the road
+      const P = -GARDEN - FAR_PAVE; let k = Math.round(o * 5 + ox * 3 + 20);
+      for (let u = (ox ? Z0 : RX0 - 40) + 4; u < (ox ? Z1 : RX1 + 40) - 2; u += 6.6, k++) { const A = ox ? Z0 - ROAD : X0; if (u > A - 2 && u < A + 2) continue; if (!ox && ((u > RX0 - 1.5 && u < X0 + 2) || (u > X1 - 2 && u < RX1 + 1.5))) continue; if (k % 2) { const [x, z] = at(u, P + 0.45); put('lamp', x, K, z, yaw); } }
+    }
+    const G0 = p.gate - 8.5; put('postbox', p.gate + 5.2, K, Z1 - 0.7); for (const x of [p.gate - 3.6, p.gate + 3.6]) put('bollard', x, K, Z1 - 0.4); put('litter', X0 + 5, K, Z1 - 0.8); put('litter', X1 - 1, K, Z0 + 6);
+    put('bench', Math.max(X0 + 4, p.gate - 13), K, Z1 - 1.3); if (X1 - p.gate > 14) put('bench', p.gate + 11, K, Z1 - 1.3); put('beacon', G0 - 1.9, K, Z1 - 0.45); put('beacon', G0 + 1.9, K, RZ1 + 0.45);
+    const midX = [X0 - ROAD / 2, X1 + ROAD / 2], midZ = [Z0 - ROAD / 2, Z1 + ROAD / 2]; for (let i = 0; i < 10; i++) { const v = i % 4; put('cover', v < 2 ? X0 + (X1 - X0) * hash2(i, 3) : midX[v - 2] + 1.6, 0.004, v < 2 ? midZ[v] - 1.4 : Z0 + (Z1 - Z0) * hash2(i, 4), 0, { still: true }); }
+    // the car park, cycle stands and tubs by the door
+    if (p.z1 - S.z1 > 11) {
+      const zb = p.z1 - 1.35, za = zb - 4.9; let n = 0;
+      for (const [a, b] of [[p.x0 + 1.6, p.gate - 4.6], [p.gate + 4.6, p.x1 - 1.6]]) { const k = Math.floor((b - a) / 2.65); if (k < 1) continue; const w = (b - a) / k; for (let i = 0; i < k; i++, n++) { const x = a + (i + 0.5) * w; if (n === 0) continue; if (n === 1) put('charger', x + 1, 0, zb, Math.PI); if (Math.abs(x - p.gate) > 5 && hash2(i * 7 + (a > p.gate ? 40 : 0), 21) < 0.56) town.push(car(x + 0.16 * hash2(i, 8) - 0.08, (za + zb) / 2 - 0.1, (hash2(i, 5) > 0.72 ? Math.PI : 0) + 0.04 * hash2(i, 9) - 0.02, i * 131 + (a > p.gate ? 17 : 3), {})); } }
+      const right = p.x1 - p.door.x > p.door.x - p.x0, bx = right ? p.door.x + 4.4 : p.door.x - 8.6; for (let i = 0; i < 5; i++) put(['hoopbike', 'hoop', 'hoopbike2', 'hoopbike', 'hoop'][i], bx + i * 0.95, 0, S.z1 + 1.7);
+      for (const s of [-1, 1]) put('planter', p.door.x + s * 2.5, 0, S.z1 + 1.35);
+    }
+    for (const c of kerbside(p)) if (hash2(c.i, c.seed) < 0.62) town.push(car(c.x, c.z, c.yaw + (hash2(c.i, c.seed + 5) - 0.5) * 0.03, c.i * 77 + c.seed, {}));
+    const bz = Math.max(Z0 + 8, Math.min(Z1 - 9, S.z0 + 6)); put('bus', X1 + 1.45, 0, bz, 0); put('shelter', X1 - 1.5, K, bz - 1, -Math.PI / 2);
+    const drive = (axis, line, dir, seed, from, to) => { const c = car(0, 0, axis === 'x' ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : dir > 0 ? 0 : Math.PI, seed); traffic.push({ i: c.i, tint: c.tint, yaw: c.yaw, along: axis === 'x', line: r3(line), dir, from: r3(from), to: r3(to), start: r3(hash2(seed, 2)), speed: r3(6.5 + 2.5 * hash2(Math.round(line * 3), 3)) }); };
+    drive('x', midZ[1] - 1.7, -1, 311, RX0 - 100, RX1 + 100); drive('x', midZ[1] + 1.7, 1, 402, RX0 - 100, RX1 + 100); drive('x', midZ[0] + 1.6, -1, 518, RX0 - 100, RX1 + 100); drive('z', midX[0] - 1.6, 1, 640, RZ0 - 100, RZ1 + 100); void PAVE;
+    for (const t of town) t.at[1] = r3(t.at[1] + down);
+    return { town, traffic, down: r3(down) };
+  };
+
   // ---------------------------------------------------------------- the arch and its street
   if (wanted.includes('arch')) {
     const pack = new Pack(), st = __sim.st; st.objects = []; st.walls = []; __sim.agents.length = 0; __sim.byId.clear(); st.events = []; V.building.fullStreet = true; __sim.rebuildLayout(); for (let i = 0; i < 6; i++) V.frame(0.05);
-    const skip = /^(sky|route card|hold_|bolt|hooks|quickdraw|prop_|occlusion$|light pools|lit windows|clutter|glow)/, places = [];
+    const skip = /^(sky|route card|hold_|bolt|hooks|quickdraw|prop_|occlusion$|light pools|lit windows|clutter|glow|house |shop signs|blinds|street round|street iron|street bulbs|beacon|bulb$)/, places = [];
     const DIR = 16, masks = new Map(); for (let k = 0; k < DIR; k++) { const a = (k / DIR) * Math.PI * 2; V.building.applyCutaway(Math.cos(a), Math.sin(a)); for (const m of sc.meshes) if (m.isEnabled()) masks.set(m, (masks.get(m) || 0) | (1 << k)); }
-    const list = sc.meshes.filter((m) => { if (!masks.get(m) || skip.test(m.name) || m.isVisible === false || !m.material || !(m.sourceMesh || m).getTotalVertices()) return false; let p = m; while (p.parent) p = p.parent; return ['neighbourhood', 'building', 'dressing'].includes(p.name) || p.name.startsWith('car') || p.name === 'ci'; });
+    const list = sc.meshes.filter((m) => { if (!masks.get(m) || skip.test(m.name) || m.isVisible === false || !m.material || !(m.sourceMesh || m).getTotalVertices()) return false; let p = m; while (p.parent) p = p.parent; return ['neighbourhood', 'building', 'dressing'].includes(p.name) && !/doubleDecker|bus/i.test(m.name) && !(m.parent && /bus/i.test(m.parent.name)); });
     const mx = (x0, z0) => Math.hypot(x0 - 16, z0 - 18), groups = new Map(), shared = new Map();
     for (const m of list) {
       const mat = await material(pack, m.material), mask = masks.get(m), inst = m.thinInstanceCount || 0, wm = m.computeWorldMatrix(true);
       let chain = ''; for (let p = m; p; p = p.parent) chain = p.name + '/' + chain; const car = /car/.test(chain) && m.sourceMesh;
-      if (car || (m.sourceMesh && /tree/.test(chain))) { const src = m.sourceMesh, t = [...wm.m]; if (mx(t[12], t[14]) > (car ? 34 : 60)) continue; const paint = car && m.instancedBuffers?.color, as = paint ? src.name + [paint.r, paint.g, paint.b].map((v) => v.toFixed(3)) : src; let id = shared.get(as); if (id === undefined) shared.set(as, (id = pack.mesh(src.name, mat, { ...shape(src, null, m.material), ...(paint && painted(src, paint)), ...(leafy(src)?.near && { i: leafy(src).few, i3: leafy(src).near, i4: leafy(src).near }) }))); places.push({ mesh: id, at: t, car: car ? m.parent?.uniqueId : undefined, mask }); continue; }
+      if (car || (m.sourceMesh && /tree/.test(chain))) { const src = m.sourceMesh, t = [...wm.m]; if (mx(t[12], t[14]) > (car ? 34 : 60)) continue; const paint = car && m.instancedBuffers?.color, as = paint ? src.name + [paint.r, paint.g, paint.b].map((v) => v.toFixed(3)) : src; let id = shared.get(as); if (id === undefined) shared.set(as, (id = pack.mesh(src.name, mat, { ...shape(src, null, m.material), ...(paint && painted(src, paint)), ...(leafy(src)?.near && { i: leafy(src).few, i2: leafy(src).mid, i3: leafy(src).near }) }))); places.push({ mesh: id, at: t, car: car ? m.parent?.uniqueId : undefined, mask }); continue; }
       const key = mat + '|' + mask; if (!groups.has(key)) groups.set(key, { mat, mask, l: [] });
       if (inst) { const T = m.thinInstanceGetWorldMatrices(); let n = 0; const g = groups.get(key); for (const t of T.slice(0, inst)) { const w = t.multiply(wm); if (mx(w.m[12], w.m[14]) > 34) continue; g.l.push(shape(m, w, m.material)); n++; } } else groups.get(key).l.push(shape(m, wm, m.material));
     }
     const fixed = []; for (const g of groups.values()) if (g.l.length) fixed.push({ mesh: pack.mesh('arch', g.mat, join(g.l)), mask: g.mask });
-    out.arch = pack.done({ fixed, places, height: V.building.height, sun: (() => { const s = V.rig.sun; return s ? { dir: [s.direction.x, s.direction.y, -s.direction.z], power: s.intensity } : null; })() });
+    // scanned surfaces for the walls and the ground (tools: blender/town.py)
+    for (const [m, t, c] of [['townBrick', 't_red', [0.98, 1.1, 1.2]], ['asphalt', 't_tarmac', [0.8, 0.82, 0.86]], ['flags', 't_paving', [1.12, 1.13, 1.13]]]) if (pack.materials[m]) Object.assign(pack.materials[m], { tex: t, nrm: t + '_n', rgh: t + '_r', color: c, bump: 1 });
+    for (const m of ['kerb', 'stone']) if (pack.materials[m]) Object.assign(pack.materials[m], { tex: 't_ashlar', nrm: 't_ashlar_n', bump: 0.8 });
+    out.arch = pack.done({ fixed, places, ...(await street(st)), height: V.building.height, sun: (() => { const s = V.rig.sun; return s ? { dir: [s.direction.x, s.direction.y, -s.direction.z], power: s.intensity } : null; })() });
   }
 
   // ---------------------------------------------------------------- the rules: names, prices, sizes
