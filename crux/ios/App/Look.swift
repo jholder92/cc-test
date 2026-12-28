@@ -1,0 +1,216 @@
+import SceneKit
+import Metal
+import UIKit
+
+/// How a surface wears and shines beyond its pictures.
+struct Finish {
+    /// slow, room-sized changes of tone; how much those change the shine; a clear coat on top; a fine cast grain; a person's skin, hair and clothes
+    var macro = 0.0, polish = 0.0, coat = 0.0, grit = 0.0, folk = false
+    static let all: [String: Finish] = ["floor_concrete": Finish(macro: 0.24, polish: 1, coat: 0.55), "floor_tile": Finish(polish: 0.9, coat: 0.3), "stock": Finish(macro: 0.26), "mat": Finish(macro: 0.16, polish: 0.35), "plaster": Finish(macro: 0.12), "dado": Finish(macro: 0.14, polish: 0.5), "slate": Finish(macro: 0.4, polish: 0.4), "asphalt": Finish(macro: 0.42, polish: 0.35), "ground": Finish(macro: 0.4, polish: 0.35), "flags": Finish(macro: 0.24, polish: 0.2), "lawn": Finish(macro: 0.5), "soil": Finish(macro: 0.4), "townBrick": Finish(macro: 0.3), "kerb": Finish(macro: 0.2), "stone": Finish(macro: 0.14), "roadPaint": Finish(macro: 0.5), "volume": Finish(macro: 0.06, grit: 0.22), "joinery": Finish(polish: 0.3), "ceramic": Finish(coat: 0.9), "townGlass": Finish(coat: 1), "carPaint": Finish(coat: 1), "carGlass": Finish(coat: 1), "glass": Finish(coat: 1), "panel": Finish(macro: 0.12, polish: 0.12), "fabric": Finish(folk: true)]
+}
+
+/// The game's own shading, added to what SceneKit does: light that has bounced round the room, soft shadows under people, reflections, skin, hair and cloth, and a film-like finish.
+/// The words between the ``` marks are Metal. tools/look draws pictures with the very same words on a computer without a Mac.
+enum Look {
+    static let device = MTLCreateSystemDefaultDevice()
+    private static func texture(_ f: MTLPixelFormat, _ w: Int, _ h: Int, mips: Bool = false) -> MTLTexture? { let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: max(1, w), height: max(1, h), mipmapped: mips); d.usage = .shaderRead; d.storageMode = .shared; return device?.makeTexture(descriptor: d) }
+    static let crowd = 40
+    /// Row 0 and 1: each person's hips and chest. Row 2: how many there are, the open air, and the sky's colours.
+    static let table = texture(.rgba32Float, crowd, 3), mirror = texture(.rgba16Float, LightField.around.w, LightField.around.h, mips: true), glow = texture(.rgba16Float, LightField.grid.px * LightField.grid.py, LightField.grid.pz * 3)
+    private static let white = Picture.draw(4, 4) { c in c.setFillColor(UIColor.white.cgColor); c.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+    private static func bind(_ m: SCNMaterial, _ t: MTLTexture?, _ name: String) { if let t { m.setValue(SCNMaterialProperty(contents: t), forKey: name) } }
+    /// Sizes that never change for one building.
+    private static let space: String = { let g = LightField.grid, b = Gym.bounds, H = Content.shared.arch.height, e = LightField.eye; return words(["O": [g.x, g.y, g.z], "N": [Double(g.px), Double(g.py), Double(g.pz)], "A": [b.x0, 0, b.z0], "B": [b.x1, H + 1.5, b.z1], "E": [e.x, e.y, e.z]]) }()
+    private static func words(_ v: [String: [Double]]) -> String { v.keys.sorted().map { k in "constant float3 gym\(k) = float3(" + v[k]!.map { String(format: "%.4f", $0) }.joined(separator: ", ") + ");" }.joined(separator: "\n") }
+    static func fill(_ t: MTLTexture?, _ p: [F4], level: Int = 0, half: Bool = true) { guard let t else { return }; let w = max(1, t.width >> level), h = max(1, t.height >> level), r = MTLRegionMake2D(0, 0, w, h); guard p.count >= w * h else { return }
+        if half { var q = [SIMD4<Float16>](); q.reserveCapacity(p.count); for v in p { q.append(SIMD4<Float16>(v)) }; q.withUnsafeBytes { t.replace(region: r, mipmapLevel: level, withBytes: $0.baseAddress!, bytesPerRow: w * 8) } } else { p.withUnsafeBytes { t.replace(region: r, mipmapLevel: level, withBytes: $0.baseAddress!, bytesPerRow: w * 16) } } }
+
+    /// `glows`: it has light of its own. `tint`: its picture is multiplied by a colour.
+    static func dress(_ m: SCNMaterial, _ f: Finish, glows: Bool = false, tint: Bool = false) {
+        if m.lightingModel == .constant { m.shaderModifiers = [.fragment: film]; return }
+        var flags = ["#define GYM_MACRO \(Float(f.macro))", "#define GYM_POLISH \(Float(f.polish))", "#define GYM_COAT \(Float(f.coat))", "#define GYM_GRIT \(Float(f.grit))"]
+        if glows { flags.append("#define GYM_GLOWS") } else { m.emission.contents = UIColor(white: 0.02, alpha: 1) }
+        if f.folk { flags.append("#define GYM_FOLK"); for (i, p) in [m.diffuse, m.multiply, m.emission].enumerated() { p.contents = white; p.mappingChannel = i } } else if tint { flags.append("#define GYM_TINT") }
+        // these are filled in below, but only if SceneKit thinks there is something there to begin with
+        m.selfIllumination.contents = UIColor(white: 0.5, alpha: 1)
+        m.shaderModifiers = [.surface: "#pragma arguments\ntexture2d<float> gymGlow;\ntexture2d<float> gymMirror;\ntexture2d<float> gymTable;\n#pragma declaration\n" + flags.joined(separator: "\n") + "\n" + space + noise + light + "\n#pragma body\n" + surface, .fragment: film]
+        bind(m, glow, "gymGlow"); bind(m, mirror, "gymMirror"); bind(m, table, "gymTable")
+    }
+    static func sky() -> SCNMaterial { let m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = UIColor.white; m.isDoubleSided = true; m.writesToDepthBuffer = false; m.shaderModifiers = [.fragment: "#pragma arguments\ntexture2d<float> gymTable;\n#pragma declaration\n" + noise + "\n#pragma body\n" + heavens + film]; bind(m, table, "gymTable"); return m }
+
+    static let noise = """
+
+    float gymHash(float2 p) { float3 q = fract(float3(p.x, p.y, p.x) * 0.1031); q += dot(q, float3(q.y, q.z, q.x) + 33.33); return fract((q.x + q.y) * q.z); }
+    float gymNoise(float2 p) {
+      float2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(gymHash(i), gymHash(i + float2(1.0, 0.0)), f.x), mix(gymHash(i + float2(0.0, 1.0)), gymHash(i + float2(1.0, 1.0)), f.x), f.y);
+    }
+
+    """
+
+    static let light = """
+
+    constexpr sampler gymSoft(filter::linear, address::clamp_to_edge);
+    constexpr sampler gymRound(filter::linear, mip_filter::linear, s_address::repeat, t_address::clamp_to_edge);
+    /// one colour of the bounced light at a place in the lattice: x, y, z lean towards the light, w is how much there is
+    float4 gymAt(texture2d<float> t, float3 g, float channel) {
+      g = clamp(g, float3(0.0), gymN - 1.0); float low = min(floor(g.y), gymN.y - 2.0), k = g.y - low;
+      float2 size = float2(gymN.x * gymN.y, gymN.z * 3.0), at = float2(low * gymN.x + g.x + 0.5, channel * gymN.z + g.z + 0.5);
+      return mix(t.sample(gymSoft, at / size, level(0.0)), t.sample(gymSoft, (at + float2(gymN.x, 0.0)) / size, level(0.0)), k);
+    }
+    float3 gymAround(texture2d<float> t, float3 d, float l) { d = normalize(d); return t.sample(gymRound, float2(atan2(d.z, d.x) * 0.15915494 + 1.0, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989), level(l)).rgb; }
+    /// what somebody standing between here and the light takes away
+    float gymShade(float3 p, float3 n, float3 d, float3 a, float3 b, float r) {
+      float3 ba = b - a, oa = p - a; float baba = dot(ba, ba) + 1e-4, oad = dot(oa, d), dba = dot(d, ba), oaba = dot(oa, ba);
+      float2 th = float2(-oad * baba + dba * oaba, oaba - oad * dba) / max(1e-3, baba - dba * dba);
+      th.x = max(th.x, 0.02); th.y = clamp(th.y, 0.0, 1.0);
+      float gap = length(a + ba * th.y - p - d * th.x) - r, cast = smoothstep(0.0, 1.0, clamp(1.5 * gap / th.x + 0.5, 0.0, 1.0));
+      cast = mix(cast, 1.0, smoothstep(1.4, 3.4, th.x));
+      // and the crowding right beside them, whichever way the light comes
+      float3 near = a + ba * clamp(oaba / baba, 0.0, 1.0) - p; float far = length(near) + 1e-4;
+      float press = clamp(dot(n, near / far) * 0.5 + 0.5, 0.0, 1.0) * r * r / (far * far);
+      return cast * (1.0 - clamp(press * 0.8, 0.0, 0.6));
+    }
+
+    """
+
+    static let surface = """
+
+    float4x4 gI = scn_frame.inverseViewTransform; float3 gFlip = float3(1.0, 1.0, -1.0);
+    // everything is worked out in the game's own floor plan, where z runs the other way
+    float3 gP = (gI * float4(_surface.position, 1.0)).xyz * gFlip, gV = normalize((gI * float4(_surface.view, 0.0)).xyz * gFlip), gN = normalize((gI * float4(_surface.normal, 0.0)).xyz * gFlip), gG = normalize((gI * float4(_surface.geometryNormal, 0.0)).xyz * gFlip);
+    #ifdef GYM_TINT
+    _surface.diffuse.rgb *= _surface.multiply.rgb; _surface.multiply = float4(1.0);
+    #endif
+    float3 gC = _surface.diffuse.rgb; float gRough = _surface.roughness;
+    #ifdef GYM_FOLK
+    float3 gR = float3(_surface.diffuseTexcoord, _surface.multiplyTexcoord.x); float gSkin = clamp(_surface.multiplyTexcoord.y, 0.0, 1.0), gHair = clamp(_surface.emissionTexcoord.x, 0.0, 1.0), gHard = clamp(_surface.emissionTexcoord.y, 0.0, 1.0), gCloth = clamp(1.0 - gSkin - gHair - gHard, 0.0, 1.0), gComb = step(1.5, _surface.emissionTexcoord.x);
+    float gStrand = 0.5, gH = 0.0; float3 gLay = float3(0.0, 1.0, 0.0);
+    {
+      float pix = length(fwidth(gR)), fine = 1.0 - smoothstep(0.0012, 0.003, pix);
+      // cloth hangs in soft folds, with a knit you only see up close
+      float2 q = float2(gR.x * 8.0 + gR.z * 5.0, gR.y * 9.0 + gR.x * 3.0); float fold = gymNoise(q + 3.7) * 0.65 + gymNoise(q * 2.1 + 9.2) * 0.35, knit = sin((gR.x + gR.z) * 1250.0) * sin(gR.y * 1000.0);
+      gH = gCloth * (fold * 0.015 + knit * 0.00022 * fine); gC *= 1.0 + gCloth * ((fold - 0.5) * 0.2 + knit * 0.05 * fine);
+      // pores and small blotches
+      float blotch = gymNoise(gR.xy * 90.0 + gR.z * 60.0), pore = gymNoise(float2(gR.x + gR.z * 0.7, gR.y - gR.z * 0.4) * 900.0); gC *= 1.0 + gSkin * ((blotch - 0.5) * 0.07 + (pore - 0.5) * 0.06 * fine); gH += gSkin * pore * 0.00016 * fine;
+      if (gHair > 0.01) {
+        if (gComb > 0.5) {
+          // hair modelled lock by lock knows which way it is combed: x runs across it and y along it
+          float away = length(fwidth(gR.xy)), s1 = mix(0.5, gymNoise(float2(gR.x * 620.0, gR.y * 10.0)), 1.0 - smoothstep(0.0009, 0.0028, away)), s2 = mix(0.5, gymNoise(float2(gR.x * 230.0 + 9.0, gR.y * 6.0)), 1.0 - smoothstep(0.0025, 0.007, away)), s3 = gymNoise(float2(gR.x * 80.0 + 31.0, gR.y * 4.0));
+          gStrand = s1 * 0.42 + s2 * 0.36 + s3 * 0.22; gH += gHair * gStrand * 0.0021; gC *= mix(1.0, 0.62 + gStrand * 0.8, gHair);
+          float3 along = dfdy(gP) * dfdx(gR.x) - dfdx(gP) * dfdy(gR.x), down = normalize(float3(0.0, 1.0, 0.0) - gN * gN.y + 1e-4); along = length(along) > 1e-12 ? normalize(along) : down;
+          gLay = normalize(mix(along * (dot(along, down) < 0.0 ? -1.0 : 1.0), down, smoothstep(0.0012, 0.0045, away)) + 1e-5);
+        } else {
+          float2 d = normalize(gR.xz + float2(1e-4, 0.012)); gStrand = mix(gymNoise(d * 7.0 + gR.y * 2.0 + 20.0), gymNoise(d * 26.0 + gR.y * 5.0 + 40.0), 0.45 * (1.0 - smoothstep(0.004, 0.012, pix)));
+          gH += gHair * gStrand * 0.007; gC *= 1.0 + gHair * (gStrand - 0.5) * 0.75;
+        }
+      }
+      // a little warmth in the cheeks and the tip of the nose
+      float3 cheek = float3(abs(gR.x), gR.y, gR.z) - float3(0.071, -0.044, 0.094), nose = gR - float3(0.0, -0.037, 0.13);
+      gC *= mix(float3(1.0), float3(1.12, 0.79, 0.76), 0.55 * gSkin * max(exp(-dot(cheek, cheek) * 1500.0), 0.6 * exp(-dot(nose, nose) * 4200.0)));
+      // tilt the surface to match
+      float3 px = dfdx(gP), py = dfdy(gP), a = cross(py, gN), b = cross(gN, px); float det = dot(px, a);
+      gN = normalize(abs(det) * gN - sign(det) * (dfdx(gH) * a + dfdy(gH) * b) + gN * 1e-9);
+    }
+    gRough = mix(mix(mix(0.92, 0.48, gSkin), 0.55, gHair), 0.3, gHard);
+    #endif
+    float3 gM = abs(gG); float2 gQ = gM.y > 0.6 ? gP.xz : gM.x > gM.z ? float2(gP.z, gP.y) : gP.xy; float gTone = 0.0;
+    if (GYM_MACRO > 0.0) {
+      // room-sized drift, patches and faint wear
+      gTone = (gymNoise(gQ * 0.17 + 3.1) - 0.5) * 1.1 + (gymNoise(gQ * 0.61 + 11.7) - 0.5) * 0.7 + (gymNoise(gQ * 2.2) - 0.5) * 0.3; gC *= 1.0 + GYM_MACRO * gTone;
+    }
+    if (GYM_GRIT > 0.0) {
+      float2 w = fwidth(gQ * 95.0); float fade = 1.0 - smoothstep(0.35, 1.0, max(w.x, w.y));
+      if (fade > 0.0) {
+        float2 q = gQ * 95.0, x = q + float2(0.45, 0.0), y = q + float2(0.0, 0.45);
+        #define GYM_GRAIN(v) (gymNoise(float2(0.8 * v.x - 0.6 * v.y, 0.6 * v.x + 0.8 * v.y)) * 0.6 + gymNoise(float2(0.67 * v.x - 1.74 * v.y, 1.74 * v.x + 0.67 * v.y) + 7.3) * 0.4)
+        float c0 = GYM_GRAIN(q), cx = GYM_GRAIN(x), cy = GYM_GRAIN(y);
+        float3 ax = gM.y > 0.6 || gM.x <= gM.z ? float3(1.0, 0.0, 0.0) : float3(0.0, 0.0, 1.0), ay = gM.y > 0.6 ? float3(0.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0);
+        gN = normalize(gN - GYM_GRIT * fade * (ax * (cx - c0) + ay * (cy - c0))); gC *= 1.0 - 0.16 * fade * (0.5 - c0);
+      }
+    }
+    // ---- light that has been round the room
+    float3 gW = gP + gN * 0.3 - gymO, gL = gW * 2.0, gOut = max(-gW, gW - (gymN - 1.0) * 0.5); float gFar = smoothstep(-2.5, 0.0, max(gOut.x, gOut.z));
+    float4 gr = gymAt(gymGlow, gL, 0.0), gg = gymAt(gymGlow, gL, 1.0), gb = gymAt(gymGlow, gL, 2.0);
+    float3 gUp = gymTable.read(uint2(1, 2)).rgb, gDown = gymTable.read(uint2(2, 2)).rgb;
+    // far overhead is a photo studio, where the pictures in the menus are taken
+    if (gP.y > 250.0) { gFar = 1.0; gUp = float3(0.95, 0.93, 0.9); gDown = float3(0.5, 0.46, 0.42); }
+    float3 gE = max(float3(0.0), float3(gr.w, gg.w, gb.w) + 0.667 * float3(dot(gr.xyz, gN), dot(gg.xyz, gN), dot(gb.xyz, gN)));
+    gE = mix(gE, mix(gDown, gUp, gN.y * 0.5 + 0.5), gFar);
+    float gSeen = _surface.ambientOcclusion;
+    #ifndef GYM_FOLK
+    if (gFar < 1.0) {
+      // people stand between the surfaces and the light
+      float3 lean = gr.xyz * 0.3 + gg.xyz * 0.5 + gb.xyz * 0.2; float much = length(lean), way = clamp(much / max(1e-3, gr.w * 0.3 + gg.w * 0.5 + gb.w * 0.2) * 0.9, 0.0, 0.85), shade = 1.0; float3 d = normalize(lean + float3(0.0, 1e-3, 0.0)); int many = int(gymTable.read(uint2(0, 2)).x);
+      for (int i = 0; i < many; i++) { float4 a = gymTable.read(uint2(uint(i), 0)); float3 off = a.xyz - gP; if (dot(off, off) > 14.0) continue; float3 b = gymTable.read(uint2(uint(i), 1)).xyz; shade *= gymShade(gP, gG, d, a.xyz, b, a.w); }
+      gE *= mix(1.0, shade, way * (1.0 - gFar));
+    }
+    #endif
+    // ---- what the surface mirrors: worn-smooth things shine from the skin on top, not from every pit in the grain
+    float3 gK = GYM_POLISH > 0.0 ? normalize(mix(gG * sign(dot(gG, gN) + 1e-5), gN, 0.22)) : gN, gB = reflect(-gV, gK); float gNV = clamp(dot(gN, gV), 0.0, 1.0);
+    float3 gS = max(float3(0.0), float3(gr.w, gg.w, gb.w) + float3(dot(gr.xyz, gB), dot(gg.xyz, gB), dot(gb.xyz, gB))); gS = mix(gS, mix(gDown, gUp, smoothstep(-0.2, 0.6, gB.y)), gFar);
+    float gRo = clamp(gRough - GYM_POLISH * (0.16 + 0.45 * gTone), 0.08, 1.0);
+    // bumps too small to see blur the shine instead of sparkling
+    float3 gDX = dfdx(gN), gDY = dfdy(gN); gRo = sqrt(min(1.0, gRo * gRo + min(0.6, 1.5 * (dot(gDX, gDX) + dot(gDY, gDY)))));
+    float3 gClear = gS;
+    #ifndef GYM_FOLK
+    {
+      // indoors the picture is pinned to the walls of the room, so reflections line up with windows and lamps
+      float in0 = step(max(max(gymA.x - gP.x, gP.x - gymB.x), max(gymA.z - gP.z, gP.z - gymB.z)), 0.0); float3 far = max((gymB - gP) / gB, (gymA - gP) / gB), hit = gP + gB * max(0.01, min(min(far.x, far.y), far.z)) - gymE, dir = mix(gB, hit, in0);
+      float3 base = gymAround(gymMirror, dir, 5.5), keep = clamp((gS + 0.02) / (base + 0.02), float3(0.0), float3(3.0));
+      gS = mix(gymAround(gymMirror, dir, gRo * 5.5) * keep, gS, smoothstep(0.75, 1.0, gRo)); gClear = gymAround(gymMirror, dir, GYM_POLISH > 0.7 ? 2.6 : 0.4) * keep;
+    }
+    #endif
+    float4 gX = gRo * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04); float gA = min(gX.x * gX.x, exp2(-9.28 * gNV)) * gX.x + gX.y; float2 gAB = float2(-1.04, 1.04) * gA + gX.zw;
+    float3 gShine = gS * (mix(float3(0.04), max(gC, float3(0.04)), _surface.metalness) * gAB.x + gAB.y);
+    #ifdef GYM_FOLK
+    {
+      // light soaks into skin and glows at its edges, catches the nap of cloth, and runs in a band round hair
+      float edge = pow(1.0 - gNV, 3.0);
+      gShine += gE * gC * (gSkin * (float3(0.15, 0.075, 0.055) + edge * float3(0.68, 0.48, 0.42)) + gCloth * edge * 0.85) + gE * edge * edge * float3(0.05, 0.058, 0.07);
+      float3 fl = normalize(gV + normalize(float3(0.3, 1.0, 0.2)));
+      if (gComb > 0.5) { float j = (gStrand - 0.5) * 0.5, f1 = dot(normalize(gLay + gN * (0.06 + j)), fl), f2 = dot(normalize(gLay - gN * (0.16 - j)), fl); gShine += gHair * gE * (pow(max(0.0, 1.0 - f1 * f1), 48.0) * (gC * 0.5 + 0.035) + pow(max(0.0, 1.0 - f2 * f2), 12.0) * gC * 0.75); }
+      else { float3 t = normalize(float3(0.0, 1.0, 0.0) - gN * gN.y + gN * (gStrand - 0.5) * 0.45 + 1e-4); float f = dot(t, fl); gShine += gHair * gE * pow(max(0.0, 1.0 - f * f), 20.0) * (gC * 0.6 + 0.02); }
+      // eyes and buckles have a crisp light in them
+      gShine += gHard * gE * pow(max(0.0, dot(reflect(-gV, gN), normalize(float3(0.35, 1.0, 0.25)))), 60.0) * 0.5;
+    }
+    #endif
+    if (GYM_COAT > 0.0) { float c = GYM_COAT * (0.045 + 0.955 * pow(1.0 - gNV, 5.0)); gE *= 1.0 - c; gShine = gShine * (1.0 - c) + gClear * c; }
+    #ifdef GYM_GLOWS
+    _surface.emission.rgb += gShine * gSeen;
+    #else
+    _surface.emission = float4(gShine * gSeen, 1.0);
+    #endif
+    #ifdef GYM_FOLK
+    _surface.multiply = float4(1.0);
+    #endif
+    // corners darken in the colour of what they are made of, rather than to grey
+    float3 gDeep = max(float3(gSeen), ((gSeen * (2.0404 * gC - 0.3324) + (-4.7951 * gC + 0.6417)) * gSeen + (2.7552 * gC + 0.6903)) * gSeen);
+    _surface.selfIllumination = float4(gE * gDeep * (1.0 - _surface.metalness), 1.0);
+    _surface.diffuse.rgb = gC; _surface.roughness = gRo; _surface.normal = normalize((scn_frame.viewTransform * float4(gN * gFlip, 0.0)).xyz);
+
+    """
+
+    /// The open sky: a soft gradient with slow cloud, and a glow round the sun.
+    static let heavens = """
+
+    float3 hV = normalize((scn_frame.inverseViewTransform * float4(normalize(_surface.position), 0.0)).xyz) * float3(1.0, 1.0, -1.0);
+    { float3 top = gymTable.read(uint2(3, 2)).rgb, haze = gymTable.read(uint2(4, 2)).rgb, glow = gymTable.read(uint2(5, 2)).rgb, sun = gymTable.read(uint2(6, 2)).xyz; float cloud = gymTable.read(uint2(6, 2)).w, up = max(hV.y, 0.0), s = max(dot(hV, sun), 0.0);
+      float3 c = mix(haze, top, pow(up, 0.6)); c += glow * (0.35 * pow(s, 6.0) + 1.6 * pow(s, 90.0)) * smoothstep(-0.02, 0.12, hV.y);
+      if (hV.y > 0.02) { float2 p = hV.xz / (hV.y + 0.18) * 1.7 + scn_frame.time * 0.004; float f = 0.5 * gymNoise(p) + 0.27 * gymNoise(p * 2.1 + 7.0) + 0.15 * gymNoise(p * 4.3 + 3.0) + 0.08 * gymNoise(p * 8.7), a = smoothstep(0.5, 0.78, f) * smoothstep(0.02, 0.3, hV.y) * cloud; c = mix(c, mix(haze * 1.12, float3(1.3) * max(haze.x, max(haze.y, haze.z)) + glow * 0.12, smoothstep(0.5, 0.9, f)), a); }
+      _output.color = float4(c, 1.0); }
+
+    """
+
+    /// Like film: bright light rolls off softly instead of clipping, colours stay true, and the darks are deep.
+    static let film = """
+
+    { float gA = max(float(_output.color.a), 0.001); float3 c = max(_output.color.rgb, float3(0.0)) / gA * 1.3;
+      float peak = max(c.x, max(c.y, c.z)), low = min(c.x, min(c.y, c.z)); c -= low < 0.08 ? low - 6.25 * low * low : 0.04; peak = max(c.x, max(c.y, c.z));
+      if (peak > 0.62) { float d = 1.0 - 0.62, to = 1.0 - d * d / (peak + d - 0.62); c *= to / peak; float g = 1.0 - 1.0 / (0.15 * (peak - to) + 1.0); c = mix(c, float3(to), g); }
+      // a gentle curve in the way eyes see it: deeper darks, a soft shoulder, slightly richer colour, cool shadows and warm light
+      c = pow(clamp(c, 0.0, 1.0), float3(0.4545)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.3); float l = dot(c, float3(0.2126, 0.7152, 0.0722)); c = mix(float3(l), c, 1.08) + mix(float3(-0.005, 0.001, 0.014), float3(0.008, 0.003, -0.005), smoothstep(0.08, 0.8, l));
+      _output.color.rgb = pow(clamp(c, 0.0, 1.0), float3(2.2)) * gA; }
+
+    """
+}

@@ -70,4 +70,12 @@ final class PlayTests: XCTestCase {
         let d = try JSONSerialization.data(withJSONObject: o), back = Keep.open(d); XCTAssertEqual(back?.money, 1234); XCTAssertEqual(back?.day, 9); XCTAssertEqual(back?.walls.map(\.routes.count), g.walls.map(\.routes.count)); XCTAssertEqual(back?.name, "Old one"); XCTAssertEqual(back?.people.count, g.people.count)
     }
     func testSaving() throws { let s = play(seed: 4, days: 2); let data = try JSONEncoder().encode(s.saved), g = try JSONDecoder().decode(Gym.self, from: data); XCTAssertEqual(g.money, s.gym.money); XCTAssertEqual(g.walls.count, s.gym.walls.count); let t = Sim(g); for _ in 0..<3000 { t.tick(0.1) }; print("save size", data.count) }
+
+    static func pack(_ n: String) -> Pack { let u = URL(fileURLWithPath: ProcessInfo.processInfo.environment["GYM_RAW"]!).appendingPathComponent(n + ".raw"); return try! Pack(try! Data(contentsOf: u)) }
+    /// Light has to get everywhere, and not come through walls.
+    func testLight() {
+        let g = Gym.arch(seed: 3, name: "Test"), t = Date(), f = LightField(g, openings: [], sun: V3(0.68, -0.61, -0.41)); print("light worked out in", Int(Date().timeIntervalSince(t) * 1000), "ms:", f.px, f.py, f.pz)
+        for m in [420.0, 720, 1050, 1260] { let h = LightField.hour(m); var row = "\(Int(m)):"; for (x, z) in [(16.0, 18.0), (10.0, 10.0), (22.0, 26.0), (16.0, 12.0)] { let c = f.light(V3(x, 0.3, z), V3(0, 1, 0), h.mood); row += String(format: "  %.2f %.2f %.2f", c.x, c.y, c.z); XCTAssertGreaterThan(c.min(), 0.03); XCTAssertLessThan(c.max(), 3) }; print(row) }
+        let u = Date(), h = LightField.hour(720); _ = f.sheet(h.mood); let a = Date(); _ = f.surroundings(h.mood); print("mixing", Int(a.timeIntervalSince(u) * 1000), "ms, reflections", Int(Date().timeIntervalSince(a) * 1000), "ms")
+    }
 }

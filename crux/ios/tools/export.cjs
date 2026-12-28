@@ -21,6 +21,11 @@ const inPage = async () => {
       const e = { name, mat, n, lo, hi, p: this.put(q), m: this.put(m), i: this.put(turn(I)), k: I.length, wide: n >= 65536 || undefined, ...extra };
       if (g.c) { const c = new Uint8Array(n * 4); for (let i = 0; i < n * 4; i++) { const v = Math.max(0, Math.min(1, g.c[i] ?? 1)); c[i] = Math.round((i % 4 === 3 ? v : v ** (1 / 2.2)) * 255); } e.c = this.put(c); }
       if (g.uv) e.uv = this.put(Float32Array.from(g.uv));
+      if (g.rest) { // where each point is on the body or across and along its lock of hair, and what it is made of: skin, hair (2 when combed), hard
+        const w = 6, t = new Float32Array(n * w); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) t[w * i + k] = g.rest[3 * i + k] * (k === 2 ? -1 : 1); const [s, h, d, o] = g.kind.subarray(4 * i, 4 * i + 4); t[w * i + 3] = s; t[w * i + 4] = h ? (o === 0.5 ? 2 : 1) : 0; t[w * i + 5] = d; }
+        const a = Array(w).fill(1e9), b = Array(w).fill(-1e9); for (let i = 0; i < t.length; i++) { a[i % w] = Math.min(a[i % w], t[i]); b[i % w] = Math.max(b[i % w], t[i]); }
+        const r = new Uint16Array(n * w); for (let i = 0; i < t.length; i++) { const k = i % w; r[i] = b[k] > a[k] ? Math.round(((t[i] - a[k]) / (b[k] - a[k])) * 65535) : 0; } e.t = this.put(r); e.tlo = a; e.thi = b;
+      }
       if (g.bi) { e.bi = this.put(Uint8Array.from(g.bi)); e.bw = this.put(Uint8Array.from(g.bw, (x) => Math.round(x * 255))); }
       if (g.i2) { const J = turn(Uint32Array.from(g.i2)); e.i2 = this.put(J); e.k2 = J.length; }
       if (g.i3) { // most triangles are in both, so: only the first, both, only the second. Each is one run of the same list.
@@ -94,7 +99,7 @@ const inPage = async () => {
       const col = Float32Array.from(g.colors); H.shoeColors(g, col, c.ap.streetShoe, [0.16, 0.17, 0.19], false);
       const own = (k) => { for (const q of g.pairs) if (q.climbing === k) return [q.from, q.to]; };
       const col2 = Float32Array.from(col); H.shoeColors(g, col2, c.ap.climbShoe, [0.16, 0.17, 0.19], true); for (const q of g.pairs) if (q.climbing) col.set(col2.subarray(q.from * 4, q.to * 4), q.from * 4);
-      const mesh = pack.mesh(c.tag, 'fabric', { p: g.positions, n: g.normals, c: col, i: less(near), i2: less(climb), i3: near, i4: climb, bi: g.boneIdx, bw: g.boneW }), xyz = (p) => [p.x, p.y, -p.z].map((v) => +v.toFixed(5));
+      const mesh = pack.mesh(c.tag, 'fabric', { p: g.positions, n: g.normals, c: col, i: less(near), i2: less(climb), i3: near, i4: climb, bi: g.boneIdx, bw: g.boneW, rest: g.rest, kind: g.kind }), xyz = (p) => [p.x, p.y, -p.z].map((v) => +v.toFixed(5));
       people.push({ tag: c.tag, female: !!c.female, age: c.age, mesh, height: c.ap.body.height, scale: g.layout.scaleY, joints: g.layout.joints.map(xyz), extra: g.extra.map((e) => ({ parent: e.parent, pos: xyz(e.pos) })), tips: [g.layout.handTipL, g.layout.handTipR, g.layout.toeL, g.layout.toeR, g.layout.headTop].map(xyz), full: near.length / 3, few: pack.meshes[mesh].k / 3 });
       void own;
     }

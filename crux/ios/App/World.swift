@@ -12,46 +12,70 @@ struct Plan: Equatable { var type: String, wall: Bool, width: Int, color: String
 /// The gym as you see it.
 final class World {
     let scene = SCNScene(), camera = SCNNode(), orbit = Orbit(), arch = Models("arch"), items = Models("props"), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
-    private var hides: [(SCNNode, Int)] = [], side = -1, walls: [Int: (key: String, node: SCNNode, holds: SCNNode, set: String)] = [:], things: [Int: (key: String, node: SCNNode)] = [:], people: [Int: Figure] = [:], dirt: [Int: SCNNode] = [:], plys: [String: SCNMaterial] = [:]
-    private let sun = SCNNode(), lamps = SCNNode(), ghost = SCNNode(), ring = SCNNode(), frame = SCNNode(), shade = SCNMaterial(), dust: SCNMaterial; private var ghostKey = "", bubbles: [Int: (Want, SCNNode)] = [:], chalk: SCNParticleSystem, puffAt: [Int: Double] = [:], shadows: [Int: SCNNode] = [:], skyKey = -1
+    private var hides: [(node: SCNNode, twin: SCNNode?, mask: Int)] = [], side = -1, walls: [Int: (key: String, node: SCNNode, holds: SCNNode, set: String)] = [:], things: [Int: (key: String, node: SCNNode)] = [:], people: [Int: Figure] = [:], dirt: [Int: SCNNode] = [:], plys: [String: SCNMaterial] = [:]
+    private let sun = SCNNode(), ghost = SCNNode(), ring = SCNNode(), frame = SCNNode(), heavens = SCNNode(), dust: SCNMaterial; private var ghostKey = "", bubbles: [Int: (Want, SCNNode)] = [:], chalk: SCNParticleSystem, puffAt: [Int: Double] = [:], skyKey = -1
     var tick = 0
 
     init() {
-        holds = HoldMaker(items); dust = World.smudge(); chalk = World.chalkPuff(); scene.background.contents = UIColor(light: 0.4, 0.55, 0.75)
+        holds = HoldMaker(items); dust = World.smudge(); chalk = World.chalkPuff(); scene.background.contents = UIColor.black; let pack = arch.pack, d = pack.head.sun!.dir; toFloor = V3(d[0], d[1], d[2]); panes = pack.head.fixed!.filter { pack.head.meshes[$0.mesh].mat == "glass" }.flatMap { pack.panes(pack.head.meshes[$0.mesh]) }
         let still = SCNNode(); scene.rootNode.addChildNode(still); let skip: Set<String> = ["hull", "sunbeams", "wash"]
-        for f in arch.pack.head.fixed! where !skip.contains(arch.pack.head.meshes[f.mesh].mat) { let n = SCNNode(geometry: arch.shape(f.mesh)); n.castsShadow = !["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "roadPaint", "floor_concrete", "floor_tile"].contains(arch.pack.head.meshes[f.mesh].mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, f.mask)) } }
+        for f in arch.pack.head.fixed! where !skip.contains(arch.pack.head.meshes[f.mesh].mat) { let n = SCNNode(geometry: arch.shape(f.mesh)); n.castsShadow = !["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "roadPaint", "floor_concrete", "floor_tile"].contains(arch.pack.head.meshes[f.mesh].mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } }
         for p in arch.pack.head.places! where !skip.contains(arch.pack.head.meshes[p.mesh].mat) {
             let n = SCNNode(geometry: arch.shape(p.mesh)), a = p.at
             // Babylon keeps its axes in rows and z the other way round
-            n.simdTransform = simd_float4x4(columns: (SIMD4(a[0], a[1], -a[2], 0), SIMD4(a[4], a[5], -a[6], 0), SIMD4(-a[8], -a[9], a[10], 0), SIMD4(a[12], a[13], -a[14], 1))); still.addChildNode(n); if p.mask & 0xffff != 0xffff { hides.append((n, p.mask)) }
+            n.simdTransform = simd_float4x4(columns: (SIMD4(a[0], a[1], -a[2], 0), SIMD4(a[4], a[5], -a[6], 0), SIMD4(-a[8], -a[9], a[10], 0), SIMD4(a[12], a[13], -a[14], 1))); still.addChildNode(n); if p.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), p.mask)) }
         }
-        let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .forward; l.shadowMapSize = CGSize(width: 2048, height: 2048); l.shadowSampleCount = 8; l.shadowRadius = 2.5; l.shadowBias = 2; l.automaticallyAdjustsShadowProjection = false; l.orthographicScale = 17; l.zNear = 5; l.zFar = 90; l.shadowColor = UIColor(white: 0, alpha: 0.82); sun.light = l; scene.rootNode.addChildNode(sun)
-        let m = SCNLight(); m.type = .ambient; m.intensity = 120; lamps.light = m; scene.rootNode.addChildNode(lamps)
-        scene.lightingEnvironment.contents = World.surroundings(); scene.lightingEnvironment.intensity = 1.15
-        let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = true; c.wantsExposureAdaptation = false; c.exposureOffset = 0; c.screenSpaceAmbientOcclusionIntensity = 0.6; c.screenSpaceAmbientOcclusionRadius = 0.28; c.screenSpaceAmbientOcclusionBias = 0.02; c.screenSpaceAmbientOcclusionDepthThreshold = 0.2; c.screenSpaceAmbientOcclusionNormalThreshold = 0.3; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
+        let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .forward; l.shadowMapSize = CGSize(width: 4096, height: 4096); l.shadowSampleCount = 16; l.shadowRadius = 2.5; l.shadowBias = 1.5; l.automaticallyAdjustsShadowProjection = false; l.orthographicScale = 17; l.zNear = 5; l.zFar = 90; l.shadowColor = UIColor.black; sun.light = l; scene.rootNode.addChildNode(sun)
+        let air = SCNSphere(radius: 380); air.segmentCount = 48; air.materials = [Look.sky()]; heavens.geometry = air; heavens.castsShadow = false; heavens.renderingOrder = -100; scene.rootNode.addChildNode(heavens); scene.fogStartDistance = 90; scene.fogEndDistance = 230
+        let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = false; c.screenSpaceAmbientOcclusionIntensity = 0.6; c.screenSpaceAmbientOcclusionRadius = 0.28; c.screenSpaceAmbientOcclusionBias = 0.02; c.screenSpaceAmbientOcclusionDepthThreshold = 0.2; c.screenSpaceAmbientOcclusionNormalThreshold = 0.3; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
         scene.rootNode.addChildNode(ghost); scene.rootNode.addChildNode(ring); scene.rootNode.addChildNode(frame); ring.isHidden = true; frame.isHidden = true
-        shade.diffuse.contents = Picture.draw(64, 64) { c in let g = CGGradient(colorsSpace: nil, colors: [UIColor(white: 0, alpha: 0.42).cgColor, UIColor(white: 0, alpha: 0.2).cgColor, UIColor(white: 0, alpha: 0).cgColor] as CFArray, locations: [0, 0.45, 1])!; c.drawRadialGradient(g, startCenter: CGPoint(x: 32, y: 32), startRadius: 0, endCenter: CGPoint(x: 32, y: 32), endRadius: 32, options: []) }; shade.lightingModel = .constant; shade.writesToDepthBuffer = false; shade.blendMode = .alpha
         let t = SCNTorus(ringRadius: 0.42, pipeRadius: 0.022), q = SCNMaterial(); q.lightingModel = .constant; q.diffuse.contents = UIColor(hex: "#6fc0ff"); t.materials = [q]; ring.geometry = t; ring.castsShadow = false
-        light(720)
     }
 
     // ---------------------------------------------------------------- light
-    /// A soft room: pale sky above, warm floor below, brighter towards the sun.
-    static func surroundings() -> CGImage { let w = 64, h = 32; var px = [UInt8](repeating: 255, count: w * h * 4)
-        for y in 0..<h { for x in 0..<w { let up = cos((Double(y) + 0.5) / Double(h) * .pi), a = Double(x) / Double(w) * 2 * .pi, warm = max(0, cos(a - 0.6)) * (1 - abs(up)) * 0.25; let above: V3 = V3(0.60, 0.63, 0.68) * (0.75 + 0.35 * up), glow: V3 = V3(0.3, 0.24, 0.15) * warm, below = mix(V3(0.46, 0.44, 0.42), V3(0.30, 0.26, 0.22), -up), c = up > 0 ? above + glow : below; let u = UIColor(light: c.x, c.y, c.z); var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, z: CGFloat = 0; u.getRed(&r, green: &g, blue: &b, alpha: &z); let i = (y * w + x) * 4; px[i] = UInt8(r * 255); px[i + 1] = UInt8(g * 255); px[i + 2] = UInt8(b * 255) } }
-        return CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+    private var field: LightField?, hour = LightField.hour(720), working = false, stale = false, mixing = false, halos: [SCNNode] = []
+    private let bench = DispatchQueue(label: "light", qos: .userInitiated), panes: [LightField.Box], toFloor: V3
+    /// Work out how light bounces round the room again. It takes about a third of a second, so only the first time is waited for.
+    private func relight(_ g: Gym) {
+        if field == nil { shine(LightField(g, openings: panes, sun: toFloor), g); return }
+        if working { stale = true; return }; working = true
+        bench.async { [self] in let f = LightField(g, openings: panes, sun: toFloor); DispatchQueue.main.async { self.working = false; self.shine(f, g) } }
     }
+    private func shine(_ f: LightField, _ g: Gym) {
+        field = f; skyKey = -1; halos.forEach { $0.removeFromParentNode() }
+        halos = f.lamps.map { l in let p = SCNPlane(width: 1.5, height: 1.5), n = SCNNode(geometry: p); p.materials = [haloPaint]; n.position = SCNVector3(Float(l.at.x), Float(l.at.y), Float(-l.at.z)); n.constraints = [SCNBillboardConstraint()]; n.castsShadow = false; n.renderingOrder = 30; scene.rootNode.addChildNode(n); return n }
+    }
+    private let haloPaint: SCNMaterial = { let m = SCNMaterial(); m.lightingModel = .constant; m.blendMode = .add; m.writesToDepthBuffer = false; m.diffuse.contents = Picture.draw(64, 64) { c in let warm = { (a: CGFloat) in UIColor(red: a, green: a * 0.82, blue: a * 0.56, alpha: 1).cgColor }; let g = CGGradient(colorsSpace: nil, colors: [warm(0.62), warm(0.24), warm(0.07), warm(0)] as CFArray, locations: [0, 0.18, 0.5, 1])!; c.setFillColor(UIColor.black.cgColor); c.fill(CGRect(x: 0, y: 0, width: 64, height: 64)); c.drawRadialGradient(g, startCenter: CGPoint(x: 32, y: 32), startRadius: 0, endCenter: CGPoint(x: 32, y: 32), endRadius: 32, options: []) }; return m }()
+    /// Mix the light for the time of day.
     private func light(_ minute: Double) {
-        let key = Int(minute / 4); if key == skyKey { return }; skyKey = key; let low: Double = smooth((minute - 990) / 120), gone: Double = 1 - smooth((minute - 1170) / 70), golden: Double = low * gone, night: Double = smooth((minute - 1140) / 90), l = sun.light!, d = arch.pack.head.sun!.dir
-        let warm = mix(V3(1, 0.93, 0.82), V3(1, 0.72, 0.45), golden), beam = mix(warm, V3(0.45, 0.58, 1), night); l.color = UIColor(light: beam.x, beam.y, beam.z); let strong: Double = 1350 * (1 - 0.12 * golden) * (1 - 0.86 * night), lamp: V3 = mix(V3(1, 0.94, 0.86), V3(1, 0.8, 0.6), night); l.intensity = CGFloat(strong); lamps.light!.color = UIColor(light: lamp.x, lamp.y, lamp.z); lamps.light!.intensity = CGFloat(mix(90, 330, night)); scene.lightingEnvironment.intensity = CGFloat(mix(1.15, 0.5, night))
-        let day = mix(V3(0.34, 0.52, 0.78), V3(0.86, 0.5, 0.3), golden), sky = mix(day, V3(0.012, 0.02, 0.05), night); scene.background.contents = UIColor(light: sky.x, sky.y, sky.z); scene.fogColor = scene.background.contents!; scene.fogStartDistance = 90; scene.fogEndDistance = 230
-        let b = Gym.bounds, mid = V3((b.x0 + b.x1) / 2, 0, -(b.z0 + b.z1) / 2), dir = V3(d[0], d[1], d[2]).unit; sun.position = vec(mid - dir * 45); sun.look(at: vec(mid), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
+        let key = Int(minute / 4); if key == skyKey || mixing { return }; skyKey = key; hour = LightField.hour(minute); let h = hour, l = sun.light!
+        l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1500 * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); haloPaint.diffuse.intensity = CGFloat(0.35 + 0.65 * max(h.night, h.golden * 0.6))
+        guard let f = field else { return }; mixing = true
+        let mix = { () -> [[F4]] in var w = LightField.around.w, y = LightField.around.h, out = [f.sheet(h.mood), f.surroundings(h.mood)]; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }; return out }
+        let show = { [self] (p: [[F4]]) in mixing = false; Look.fill(Look.glow, p[0]); for (i, q) in p.dropFirst().enumerated() { Look.fill(Look.mirror, q, level: i) } }
+        if tick < 5 { show(mix()) } else { bench.async { let p = mix(); DispatchQueue.main.async { show(p) } } }
+    }
+    /// Where people are, for the soft shadows under them, and the colours of the open air.
+    private func tell(_ sim: Sim, _ eye: V3) {
+        var rows = [F4](repeating: F4(), count: Look.crowd * 3), near = sim.agents.compactMap { a in people[a.id].map { (a, $0) } }; if near.count > Look.crowd { near.sort { ($0.1.at - orbit.look).length < ($1.1.at - orbit.look).length }; near = Array(near.prefix(Look.crowd)) }
+        for (i, (a, f)) in near.enumerated() { let low = a.climb == nil ? max(0.25, f.hip.y - 0.6) : f.hip.y; rows[i] = F4(Float(f.hip.x), Float(low), Float(f.hip.z), 0.2); rows[Look.crowd + i] = F4(Float(f.chest.x), Float(f.chest.y), Float(f.chest.z), 0) }
+        let s = -toFloor.unit, o = Look.crowd * 2; rows[o].x = Float(near.count); for (i, c) in [hour.mood.up, hour.mood.down, hour.top, hour.haze, hour.glow].enumerated() { rows[o + 1 + i] = F4(c, 1) }; rows[o + 6] = F4(Float(s.x), Float(s.y), Float(s.z), 0.8); Look.fill(Look.table, rows, half: false)
+    }
+    /// The sun's shadows cover what you're looking at, so they get sharper as you come closer. They move in whole steps to keep their edges still.
+    private func aim() {
+        let near: Double = orbit.nowRadius * 0.75, size: Double = near < 7 ? 7 : near < 9 ? 9 : near < 12 ? 12 : 17, b = Gym.bounds, d: V3 = V3(toFloor.x, toFloor.y, -toFloor.z).unit, z: V3 = d * -1, x: V3 = V3(z.z, 0, -z.x).unit
+        let yx: Double = z.y * x.z - z.z * x.y, yy: Double = z.z * x.x - z.x * x.z, yz: Double = z.x * x.y - z.y * x.x, y = V3(yx, yy, yz)
+        let all = V3((b.x0 + b.x1) / 2, 0, -(b.z0 + b.z1) / 2), at: V3 = size < 17 ? V3(orbit.look.x, 1, -orbit.look.z) : all, step: Double = size / 128, u: Double = (at.dot(x) / step).rounded() * step, v: Double = (at.dot(y) / step).rounded() * step
+        var mid: V3 = x * u; mid += y * v; mid += z * at.dot(z); let from: V3 = mid - d * 45
+        if sun.light!.orthographicScale != CGFloat(size) { sun.light!.orthographicScale = CGFloat(size) }; sun.position = vec(from); sun.look(at: vec(mid), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
     }
 
     // ---------------------------------------------------------------- walls and furniture
+    /// Parts of the building you're looking through still keep the sun out: this stands in for them, drawing nothing but a shadow.
+    private static func twin(_ n: SCNNode) -> SCNNode? { guard n.castsShadow, let g = n.geometry?.copy() as? SCNGeometry else { return nil }; let m = SCNMaterial(); m.lightingModel = .constant; m.colorBufferWriteMask = []; m.writesToDepthBuffer = false; m.isDoubleSided = true; g.materials = [m]; let t = SCNNode(geometry: g); t.simdTransform = n.simdTransform; t.isHidden = true; n.parent?.addChildNode(t); return t }
     /// Stands something with its own floor plan in the room.
     static func stand(_ n: SCNNode, _ p: Placement) { let o = p.world(0, 0), a = p.world(1, 0); n.position = SCNVector3(Float(o.x), 0, Float(-o.z)); n.eulerAngles = SCNVector3(0, Float(atan2(a.z - o.z, a.x - o.x)), 0) }
-    private func ply(_ c: String) -> SCNMaterial { if let p = plys[c] { return p }; let p = shapes.paint("panel").copy() as! SCNMaterial, l = UIColor(hex: c.isEmpty ? "#c8a57a" : c).light; let k = F3(0.97, 0.96, 0.95) * l * 1.25, top = max(1, k.max()); p.multiply.contents = UIColor(light: Double(k.x / top), Double(k.y / top), Double(k.z / top)); p.diffuse.intensity = CGFloat(top); plys[c] = p; return p }
+    private func ply(_ c: String) -> SCNMaterial { if let p = plys[c] { return p }; let p = shapes.paint("panel").copy() as! SCNMaterial, l = UIColor(hex: c.isEmpty ? "#c8a57a" : c).light; let k = F3(0.97, 0.96, 0.95) * l * 1.25, top = max(1, k.max()); p.multiply.contents = UIColor(light: Double(k.x / top), Double(k.y / top), Double(k.z / top)); p.diffuse.intensity = CGFloat(top); Look.dress(p, Finish.all["panel"]!, tint: true); plys[c] = p; return p }
     func wallNode(_ type: String, _ width: Int, _ color: String) -> SCNNode { let n = SCNNode(); for i in shapes.pack.head.walls!["\(type)_\(width)"] ?? [] { let m = shapes.pack.head.meshes[i], q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { q.geometry = shapes.shape(i).copy() as? SCNGeometry; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) }; return n }
     func thingNode(_ type: String) -> SCNNode {
         let n = SCNNode(), d = Content.object(type); for i in items.pack.head.items![type] ?? [] { let m = items.pack.head.meshes[i]; if type == "treadwall" && m.mat != "joinery" { continue }
@@ -77,14 +101,14 @@ final class World {
     // ---------------------------------------------------------------- every frame
     func update(_ sim: Sim, dt real: Double, gone dt: Double, size: CGSize) {
         tick += 1; orbit.update(real, size); camera.camera!.fieldOfView = CGFloat(orbit.fov * 180 / .pi); let aside = orbit.aside, eye = orbit.eye + aside, to = orbit.look + aside; camera.position = SCNVector3(Float(eye.x), Float(eye.y), Float(-eye.z)); camera.look(at: SCNVector3(Float(to.x), Float(to.y), Float(-to.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
-        let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, m) in hides { n.isHidden = m >> s & 1 == 0 } }
-        if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute)
+        let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, t, m) in hides { let gone = m >> s & 1 == 0; n.isHidden = gone; t?.isHidden = !gone } }
+        if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute); aim(); heavens.position = camera.position
         var here = Set<Int>()
-        for a in sim.agents { here.insert(a.id); let f = people[a.id] ?? { let f = Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); let p = SCNPlane(width: 0.8, height: 0.8); p.materials = [shade]; let q = SCNNode(geometry: p); q.eulerAngles.x = -.pi / 2; q.castsShadow = false; q.renderingOrder = 4; f.root.addChildNode(q); shadows[a.id] = q; return f }()
-            let far = (V3(a.x, 1, a.z) - eye).length; f.update(a, time: sim.time, dt: dt, far: far); if let q = shadows[a.id] { q.position = SCNVector3(0, 0.02, 0); q.isHidden = a.climb.map { ![.chalkup, .approach].contains($0.phase) } ?? false }
+        for a in sim.agents { here.insert(a.id); let f = people[a.id] ?? { let f = Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); return f }()
+            let far = (V3(a.x, 1, a.z) - eye).length; f.update(a, time: sim.time, dt: dt, far: far);
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
-        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; shadows[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }
+        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; tell(sim, eye)
     }
     private var faces: [Want: SCNMaterial] = [:]
     private func bubble(_ a: Agent, _ f: Figure, _ eye: V3) {

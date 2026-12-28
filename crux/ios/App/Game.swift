@@ -135,8 +135,10 @@ extension UIFont { var rounded: UIFont { fontDescriptor.withDesign(.rounded).map
 final class Photos {
     static let shared = Photos(); private var kept: [String: UIImage] = [:]; private let cam = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
     private func shoot(_ n: SCNNode, middle: SCNVector3, from: SCNVector3, fov: CGFloat, _ size: CGSize) -> UIImage {
-        let s = SCNScene(); s.background.contents = UIColor.clear; s.rootNode.addChildNode(n); let c = SCNNode(), k = SCNCamera(); k.fieldOfView = fov; k.zNear = 0.05; k.wantsHDR = false; c.camera = k; c.position = from; c.look(at: middle); s.rootNode.addChildNode(c)
-        let l = SCNNode(); l.light = SCNLight(); l.light!.type = .directional; l.light!.intensity = 900; l.light!.color = UIColor(light: 1, 0.95, 0.87); l.position = SCNVector3(from.x + 3, from.y + 6, from.z + 1); l.look(at: middle); s.rootNode.addChildNode(l); s.lightingEnvironment.contents = World.surroundings(); s.lightingEnvironment.intensity = 1.7
+        // high up, where the shading knows it is a studio
+        let high = SCNNode(), up = Float(500), from = SCNVector3(from.x, from.y + up, from.z), middle = SCNVector3(middle.x, middle.y + up, middle.z); high.position.y = up; high.addChildNode(n)
+        let s = SCNScene(); s.background.contents = UIColor.clear; s.rootNode.addChildNode(high); let c = SCNNode(), k = SCNCamera(); k.fieldOfView = fov; k.zNear = 0.05; k.wantsHDR = false; c.camera = k; c.position = from; c.look(at: middle); s.rootNode.addChildNode(c)
+        let l = SCNNode(); l.light = SCNLight(); l.light!.type = .directional; l.light!.intensity = 700; l.light!.color = UIColor(light: 1, 0.95, 0.87); l.position = SCNVector3(from.x + 3, from.y + 6, from.z + 1); l.look(at: middle); s.rootNode.addChildNode(l);
         cam.scene = s; cam.pointOfView = c; return cam.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
     }
     func thing(_ type: String, wall: Bool, _ w: World) -> UIImage { if let i = kept[type] { return i }

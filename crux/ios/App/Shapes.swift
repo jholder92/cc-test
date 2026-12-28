@@ -2,7 +2,7 @@ import SceneKit
 import UIKit
 import ImageIO
 
-typealias F3 = SIMD3<Float>
+
 func vec(_ v: V3) -> SCNVector3 { SCNVector3(Float(v.x), Float(v.y), Float(v.z)) }
 func spot(_ v: SCNVector3) -> V3 { V3(Double(v.x), Double(v.y), Double(v.z)) }
 /// From the game's floor plan to the phone's graphics, where z runs the other way.
@@ -34,7 +34,7 @@ final class Models {
     static func open(_ name: String) -> Pack { let u = Bundle.main.url(forResource: name, withExtension: "gym")!, d = try! Data(contentsOf: u); return try! Pack((d as NSData).decompressed(using: .zlib) as Data) }
 
     func paint(_ name: String) -> SCNMaterial {
-        if let p = paints[name] { return p }; let p = SCNMaterial(); paints[name] = p; p.name = name; p.lightingModel = .physicallyBased; p.diffuse.contents = UIColor.white; p.metalness.contents = NSNumber(value: 0); p.roughness.contents = NSNumber(value: 0.8); guard let d = pack.head.materials[name] else { return p }
+        if let p = paints[name] { return p }; let p = SCNMaterial(); paints[name] = p; p.name = name; p.lightingModel = .physicallyBased; p.diffuse.contents = UIColor.white; p.metalness.contents = NSNumber(value: 0); p.roughness.contents = NSNumber(value: 0.8); guard let d = pack.head.materials[name] else { Look.dress(p, Finish.all[name] ?? Finish()); return p }
         let c = (d.color ?? [1, 1, 1]).map(Double.init), glow = (d.glow ?? [0, 0, 0]).map(Double.init), top = max(1, c.max()!); p.lightingModel = .physicallyBased; p.isDoubleSided = d.two == true
         func tile(_ q: SCNMaterialProperty, _ n: String) { q.contents = Picture.named(n); q.wrapS = .repeat; q.wrapT = .repeat; q.minificationFilter = .linear; q.magnificationFilter = .linear; q.mipFilter = .linear; q.maxAnisotropy = 8 }
         if d.unlit == true { p.lightingModel = .constant; if let t = d.glowTex ?? d.tex { tile(p.diffuse, t) } else { let g = glow.max()! > 0 ? glow : c; p.diffuse.contents = UIColor(light: g[0], g[1], g[2]) } }
@@ -44,6 +44,7 @@ final class Models {
             if let t = d.rgh { tile(p.roughness, t); p.roughness.textureComponents = .green; p.roughness.intensity = CGFloat(d.rough ?? 1) } else { p.roughness.contents = NSNumber(value: d.rough ?? 0.8) }
             p.metalness.contents = NSNumber(value: d.metal ?? 0); if let t = d.glowTex { tile(p.emission, t); p.emission.intensity = 0.6 } else if glow.max()! > 0 { p.emission.contents = UIColor(light: glow[0], glow[1], glow[2]) }
         }
+        Look.dress(p, Finish.all[name] ?? Finish(), glows: d.glowTex != nil || glow.max()! > 0.002, tint: d.tex != nil)
         if let a = d.alpha, a < 1 { p.transparency = CGFloat(a); p.blendMode = .alpha; p.writesToDepthBuffer = false; p.transparencyMode = .dualLayer }
         if d.cut == true { p.blendMode = .alpha }
         if name == "contact" { p.diffuse.contents = UIColor.white; p.blendMode = .alpha; p.writesToDepthBuffer = false; p.transparencyMode = .aOne }
@@ -54,12 +55,8 @@ final class Models {
     static func source4(_ v: [SIMD4<Float>], _ s: SCNGeometrySource.Semantic) -> SCNGeometrySource { v.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: s, vectorCount: v.count, usesFloatComponents: true, componentsPerVector: 4, bytesPerComponent: 4, dataOffset: 0, dataStride: 16) } }
     static func source2(_ v: [Float]) -> SCNGeometrySource { v.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: .texcoord, vectorCount: v.count / 2, usesFloatComponents: true, componentsPerVector: 2, bytesPerComponent: 4, dataOffset: 0, dataStride: 8) } }
     static func element(_ i: [UInt32]) -> SCNGeometryElement { i.withUnsafeBufferPointer { SCNGeometryElement(data: Data(buffer: $0), primitiveType: .triangles, primitiveCount: i.count / 3, bytesPerIndex: 4) } }
-    static let toLight: [Float] = (0...255).map { pow(Float($0) / 255, 2.2) }
-
-    func normals(_ m: Pack.Mesh) -> [F3] { let q = pack.numbers(m.m, m.n * 3, Int8.self); return (0..<m.n).map { (i: Int) -> F3 in let j = 3 * i, x = Float(q[j]), y = Float(q[j + 1]) + 1e-5, z = Float(q[j + 2]); return simd_normalize(F3(x, y, z)) } }
-    func colours(_ m: Pack.Mesh) -> [SIMD4<Float>]? { m.c.map { let q = pack.numbers($0, m.n * 4, UInt8.self), l = Models.toLight; return (0..<m.n).map { (i: Int) -> SIMD4<Float> in let j = 4 * i, a = Float(q[j + 3]) / 255; return SIMD4<Float>(l[Int(q[j])], l[Int(q[j + 1])], l[Int(q[j + 2])], a) } } }
     func sources(_ m: Pack.Mesh) -> [SCNGeometrySource] {
-        var s = [Models.source(pack.points(m), .vertex), Models.source(normals(m), .normal)]; if let c = colours(m) { s.append(Models.source4(c, .color)) }; if let u = m.uv { s.append(Models.source2(pack.numbers(u, m.n * 2, Float.self))) }; return s
+        var s = [Models.source(pack.points(m), .vertex), Models.source(pack.normals(m), .normal)]; if let c = pack.colours(m) { s.append(Models.source4(c, .color)) }; if let u = m.uv { s.append(Models.source2(pack.numbers(u, m.n * 2, Float.self))) }; for t in pack.makings(m) ?? [] { s.append(Models.source2(t)) }; return s
     }
     func shape(_ i: Int, keep: ((F3) -> Bool)? = nil) -> SCNGeometry {
         if let g = made[i] { return g }; let m = pack.head.meshes[i]; var t = pack.triangles(m)
@@ -68,28 +65,12 @@ final class Models {
     }
 }
 
-/// Holds of every colour on one wall, joined into a single shape so the phone draws them all at once.
+/// Holds of every colour on one wall, in one shape.
 struct HoldMaker {
-    struct Mould { var p: [F3], n: [F3], c: [F3], i: [UInt32] }
-    private var moulds: [String: Mould] = [:]; let paint: SCNMaterial
-    init(_ m: Models) {
-        for (k, i) in m.pack.head.holds ?? [:] { let q = m.pack.head.meshes[i]; moulds[k] = Mould(p: m.pack.points(q), n: m.normals(q), c: m.colours(q)?.map { F3($0.x, $0.y, $0.z) } ?? Array(repeating: F3(1, 1, 1), count: q.n), i: m.pack.triangles(q)) }
-        paint = SCNMaterial(); paint.lightingModel = .physicallyBased; paint.diffuse.contents = UIColor.white; paint.roughness.contents = NSNumber(value: 0.5); paint.metalness.contents = NSNumber(value: 0)
-    }
-    /// In the wall's own space, before it is stood in the room.
+    private let moulds: Moulds; let paint: SCNMaterial
+    init(_ m: Models) { moulds = Moulds(m.pack); paint = SCNMaterial(); paint.name = "hold"; paint.lightingModel = .physicallyBased; paint.diffuse.contents = UIColor.white; paint.roughness.contents = NSNumber(value: 0.5); paint.metalness.contents = NSNumber(value: 0); Look.dress(paint, Finish(coat: 0.25, grit: 0.36)) }
     func shape(_ w: PlacedWall, only: Int? = nil) -> SCNGeometry? {
-        let sh = w.frame.shape, W = Double(w.width), base = w.frame.base, tints = Content.shared.holdColors.map { UIColor(hex: $0.value).light }; var P: [F3] = [], N: [F3] = [], C: [F3] = [], I: [UInt32] = []
-        for r in w.routes where only == nil || r.id == only { let col = tints[r.color % tints.count]
-            for h in r.holds {
-                let kind = h.isVolume ? (h.rot > 1 ? "volume_wedge" : h.rot > 0.3 ? "volume_dome" : "volume") : h.shape.rawValue; guard let m = moulds[kind] ?? moulds["jug"] else { continue }
-                // the wall is drawn mirrored: u runs right to left across its own floor plan
-                func flat(_ v: V3) -> F3 { F3(Float(-v.x), Float(v.y), Float(-v.z)) }
-                let q = sh.point(h.u, h.s), at = F3(Float(W - q.x), Float(q.y), Float(-(base + q.z))), n = flat(sh.outward(h.u, h.s)), up0 = flat(sh.upward(h.u, h.s)), right0 = simd_normalize(simd_cross(up0, n)), c = Float(cos(h.rot)), s = Float(sin(h.rot)), up = up0 * c - right0 * s, right = simd_cross(up, n), k = Float(h.size), from = UInt32(P.count)
-                // moulds face away from the panel along their own -z
-                for i in m.p.indices { let p = m.p[i] * k, d = m.n[i]; let px: F3 = right * (-p.x), py: F3 = up * p.y, pz: F3 = n * (-p.z), dx: F3 = right * (-d.x), dy: F3 = up * d.y, dz: F3 = n * (-d.z); P.append(at + px + py + pz); N.append(simd_normalize(dx + dy + dz)); C.append(m.c[i] * (h.isVolume ? mix(col, F3(0.6, 0.6, 0.6), 0.5) : col)) }
-                I += m.i.map { $0 + from }
-            } }
-        guard !I.isEmpty else { return nil }; let g = SCNGeometry(sources: [Models.source(P, .vertex), Models.source(N, .normal), Models.source(C, .color)], elements: [Models.element(I)]); g.materials = [paint]; return g
+        guard let s = moulds.shape(w, tints: Content.shared.holdColors.map { UIColor(hex: $0.value).light }, only: only) else { return nil }
+        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color)], elements: [Models.element(s.i)]); g.materials = [paint]; return g
     }
-    private func mix(_ a: F3, _ b: F3, _ k: Float) -> F3 { a + (b - a) * k }
 }

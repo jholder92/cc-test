@@ -7,7 +7,6 @@ final class Cast {
     final class Skin { let sources: [SCNGeometrySource], weights: SCNGeometrySource, which: SCNGeometrySource; var shapes: [Int: SCNGeometry] = [:]; init(_ s: [SCNGeometrySource], _ w: SCNGeometrySource, _ i: SCNGeometrySource) { sources = s; weights = w; which = i } }
     init() {
         models = Models("people"); props = Models("clips"); moves = Moves(props.pack); for (i, h) in models.pack.head.people!.enumerated() { byTag[h.tag, default: []].append(i) }
-        let f = models.paint("fabric"); f.roughness.contents = NSNumber(value: 0.78)
     }
     /// Which body goes with a name like "woman3" or "reception/1".
     func index(_ look: String) -> Int {
@@ -38,7 +37,7 @@ final class Cast {
 final class Figure {
     let root = SCNNode(), cast: Cast, who: Int, human: Pack.Human, seed: Double; private(set) var bones: [SCNNode] = []; private var bodies: [Int: SCNNode] = [:], worn = -1, held: [SCNNode] = [], heldClip = ""
     private var now = Pose(), old = Pose(), blend = 1.0, clip = "", frame = 0.0, climb: ClimbPose?, climbing: Climb?, slide = V3(), yaw = 0.0, first = true, brow = V3(), blinkAt = 1.0, mouth = 0.0, wantY = 0.0
-    private(set) var at = V3(), chest = V3(), chalk = 0.0
+    private(set) var at = V3(), hip = V3(), chest = V3(), chalk = 0.0
     init(_ c: Cast, look: String, id: Int) {
         cast = c; who = c.index(look); human = c.human(who); seed = Double(id % 97) + 0.31; let p = Cast.spots(human)
         for b in 0..<p.count { let n = SCNNode(); bones.append(n); let up = b == 0 ? -1 : b < 20 ? Body.parent[b] : human.extra[b - 20].parent; let q = up < 0 ? p[b] : p[b] - p[up]; n.position = vec(q); if up < 0 { root.addChildNode(n) } else { bones[up].addChildNode(n) } }
@@ -67,7 +66,7 @@ final class Figure {
         yaw = first ? face : yaw + turnBetween(yaw, face) * (1 - exp(-(a.climb != nil ? 10 : 16) * dt))
         if slideFrom || (!first && (place - at).length > 0.5 && a.climb == nil) { slideFrom = false; let was = world(now.pelvis), next = place + turned(to.pelvis); slide = V3(was.x - next.x, 0, was.z - next.z); if slide.length > 2.5 { slide = V3() } }
         slide = slide * exp(-6 * dt); first = false; at = place + slide; blend = min(1, blend + dt / 0.28); if blend < 1 { to.ease(from: old, smoother(blend)) }; now = to
-        root.position = scene(at); root.eulerAngles = SCNVector3(0, Float(-yaw), 0); chest = world(V3(now.pelvis.x, now.pelvis.y + 0.45 * human.scale, now.pelvis.z))
+        root.position = scene(at); root.eulerAngles = SCNVector3(0, Float(-yaw), 0); hip = world(now.pelvis); chest = world(V3(now.pelvis.x, now.pelvis.y + 0.45 * human.scale, now.pelvis.z))
         for b in 1..<20 { let q = now.q[b]; bones[b].orientation = SCNQuaternion(Float(q.x), Float(q.y), Float(q.z), Float(q.w)) }; bones[1].position = vec(now.pelvis)
         if near { express(a, time, dt) }; if !held.isEmpty { carry() }
     }
