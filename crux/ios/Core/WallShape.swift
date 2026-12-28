@@ -52,9 +52,9 @@ public struct WallShape {
 public struct WallFrame {
     public let def: WallDef, shape: WallShape, x: Double, z: Double, rot: Int, depth: Double, base: Double
     public var mat: Double { def.discipline == "autobelay" ? 0.03 : 0.34 }
-    public init(_ def: WallDef, x: Int, z: Int, rot: Int, width: Int, volumes: [Volume] = []) {
-        self.def = def; shape = WallShape(def, width: Double(width), volumes: volumes); self.x = Double(x); self.z = Double(z); self.rot = rot & 3
-        base = max(0.6, ((-shape.lowest + 0.45) * 2).rounded(.up) / 2); depth = (base + max(0, shape.furthest) + def.fallZone).rounded(.up)
+    public init(_ def: WallDef, x: Int, z: Int, rot: Int, width: Int, volumes: [Volume] = [], lean: Double? = nil) {
+        self.def = def; shape = WallShape(lean.map(def.leaning) ?? def, width: Double(width), volumes: volumes); self.x = Double(x); self.z = Double(z); self.rot = rot & 3
+        base = max(0.6, ((-shape.lowest + 0.45) * 2).rounded(.up) / 2); depth = (base + max(0, def.tilts.map { WallShape(def.leaning($0[1]), width: 1).furthest } ?? shape.furthest) + def.fallZone).rounded(.up)
     }
     public func floor(_ fx: Double, _ fz: Double) -> (x: Double, z: Double) { Placement(x: x, z: z, rot: rot, w: shape.width, d: depth).world(fx, fz) }
     func turned(_ d: V3) -> V3 { let r = Placement.turn(rot, -d.x, d.z); return V3(r.x, d.y, r.z) }

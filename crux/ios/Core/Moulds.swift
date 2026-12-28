@@ -21,7 +21,7 @@ public struct Moulds {
 
     /// In the wall's own space, before it is stood in the room. `today` is for how much chalk has built up.
     public func shape(_ w: PlacedWall, tints: [F3], only: Int? = nil, small: Bool = false, today: Int = 0) -> Shape? {
-        let sh = w.frame.shape, W = Double(w.width), base = w.frame.base; var o = Shape()
+        let sh = w.upright, W = Double(w.width), base = w.frame.base; var o = Shape()
         if only == nil { let bare = WallShape(w.def, width: W); for v in w.volumes ?? [] { v.build(into: &o) { q in let p = bare.point(q.x, q.y), n = bare.outward(q.x, q.y), a = p + n * q.z; return F3(Float(W - a.x), Float(a.y), Float(-(base + a.z))) } } }
         o.t = [Float](repeating: 0, count: o.p.count * 2)
         // the wall is drawn mirrored: u runs right to left across its own floor plan
@@ -31,7 +31,8 @@ public struct Moulds {
         let kinds = small ? far : near, white = F3(0.86, 0.85, 0.83), metal = F3(0.78, 0.77, 0.75)
         // a setter mostly reaches into one box of holds for a route
         var all: [(h: Hold, tint: F3, used: Float, box: Int)] = []
-        for r in w.routes where only == nil || r.id == only { let tint = tints[r.color % tints.count], used = Float(0.5 + 0.5 * (1 - r.freshness(today))); for h in r.holds where !h.isVolume { all.append((h, tint, used, r.id % 7)) } }
+        if w.def.style == "board" { for (i, q) in Boards.layout(w.def, width: Double(w.width)).enumerated() { all.append((q.hold, Boards.tones[q.tone], 0.8, i / 9 % 7)) } }
+        for r in w.routes where !w.def.fixed && (only == nil || r.id == only) { let tint = tints[r.color % tints.count], used = Float(0.5 + 0.5 * (1 - r.freshness(today))); for h in r.holds where !h.isVolume { all.append((h, tint, used, r.id % 7)) } }
         if only == nil && w.def.style == "spray" { for (h, c, b) in RouteSetter.spray(w, colors: tints.count) { all.append((h, tints[c], 1, b)) } }
         for (h, tint, used, box) in all {
                 guard let l = kinds[h.shape], !l.isEmpty else { continue }

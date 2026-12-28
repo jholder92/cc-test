@@ -97,7 +97,27 @@ final class World {
         let key = "\(type)/\(width)"; if let g = floors[key] { return SCNNode(geometry: g) }; let s = Flooring.under(type, width, seed: width * 5 + type.count); var from = [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color)]; for t in s.t { from.append(Models.source2(t)) }
         let g = SCNGeometry(sources: from, elements: [Models.element(s.i)]); g.materials = [pad]; floors[key] = g; return SCNNode(geometry: g)
     }
-    func wallNode(_ type: String, _ width: Int, _ color: String) -> SCNNode { let n = SCNNode(); n.addChildNode(flooring(type, width)); for i in shapes.pack.head.walls!["\(type)_\(width)"] ?? [] { let m = shapes.pack.head.meshes[i]; if m.mat == "mat" || m.mat == "webbing" { continue }; let q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { q.geometry = shapes.shape(i).copy() as? SCNGeometry; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) }; return n }
+    /// An adjustable board comes in pieces, each hung from a node that can turn. What's bolted to the panel goes in the one called "swing".
+    func wallNode(_ type: String, _ width: Int, _ color: String, lean: Double? = nil) -> SCNNode {
+        var w = PlacedWall(id: 0, type: type, x: 0, z: 0, rot: 0, width: width, color: color, bought: 0); w.lean = lean; let n = SCNNode(); n.addChildNode(flooring(type, width))
+        for (k, q) in Boards.pieces(w).enumerated() { if k == 0 { dress(n, q.name, color); continue }; let hinge = SCNNode(), inside = SCNNode(); hinge.name = "piece\(k)"; inside.name = k == 1 ? "swing" : nil; inside.position = SCNVector3(Float(q.slide.x), Float(q.slide.y), Float(q.slide.z)); hinge.addChildNode(inside); n.addChildNode(hinge); dress(inside, q.name, color) }
+        World.tip(n, w); return n
+    }
+    /// Lean an adjustable board, and push its rams out to meet it.
+    private static func tip(_ n: SCNNode, _ w: PlacedWall) { for (k, q) in Boards.pieces(w).enumerated() where k > 0 { guard let h = n.childNode(withName: "piece\(k)", recursively: false) else { continue }; h.position = SCNVector3(Float(q.at.x), Float(q.at.y), Float(q.at.z)); h.eulerAngles = SCNVector3(Float(q.turn), 0, 0) } }
+    private func dress(_ n: SCNNode, _ name: String, _ color: String) { for i in shapes.pack.head.walls![name] ?? [] { let m = shapes.pack.head.meshes[i]; if m.mat == "mat" || m.mat == "webbing" { continue }; let q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { q.geometry = shapes.shape(i).copy() as? SCNGeometry; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) } }
+    /// Boards: how far over each is drawn, and whose problem is lit up on it.
+    private var boards: [Int: (lean: Double, lit: String, lights: SCNNode)] = [:]
+    private lazy var bulbs: SCNMaterial = { let m = SCNMaterial(); m.name = "board light"; m.lightingModel = .constant; m.diffuse.contents = UIColor.white; return m }()
+    private func train(_ g: Gym) {
+        for w in g.walls where w.def.fixed && w.def.style == "board" {
+            guard let q = walls[w.id] else { continue }; let was = boards[w.id], home = q.node.childNode(withName: "swing", recursively: true) ?? q.node, l = was?.lights ?? SCNNode(); if l.parent !== home { l.removeFromParentNode(); home.addChildNode(l) }
+            if w.def.tilts != nil && was?.lean != w.angle { World.tip(q.node, w) }
+            let r = w.routes.first, lit = r.map { "\($0.name) \($0.grade)" } ?? ""; if was?.lit != lit { l.castsShadow = false; if let r { let s = Boards.lights(w, r), g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color)], elements: [Models.element(s.i)]); g.materials = [bulbs]; l.geometry = g } else { l.geometry = nil } }
+            boards[w.id] = (w.angle, lit, l)
+        }
+        if boards.count > 0 { for id in boards.keys where walls[id] == nil { boards[id] = nil } }
+    }
     func thingNode(_ type: String) -> SCNNode {
         let n = SCNNode(); for (from, i) in goods.parts(type) { let m = from.pack.head.meshes[i]
             let q = SCNNode(geometry: from.shape(i)); q.castsShadow = !["f_glow", "f_glass", "f_sticker", "f_screen", "f_print"].contains(m.mat); n.addChildNode(q) }; return n
@@ -106,7 +126,7 @@ final class World {
     func sync(_ g: Gym, quiet: Bool) {
         var keep = Set<Int>()
         for w in g.walls { keep.insert(w.id); let key = "\(w.type)/\(w.width)/\(w.color)/\(w.x)/\(w.z)/\(w.rot)", set = w.routes.map { "\($0.id)" }.joined(separator: ",")
-            if walls[w.id]?.key != key { let new = walls[w.id] == nil, was = walls[w.id]; was?.node.removeFromParentNode(); let n = wallNode(w.type, w.width, w.color); let h = was?.holds ?? SCNNode(); n.addChildNode(h); World.stand(n, Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)); scene.rootNode.addChildNode(n); walls[w.id] = (key, n, h, was?.set ?? "-"); if new && !quiet { pop(n) } }
+            if walls[w.id]?.key != key { let new = walls[w.id] == nil, was = walls[w.id]; was?.node.removeFromParentNode(); let n = wallNode(w.type, w.width, w.color, lean: w.lean); let h = was?.holds ?? SCNNode(); (n.childNode(withName: "swing", recursively: true) ?? n).addChildNode(h); World.stand(n, Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)); scene.rootNode.addChildNode(n); walls[w.id] = (key, n, h, was?.set ?? "-"); if new && !quiet { pop(n) } }
             if walls[w.id]!.set != set { let h = walls[w.id]!.holds; h.geometry = holds.shape(w, today: g.day); walls[w.id]!.set = set; if !quiet { h.opacity = 0; h.runAction(.fadeIn(duration: 0.4)) } } }
         for (id, w) in walls where !keep.contains(id) { w.node.removeFromParentNode(); walls[id] = nil; rigs[id]?.node.removeFromParentNode(); rigs[id] = nil }
         for w in g.walls where w.def.roped { rig(w, walls[w.id]!.key + walls[w.id]!.set) }
@@ -149,7 +169,7 @@ final class World {
     func update(_ sim: Sim, dt real: Double, gone dt: Double, size: CGSize) {
         tick += 1; orbit.update(real, size); camera.camera!.fieldOfView = CGFloat(orbit.fov * 180 / .pi); let aside = orbit.aside, eye = orbit.eye + aside, to = orbit.look + aside; camera.position = SCNVector3(Float(eye.x), Float(eye.y), Float(-eye.z)); camera.look(at: SCNVector3(Float(to.x), Float(to.y), Float(-to.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
         let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, t, m) in hides { let gone = m >> s & 1 == 0; n.isHidden = gone; t?.isHidden = !gone } }
-        if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute); aim(); heavens.position = camera.position; street.update(real, eye)
+        if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute); aim(); heavens.position = camera.position; street.update(real, eye); train(sim.gym)
         var here = Set<Int>()
         for a in sim.agents { here.insert(a.id); let f = people[a.id] ?? { let f = Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); return f }()
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));

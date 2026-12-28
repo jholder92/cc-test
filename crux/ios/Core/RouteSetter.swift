@@ -1,9 +1,9 @@
 import Foundation
 
-public enum HoldShape: String, Codable, CaseIterable { case jug, edge, crimp, pinch, pocket, foot, sloper, volume
+public enum HoldShape: String, Codable, CaseIterable { case jug, edge, crimp, pinch, pocket, foot, sloper, volume, rung
     /// half-width, half-height, how far it sticks out: metres at size 1
     var mould: (w: Double, h: Double, out: Double) {
-        switch self { case .jug: (0.147, 0.083, 0.088); case .edge: (0.137, 0.042, 0.041); case .crimp: (0.091, 0.035, 0.038); case .pinch: (0.051, 0.115, 0.067); case .pocket: (0.106, 0.085, 0.07); case .foot: (0.048, 0.038, 0.035); case .sloper: (0.153, 0.108, 0.08); case .volume: (0.24, 0.2, 0.12) }
+        switch self { case .jug: (0.147, 0.083, 0.088); case .edge: (0.137, 0.042, 0.041); case .crimp: (0.091, 0.035, 0.038); case .pinch: (0.051, 0.115, 0.067); case .pocket: (0.106, 0.085, 0.07); case .foot: (0.048, 0.038, 0.035); case .sloper: (0.153, 0.108, 0.08); case .rung: (0.32, 0.0225, 0.038); case .volume: (0.24, 0.2, 0.12) }
     }
 }
 
@@ -52,6 +52,8 @@ public struct RouteSetter {
     static let nouns = ["Arête", "Dyno", "Crimp", "Monkey", "Pinch", "Gecko", "Teapot", "Lizard", "Riddle", "Waltz", "Lobster", "Orbit", "Badger", "Harbour", "Pebble", "Fortress", "Comet", "Pigeon", "Saga", "Mantle", "Thrutch", "Highball", "Sloper", "Kraken", "Biscuit"]
     let def: WallDef, shape: WallShape, left: Double, right: Double, grade: Double, taken: [Hold], shift: Double
     var holds: [Hold] = []
+    /// On a training board, what's already up there to choose from.
+    var layout: [Hold]?
     public static func name(_ dice: inout Dice) -> String { dice.pick(adjectives) + " " + dice.pick(nouns) }
 
     init(def: WallDef, shape: WallShape, left: Double, right: Double, grade: Double, taken: [Hold], shift: Double) { self.def = def; self.shape = shape; self.left = left; self.right = right; self.grade = grade; self.taken = taken; self.shift = shift }
@@ -86,7 +88,7 @@ public struct RouteSetter {
         return best
     }
     private func make(_ u: Double, _ s: Double, foot: Bool, _ dice: inout Dice) -> Hold {
-        let k = kind(foot: foot, shape.lean(s), &dice)
+        if let l = layout { return Boards.nearest(l, clamp(u, left + 0.1, right - 0.1), s, foot: foot, left, right) }; let k = kind(foot: foot, shape.lean(s), &dice)
         return clear(Hold(u: clamp(u, left + 0.12, right - 0.12), s: clamp(s, 0.18, shape.length - 0.12), shape: k, size: size(foot: foot, &dice), rot: dice.range(-0.6, 0.6), foot: foot))
     }
     private mutating func add(_ h: Hold) -> Int {
@@ -105,9 +107,9 @@ public struct RouteSetter {
     mutating func set(_ dice: inout Dice) -> (moves: [Move], start: [Int]) {
         let kids = def.group == "Kids", g = clamp(grade / 16, 0, 1), centre = (left + right) / 2 + shift, half = (right - left) / 2 - 0.15 - abs(shift) * 0.5, top = shape.length - (def.roped ? 0.35 : 0.3), mat = def.discipline == "autobelay" ? 0.03 : 0.34
         low = mat + (kids ? 0.15 : 0.2); person = kids ? 0.66 : 0.93
-        let gapUp = mix(0.42, 0.78, g), lateral = mix(0.34, 0.6, g) * min(1, half / 0.6), from = mat + (kids ? 0.92 : mix(1.36, 1.24, g) + dice.range(-0.08, 0.1))
+        let gapUp = mix(0.42, 0.78, g) * (layout == nil ? 1 : 1.1), lateral = mix(0.34, 0.6, g) * min(1, half / 0.6), from = mat + (kids ? 0.92 : mix(1.36, 1.24, g) + dice.range(-0.08, 0.1))
         var lh: Int, rh: Int
-        if g < 0.25 || dice.chance(0.35) { var h = make(centre + dice.range(-0.1, 0.1), from, foot: false, &dice); h.start = true; h.size = max(1.1, h.size); lh = add(h); rh = lh }
+        if g < 0.25 || dice.chance(0.35) { var h = make(centre + dice.range(-0.1, 0.1), from, foot: false, &dice); h.start = true; if layout == nil { h.size = max(1.1, h.size) }; lh = add(h); rh = lh }
         else { var a = make(centre - 0.22, from - dice.range(0, 0.15), foot: false, &dice), b = make(centre + 0.22, from - dice.range(0, 0.15), foot: false, &dice); a.start = true; b.start = true; lh = add(a); rh = add(b) }
         let hands = [lh, rh]; var line: [Goal] = [], lead = dice.chance(0.5) ? 0 : 1, zig = dice.chance(0.5) ? 1.0 : -1.0
         for _ in 0..<80 {
@@ -123,10 +125,10 @@ public struct RouteSetter {
             let goal = Goal(hold: i, dyno: gap > 0.62 && g > 0.35 && dice.chance(0.35 + g * 0.4), crux: dice.chance(0.12)); if line.last?.hold != i { line.append(goal) }
             if lead == 0 { lh = i } else { rh = i }
             if !(g > 0.4 && dice.chance(0.18)) { lead = 1 - lead }
-            if last { holds[i].top = true; holds[i].size = max(holds[i].size, 1.1); break }
+            if last { holds[i].top = true; if layout == nil { holds[i].size = max(holds[i].size, 1.1) }; break }
         }
         let plan = beta(line, hands, &dice)
-        if shift == 0 { for _ in 0..<dice.int(1, 3) { holds.append(make(centre + dice.range(-half, half), dice.range(low, top - 0.5), foot: true, &dice)) } }
+        if shift == 0 && layout == nil { for _ in 0..<dice.int(1, 3) { holds.append(make(centre + dice.range(-half, half), dice.range(low, top - 0.5), foot: true, &dice)) } }
         return plan
     }
 
@@ -152,7 +154,7 @@ public struct RouteSetter {
         var chain: [Way] = [], i = 0; for k in stride(from: layers.count - 1, to: 0, by: -1) { let w = layers[k][i]; chain.insert(w, at: 0); i = w.from }
         var out: [Move] = []; at = start[0]
         for (w, goal) in zip(chain, line) {
-            if w.match { out.append(Move(limb: 1 - w.hand, hold: at)); holds[at].size = max(holds[at].size, holds[at].shape == .pinch ? 1.25 : 1.05) }
+            if w.match { out.append(Move(limb: 1 - w.hand, hold: at)); if layout == nil { holds[at].size = max(holds[at].size, holds[at].shape == .pinch ? 1.25 : 1.05) } }
             out.append(Move(limb: w.hand, hold: goal.hold, dyno: goal.dyno, crux: goal.crux)); at = goal.hold
         }
         if let w = chain.last, w.other != at { out.append(Move(limb: 1 - w.hand, hold: at)) }
@@ -209,12 +211,12 @@ public struct RouteSetter {
         let shape = WallShape(def, width: Double(width), volumes: volumes), strips = max(1, Int((Double(width) / def.laneWidth).rounded(.down))), lane = Double(width) / Double(strips); var out: [Route] = [], color = dice.int(0, palette - 1)
         let bands: [(Double, Double)] = [(0, 2.5), (2.5, 5), (5, 8), (8, 11.5), (11.5, 16)]
         for i in 0..<strips {
-            var taken: [Hold] = []; let lines = def.group == "Kids" || lane < 1.4 ? 1 : 2
+            var taken: [Hold] = []; let lines = def.group == "Kids" || def.fixed || lane < 1.4 ? 1 : 2
             for n in 0..<lines {
                 let band = dice.pick(bands, weights: want), lo = def.gradeRange[0], hi = def.gradeRange[1], grade = clamp(dice.range(band.0, band.1), lo, hi), shift = lines == 1 ? 0 : (n == 0 ? -1 : 1) * lane * 0.17
-                var s = RouteSetter(def: def, shape: shape, left: Double(i) * lane, right: Double(i + 1) * lane, grade: grade, taken: taken, shift: shift); let plan = s.set(&dice)
+                var s = RouteSetter(def: def, shape: shape, left: Double(i) * lane, right: Double(i + 1) * lane, grade: grade, taken: taken, shift: shift); if def.style == "board" { s.layout = Boards.layout(def, width: Double(width)).map(\.hold) }; let plan = def.style == "rungs" ? (moves: [], start: []) : s.set(&dice)
                 color = (color + dice.int(1, 3)) % palette; if out.last?.color == color { color = (color + 1) % palette }
-                out.append(Route(id: id(), name: name(&dice), lane: i, left: s.left, right: s.right, at: (s.left + s.right) / 2 + shift, grade: grade, color: color, setter: setter, day: day, quality: clamp(0.35 + skill * 0.45 + dice.range(-0.08, 0.18), 0.05, 1), holds: s.holds, moves: plan.moves, start: plan.start)); if def.roped { out[out.count - 1].rig(shape, lead: def.discipline == "lead") }; taken += s.holds
+                out.append(Route(id: id(), name: name(&dice), lane: i, left: s.left, right: s.right, at: (s.left + s.right) / 2 + shift, grade: grade, color: color, setter: setter, day: day, quality: clamp(0.35 + skill * 0.45 + dice.range(-0.08, 0.18), 0.05, 1), holds: s.holds, moves: plan.moves, start: plan.start)); if def.style == "rungs" { Boards.ladder(&out[out.count - 1]) }; if def.roped { out[out.count - 1].rig(shape, lead: def.discipline == "lead") }; taken += s.holds
             }
         }
         // nothing is bolted up bare: what the climbing didn't use gets a foothold or two

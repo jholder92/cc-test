@@ -21,6 +21,8 @@ final class Sound {
         make("build", 0.5, [note(150, 0, 0.05, 0.4, soft: 0.002), hiss(0, 0.03, 0.5, 0.3), note(190, 0.12, 0.05, 0.3, soft: 0.002), hiss(0.12, 0.025, 0.4, 0.3)])
         make("thud", 0.5, [note(72, 0, 0.09, 0.5, soft: 0.004, ring: [(1, 1), (1.6, 0.3)]), hiss(0, 0.05, 0.6, 0.06)])
         make("grip", 0.12, [hiss(0, 0.02, 0.16, 0.25)])
+        // the motor in an adjustable board
+        make("motor", 3.4, [{ (t: Double) -> Double in let on: Double = min(1, t / 0.25) * min(1, max(0, 3.2 - t) / 0.4), a: Double = sin(2 * Double.pi * 96 * t), b: Double = sin(2 * Double.pi * 193 * t + 0.4 * sin(2 * Double.pi * 11 * t)), c: Double = sin(2 * Double.pi * 388 * t); return on * (0.05 * a + 0.03 * b + 0.008 * c) }])
         // a few friendly claps rather than a crowd
         var d = Dice(3); make("cheer", 1.3, (0..<13).map { i in let at: Double = 0.05 + Double(i) * 0.075 + d.range(0, 0.04); return hiss(at, 0.011, 0.42, 0.45) })
     }

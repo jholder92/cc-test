@@ -178,14 +178,24 @@ const inPage = async () => {
   // ---------------------------------------------------------------- climbing walls, one for each width you can build
   const WALLS = { b_vertical: [3, 4, 5, 6, 7, 8], b_slab: [3, 4, 5, 6, 7], b_overhang: [3, 4, 5, 6, 7, 8], b_steep: [3, 4, 5, 6], b_arete: [3, 4, 5], b_dihedral: [3, 4, 5], b_wave: [5, 6, 8], k_kids: [3, 4, 5],
     b_feature: [6, 8, 10], r_vertical: [4, 5, 6, 7, 8], r_slab: [4, 5, 6, 7, 8], r_feature: [4, 5, 7, 9], r_auto8: [3, 5, 7], r_auto: [3, 5, 7], l_lead: [5, 8, 10], l_feature: [4, 6, 8], l_comp: [8, 10], a_speed: [6],
-    b_roof: [3, 4, 5, 6], b_comp: [8, 10, 12], t_spray: [3, 4, 5, 6] };
+    b_roof: [3, 4, 5, 6], b_comp: [8, 10, 12], t_spray: [3, 4, 5, 6], t_board: [3, 4], t_kilter: [3, 4], t_campus: [2, 3, 4] };
   if (wanted.includes('walls')) {
     const pack = new Pack(), walls = {}, st = __sim.st, keep = [st.objects, st.walls], create = await imp('sim/create'); st.objects = []; __sim.agents.length = 0; __sim.byId.clear();
     for (const [type, widths] of Object.entries(WALLS)) for (const width of widths) {
-      const w = create.newWall(st, type, 0, 0, 0, width, '#c8a57a'); st.walls = [w]; V.walls.reset(); V.walls.markHoldsDirty(); V.walls.sync(st.walls); for (let i = 0; i < 12; i++) V.walls.step(0.1);
+      const w = create.newWall(st, type, 0, 0, 0, width, '#c8a57a'); if (type === 't_campus') (await imp('sim/setting')).setWall(st, w, null, new (await imp('util/math')).RNG(1)); st.walls = [w]; V.walls.reset(); V.walls.markHoldsDirty(); V.walls.sync(st.walls); for (let i = 0; i < 12; i++) V.walls.step(0.1);
       const kin = sc.meshes.filter((m) => { if (!m.isEnabled() || m.isVisible === false || !(m.sourceMesh || m).getTotalVertices() || m.name === 'card') return false; let p = m; while (p) { if (p.name === 'wall' + w.id) return true; p = p.parent; } return false; });
-      for (const m of kin) if (m.material && /^wall_/.test(m.material.name)) m.material.name = 'panel';
-      const list = await parts(pack, kin); walls[type + '_' + width] = list.map((q) => pack.mesh(type + width, q.key, q.g));
+      for (const m of kin) if (m.material && /^wall_/.test(m.material.name)) m.material.name = 'panel'; else if (m.material && m.material.name === 'board face') m.material.name = 'board face ' + width;
+      // whatever tips over with an adjustable board goes in a list of its own, stood up straight, with its hinge at nothing
+      const swing = kin.map((m) => { let p = m; while (p && p.name !== 'hinge') p = p.parent; return p; }).find(Boolean), under = (m) => { let p = m; while (p) { if (p === swing) return true; p = p.parent; } return false; };
+      if (swing) { swing.rotation.x = 0; for (const m of kin) if (/^tilt_r/.test(m.name)) m.setEnabled(false); swing.computeWorldMatrix(true); for (const m of kin) m.computeWorldMatrix(true); }
+      // a campus board's rungs are bolted on for good, so they come with the wall
+      const rungs = []; if (type === 't_campus') {
+        const B = await imp('climbing/boards'), WF = await imp('climbing/wallFrame'), f = WF.wallFrame(w), all = V.walls.holdSrc.get('rung'), src = all[0], { V3 } = await imp('util/math'), Mx = V.cam.cam.getViewMatrix().constructor;
+        const put = (u, s, sx, sy, sz, c) => { const q = WF.wallPoint(f, u, s), n = WF.wallNormal(f, u, s), up = WF.wallUp(f, u, s), right = V3.cross(up, n).normalize(), g = shape(src, Mx.FromArray([right.x * sx, right.y * sx, right.z * sx, 0, up.x * sy, up.y * sy, up.z * sy, 0, n.x * sz, n.y * sz, n.z * sz, 0, q.x, q.y, q.z, 1]), null); const raw = shape(src, null, null).p; g.uv = new Float32Array((g.p.length / 3) * 2); for (let i = 0; i < g.uv.length / 2; i++) { g.uv[2 * i] = (raw[3 * i + 1] * sy + raw[3 * i + 2] * sz) * 1.4 + s * 3.7; g.uv[2 * i + 1] = raw[3 * i] * sx * 1.4 + u + s * 1.3; } g.c = new Float32Array((g.p.length / 3) * 4); for (let i = 0; i < g.c.length; i++) g.c[i] = i % 4 === 3 ? 1 : c[i % 4]; rungs.push(g); };
+        const wood = [0.36, 0.19, 0.08], pale = [0.5, 0.31, 0.15]; for (const r of w.routes.length ? w.routes : [{ lane: [0, width] }]) { const c = (r.lane[0] + r.lane[1]) / 2, half = (r.lane[1] - r.lane[0]) / 2; for (let i = 0; i < B.RUNGS; i++) { put(c, B.rungS(i), 1, 1, 1, wood); if (half > 0.9) { put(c - half + 0.3, B.rungS(i), 0.72, 0.8, 0.68, pale); put(c + half - 0.3, B.rungS(i), 0.72, 0.62, 0.5, pale); } } for (const k of [0.62, 0.95]) put(c, k, 1.6, 1.3, 1.1, wood); }
+      }
+      const save = async (name, ms) => { const list = await parts(pack, ms); walls[name] = list.map((q) => pack.mesh(name, q.key, q.g)); };
+      await save(type + '_' + width, swing ? kin.filter((m) => !under(m) && m.isEnabled()) : kin); if (rungs.length) walls[type + '_' + width].push(pack.mesh('rungs' + width, await material(pack, V.mats.get('joinery')), join(rungs))); if (swing) { await save(type + '_' + width + '~', kin.filter(under)); for (const k of ['ram', 'rod']) { const m = sc.meshes.find((q) => q.name === 'tilt_' + k && kin.includes(q)); if (!m) { out.miss = (out.miss || '') + ' ' + k; continue; } walls[type + '_' + width + '~' + k] = [pack.mesh(k + width, await material(pack, m.material), shape(m, null, m.material))]; } }
     }
     st.objects = keep[0]; st.walls = keep[1]; V.walls.reset(); out.walls = pack.done({ walls });
   }

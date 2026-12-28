@@ -5,7 +5,7 @@ extension Sim {
     /// How much somebody fancies a kind of wall. Nothing at all means it isn't for them.
     func keen(_ p: Person, _ d: WallDef, paired: Bool) -> Double {
         let kid = p.age < 14
-        switch d.discipline { case "autobelay": return kid ? 0.6 : 0.3 + p.ropes * 0.9; case "toprope": return kid || !paired ? 0 : 0.45 + p.ropes * 1.4; case "lead": return kid || !paired || !p.leads ? 0 : 0.9 + p.ropes * 2.4; default: return 1 }
+        switch d.discipline { case "autobelay": return kid ? 0.6 : 0.3 + p.ropes * 0.9; case "toprope": return kid || !paired ? 0 : 0.45 + p.ropes * 1.4; case "lead": return kid || !paired || !p.leads ? 0 : 0.9 + p.ropes * 2.4; case "training": return kid || p.ability < (d.minAbility ?? 0) ? 0 : d.appeal * (d.style == "rungs" ? 0.55 + clamp((p.ability - 2.5) * 0.14, 0, 0.6) : 0.95); default: return 1 }
     }
     private static let spare: Set<String> = ["Having a rest", "Watching", "Waiting for a belay partner", "Swapping over"]
     /// Somebody who could be asked over right now.

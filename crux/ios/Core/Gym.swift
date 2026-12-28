@@ -6,8 +6,10 @@ public struct PlacedObject: Codable, Identifiable, Equatable { public var id: In
     public func spot(_ i: Int) -> (x: Double, z: Double, yaw: Double, h: Double) { let s = def.spots[i], p = place.world(s.x, s.z); return (p.x, p.z, s.yaw + Placement.yaw(rot), s.h ?? 0) }
 }
 public struct PlacedWall: Codable, Identifiable { public var id: Int, type: String, x: Int, z: Int, rot: Int, width: Int, color: String, bought: Int, routes: [Route] = [], condition = 1.0, volumes: [Volume]? = nil
+    /// Adjustable boards: how far over one is, where it's on its way to, and where you've said it should stay.
+    public var lean: Double? = nil, toward: Double? = nil, locked: Double? = nil
     public var def: WallDef { Content.wall(type) }
-    public var frame: WallFrame { WallFrame(def, x: x, z: z, rot: rot, width: width, volumes: volumes ?? []) }
+    public var frame: WallFrame { WallFrame(def, x: x, z: z, rot: rot, width: width, volumes: volumes ?? [], lean: lean) }
     public var lanes: Int { max(1, Int((Double(width) / def.laneWidth).rounded(.down))) }
     public var age: Int { routes.first?.day ?? 0 }
 }
@@ -140,7 +142,7 @@ public struct Gym: Codable {
             else if let st = o.def.spots.first(where: { $0.kind == "staff" }) { let W = Double(o.def.w), a = o.place.world(0, st.z + 0.25), b = o.place.world(W, Double(o.def.d)), c = o.place.world(0, 0); let e = o.place.world(W, st.z + 0.25); nav.rect(c.x, c.z, e.x, e.z) { nav.cost[$0] = 4 }; nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } }
             else if let f = front { let a = o.place.world(0, 0), b = o.place.world(Double(o.def.w), max(0.5, f - 0.3)); nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } }
             else { nav.rect(x, z, x + s.w, z + s.d) { nav.solid[$0] = true } } } }
-        for w in walls { let f = w.frame, W = Double(w.width); var low = 0.0, y = 0.0; while y < 1.9 { low = max(low, f.shape.point(W / 2, min(f.shape.length, y)).z); y += 0.15 }
+        for w in walls { let f = w.def.tilts == nil ? w.frame : WallFrame(w.def, x: w.x, z: w.z, rot: w.rot, width: w.width), W = Double(w.width); var low = 0.0, y = 0.0; while y < 1.9 { low = max(low, f.shape.point(W / 2, min(f.shape.length, y)).z); y += 0.15 }
             let back = f.base + max(0.05, low), a = f.floor(0, 0), b = f.floor(W, back), c = f.floor(0, back), d = f.floor(W, f.depth)
             nav.rect(c.x, c.z, d.x, d.z) { nav.cost[$0] = 0.9; nav.raise($0, f.mat) }; nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } }
         nav.settle()

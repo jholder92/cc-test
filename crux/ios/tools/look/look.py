@@ -25,6 +25,7 @@ def prepare():
             if not p: sys.exit('no picture ' + n)
             im = Image.open(p).convert('RGBA'); open(f'{D}/tex/{n}.bin', 'wb').write(struct.pack('<2i', *im.size) + np.asarray(im).tobytes())
         return tex.index((n, colour))
+    mats.setdefault('board light', {'color': [1, 1, 1], 'unlit': True})
     for n in sorted(names):
         m = mats['panel' if n.startswith('panel') else n]; f = fin.get('panel' if n.startswith('panel') else n, {}); col = m.get('color') or [1, 1, 1]
         if n.startswith('panel'): h = n[6:]; t = [(int(h[i:i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)]; col = [k * 1.25 * c for k, c in zip((.97, .96, .95), t)]
