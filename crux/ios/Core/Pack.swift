@@ -1,0 +1,34 @@
+import Foundation
+
+/// A file of shapes made by tools/export.cjs: a description in JSON followed by the numbers.
+public final class Pack {
+    public struct Mesh: Decodable { public var name: String, mat: String, n: Int, lo: [Float], hi: [Float], p: Int, m: Int, i: Int, k: Int, wide: Bool?, c: Int?, uv: Int?, bi: Int?, bw: Int?, i2: Int?, k2: Int? }
+    public struct Material: Decodable { public var rough: Float?, metal: Float?, alpha: Float?, color: [Float]?, glow: [Float]?, unlit: Bool?, two: Bool?, tex: String?, nrm: String?, rgh: String?, glowTex: String?, bump: Float?, cut: Bool? }
+    public struct Human: Decodable { public struct Extra: Decodable { public var parent: Int, pos: [Double] }; public var tag: String, female: Bool, age: Int, mesh: Int, height: Double, scale: Double, joints: [[Double]], extra: [Extra], tips: [[Double]] }
+    public struct Held: Decodable { public var src: String, size: [Float]?, track: Int }
+    public struct Clip: Decodable { public var name: String, frames: Int, fps: Double, loop: Bool, q: Int, p: Int, held: [Held], stride: Double? }
+    public struct Fixed: Decodable { public var mesh: Int, mask: Int }
+    public struct Placed: Decodable { public var mesh: Int, at: [Float], car: Int?, mask: Int }
+    public struct Head: Decodable { public var meshes: [Mesh], materials: [String: Material], people: [Human]?, clips: [Clip]?, props: [String: Int]?, items: [String: [Int]]?, holds: [String: Int]?, walls: [String: [Int]]?, fixed: [Fixed]?, places: [Placed]? }
+    public let head: Head, data: Data, base: Int
+    public init(_ raw: Data) throws { let n = raw.withUnsafeBytes { Int($0.loadUnaligned(as: UInt32.self)) }; head = try JSONDecoder().decode(Head.self, from: raw.subdata(in: 4..<4 + n)); base = 4 + n; data = raw }
+    public func numbers<T>(_ at: Int, _ n: Int, _: T.Type) -> [T] { data.withUnsafeBytes { r in Array(UnsafeRawBufferPointer(rebasing: r[(base + at)..<(base + at + n * MemoryLayout<T>.stride)]).bindMemory(to: T.self)) } }
+    public func points(_ m: Mesh) -> [SIMD3<Float>] { let q = numbers(m.p, m.n * 3, UInt16.self), s = SIMD3<Float>(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]) / 65535, o = SIMD3<Float>(m.lo[0], m.lo[1], m.lo[2]); return (0..<m.n).map { SIMD3<Float>(Float(q[3 * $0]), Float(q[3 * $0 + 1]), Float(q[3 * $0 + 2])) * s + o } }
+    public func triangles(_ m: Mesh, second: Bool = false) -> [UInt32] { let at = second ? m.i2 ?? m.i : m.i, n = second ? m.k2 ?? m.k : m.k; return m.wide == true ? numbers(at, n, UInt32.self) : numbers(at, n, UInt16.self).map(UInt32.init) }
+}
+
+/// Movement worked out ahead of time, played back smoothly.
+public final class Moves {
+    public struct Clip { public let frames: Int, fps: Double, loop: Bool, stride: Double?, q: [Int16], p: [Float], held: [(src: String, size: [Float], track: [Float])] }
+    public private(set) var clips: [String: Clip] = [:]
+    public init(_ pack: Pack) { for c in pack.head.clips ?? [] { clips[c.name] = Clip(frames: c.frames, fps: c.fps, loop: c.loop, stride: c.stride, q: pack.numbers(c.q, c.frames * 80, Int16.self), p: pack.numbers(c.p, c.frames * 3, Float.self), held: c.held.map { ($0.src, $0.size ?? [1, 1, 1], pack.numbers($0.track, c.frames * 7, Float.self)) }) } }
+    /// The pose `at` frames in, written into `out`. Already facing the way the phone's graphics like.
+    public func pose(_ name: String, at f: Double, into out: inout Pose) {
+        guard let c = clips[name] ?? clips["idle0"] else { return }; let n = Double(c.frames), t = c.loop ? f - (f / n).rounded(.down) * n : min(f, n - 1.001), i = min(c.frames - 1, Int(t)), j = c.loop ? (i + 1) % c.frames : min(c.frames - 1, i + 1), k = t - Double(i)
+        for b in 0..<20 { func at(_ f: Int) -> Quat { let o = (f * 20 + b) * 4; return Quat(Double(c.q[o]), Double(c.q[o + 1]), Double(c.q[o + 2]), Double(c.q[o + 3])).unit }; let a = at(i), e = at(j), d = a.x * e.x + a.y * e.y + a.z * e.z + a.w * e.w, s = d < 0 ? -k : k; out.q[b] = Quat(a.x * (1 - k) + e.x * s, a.y * (1 - k) + e.y * s, a.z * (1 - k) + e.z * s, a.w * (1 - k) + e.w * s).unit }
+        out.pelvis = V3(mix(Double(c.p[i * 3]), Double(c.p[j * 3]), k), mix(Double(c.p[i * 3 + 1]), Double(c.p[j * 3 + 1]), k), mix(Double(c.p[i * 3 + 2]), Double(c.p[j * 3 + 2]), k))
+    }
+}
+/// How a body is bent: a turn for each of the twenty joints, and where the hips are.
+public struct Pose { public var q = Array(repeating: Quat(), count: 20), pelvis = V3(0, 0.95, 0), grip = (0.25, 0.25); public init() {}
+    public mutating func ease(from a: Pose, _ k: Double) { for b in 0..<20 { q[b] = a.q[b].eased(to: q[b], k) }; pelvis = mix(a.pelvis, pelvis, k); grip = (mix(a.grip.0, grip.0, k), mix(a.grip.1, grip.1, k)) } }

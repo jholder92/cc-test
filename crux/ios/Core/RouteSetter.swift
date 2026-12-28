@@ -26,8 +26,8 @@ public struct Route: Codable, Identifiable {
     public func contacts(_ n: Int) -> [Int] { var c = start; for m in moves.prefix(n) { c[m.limb] = m.hold }; return c }
     public func freshness(_ today: Int) -> Double { clamp(1 - Double(today - day) / 42, 0, 1) }
     public func odds(ability: Double, crux: Bool, tired: Double, condition: Double) -> Double {
-        let margin = ability - grade; var p = 0.995 - exp(-(margin + 1.4) * 1.1) * 0.25
-        if crux { p -= 0.05 + max(0, -margin) * 0.06 }
+        let margin = ability - grade; var p = 0.997 - exp(-(margin + 1.7) * 1.1) * 0.22
+        if crux { p -= 0.03 + max(0, -margin) * 0.05 }
         return clamp(p - tired * 0.08 - (1 - condition) * 0.03 - wear * 0.02, 0.15, 0.998)
     }
 }

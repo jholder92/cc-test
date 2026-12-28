@@ -1,0 +1,64 @@
+import XCTest
+import Foundation
+@testable import GymCore
+
+final class PlayTests: XCTestCase {
+    override class func setUp() { let u = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Data/content.json"); try! Content.load(Data(contentsOf: u)) }
+
+    func testRoutesCanBeClimbed() {
+        var d = Dice(5), bad = 0, moves = 0, n = 0
+        for def in Content.shared.walls { for w in def.widths { let shape = WallShape(def, width: Double(w)); var id = 0
+            for r in RouteSetter.setWall(def, width: w, setter: "x", skill: 0.6, day: 0, palette: 11, mix: [3, 3, 2, 1, 0.5], dice: &d, id: { id += 1; return id }) { n += 1; var at = r.start; XCTAssertTrue(at.allSatisfy { $0 >= 0 }, r.name); XCTAssertTrue(r.holds[r.moves.last!.hold].s > shape.length - 1.1, "\(def.id) stops short at \(r.holds[r.moves.last!.hold].s) of \(shape.length)")
+                for h in r.holds { XCTAssertTrue(h.u > 0 && h.u < Double(w) && h.s > 0 && h.s < shape.length) }
+                for m in r.moves { at[m.limb] = m.hold; moves += 1; let p = at.map { shape.point(r.holds[$0].u, r.holds[$0].s) }, hands = (p[0] + p[1]) / 2, feet = min(p[2].y, p[3].y); if (p[0] - p[1]).length > 1.5 || hands.y - feet > 2.05 { bad += 1 } } } } }
+        print("routes", n, "moves", moves, "too far", bad); XCTAssertLessThan(Double(bad), Double(moves) * 0.02)
+    }
+    func testStartingGymMakesSense() {
+        let g = Gym.arch(seed: 3, name: "Test"); let nav = Nav(36, 36); g.layOut(nav); let d = Gym.door; XCTAssertNotNil(nav.path(d.outside.x, d.outside.z, d.inside.x, d.inside.z))
+        for w in g.walls { XCTAssertFalse(w.routes.isEmpty); let p = w.frame.stand(1); XCTAssertNotNil(nav.path(d.outside.x, d.outside.z, p.x, p.z)) }
+        for o in g.objects { for i in o.def.spots.indices { let s = o.spot(i); let p = nav.path(d.inside.x, d.inside.z, s.x, s.z); XCTAssertNotNil(p, o.type); XCTAssertLessThan(hypot(p!.last!.0 - s.x, p!.last!.1 - s.z), 1.3, o.type) } }
+        for z in stride(from: 31, through: 24, by: -1) { print((8..<24).flatMap { x in [0, 0.5].map { nav.open(Double(x) + $0 + 0.1, Double(z) + 0.1) ? "." : "#" } }.joined()) }
+    }
+    /// Plays like a sensible person would, and says how it went.
+    func play(seed: Int, days: Int, careful: Bool = true) -> Sim {
+        let s = Sim(Gym.arch(seed: seed, name: "Test")); var lost: [String: Int] = [:], day = -1, seen: [Int: (Double, Double, Double)] = [:], list = ["fountain", "bench", "vending", "stretch_mat", "toilet", "first_aid", "sofa", "sink", "lockers", "plant"]
+        func put(_ t: String, wall: Bool, width: Int = 0) -> Bool { let b = Gym.bounds; for rot in [0, 1, 3, 2] { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: wall, width: width, x: x, z: z, rot: rot) == nil { return s.build(type: t, wall: wall, width: width, color: "#8b9096", x: x, z: z, rot: rot) != nil } } }; return false }
+        while s.gym.day < days {
+            s.tick(0.1)
+            if careful && Int(s.time * 10) % 600 == 0 {
+                if let t = list.first, s.gym.money > Content.object(t).cost + 2500 { list.removeFirst(); _ = put(t, wall: false) }
+                if !s.gym.team.contains(where: { $0.role == "cleaner" }), s.gym.money > 5000, let w = s.gym.applicants.first(where: { $0.role == "cleaner" }) { s.hire(w) }
+                if s.gym.day > 2, !s.gym.team.contains(where: { $0.role == "instructor" }), s.gym.money > 6000, let w = s.gym.applicants.first(where: { $0.role == "instructor" }) { s.hire(w); s.gym.classes = true }
+                if s.gym.day > 3, s.gym.team.filter({ $0.role == "reception" }).count < 2, s.gym.money > 3000, let w = s.gym.applicants.first(where: { $0.role == "reception" }) { s.hire(w) }
+                if s.gym.objects.filter({ $0.type == "shoe_rack" }).count < 2, (s.gym.wants["shoes"] ?? 0) > 8, s.gym.money > 4000 { _ = put("shoe_rack", wall: false) }
+                if s.gym.walls.count < 4, s.gym.money > 11000 { _ = put(["b_slab", "b_overhang"][s.gym.walls.count % 2], wall: true, width: 4) }
+                if let w = s.gym.walls.max(by: { $0.age > $1.age }), s.gym.day - w.age > 14, s.gym.money > 1500 { _ = s.reset(w.id) }
+                if s.inspect() { print("  day", s.gym.day, "passed the inspection") }
+                if s.gym.grade > 1, s.gym.money > 6000, s.gym.bookings.isEmpty { _ = s.book(NightDef.all[1], day: s.gym.day + 2) }
+            }
+            if Int(s.time * 10) % 600 == 0, let l = s.lines.values.max(by: { $0.count < $1.count }), l.count > 7, s.gym.today.sends < 8, s.gym.minute > 700, (lost["long line"] ?? 0) < 6 { lost["long line", default: 0] += 1; print("  line of", l.count, "day", s.gym.day, Int(s.gym.minute), s.agents.filter { $0.worker != nil }.map { "\($0.look) \($0.task) \($0.clip) (\(Int($0.x)),\(Int($0.z))) hold \($0.hold ?? "-") \($0.speed > 0)" }, l.prefix(5).compactMap { s.agent($0) }.map { "\($0.clip) (\($0.x),\($0.z)) \($0.todo.first.map { String(describing: $0).prefix(30) } ?? "-")" }) }
+            for a in s.agents where a.climb == nil && a.speed > 0.2 { if !s.nav.open(a.x, a.z) { lost["in something: " + (a.task.hasPrefix("Climbing") ? "off to climb" : a.task), default: 0] += 1 } }
+            if Int(s.time * 10) % 1200 == 0 { for a in s.agents where a.person != nil { if let q = seen[a.id], hypot(q.0 - a.x, q.1 - a.z) < 0.05, a.climb == nil, a.task != "Beginners’ class" { lost["stood still: " + a.task, default: 0] += 1 }; seen[a.id] = (a.x, a.z, s.time) } }
+            if s.gym.day != day { day = s.gym.day; if day > 0, day % (days > 12 ? 4 : 1) == 0, let b = s.gym.books.last { print("  day \(b.day): \(b.visitors) in, \(b.sends) topped, \(b.members) members (+\(b.joined) -\(b.left)), £\(Int(b.money)) (\(Int(b.takings)) - \(Int(b.costs))), rep \(String(format: "%.2f", b.rep)), happy \(String(format: "%.2f", b.happy)), clean \(String(format: "%.2f", s.gym.clean)), stars \(s.gym.stars.sorted())") } }
+        }
+        print("  wants", s.gym.wants.sorted { $0.value > $1.value }.prefix(6).map { "\($0.key) \($0.value)" }, "odd", lost); return s
+    }
+    func testWhereTheTimeGoes() {
+        let s = Sim(Gym.arch(seed: 9, name: "Test")); var t: [String: Double] = [:], ph: [String: Int] = [:], last: [Int: Int] = [:], q: [Int] = []
+        while s.gym.day < 3 { s.tick(0.1); if Int(s.time * 10) % 300 == 0 { q.append(s.lines.values.map(\.count).max() ?? 0) }; for a in s.agents where a.person != nil { let k = a.climb != nil ? "climbing" : a.task.hasPrefix("Climbing") ? "walking to wall" : a.task + (a.speed > 0 ? " (walking)" : ""); t[k, default: 0] += 0.1; if let c = a.climb, last[a.id] != c.attempt * 10 + (c.phase == .fall ? 1 : c.topped ? 2 : 0) { last[a.id] = c.attempt * 10 + (c.phase == .fall ? 1 : c.topped ? 2 : 0); ph[c.phase == .fall ? "fell at \(Int(Double(c.step) / Double(c.route.moves.count) * 4))/4" : c.topped ? "topped" : "go", default: 0] += 1 } } }
+        let n = Double(s.gym.totalVisitors); print("line", q.map(String.init).joined()); print("minutes per visitor", t.sorted { $0.value > $1.value }.prefix(14).map { "\($0.key) \(String(format: "%.1f", $0.value / n))" }); print(ph, "line", s.lines.mapValues(\.count),  "routes", s.gym.walls.flatMap(\.routes).map { "\(Grade.label($0.grade)):\($0.triesToday)/\($0.moves.count)" })
+    }
+    func testCarefulPlayer() { for seed in [7, 21, 33] { print("careful", seed); let s = play(seed: seed, days: 26); XCTAssertGreaterThan(s.gym.members, 35); XCTAssertGreaterThan(s.gym.money, 0) } }
+    func testDoingNothing() { print("nothing"); let s = play(seed: 9, days: 8, careful: false); XCTAssertGreaterThan(s.gym.totalSends, 50) }
+    /// Hands on holds, feet on footholds, and no jumps from one frame to the next. Needs unpacked models: see CLAUDE.md.
+    func testClimbersHoldOn() throws {
+        guard let dir = ProcessInfo.processInfo.environment["GYM_RAW"] else { return }; let pack = try Pack(Data(contentsOf: URL(fileURLWithPath: dir + "/people.raw"))), moves = Moves(try Pack(Data(contentsOf: URL(fileURLWithPath: dir + "/clips.raw")))); XCTAssertGreaterThan(moves.clips.count, 40)
+        var d = Dice(2); for def in Content.shared.walls { let wall = PlacedWall(id: 1, type: def.id, x: 10, z: 10, rot: 1, width: 4, color: "", bought: 0); var id = 0, misses: [Double] = [], jump = 0.0, worst = "", by = [0, 0, 0, 0, 0], frames = 0, pops: [String: Int] = [:]
+            for r in RouteSetter.setWall(def, width: 4, setter: "", skill: 1, day: 0, palette: 11, mix: [2, 2, 2, 1, 1], dice: &d, id: { id += 1; return id }) { for who in def.id == "k_kids" ? [0, 16, 17] : [0, 9, 18, 27] { let c = Climb(wall: wall, route: r, ability: 30), b = Body(pack.head.people![who]), p = ClimbPose(b, c, seed: 4); var last: [V3] = []; c.go(.approach, 0.5); var t = 0.0, settle = 0
+                while !c.over { t += 1 / 60; let was = c.phase; c.tick(1 / 60, chalk: true, &d); _ = p.pose(t, 1 / 60); frames += 1; settle = c.phase == was ? settle + 1 : 0; XCTAssertFalse(b.wp[5].x.isNaN)
+                    if [.pause, .move, .chalk].contains(c.phase) { misses.append(p.miss); for (q, a) in p.aims.enumerated() { if let a, (b.wp[[9, 13, 16, 19][q]] - a).length > 0.05 { by[q] += 1; if c.phase == .move { by[4] += 1 } } }; if p.miss > 0.12 { worst = "\(r.name) step \(c.step) \(c.phase) \(who)" }; if last.count == 20 && settle > 2 { for q in 0..<20 { let j = (b.wp[q] - last[q]).length; jump = max(jump, j); if j > 0.14 { pops["\(q) \(c.phase) \(c.phase == .move ? (r.moves[c.step].dyno ? "dyno" : "\(r.moves[c.step].limb)") : "")", default: 0] += 1 } } };  }
+                    last = b.wp } } }
+            misses.sort(); print(def.id, "frames", frames, "median miss", String(format: "%.3f 95%% %.3f worst %.3f", misses[misses.count / 2], misses[misses.count * 95 / 100], misses.last!), "biggest step", String(format: "%.3f", jump), "over 5cm (hands, feet, while moving)", by, worst, pops.sorted { $0.value > $1.value }.prefix(9).map { "\($0.key): \($0.value)" }); XCTAssertLessThan(misses[misses.count * 95 / 100], 0.1) }
+    }
+    func testSaving() throws { let s = play(seed: 4, days: 2); let data = try JSONEncoder().encode(s.saved), g = try JSONDecoder().decode(Gym.self, from: data); XCTAssertEqual(g.money, s.gym.money); XCTAssertEqual(g.walls.count, s.gym.walls.count); let t = Sim(g); for _ in 0..<3000 { t.tick(0.1) }; print("save size", data.count) }
+}
