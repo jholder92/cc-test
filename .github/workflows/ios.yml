@@ -10,8 +10,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   phone:
-    name: Installable file
-    runs-on: macos-15-intel
+    # Macs are sometimes all busy, so ask for two kinds and use whichever answers
+    name: Installable file (${{ matrix.mac }})
+    strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-15-intel] } }
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -25,13 +27,11 @@ jobs:
           mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ClimbingGym.app Payload/ && zip -qry ClimbingGym.ipa Payload && ls -la ClimbingGym.ipa
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: ClimbingGym-ipa, path: "crux/ios/ClimbingGym.ipa", compression-level: 0, if-no-files-found: ignore }
+        with: { name: 'ClimbingGym-ipa-${{ matrix.mac }}', path: "crux/ios/ClimbingGym.ipa", compression-level: 0, if-no-files-found: ignore }
       - if: failure()
         run: grep -A4 "error:" crux/ios/build.log | head -150
   simulator:
-    # the newer Macs are sometimes all busy, so ask for both kinds and use whichever answers
     name: Play it on a pretend iPhone (${{ matrix.mac }})
-    needs: phone
     strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-15-intel] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 45
