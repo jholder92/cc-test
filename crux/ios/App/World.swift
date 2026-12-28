@@ -11,7 +11,7 @@ struct Plan: Equatable { var type: String, wall: Bool, width: Int, color: String
 
 /// The gym as you see it.
 final class World {
-    let scene = SCNScene(), camera = SCNNode(), orbit = Orbit(), arch = Models("arch"), things = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
+    let scene = SCNScene(), camera = SCNNode(), orbit = Orbit(), arch = Models("arch"), goods = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
     private var hides: [(node: SCNNode, twin: SCNNode?, mask: Int)] = [], side = -1, walls: [Int: (key: String, node: SCNNode, holds: SCNNode, set: String)] = [:], things: [Int: (key: String, node: SCNNode)] = [:], people: [Int: Figure] = [:], dirt: [Int: SCNNode] = [:], plys: [String: SCNMaterial] = [:]
     private let sun = SCNNode(), ghost = SCNNode(), ring = SCNNode(), frame = SCNNode(), heavens = SCNNode(), dust: SCNMaterial; private var ghostKey = "", bubbles: [Int: (Want, SCNNode)] = [:], chalk: SCNParticleSystem, puffAt: [Int: Double] = [:], skyKey = -1
     var tick = 0
