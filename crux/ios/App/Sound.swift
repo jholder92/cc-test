@@ -1,11 +1,15 @@
 import AVFoundation
-import UIKit
+import QuartzCore
 
 /// Every sound in the game is worked out from scratch when it opens; there are no recordings.
+/// Each one is a short clip with a few players of its own. Players simply say no when the phone's audio is busy or switched off
+/// (a call, a lock screen, headphones coming out), where an audio engine would stop the whole game. All of it happens off the main thread.
 final class Sound {
-    var on = true; private let engine = AVAudioEngine(), format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!; private var players: [AVAudioPlayerNode] = [], next = 0, kept: [String: AVAudioPCMBuffer] = [:], last: [String: Double] = [:], ready = false
-    init() {
-        for _ in 0..<8 { let p = AVAudioPlayerNode(); engine.attach(p); engine.connect(p, to: engine.mainMixerNode, format: format); players.append(p) }
+    var on = true; private let line = DispatchQueue(label: "sound", qos: .userInitiated), hush = NSLock(); private var last: [String: Double] = [:], waiting = 0
+    // only touched on `line`
+    private var clips: [String: Data] = [:], players: [String: [AVAudioPlayer]] = [:], turn: [String: Int] = [:]
+    init() { line.async { [self] in try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers); compose() } }
+    private func compose() {
         func note(_ f: Double, _ at: Double, _ long: Double, _ loud: Double, soft: Double = 0.012, ring: [(Double, Double)] = [(1, 1), (2, 0.3), (3, 0.1)]) -> (Double) -> Double { return { t in let q = t - at; if q < 0 || q > long * 5 { return 0 }; var v = 0.0; for (k, much) in ring { let w: Double = 2 * Double.pi * f * k * q; v += sin(w) * much }; let shape: Double = exp(-q / long) * min(1, q / soft); return v * shape * loud } }
         func hiss(_ at: Double, _ long: Double, _ loud: Double, _ dull: Double) -> (Double) -> Double { var d = Dice(Int(at * 1000) + 9), low = 0.0; return { t in let q = t - at; if q < 0 { return 0 }; low += (d.range(-1, 1) - low) * dull; let shape: Double = exp(-q / long) * min(1, q / 0.003); return low * shape * loud } }
         make("tap", 0.09, [note(620, 0, 0.018, 0.16, soft: 0.002)])
@@ -19,14 +23,27 @@ final class Sound {
         make("grip", 0.12, [hiss(0, 0.02, 0.16, 0.25)])
         // a few friendly claps rather than a crowd
         var d = Dice(3); make("cheer", 1.3, (0..<13).map { i in let at: Double = 0.05 + Double(i) * 0.075 + d.range(0, 0.04); return hiss(at, 0.011, 0.42, 0.45) })
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers); start()
-        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in self?.start() }
-        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in self?.start() }
     }
-    private func start() { try? AVAudioSession.sharedInstance().setActive(true); engine.mainMixerNode.outputVolume = 0.9; do { try engine.start(); ready = true; players.forEach { $0.play() } } catch { ready = false } }
-    private func make(_ n: String, _ secs: Double, _ parts: [(Double) -> Double]) { let c = AVAudioFrameCount(secs * 44100); guard let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: c), let o = b.floatChannelData?[0] else { return }; b.frameLength = c; for i in 0..<Int(c) { let t = Double(i) / 44100, fade = min(1, (secs - t) / 0.02); o[i] = Float(clamp(parts.reduce(0) { $0 + $1(t) } * fade, -0.95, 0.95)) }; kept[n] = b }
+    private func make(_ n: String, _ secs: Double, _ parts: [(Double) -> Double]) {
+        let count = Int(secs * 44100); var beats = [Int16](repeating: 0, count: count)
+        for i in 0..<count { let t = Double(i) / 44100, fade = min(1, (secs - t) / 0.02); let v: Double = parts.reduce(0) { $0 + $1(t) } * fade; beats[i] = Int16(clamp(v, -0.95, 0.95) * 32767) }
+        clips[n] = Sound.wave(beats)
+    }
+    /// The plainest kind of sound file: a short header, then the numbers.
+    private static func wave(_ beats: [Int16]) -> Data {
+        var d = Data(); func word(_ s: String) { d.append(contentsOf: Array(s.utf8)) }; func long(_ n: Int) { withUnsafeBytes(of: UInt32(n).littleEndian) { d.append(contentsOf: $0) } }; func short(_ n: Int) { withUnsafeBytes(of: UInt16(n).littleEndian) { d.append(contentsOf: $0) } }
+        let size = beats.count * 2; word("RIFF"); long(36 + size); word("WAVE"); word("fmt "); long(16); short(1); short(1); long(44100); long(88200); short(2); short(16); word("data"); long(size); beats.withUnsafeBytes { d.append(contentsOf: $0) }; return d
+    }
     func play(_ n: String, away: Double = 0) {
-        guard on, ready, engine.isRunning, let b = kept[n] else { return }; let now = CACurrentMediaTime(), quiet = Float(clamp(1 / (1 + away * 0.07), 0, 1)); if now - (last[n] ?? 0) < (away > 0 ? 0.12 : 0.03) { return }; last[n] = now
-        let p = players[next]; next = (next + 1) % players.count; p.stop(); p.volume = quiet; p.scheduleBuffer(b, at: nil); p.play()
+        guard on else { return }; let now = CACurrentMediaTime(), quiet = Float(clamp(1 / (1 + away * 0.07), 0, 1)) * 0.9; if now - (last[n] ?? 0) < (away > 0 ? 0.12 : 0.03) { return }; last[n] = now
+        // if the phone is slow to answer, skip a sound rather than play it late
+        hush.lock(); let full = waiting > 5; if !full { waiting += 1 }; hush.unlock(); if full { return }
+        line.async { [self] in start(n, quiet); hush.lock(); waiting -= 1; hush.unlock() }
+    }
+    private func start(_ n: String, _ loud: Float) {
+        guard let clip = clips[n] else { return }; var all = players[n] ?? []
+        if let free = all.first(where: { !$0.isPlaying }) { free.volume = loud; free.play(); return }
+        if all.count < 3 { guard let p = try? AVAudioPlayer(data: clip) else { return }; all.append(p); players[n] = all; p.volume = loud; p.play(); return }
+        let i = (turn[n] ?? 0) % all.count; turn[n] = i + 1; all[i].currentTime = 0; all[i].volume = loud
     }
 }
