@@ -1,0 +1,50 @@
+name: iPhone app
+on:
+  push:
+    branches: [claude/charming-davinci-i7hr5r]
+    paths: ['crux/ios/**', '.github/workflows/ios.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  phone:
+    name: Installable file
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for a real iPhone
+        working-directory: crux/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project ClimbingGym.xcodeproj -scheme ClimbingGym -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*(Swift|unused)|BUILD|fatal" || true
+          test -d build/Build/Products/Release-iphoneos/ClimbingGym.app
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ClimbingGym.app Payload/ && zip -qry ClimbingGym.ipa Payload && ls -la ClimbingGym.ipa
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: ClimbingGym-ipa, path: "crux/ios/ClimbingGym.ipa", compression-level: 0, if-no-files-found: ignore }
+      - if: failure()
+        run: grep -A4 "error:" crux/ios/build.log | head -150
+  simulator:
+    name: Play it on a pretend iPhone
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        working-directory: crux/ios
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; l=[x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'] in ('iPhone 17 Pro','iPhone 17','iPhone 16 Pro','iPhone 16')]; print(l[-1])")
+          xcodebuild -project ClimbingGym.xcodeproj -scheme ClimbingGym -destination "id=$ID" -derivedDataPath build -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO test 2>&1 | tee test.log | grep -E "error:|Test Case|BUILD|TEST|GYM|fatal" || true
+          grep -q "TEST SUCCEEDED" test.log
+      - if: always()
+        working-directory: crux/ios
+        run: |
+          mkdir -p shots && xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
+          cp test.log shots/ || true; cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null || true; ls -R shots | head -60
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: screenshots, path: crux/ios/shots, if-no-files-found: ignore }

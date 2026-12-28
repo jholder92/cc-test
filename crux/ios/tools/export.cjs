@@ -1,0 +1,218 @@
+// Turns the models, people, animations and scenery made for the browser game into files the iPhone app loads.
+// Nothing here ships in the app: it runs on a computer, against `npm run dev`, and writes ios/Data.
+//   node ios/tools/export.cjs [part ...]      parts: content people clips props walls arch
+const { chromium } = require('playwright'), fs = require('fs'), path = require('path'), zlib = require('zlib');
+const OUT = path.join(__dirname, '..', 'Data'), PARTS = process.argv.slice(2), want = (p) => !PARTS.length || PARTS.includes(p);
+const inPage = async () => {
+  const V = __view, sc = V.rig.scene, imp = (p) => import('/src/' + p + '.ts'), out = {};
+  const pictures = {};
+  class Pack {
+    constructor() { this.chunks = []; this.n = 0; this.meshes = []; this.materials = {}; }
+    put(a) { const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength), at = this.n; this.chunks.push(b); this.n += b.length; const pad = (4 - (this.n % 4)) % 4; if (pad) { this.chunks.push(new Uint8Array(pad)); this.n += pad; } return at; }
+    /** positions etc. in the browser's left-handed space; written right-handed (z turned round) */
+    mesh(name, mat, g, extra = {}) {
+      const n = g.p.length / 3, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], P = Float32Array.from(g.p), N = Float32Array.from(g.n || new Float32Array(n * 3));
+      for (let i = 0; i < n; i++) { P[3 * i + 2] *= -1; N[3 * i + 2] *= -1; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[3 * i + k]); hi[k] = Math.max(hi[k], P[3 * i + k]); } }
+      let I = Uint32Array.from(g.i), sign = 0;
+      for (let f = 0; f < I.length; f += 3 * Math.max(1, Math.floor(I.length / 3000))) { const [a, b, c] = [I[f] * 3, I[f + 1] * 3, I[f + 2] * 3], u = [0, 1, 2].map((k) => P[b + k] - P[a + k]), v = [0, 1, 2].map((k) => P[c + k] - P[a + k]); const x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; sign += Math.sign(x[0] * N[a] + x[1] * N[a + 1] + x[2] * N[a + 2]); }
+      const turn = (J) => { if (sign < 0) for (let f = 0; f < J.length; f += 3) { const t = J[f + 1]; J[f + 1] = J[f + 2]; J[f + 2] = t; } return n < 65536 ? Uint16Array.from(J) : J; };
+      const q = new Uint16Array(n * 3), m = new Int8Array(n * 3);
+      for (let i = 0; i < n * 3; i++) { const k = i % 3; q[i] = hi[k] > lo[k] ? Math.round(((P[i] - lo[k]) / (hi[k] - lo[k])) * 65535) : 0; m[i] = Math.max(-127, Math.min(127, Math.round(N[i] * 127))); }
+      const e = { name, mat, n, lo, hi, p: this.put(q), m: this.put(m), i: this.put(turn(I)), k: I.length, wide: n >= 65536 || undefined, ...extra };
+      if (g.c) { const c = new Uint8Array(n * 4); for (let i = 0; i < n * 4; i++) { const v = Math.max(0, Math.min(1, g.c[i] ?? 1)); c[i] = Math.round((i % 4 === 3 ? v : v ** (1 / 2.2)) * 255); } e.c = this.put(c); }
+      if (g.uv) e.uv = this.put(Float32Array.from(g.uv));
+      if (g.bi) { e.bi = this.put(Uint8Array.from(g.bi)); e.bw = this.put(Uint8Array.from(g.bw, (x) => Math.round(x * 255))); }
+      if (g.i2) { const J = turn(Uint32Array.from(g.i2)); e.i2 = this.put(J); e.k2 = J.length; }
+      this.meshes.push(e); return this.meshes.length - 1;
+    }
+    done(extra) { const all = new Uint8Array(this.n); let at = 0; for (const c of this.chunks) { all.set(c, at); at += c.length; } let s = ''; for (let i = 0; i < all.length; i += 32768) s += String.fromCharCode.apply(null, all.subarray(i, i + 32768)); return { head: { meshes: this.meshes, materials: this.materials, ...extra }, blob: btoa(s) }; }
+  }
+  const picture = async (t) => {
+    const url = t.url || t.name || '', m = /tex\/([\w-]+)\.webp/.exec(url); if (m) return m[1];
+    const id = (t.name || 'pic').replace(/[^\w]+/g, '_') + '_' + t.uniqueId; if (pictures[id]) return id;
+    const s = t.getSize(), px = await t.readPixels(); if (!px) return undefined;
+    const c = document.createElement('canvas'); c.width = s.width; c.height = s.height; const g = c.getContext('2d'), im = g.createImageData(s.width, s.height), row = s.width * 4;
+    // pictures drawn on a canvas come back bottom row first
+    for (let y = 0; y < s.height; y++) im.data.set(px.subarray((s.height - 1 - y) * row, (s.height - y) * row), y * row);
+    g.putImageData(im, 0, 0); pictures[id] = c.toDataURL('image/webp', 0.92); return id;
+  };
+  const hex = (c) => (c ? [c.r, c.g, c.b].map((x) => +x.toFixed(4)) : undefined);
+  const material = async (pack, m) => {
+    if (!m) return 'none'; const key = m.name; if (pack.materials[key]) return key;
+    const std = m.getClassName() !== 'PBRMaterial', col = m.albedoTexture || m.diffuseTexture, d = { rough: std ? 1 : m.roughness ?? 1, metal: m.metallic ?? 0, alpha: m.alpha, color: hex(m.albedoColor || m.diffuseColor), glow: hex(m.emissiveColor), unlit: (std && m.disableLighting) || undefined, two: !m.backFaceCulling || undefined };
+    pack.materials[key] = d;
+    if (col) { d.tex = await picture(col); if (m.useAlphaFromAlbedoTexture || col.hasAlpha) d.cut = true; }
+    if (m.emissiveTexture) d.glowTex = await picture(m.emissiveTexture);
+    if (m.bumpTexture) { d.nrm = await picture(m.bumpTexture); d.bump = m.bumpTexture.level; }
+    if (m.metallicTexture) d.rgh = await picture(m.metallicTexture);
+    return key;
+  };
+  const tiling = (m) => { const t = m && (m.albedoTexture || m.diffuseTexture || m.bumpTexture || m.emissiveTexture); return t ? { u: t.uScale, v: t.vScale, a: t.uOffset, b: t.vOffset } : null; };
+  /** a mesh's shape, moved by `world` when given */
+  const shape = (mesh, world, mat) => {
+    const src = mesh.sourceMesh || mesh, p = Float32Array.from(src.getVerticesData('position')), nn = Float32Array.from(src.getVerticesData('normal') || new Float32Array(p.length)), n = p.length / 3, c = src.getVerticesData('color'), u = src.getVerticesData('uv'), t = tiling(mat);
+    if (world) { const M = world.m; for (let i = 0; i < n; i++) { const o = 3 * i, [x, y, z] = [p[o], p[o + 1], p[o + 2]], [a, b, d] = [nn[o], nn[o + 1], nn[o + 2]]; for (let k = 0; k < 3; k++) { p[o + k] = x * M[k] + y * M[4 + k] + z * M[8 + k] + M[12 + k]; nn[o + k] = a * M[k] + b * M[4 + k] + d * M[8 + k]; } const l = Math.hypot(nn[o], nn[o + 1], nn[o + 2]) || 1; nn[o] /= l; nn[o + 1] /= l; nn[o + 2] /= l; } }
+    let col = null; if (c) { const w = c.length / n; col = new Float32Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) col[4 * i + k] = k < w ? c[w * i + k] : 1; }
+    let uv = null; if (u && t) { uv = new Float32Array(n * 2); for (let i = 0; i < n; i++) { uv[2 * i] = u[2 * i] * t.u + t.a; uv[2 * i + 1] = 1 - (u[2 * i + 1] * t.v + t.b); } }
+    const sub = src.subMeshes?.length === 1 ? src.subMeshes[0] : null, ix = src.getIndices(), i = sub && sub.indexCount < ix.length ? ix.slice(sub.indexStart, sub.indexStart + sub.indexCount) : ix;
+    // only the points that are used
+    const map = new Int32Array(n).fill(-1), idx = new Uint32Array(i.length); let k = 0; for (let f = 0; f < i.length; f++) { if (map[i[f]] < 0) map[i[f]] = k++; idx[f] = map[i[f]]; }
+    const take = (a, w) => { if (!a) return null; const b = new Float32Array(k * w); for (let q = 0; q < n; q++) if (map[q] >= 0) for (let j = 0; j < w; j++) b[map[q] * w + j] = a[q * w + j]; return b; };
+    return { p: take(p, 3), n: take(nn, 3), c: take(col, 4), uv: take(uv, 2), i: idx };
+  };
+  const join = (list) => { const n = list.reduce((s, g) => s + g.p.length / 3, 0), any = (k) => list.some((g) => g[k]), o = { p: new Float32Array(n * 3), n: new Float32Array(n * 3), c: any('c') ? new Float32Array(n * 4).fill(1) : null, uv: any('uv') ? new Float32Array(n * 2) : null, i: new Uint32Array(list.reduce((s, g) => s + g.i.length, 0)) }; let v = 0, q = 0; for (const g of list) { o.p.set(g.p, v * 3); o.n.set(g.n, v * 3); if (g.c) o.c.set(g.c, v * 4); if (g.uv) o.uv.set(g.uv, v * 2); for (const i of g.i) o.i[q++] = i + v; v += g.p.length / 3; } return o; };
+  const wanted = WANT, thin = await imp('world/thin');
+  /** heavy furniture, brought down to a size a phone is happy with */
+  const slim = (g, most) => {
+    if (g.i.length / 3 <= most) return g; const J = thin.pieces(g.p, g.i, false); let best = g.i;
+    for (let cell = 0.004; cell < 0.05 && best.length / 3 > most; cell *= 1.25) best = thin.sparse(g.p, g.i, J, cell);
+    const n = g.p.length / 3, map = new Int32Array(n).fill(-1), idx = new Uint32Array(best.length); let k = 0; for (let f = 0; f < best.length; f++) { if (map[best[f]] < 0) map[best[f]] = k++; idx[f] = map[best[f]]; }
+    const take = (a, w) => { if (!a) return null; const b = new Float32Array(k * w); for (let q = 0; q < n; q++) if (map[q] >= 0) for (let j = 0; j < w; j++) b[map[q] * w + j] = a[q * w + j]; return b; };
+    return { p: take(g.p, 3), n: take(g.n, 3), c: take(g.c, 4), uv: take(g.uv, 2), i: idx };
+  };
+  __sim.paused = true;
+
+  // ---------------------------------------------------------------- people
+  const A = await imp('character/appearance'), H = await imp('character/humanMesh'), G = await imp('content/progression');
+  const cast = [];
+  { let seed = 11; const add = (tag, n, o = {}) => { for (let i = 0; i < n; i++) { seed += 17; cast.push({ tag, ap: A.generateAppearance(seed, o), ...o }); } };
+    add('woman', 8, { female: true, age: 26 }); add('man', 8, { female: false, age: 29 }); add('girl', 1, { female: true, age: 9 }); add('boy', 1, { female: false, age: 10 }); add('olderwoman', 1, { female: true, age: 57 }); add('olderman', 1, { female: false, age: 58 });
+    for (const r of ['reception', 'setter', 'cleaner', 'instructor', 'maintenance']) for (const f of r === 'reception' || r === 'setter' ? [true, false] : [r !== 'maintenance']) add(r, 1, { female: f, age: 31, staffColor: G.ROLE_BY_ID[r].color });
+    for (const id of ['puffer', 'flight']) cast.push({ tag: id, ap: A.friendAppearance(id, false), female: false, age: 30 }); }
+  if (wanted.includes('people')) {
+    const pack = new Pack(), people = [];
+    for (const c of cast) {
+      const g = H.buildHuman(c.ap), near = H.shod(g, false), climb = H.shod(g, true), joined = thin.pieces(g.positions, g.indices, false), cell = thin.CELLS[0] * g.layout.scaleY;
+      // two bodies' worth of triangles: street shoes and climbing shoes
+      const less = (I) => thin.sparse(g.positions, I, joined, cell);
+      const col = Float32Array.from(g.colors); H.shoeColors(g, col, c.ap.streetShoe, [0.16, 0.17, 0.19], false);
+      const own = (k) => { for (const q of g.pairs) if (q.climbing === k) return [q.from, q.to]; };
+      const col2 = Float32Array.from(col); H.shoeColors(g, col2, c.ap.climbShoe, [0.16, 0.17, 0.19], true); for (const q of g.pairs) if (q.climbing) col.set(col2.subarray(q.from * 4, q.to * 4), q.from * 4);
+      const mesh = pack.mesh(c.tag, 'fabric', { p: g.positions, n: g.normals, c: col, i: less(near), i2: less(climb), bi: g.boneIdx, bw: g.boneW }), xyz = (p) => [p.x, p.y, -p.z].map((v) => +v.toFixed(5));
+      people.push({ tag: c.tag, female: !!c.female, age: c.age, mesh, height: c.ap.body.height, scale: g.layout.scaleY, joints: g.layout.joints.map(xyz), extra: g.extra.map((e) => ({ parent: e.parent, pos: xyz(e.pos) })), tips: [g.layout.handTipL, g.layout.handTipR, g.layout.toeL, g.layout.toeR, g.layout.headTop].map(xyz), full: near.length / 3, few: pack.meshes[mesh].k / 3 });
+      void own;
+    }
+    out.people = pack.done({ people }); out.log = people.map((p) => `${p.tag} ${pack.meshes[p.mesh].n}v ${p.full}->${p.few}t`).join('; ');
+  }
+
+  // ---------------------------------------------------------------- animations, sampled from the moving figure
+  if (wanted.includes('clips')) {
+    const { Mover } = await imp('character/mover'), gearMod = await imp('character/gear'), gearSet = gearMod.gear(sc), pack = new Pack(), clips = [], props = {};
+    const FPS = 20, ap = A.generateAppearance(5, { female: false, age: 28 }); ap.body.height = 1.75; Object.assign(ap.body, { shoulder: 1, hip: 1, ape: 1, legRatio: 1, headScale: 1, build: 0.3, muscle: 0.4 });
+    const layout = H.buildHuman(ap).layout, world = { wall: () => undefined, agent: () => undefined, time: 0 };
+    const LIST = [['idle', 0, 6], ['idle', 1, 6], ['idle', 2, 6], ['idle', 3, 6], ['sit', 0, 6], ['sit', 1, 6], ['sit', 2, 6], ['talk', 0, 6], ['talk', 1, 6], ['talk', 2, 6], ['talk', 10, 6], ['phone', 0, 6, 'phone'], ['drink', 0, 5, 'cup'], ['stretch', 0, 6], ['stretch', 1, 6], ['stretch', 2, 6], ['stretch', 3, 6], ['shoes', 0, 6], ['deskStaff', 0, 6], ['deskStaff', 1, 6], ['desk', 0, 5], ['clean', 0, 5, 'mop'], ['setting', 0, 5, 'drill'], ['inspect', 0, 6, 'clipboard'], ['cheer', 0, 4], ['spectate', 0, 6], ['eat', 0, 6], ['matsit', 0, 6], ['hang', 0, 7], ['pullup', 0, 6], ['mime', 0, 6], ['recover', 0, 5], ['wave', 0, 4], ['highfive', 0, 2], ['selfie', 0, 5, 'phone'], ['browse', 0, 6], ['wash', 0, 4], ['fill', 0, 4], ['instruct', 0, 6], ['present', 0, 5], ['yoga', 0, 6]];
+    const quat = (q) => [-q.x, -q.y, q.z, q.w]; // turned round with everything else
+    const record = (name, frames, m, loop) => {
+      const F = frames.length, B = 20, q = new Int16Array(F * B * 4), root = new Float32Array(F * 3); let prev = null;
+      frames.forEach((f, i) => { for (let b = 0; b < B; b++) { let a = f.q[b]; if (prev && a[0] * prev[b][0] + a[1] * prev[b][1] + a[2] * prev[b][2] + a[3] * prev[b][3] < 0) a = a.map((x) => -x); f.q[b] = a; for (let k = 0; k < 4; k++) q[(i * B + b) * 4 + k] = Math.round(a[k] * 32767); } prev = f.q; root.set(f.p, i * 3); });
+      const held = []; for (const key of frames[0].g.keys()) { if (!frames.every((f) => f.g.has(key))) continue; const t = new Float32Array(F * 7); frames.forEach((f, i) => t.set(f.g.get(key).at, i * 7)); const g0 = frames[0].g.get(key); props[g0.src] = 1; held.push({ src: g0.src, size: g0.size, track: pack.put(t) }); }
+      clips.push({ name, frames: F, fps: FPS, loop, q: pack.put(q), p: pack.put(root), held });
+    };
+    const V3 = (await imp('util/math')).V3, Q = (await imp('util/math')).Q;
+    const snap = (m) => { const g = new Map(); for (const [key, p] of m.gear) if (p.on && gearSet[p.src]) { const v = new V3(), q = new Q(); m.gearAt(p, v, q); g.set(key, { src: p.src, size: p.size, at: [v.x, v.y, -v.z, ...quat(q)] }); } return { q: m.rig.local.map(quat).map((a) => [...a]), p: [m.rig.pelvisPos.x, m.rig.pelvisPos.y, -m.rig.pelvisPos.z], g }; };
+    const agent = (anim, animVar, carry) => ({ id: 2, kind: 'customer', x: 0, z: 0, y: 0, yaw: 0, vx: 0, vz: 0, speed: 0, maxSpeed: 1.3, anim, animVar, animT: 0, seatH: 0.45, look: null, climb: null, carry: carry || 'none', shoes: 'street', harness: false, chalk: false, talking: -1, bubble: null, bubbleT: 0, visible: true, ai: {} });
+    for (const [anim, v, sec, carry] of LIST) {
+      const m = new Mover(ap, 2, layout), a = agent(anim, v, carry), dt = 1 / 60; let t = 0; const step = () => { t += dt; a.animT = t; world.time = t; m.update(dt, a, world); };
+      const lead = anim === 'highfive' ? 1 : 150, ease = anim === 'highfive' ? 0 : 0.6; for (let i = 0; i < lead; i++) step();
+      const fr = [snap(m)], total = Math.round((sec + ease) * FPS); for (let i = 1; i < total; i++) { step(); step(); step(); fr.push(snap(m)); }
+      // the end is eased into the beginning so it goes round without a jump
+      const E = Math.round(ease * FPS), n = total - E; for (let i = 0; i < E; i++) { const k0 = (i + 1) / (E + 1), k = k0 * k0 * (3 - 2 * k0), x = fr[n + i], y = fr[i]; const mix = (u, w, quatN) => { let s = 1; if (quatN) { let d = 0; for (let j = 0; j < 4; j++) d += u[u.length - 4 + j] * w[w.length - 4 + j]; if (d < 0) s = -1; } const r = u.map((q, j) => q * (1 - k) * (quatN && j >= u.length - 4 ? s : 1) + w[j] * k); if (quatN) { const o = r.length - 4, l = Math.hypot(r[o], r[o + 1], r[o + 2], r[o + 3]); for (let j = o; j < r.length; j++) r[j] /= l; } return r; }; y.q = y.q.map((q, b) => mix(x.q[b], q, true)); y.p = mix(x.p, y.p); for (const [key, h] of y.g) { const w = x.g.get(key); if (w) h.at = mix(w.at, h.at, true); } }
+      record(anim + v, fr.slice(0, n), m, anim !== 'highfive');
+    }
+    // walking: one full stride, by where the legs are rather than by the clock
+    for (const [name, speed] of [['walk', 1.25], ['stroll', 0.7]]) {
+      const m = new Mover(ap, 2, layout), a = agent('walk', 0), dt = 1 / 240, seen = []; let t = 0; a.maxSpeed = speed;
+      for (let i = 0; i < 240 * 6; i++) { t += dt; a.animT = t; world.time = t; a.z += speed * dt; a.speed = a.vz = speed; m.update(dt, a, world); if (i > 240 * 3) seen.push({ ph: m.phase, f: snap(m), z: a.z }); }
+      let from = seen.findIndex((s, i) => i && s.ph < seen[i - 1].ph), to = seen.findIndex((s, i) => i > from + 5 && s.ph < seen[i - 1].ph); const F = 24, fr = []; for (let k = 0; k < F; k++) { const w = (k / F) * Math.PI * 2; let best = seen[from]; for (let i = from; i < to; i++) if (Math.abs(seen[i].ph - w) < Math.abs(best.ph - w)) best = seen[i]; fr.push(best.f); }
+      record(name, fr, m, true); clips[clips.length - 1].stride = +(seen[to].z - seen[from].z).toFixed(4);
+    }
+    for (const src of Object.keys(props)) { const g = gearSet[src], mesh = pack.mesh(src, await material(pack, g.material), shape(g, null, g.material)); props[src] = mesh; }
+    for (const src of ['chalk', 'chalkBelt', 'cup', 'phone']) if (gearSet[src] && props[src] === undefined) props[src] = pack.mesh(src, await material(pack, gearSet[src].material), shape(gearSet[src], null, gearSet[src].material));
+    out.clips = pack.done({ clips, props, standard: layout.scaleY }); out.gear = Object.keys(gearSet).join(' ');
+  }
+
+  // ---------------------------------------------------------------- furniture and holds
+  const O = await imp('content/objects'), W = await imp('content/walls');
+  const DROP = ['lead', 'toprope', 'autobelay'], arch = (d) => !d.unlock || ['r_holds2', 'r_fingerboard', 'r_campus', 'r_strength', 'r_cafe', 'r_retail', 'r_showers'].includes(d.unlock);
+  const objs = O.OBJECTS.filter((d) => arch(d) && !d.stars && !['Spa', 'Events', 'Rewards'].includes(d.cat));
+  const parts = async (pack, meshes, origin) => { const by = new Map(); for (const m of meshes) { const mat = m.material, key = await material(pack, mat); if (!by.has(key)) by.set(key, []); by.get(key).push(shape(m, origin ? m.computeWorldMatrix(true).multiply(origin) : m.computeWorldMatrix(true), mat)); } return [...by].map(([key, l]) => ({ key, g: join(l) })); };
+  if (wanted.includes('props')) {
+    const pack = new Pack(), items = {};
+    const st = __sim.st, keep = [st.objects, st.walls]; st.walls = []; const create = await imp('sim/create'), Mx = V.cam.cam.getViewMatrix().constructor; __sim.agents.length = 0; __sim.byId.clear(); __sim.paused = true;
+    for (const d of objs) {
+      const o = create.newObject(st, d.id, 12, 12, 0); o.bought = 0; o.stock = d.sells ? d.sells.slots : d.id === 'shoe_rack' ? 14 : undefined; st.objects = [o];
+      const before = new Set(sc.meshes); V.props.reset(); V.props.sync(st.objects); V.props.restock(st.objects); V.frame(0.02); V.frame(0.5); for (let i = 0; i < 6; i++) V.frame(0.1);
+      const root = V.props.inst.get(o.id), kin = sc.meshes.filter((m) => { if (!m.isEnabled() || m.isVisible === false && m !== root) return false; if (!(m.sourceMesh || m).getTotalVertices()) return false; let p = m; while (p) { if (p === root) return true; p = p.parent; } return !before.has(m) && /^goods|stock|obj/.test(m.name); });
+      if (!root) { out.miss = (out.miss || '') + ' ' + d.id; continue; }
+      const back = Mx.Invert(root.computeWorldMatrix(true)), list = await parts(pack, kin, back); items[d.id] = list.map((q) => pack.mesh(d.id, q.key, slim(q.g, 15000)));
+    }
+    // sitting where the object's middle is; the app needs to know where the browser put that
+    out.anchor = [V.props.inst.size];
+    st.objects = keep[0]; st.walls = keep[1];
+    const holds = {}, M = await imp('world/models'), hm = V.walls.holdSrc; for (const [name, all] of hm) { const m = all[Math.min(1, all.length - 1)]; holds[name] = pack.mesh('hold_' + name, await material(pack, m.material), shape(m, null, m.material)); }
+    for (const n of ['bolt', 'plant', 'chalkpot']) { try { const m = M.sculpted(sc, n); m.material = V.mats.get('joinery'); holds['_' + n] = pack.mesh(n, await material(pack, m.material), shape(m, null, m.material)); m.dispose(); } catch (e) { out.miss = (out.miss || '') + ' ' + n; } }
+    out.props = pack.done({ items, holds });
+  }
+
+  // ---------------------------------------------------------------- climbing walls, one for each width you can build
+  const WALLS = { b_vertical: [3, 4, 5, 6, 7, 8], b_slab: [3, 4, 5, 6, 7], b_overhang: [3, 4, 5, 6, 7, 8], b_steep: [3, 4, 5, 6], b_arete: [3, 4, 5], b_dihedral: [3, 4, 5], b_wave: [5, 6, 8], k_kids: [3, 4, 5] };
+  if (wanted.includes('walls')) {
+    const pack = new Pack(), walls = {}, st = __sim.st, keep = [st.objects, st.walls], create = await imp('sim/create'); st.objects = []; __sim.agents.length = 0; __sim.byId.clear();
+    for (const [type, widths] of Object.entries(WALLS)) for (const width of widths) {
+      const w = create.newWall(st, type, 0, 0, 0, width, '#c8a57a'); st.walls = [w]; V.walls.reset(); V.walls.markHoldsDirty(); V.walls.sync(st.walls); for (let i = 0; i < 12; i++) V.walls.step(0.1);
+      const kin = sc.meshes.filter((m) => { if (!m.isEnabled() || m.isVisible === false || !(m.sourceMesh || m).getTotalVertices() || m.name === 'card') return false; let p = m; while (p) { if (p.name === 'wall' + w.id) return true; p = p.parent; } return false; });
+      for (const m of kin) if (m.material && /^wall_/.test(m.material.name)) m.material.name = 'panel';
+      const list = await parts(pack, kin); walls[type + '_' + width] = list.map((q) => pack.mesh(type + width, q.key, q.g));
+    }
+    st.objects = keep[0]; st.walls = keep[1]; V.walls.reset(); out.walls = pack.done({ walls });
+  }
+
+  // ---------------------------------------------------------------- the arch and its street
+  if (wanted.includes('arch')) {
+    const pack = new Pack(), st = __sim.st; st.objects = []; st.walls = []; __sim.agents.length = 0; __sim.byId.clear(); st.events = []; V.building.fullStreet = true; __sim.rebuildLayout(); for (let i = 0; i < 6; i++) V.frame(0.05);
+    const skip = /^(sky|route card|hold_|bolt|hooks|quickdraw|prop_|occlusion$|light pools|lit windows|clutter|glow)/, places = [];
+    const DIR = 16, masks = new Map(); for (let k = 0; k < DIR; k++) { const a = (k / DIR) * Math.PI * 2; V.building.applyCutaway(Math.cos(a), Math.sin(a)); for (const m of sc.meshes) if (m.isEnabled()) masks.set(m, (masks.get(m) || 0) | (1 << k)); }
+    const list = sc.meshes.filter((m) => { if (!masks.get(m) || skip.test(m.name) || m.isVisible === false || !m.material || !(m.sourceMesh || m).getTotalVertices()) return false; let p = m; while (p.parent) p = p.parent; return ['neighbourhood', 'building', 'dressing'].includes(p.name) || p.name.startsWith('car') || p.name === 'ci'; });
+    const mx = (x0, z0) => Math.hypot(x0 - 16, z0 - 18), groups = new Map(), shared = new Map();
+    for (const m of list) {
+      const mat = await material(pack, m.material), mask = masks.get(m), inst = m.thinInstanceCount || 0, wm = m.computeWorldMatrix(true);
+      let chain = ''; for (let p = m; p; p = p.parent) chain = p.name + '/' + chain; const car = /car/.test(chain) && m.sourceMesh;
+      if (car || (m.sourceMesh && /tree/.test(chain))) { const src = m.sourceMesh, t = [...wm.m]; if (mx(t[12], t[14]) > (car ? 34 : 60)) continue; let id = shared.get(src); if (id === undefined) shared.set(src, (id = pack.mesh(src.name, mat, shape(src, null, m.material)))); places.push({ mesh: id, at: t, car: car ? m.parent?.uniqueId : undefined, mask }); continue; }
+      const key = mat + '|' + mask; if (!groups.has(key)) groups.set(key, { mat, mask, l: [] });
+      if (inst) { const T = m.thinInstanceGetWorldMatrices(); let n = 0; const g = groups.get(key); for (const t of T.slice(0, inst)) { const w = t.multiply(wm); if (mx(w.m[12], w.m[14]) > 34) continue; g.l.push(shape(m, w, m.material)); n++; } } else groups.get(key).l.push(shape(m, wm, m.material));
+    }
+    const fixed = []; for (const g of groups.values()) if (g.l.length) fixed.push({ mesh: pack.mesh('arch', g.mat, join(g.l)), mask: g.mask });
+    out.arch = pack.done({ fixed, places, height: V.building.height, sun: (() => { const s = V.rig.sun; return s ? { dir: [s.direction.x, s.direction.y, -s.direction.z], power: s.intensity } : null; })() });
+  }
+
+  // ---------------------------------------------------------------- the rules: names, prices, sizes
+  if (wanted.includes('content')) {
+    const GR = await imp('content/growth'), C = await imp('sim/create'), L = await imp('sim/layout'), F = await imp('climbing/wallFrame'), { st } = C.newGame('arch', { seed: 7 }), sc0 = G.SCENARIO_BY_ID.arch, clean = (o) => JSON.parse(JSON.stringify(o));
+    out.content = clean({
+      objects: objs.map(({ sells, ...d }) => ({ ...d, sells: sells && { item: sells.item.id ?? sells.item.name ?? 'thing', name: sells.item.name, price: sells.item.price, slots: sells.slots } })),
+      walls: W.WALL_TYPES.filter((d) => WALLS[d.id]).map((d) => ({ ...d, widths: WALLS[d.id], foot: WALLS[d.id].map((w) => F.wallFootprint(d.id, w).d) })),
+      roles: G.ROLES, grades: GR.GYM_GRADES.slice(0, 2), women: G.FIRST_NAMES_F, men: G.FIRST_NAMES_M, surnames: G.LAST_NAMES, traits: G.STAFF_TRAITS,
+      arch: { money: sc0.money, rep: sc0.rep, members: sc0.members, difficulty: sc0.difficulty, objectives: sc0.objectives, catchment: sc0.catchment, demand: sc0.marketDemand, abilityMix: sc0.abilityMix, name: sc0.name, desc: sc0.desc, height: st.lot.height, rent: st.lot.rentPerM2 },
+      lot: { w: st.lot.w, h: st.lot.h, plot: st.lot.plotSize, owned: st.lot.owned, entrance: st.lot.entrance }, zones: st.zones, partitions: st.partitions, prices: st.prices,
+      startWalls: st.walls.map(({ type, x, z, rot, width, color }) => ({ type, x, z, rot, width, color })), startObjects: st.objects.map(({ type, x, z, rot }) => ({ type, x, z, rot })), palettes: W.WALL_PALETTES, holdColors: W.HOLD_COLORS, start: C.STEPS,
+    });
+    void L;
+  }
+  out.pictures = pictures; return out;
+};
+(async () => {
+  const b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'clips', 'props', 'walls', 'arch'].filter(want);
+  p.on('pageerror', (e) => console.log('page:', e.message.slice(0, 200)));
+  await p.addInitScript(() => localStorage.setItem('crux.settings', JSON.stringify({ look: '3d', quality: 'low', picked: true })));
+  await p.goto('http://localhost:5173/?unlock'); await p.locator('.scard h3', { hasText: 'Railway' }).first().click(); await p.click('text=Open the doors');
+  await p.waitForFunction(() => window.__sim && window.__view && !document.querySelector('.loading'), null, { timeout: 100000 });
+  const r = await p.evaluate(`(${inPage.toString().replace('WANT', JSON.stringify(all))})()`); await b.close(); fs.mkdirSync(path.join(OUT, 'pics'), { recursive: true });
+  for (const k of ['people', 'clips', 'props', 'walls', 'arch']) if (r[k]) {
+    const head = Buffer.from(JSON.stringify(r[k].head)), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), size = Buffer.alloc(4); size.writeUInt32LE(head.length + pad.length); const raw = Buffer.concat([size, head, pad, Buffer.from(r[k].blob, 'base64')]), z = zlib.deflateRawSync(raw, { level: 9 });
+    fs.writeFileSync(path.join(OUT, k + '.gym'), z); console.log(k, r[k].head.meshes.length, 'meshes', (raw.length / 1e6).toFixed(1) + ' MB ->', (z.length / 1e6).toFixed(1) + ' MB;', r[k].head.meshes.reduce((s, m) => s + m.k / 3, 0), 'triangles');
+  }
+  if (r.content) fs.writeFileSync(path.join(OUT, 'content.json'), JSON.stringify(r.content, null, 1));
+  for (const [n, u] of Object.entries(r.pictures)) fs.writeFileSync(path.join(OUT, 'pics', n + '.webp'), Buffer.from(u.split(',')[1], 'base64'));
+  for (const k of ['log', 'miss', 'gear']) if (r[k]) console.log(k + ':', r[k]);
+  console.log(Object.keys(r.pictures).join(' '));
+})().catch((e) => { console.log(e.message.slice(0, 1500)); process.exit(1); });
