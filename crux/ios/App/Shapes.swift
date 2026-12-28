@@ -86,7 +86,7 @@ struct HoldMaker {
                 func flat(_ v: V3) -> F3 { F3(Float(-v.x), Float(v.y), Float(-v.z)) }
                 let q = sh.point(h.u, h.s), at = F3(Float(W - q.x), Float(q.y), Float(-(base + q.z))), n = flat(sh.outward(h.u, h.s)), up0 = flat(sh.upward(h.u, h.s)), right0 = simd_normalize(simd_cross(up0, n)), c = Float(cos(h.rot)), s = Float(sin(h.rot)), up = up0 * c - right0 * s, right = simd_cross(up, n), k = Float(h.size), from = UInt32(P.count)
                 // moulds face away from the panel along their own -z
-                for i in m.p.indices { let p = m.p[i] * k, d = m.n[i]; P.append(at + right * -p.x + up * p.y - n * p.z); N.append(simd_normalize(right * -d.x + up * d.y - n * d.z)); C.append(m.c[i] * (h.isVolume ? mix(col, F3(0.6, 0.6, 0.6), 0.5) : col)) }
+                for i in m.p.indices { let p = m.p[i] * k, d = m.n[i]; let px: F3 = right * (-p.x), py: F3 = up * p.y, pz: F3 = n * (-p.z), dx: F3 = right * (-d.x), dy: F3 = up * d.y, dz: F3 = n * (-d.z); P.append(at + px + py + pz); N.append(simd_normalize(dx + dy + dz)); C.append(m.c[i] * (h.isVolume ? mix(col, F3(0.6, 0.6, 0.6), 0.5) : col)) }
                 I += m.i.map { $0 + from }
             } }
         guard !I.isEmpty else { return nil }; let g = SCNGeometry(sources: [Models.source(P, .vertex), Models.source(N, .normal), Models.source(C, .color)], elements: [Models.element(I)]); g.materials = [paint]; return g

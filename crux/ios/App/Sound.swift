@@ -6,8 +6,8 @@ final class Sound {
     var on = true; private let engine = AVAudioEngine(), format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!; private var players: [AVAudioPlayerNode] = [], next = 0, kept: [String: AVAudioPCMBuffer] = [:], last: [String: Double] = [:], ready = false
     init() {
         for _ in 0..<8 { let p = AVAudioPlayerNode(); engine.attach(p); engine.connect(p, to: engine.mainMixerNode, format: format); players.append(p) }
-        func note(_ f: Double, _ at: Double, _ long: Double, _ loud: Double, soft: Double = 0.012, ring: [(Double, Double)] = [(1, 1), (2, 0.3), (3, 0.1)]) -> (Double) -> Double { { t in let q = t - at; if q < 0 || q > long * 5 { return 0 }; return ring.reduce(0) { $0 + sin(2 * .pi * f * $1.0 * q) * $1.1 } * exp(-q / long) * min(1, q / soft) * loud } }
-        func hiss(_ at: Double, _ long: Double, _ loud: Double, _ dull: Double) -> (Double) -> Double { var d = Dice(Int(at * 1000) + 9), low = 0.0; return { t in let q = t - at; if q < 0 { return 0 }; low += (d.range(-1, 1) - low) * dull; return low * exp(-q / long) * loud * min(1, q / 0.003) } }
+        func note(_ f: Double, _ at: Double, _ long: Double, _ loud: Double, soft: Double = 0.012, ring: [(Double, Double)] = [(1, 1), (2, 0.3), (3, 0.1)]) -> (Double) -> Double { return { t in let q = t - at; if q < 0 || q > long * 5 { return 0 }; var v = 0.0; for (k, much) in ring { let w: Double = 2 * Double.pi * f * k * q; v += sin(w) * much }; let shape: Double = exp(-q / long) * min(1, q / soft); return v * shape * loud } }
+        func hiss(_ at: Double, _ long: Double, _ loud: Double, _ dull: Double) -> (Double) -> Double { var d = Dice(Int(at * 1000) + 9), low = 0.0; return { t in let q = t - at; if q < 0 { return 0 }; low += (d.range(-1, 1) - low) * dull; let shape: Double = exp(-q / long) * min(1, q / 0.003); return low * shape * loud } }
         make("tap", 0.09, [note(620, 0, 0.018, 0.16, soft: 0.002)])
         make("till", 0.8, [note(1318, 0, 0.12, 0.12), note(1760, 0.07, 0.2, 0.12)])
         make("join", 1.4, [note(659, 0, 0.2, 0.13), note(784, 0.1, 0.2, 0.13), note(1047, 0.2, 0.32, 0.15)])
@@ -18,7 +18,7 @@ final class Sound {
         make("thud", 0.5, [note(72, 0, 0.09, 0.5, soft: 0.004, ring: [(1, 1), (1.6, 0.3)]), hiss(0, 0.05, 0.6, 0.06)])
         make("grip", 0.12, [hiss(0, 0.02, 0.16, 0.25)])
         // a few friendly claps rather than a crowd
-        var d = Dice(3); make("cheer", 1.3, (0..<13).map { i in hiss(0.05 + Double(i) * 0.075 + d.range(0, 0.04), 0.011, 0.42, 0.45) })
+        var d = Dice(3); make("cheer", 1.3, (0..<13).map { i in let at: Double = 0.05 + Double(i) * 0.075 + d.range(0, 0.04); return hiss(at, 0.011, 0.42, 0.45) })
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers); start()
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in self?.start() }
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in self?.start() }

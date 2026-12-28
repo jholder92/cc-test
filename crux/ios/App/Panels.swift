@@ -116,8 +116,9 @@ struct Inspector: View { @Environment(Game.self) private var game; var pick: Pic
         case let .person(i): if let a = game.sim.agent(i) { person(a) }
         case let .object(i): if let o = g.objects.first(where: { $0.id == i }) { object(o) }
         case let .wall(i): if let w = g.walls.first(where: { $0.id == i }) { WallCard(wall: w) } } }
+    private func who(_ a: Agent, _ p: Person?, _ w: Worker?) -> String? { if let w { return Content.role(w.role).name }; guard let p else { return nil }; if p.friend { return "A regular, and a friend" }; if p.pass == .member { return "Member, \(p.visits) visits" }; if a.lesson { return "Here for the beginners’ class" }; return p.visits > 0 ? "Been here \(p.visits) time\(p.visits == 1 ? "" : "s") before" : "First visit" }
     @ViewBuilder private func person(_ a: Agent) -> some View { let p = game.sim.person(a.person), w = game.sim.gym.team.first { $0.id == a.worker }
-        PanelHead(title: a.name, sub: w.map { Content.role($0.role).name } ?? p.map { $0.friend ? "A regular, and a friend" : $0.pass == .member ? "Member, \($0.visits) visits" : a.lesson ? "Here for the beginners’ class" : $0.visits > 0 ? "Been \($0.visits) times before" : "First visit" })
+        PanelHead(title: a.name, sub: who(a, p, w))
         Scroller { HStack(spacing: 14) { Face(look: a.look, size: 64); VStack(alignment: .leading, spacing: 5) { Text(a.task).font(.subheadline.bold()); if let p { Text("Climbs around \(Grade.label(p.ability)) · \(a.sends) finished today").small(); Meter(value: a.happy, tint: Ink.mood(a.happy)) } else if let w { Text("\(TeamPanel.skill(w.skill)) · \(TeamPanel.mood(w.mood))").small() } } }
             HStack { Button { game.follow.toggle(); let id = a.id, world = game.world; if game.follow { world.orbit.follow = { world.place(of: id) }; world.orbit.radius = min(world.orbit.radius, 9) } else { world.orbit.follow = nil }; game.tap() } label: { Label(game.follow ? "Stop following" : "Follow", systemImage: "eye.fill") }.buttonStyle(Push(fill: game.follow ? Ink.accent : Ink.panel3)); if w != nil { Button("Pay and training") { game.pick = nil; game.panel = .team }.buttonStyle(.push) } }
             if let c = a.climb { Text("On \(c.route.name), \(Grade.label(c.route.grade))").font(.subheadline.bold()); Meter(value: Double(c.step) / Double(max(1, c.route.moves.count)), tint: Ink.sky) }
@@ -129,8 +130,9 @@ struct Inspector: View { @Environment(Game.self) private var game; var pick: Pic
             if day { Text("Sell it today and you’ll get all of your money back.").font(.caption).foregroundStyle(Ink.text3) } } }
 }
 struct WallCard: View { @Environment(Game.self) private var game; var wall: PlacedWall; @State private var trouble: String?
+    private func state(_ g: Gym, _ waiting: Bool, _ age: Int) -> String { if waiting { return g.team.contains { $0.role == "setter" } ? "On the setter’s list" : "Waiting for a setter" }; if wall.routes.isEmpty { return "No holds yet" }; return age < 1 ? "Set today" : "Set \(age) day\(age == 1 ? "" : "s") ago" }
     var body: some View { let g = game.sim.gym, waiting = g.jobs.contains(wall.id), fee = game.sim.moveFee(wall.id), age = g.day - wall.age
-        PanelHead(title: wall.def.name, sub: "\(wall.width) m wide · " + (waiting ? (g.team.contains { $0.role == "setter" } ? "On the setter’s list" : "Waiting for a setter") : wall.routes.isEmpty ? "No holds yet" : age < 1 ? "Set today" : "Set \(age) day\(age == 1 ? "" : "s") ago"))
+        PanelHead(title: wall.def.name, sub: "\(wall.width) m wide · \(state(g, waiting, age))")
         Scroller { if let t = trouble { Text(t).font(.footnote.bold()).foregroundStyle(Ink.warn) }
             Wrap { Button(wall.routes.isEmpty ? "Set routes" : "Reset, \(pounds(game.sim.setCost(wall)))") { trouble = game.sim.reset(wall.id); game.beat += 1; if trouble == nil { game.buzz(.success) } }.buttonStyle(.go).disabled(waiting).accessibilityIdentifier("reset"); Button(fee > 0 ? "Move, \(pounds(fee))" : "Move, free") { game.shift(wall.id) }.buttonStyle(.push); Button("Sell, \(pounds(g.refund(wall.id)))") { game.sim.sell(wall.id); game.pick = nil; game.sound.play("till") }.buttonStyle(.risky) }
             Swatches(now: wall.color) { game.sim.paint(wall.id, $0); game.beat += 1; game.tick() }

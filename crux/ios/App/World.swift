@@ -38,13 +38,13 @@ final class World {
     // ---------------------------------------------------------------- light
     /// A soft room: pale sky above, warm floor below, brighter towards the sun.
     static func surroundings() -> CGImage { let w = 64, h = 32; var px = [UInt8](repeating: 255, count: w * h * 4)
-        for y in 0..<h { for x in 0..<w { let up = cos((Double(y) + 0.5) / Double(h) * .pi), a = Double(x) / Double(w) * 2 * .pi, warm = max(0, cos(a - 0.6)) * (1 - abs(up)) * 0.25; let c = up > 0 ? V3(0.60, 0.63, 0.68) * (0.75 + 0.35 * up) + V3(0.3, 0.24, 0.15) * warm : mix(V3(0.46, 0.44, 0.42), V3(0.30, 0.26, 0.22), -up); let u = UIColor(light: c.x, c.y, c.z); var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, z: CGFloat = 0; u.getRed(&r, green: &g, blue: &b, alpha: &z); let i = (y * w + x) * 4; px[i] = UInt8(r * 255); px[i + 1] = UInt8(g * 255); px[i + 2] = UInt8(b * 255) } }
+        for y in 0..<h { for x in 0..<w { let up = cos((Double(y) + 0.5) / Double(h) * .pi), a = Double(x) / Double(w) * 2 * .pi, warm = max(0, cos(a - 0.6)) * (1 - abs(up)) * 0.25; let above: V3 = V3(0.60, 0.63, 0.68) * (0.75 + 0.35 * up), glow: V3 = V3(0.3, 0.24, 0.15) * warm, below = mix(V3(0.46, 0.44, 0.42), V3(0.30, 0.26, 0.22), -up), c = up > 0 ? above + glow : below; let u = UIColor(light: c.x, c.y, c.z); var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, z: CGFloat = 0; u.getRed(&r, green: &g, blue: &b, alpha: &z); let i = (y * w + x) * 4; px[i] = UInt8(r * 255); px[i + 1] = UInt8(g * 255); px[i + 2] = UInt8(b * 255) } }
         return CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
     }
     private func light(_ minute: Double) {
         let key = Int(minute / 4); if key == skyKey { return }; skyKey = key; let golden = smooth((minute - 990) / 120) * (1 - smooth((minute - 1170) / 70)), night = smooth((minute - 1140) / 90), l = sun.light!, d = arch.pack.head.sun!.dir
-        l.color = UIColor(light: mix(mix(1, 1, golden), 0.45, night), mix(mix(0.93, 0.72, golden), 0.58, night), mix(mix(0.82, 0.45, golden), 1, night)); l.intensity = CGFloat(1350 * (1 - 0.12 * golden) * (1 - 0.86 * night)); lamps.light!.color = UIColor(light: 1, mix(0.94, 0.8, night), mix(0.86, 0.6, night)); lamps.light!.intensity = CGFloat(mix(90, 330, night)); scene.lightingEnvironment.intensity = CGFloat(mix(1.15, 0.5, night))
-        let sky = mix(mix(V3(0.34, 0.52, 0.78), V3(0.86, 0.5, 0.3), golden), V3(0.012, 0.02, 0.05), night); scene.background.contents = UIColor(light: sky.x, sky.y, sky.z); scene.fogColor = scene.background.contents!; scene.fogStartDistance = 90; scene.fogEndDistance = 230
+        let warm = mix(V3(1, 0.93, 0.82), V3(1, 0.72, 0.45), golden), beam = mix(warm, V3(0.45, 0.58, 1), night); l.color = UIColor(light: beam.x, beam.y, beam.z); l.intensity = CGFloat(1350 * (1 - 0.12 * golden) * (1 - 0.86 * night)); lamps.light!.color = UIColor(light: 1, mix(0.94, 0.8, night), mix(0.86, 0.6, night)); lamps.light!.intensity = CGFloat(mix(90, 330, night)); scene.lightingEnvironment.intensity = CGFloat(mix(1.15, 0.5, night))
+        let day = mix(V3(0.34, 0.52, 0.78), V3(0.86, 0.5, 0.3), golden), sky = mix(day, V3(0.012, 0.02, 0.05), night); scene.background.contents = UIColor(light: sky.x, sky.y, sky.z); scene.fogColor = scene.background.contents!; scene.fogStartDistance = 90; scene.fogEndDistance = 230
         let b = Gym.bounds, mid = V3((b.x0 + b.x1) / 2, 0, -(b.z0 + b.z1) / 2), dir = V3(d[0], d[1], d[2]).unit; sun.position = vec(mid - dir * 45); sun.look(at: vec(mid), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
     }
 
@@ -100,7 +100,7 @@ final class World {
     func place(of id: Int) -> V3? { people[id]?.chest }
 
     // ---------------------------------------------------------------- choosing and placing
-    private func outline(_ x: Double, _ z: Double, _ w: Double, _ d: Double, _ c: UIColor) { frame.childNodes.forEach { $0.removeFromParentNode() }; let m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = c; for (cx, cz, sx, sz) in [(x + w / 2, z, w + 0.1, 0.1), (x + w / 2, z + d, w + 0.1, 0.1), (x, z + d / 2, 0.1, d), (x + w, z + d / 2, 0.1, d)] { let b = SCNBox(width: CGFloat(sx), height: 0.04, length: CGFloat(sz), chamferRadius: 0.015); b.materials = [m]; let n = SCNNode(geometry: b); n.castsShadow = false; n.position = SCNVector3(Float(cx), 0.03, Float(-cz)); frame.addChildNode(n) }; frame.isHidden = false }
+    private func outline(_ x: Double, _ z: Double, _ w: Double, _ d: Double, _ c: UIColor) { frame.childNodes.forEach { $0.removeFromParentNode() }; let m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = c; let mx = x + w / 2, mz = z + d / 2, long = w + 0.1, bars: [(Double, Double, Double, Double)] = [(mx, z, long, 0.1), (mx, z + d, long, 0.1), (x, mz, 0.1, d), (x + w, mz, 0.1, d)]; for (cx, cz, sx, sz) in bars { let b = SCNBox(width: CGFloat(sx), height: 0.04, length: CGFloat(sz), chamferRadius: 0.015); b.materials = [m]; let n = SCNNode(geometry: b); n.castsShadow = false; n.position = SCNVector3(Float(cx), 0.03, Float(-cz)); frame.addChildNode(n) }; frame.isHidden = false }
     private var shown = ""
     func show(_ pick: Pick?, _ plan: Plan?, _ g: Gym) {
         let key: String; if let p = plan { key = "\(p)" } else if let k = pick { switch k { case let .object(i): key = "o\(i)\(things[i]?.key ?? "")"; case let .wall(i): key = "w\(i)\(walls[i]?.key ?? "")"; case let .person(i): key = "p\(i)" } } else { key = "" }
@@ -113,7 +113,7 @@ final class World {
     }
     /// What's under a finger: whoever is nearest it, or the first thing its line of sight meets.
     func pick(_ p: CGPoint, _ v: SCNView, _ sim: Sim) -> Pick? {
-        var best: Int?, d = 34.0; for a in sim.agents { guard let f = people[a.id] else { continue }; let q = v.projectPoint(SCNVector3(Float(f.chest.x), Float(f.chest.y), Float(-f.chest.z))); if q.z > 1 { continue }; let e = hypot(Double(q.x) - p.x, (Double(q.y) - p.y) * 0.7); if e < d { d = e; best = a.id } }
+        var best: Int?, d = 34.0; for a in sim.agents { guard let f = people[a.id] else { continue }; let q = v.projectPoint(SCNVector3(Float(f.chest.x), Float(f.chest.y), Float(-f.chest.z))); if q.z > 1 { continue }; let ex = Double(q.x) - Double(p.x), ey = Double(q.y) - Double(p.y), e = hypot(ex, ey * 0.7); if e < d { d = e; best = a.id } }
         if let b = best { return .person(b) }; guard let (from, dir) = ray(p, v) else { return nil }; var t = max(0, (from.y - 5.6) / max(0.01, -dir.y))
         while t < 160 { let q = from + dir * t; t += 0.12; if q.y < 0 { break }
             for o in sim.gym.objects { let s = o.place.size, h = o.def.walkable == true ? 0.12 : 1.35; if q.y < h && q.x > Double(o.x) && q.x < Double(o.x) + s.w && q.z > Double(o.z) && q.z < Double(o.z) + s.d { return .object(o.id) } }
