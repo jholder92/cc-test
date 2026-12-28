@@ -2,7 +2,7 @@ import SceneKit
 
 /// Everybody's bodies: loaded once, shared by everyone who looks the same.
 final class Cast {
-    let models: Models, moves: Moves, props: Models; private var skins: [Int: Skin] = [:], inverse: [Int: [NSValue]] = [:], byTag: [String: [Int]] = [:]
+    let models: Models, moves: Moves, props: Models; private var belts: [Int: Belt] = [:], skins: [Int: Skin] = [:], inverse: [Int: [NSValue]] = [:], byTag: [String: [Int]] = [:]
     /// A body's points, how they follow the bones, and a shape for each pair of shoes, near and far.
     final class Skin { let sources: [SCNGeometrySource], weights: SCNGeometrySource, which: SCNGeometrySource; var shapes: [Int: SCNGeometry] = [:]; init(_ s: [SCNGeometrySource], _ w: SCNGeometrySource, _ i: SCNGeometrySource) { sources = s; weights = w; which = i } }
     init() {
@@ -24,6 +24,19 @@ final class Cast {
     private func shape(_ i: Int, climbing: Bool, full: Bool) -> SCNGeometry {
         let s = skin(i), key = (climbing ? 1 : 0) + (full ? 2 : 0); if let g = s.shapes[key] { return g }; let m = models.pack.head.meshes[human(i).mesh], g = SCNGeometry(sources: s.sources, elements: [Models.element(models.pack.triangles(m, second: climbing, full: full))]); g.materials = [models.paint(m.mat)]; s.shapes[key] = g; return g
     }
+    /// A harness cut to fit one body. Working one out takes a moment, so that happens to one side the first time somebody needs it.
+    final class Belt { var front = 0.185, cut: Harness? }
+    private let tailor = DispatchQueue(label: "harness", qos: .userInitiated)
+    func belt(_ i: Int) -> Belt {
+        if let b = belts[i] { return b }; let b = Belt(), p = models.pack, h = human(i); belts[i] = b
+        tailor.async { let c = Harness(p, h, kit: i); DispatchQueue.main.async { b.front = c.front; b.cut = c } }; return b
+    }
+    func wear(_ c: Harness, _ i: Int, bones: [SCNNode], paint: SCNMaterial) -> SCNNode {
+        let s = c.shape, n = SCNNode(), which = c.bones.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: .boneIndices, vectorCount: c.bones.count, usesFloatComponents: false, componentsPerVector: 4, bytesPerComponent: 2, dataOffset: 0, dataStride: 8) }
+        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [paint]; n.geometry = g
+        let inv = Cast.spots(human(i)).map { NSValue(scnMatrix4: SCNMatrix4MakeTranslation(Float(-$0.x), Float(-$0.y), Float(-$0.z))) }
+        let k = SCNSkinner(baseGeometry: g, bones: bones, boneInverseBindTransforms: inv, boneWeights: Models.source4(c.weights, .boneWeights), boneIndices: which); k.skeleton = bones[0]; n.skinner = k; return n
+    }
     static func spots(_ h: Pack.Human) -> [V3] { h.joints.map { V3($0[0], $0[1], $0[2]) } + h.extra.map { V3($0.pos[0], $0.pos[1], $0.pos[2]) } }
     /// A node with a body in it, and the bones that move it.
     func dress(_ i: Int, bones: [SCNNode], climbing: Bool, full: Bool) -> SCNNode {
@@ -36,7 +49,7 @@ final class Cast {
 /// One person in the room.
 final class Figure {
     let root = SCNNode(), cast: Cast, who: Int, human: Pack.Human, seed: Double; private(set) var bones: [SCNNode] = []; private var bodies: [Int: SCNNode] = [:], worn = -1, held: [SCNNode] = [], heldClip = ""
-    private var now = Pose(), old = Pose(), blend = 1.0, clip = "", frame = 0.0, climb: ClimbPose?, climbing: Climb?, slide = V3(), yaw = 0.0, first = true, brow = V3(), blinkAt = 1.0, mouth = 0.0, wantY = 0.0
+    private var now = Pose(), old = Pose(), blend = 1.0, clip = "", frame = 0.0, climb: ClimbPose?, climbing: Climb?, belay: BelayPose?, belaying: Climb?, harness: SCNNode?, slide = V3(), yaw = 0.0, first = true, brow = V3(), blinkAt = 1.0, mouth = 0.0, wantY = 0.0
     private(set) var at = V3(), hip = V3(), chest = V3(), chalk = 0.0
     init(_ c: Cast, look: String, id: Int) {
         cast = c; who = c.index(look); human = c.human(who); seed = Double(id % 97) + 0.31; let p = Cast.spots(human)
@@ -47,13 +60,24 @@ final class Figure {
     func wear(_ climbing: Bool, full: Bool) {
         let k = (climbing ? 1 : 0) + (full ? 2 : 0); if k == worn { return }; worn = k; if bodies[k] == nil { let n = cast.dress(who, bones: bones, climbing: climbing, full: full); bodies[k] = n; root.addChildNode(n) }; for (i, n) in bodies { n.isHidden = i != k }
     }
-    /// Bring the body up to date with what this person is doing.
-    func update(_ a: Agent, time: Double, dt: Double, far: Double) {
+    /// What a rope needs to know: where every joint is, and which hand is busy with it.
+    func body() -> RopeWork.Body { RopeWork.Body(Posed(human, now, at: at, yaw: yaw, front: cast.belt(who).front), climbing: climbing.map { !$0.phase.grounded } ?? false, hand: climb?.ropeHand ?? 0) }
+    func buckle(_ on: Bool, _ paint: SCNMaterial) {
+        if on, harness == nil, let c = cast.belt(who).cut { let n = cast.wear(c, who, bones: bones, paint: paint); root.addChildNode(n); harness = n }
+        if let h = harness, h.isHidden == on { h.isHidden = !on }
+    }
+    /// Bring the body up to date with what this person is doing. `mate`: the hips of whoever they're holding the rope for.
+    func update(_ a: Agent, time: Double, dt: Double, far: Double, mate: V3?) {
         let near = far < 26; wear(a.climbing, full: far < (worn > 1 ? 15 : 13.5))
         var to = Pose(), place: V3, face: Double; chalk = 0
+        let holding = a.climb == nil && a.speed < 0.05 ? a.belays : nil; if belaying != nil, holding !== belaying { belaying = nil; belay = nil; old = now; blend = 0; clip = "" }
         if let c = a.climb {
             if climbing !== c { climbing = c; climb = ClimbPose(Body(human), c, seed: Int(seed)); old = now; blend = 0; clip = "" }
             let r = climb!.pose(time, max(dt, 1e-4)); to = r.pose; place = r.root; face = r.yaw; chalk = climb!.chalking
+        } else if let c = holding {
+            if climbing != nil { climbing = nil; climb = nil; slideFrom = true; old = now; blend = 0 }
+            if belaying !== c { belaying = c; belay = BelayPose(Body(human), seed: Int(seed)); old = now; blend = 0; clip = ""; hold("") }
+            place = V3(a.x, a.y, a.z); face = a.yaw; to = belay!.pose(c, hip: mate ?? V3(c.frame.stand(c.route.middle, 0.4).x, 1, c.frame.stand(c.route.middle, 0.4).z), me: place, yaw: face, time, max(dt, 1e-4))
         } else {
             if climbing != nil { climbing = nil; climb = nil; old = now; blend = 0; first = false; slideFrom = true }
             let name = a.speed > 0.05 ? (a.speed > 0.85 ? "walk" : "stroll") : a.clip == "walk" ? "idle0" : a.clip

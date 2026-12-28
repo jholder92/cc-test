@@ -5,7 +5,7 @@ import SceneKit
     @State private var game = Game(); @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
-            ZStack { Stage(game: game).ignoresSafeArea(); if game.playing { Hud() } else { Front() } }
+            ZStack { Stage(game: game).ignoresSafeArea(); if game.playing { Hud() } else { Front() }; if let b = game.busy { Waiting(text: b).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: game.busy)
                 .environment(game).preferredColorScheme(.dark).statusBarHidden().persistentSystemOverlays(.hidden).fontDesign(.rounded)
                 .onOpenURL { game.bring($0) }
                 #if DEBUG

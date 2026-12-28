@@ -13,7 +13,7 @@ struct Hud: View {
                     Sheet { if let p = game.panel { PanelView(panel: p) } else if let k = game.pick { Inspector(pick: k) } }
                         .frame(width: wide ? 380 : nil, height: wide ? nil : game.sheet(g.size.height)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .trailing : .bottom).padding(wide ? .vertical : .bottom, 6).padding(.horizontal, 6).transition(.move(edge: wide ? .trailing : .bottom).combined(with: .opacity))
                 }
-                if let d = game.day { DaySheet(day: d) } else if let t = game.celebrate { Cheer(text: t) }
+                if let d = game.day { DaySheet(day: d) } else if let t = game.celebrate { Cheer(cheers: t) }
             }.animation(.snappy(duration: 0.28), value: game.panel).animation(.snappy(duration: 0.28), value: game.pick).animation(.snappy(duration: 0.28), value: game.plan == nil)
         }.foregroundStyle(.white)
     }
@@ -47,7 +47,7 @@ struct Feed: View { @Environment(Game.self) private var game
 
 struct Dock: View { @Environment(Game.self) private var game
     var body: some View { let g = game.gym, wants = g.wants.values.filter { $0 > 3 }.count
-        HStack(spacing: 0) { item(.build, "hammer.fill", "Build"); item(.team, "person.2.fill", "Team"); item(.wants, "bubble.left.fill", "Wants", wants); item(.goals, "flag.checkered", "Goals"); item(.nights, "calendar", "Events"); item(.settings, "gearshape.fill", "More") }.padding(.horizontal, 4).card(Ink.panel.opacity(0.96), r: 20).frame(maxWidth: 520) }
+        HStack(spacing: 0) { item(.build, "hammer.fill", "Build"); item(.team, "person.2.fill", "Team"); item(.grow, "arrow.up.circle.fill", "Grow"); item(.wants, "bubble.left.fill", "Wants", wants); item(.goals, "flag.checkered", "Goals"); item(.nights, "calendar", "Events"); item(.settings, "gearshape.fill", "More") }.padding(.horizontal, 4).card(Ink.panel.opacity(0.96), r: 20).frame(maxWidth: 520) }
     private func item(_ p: Panel, _ i: String, _ t: String, _ n: Int = 0) -> some View { Button { game.panel = p; game.pick = nil; game.tap() } label: { VStack(spacing: 3) { Image(systemName: i).font(.title3).frame(height: 24).overlay(alignment: .topTrailing) { if n > 0 { Text("\(n)").font(.caption2.bold()).foregroundStyle(Ink.deep).frame(minWidth: 17, minHeight: 17).background(Ink.warn, in: .circle).offset(x: 11, y: -6) } }; Text(t).font(.caption2.weight(.semibold)).foregroundStyle(Ink.text2) }.frame(maxWidth: .infinity, minHeight: 56).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel(t).accessibilityIdentifier("dock-\(p.rawValue)") }
 }
 
@@ -95,5 +95,9 @@ struct DaySheet: View { @Environment(Game.self) private var game; var day: DayBo
             Button("On to \(weekdays[(day.day + 1) % 7])") { game.day = nil; game.tap() }.buttonStyle(Push(fill: Ink.accent, wide: true)).accessibilityIdentifier("nextday")
         }.padding(20).frame(maxWidth: 360).card(Ink.panel, r: 24).shadow(radius: 24).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.35)) }
 }
-struct Cheer: View { @Environment(Game.self) private var game; var text: String
-    var body: some View { VStack(spacing: 14) { Image(systemName: "trophy.fill").font(.system(size: 52)).foregroundStyle(Ink.warn); Text(text).font(.title2.bold()).multilineTextAlignment(.center); Text(game.sim.gym.finished ? "Thank you for playing. You can carry on here for as long as you like; more gyms are on their way to the app." : "New walls, a café, a gear shop and big nights are ready in the menus.").small().multilineTextAlignment(.center); Button("Lovely") { game.celebrate = nil; game.tap() }.buttonStyle(Push(fill: Ink.accent, wide: true)) }.padding(22).frame(maxWidth: 340).card(Ink.panel, r: 24).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.35)) } }
+struct Cheer: View { @Environment(Game.self) private var game; var cheers: Cheers
+    var body: some View { VStack(spacing: 14) { Image(systemName: "trophy.fill").font(.system(size: 52)).foregroundStyle(Ink.warn); Text(cheers.title).font(.title2.bold()).multilineTextAlignment(.center); Text(cheers.text).small().multilineTextAlignment(.center); Button("Lovely") { game.celebrate = nil; game.tap() }.buttonStyle(Push(fill: Ink.accent, wide: true)) }.padding(22).frame(maxWidth: 340).card(Ink.panel, r: 24).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.35)) } }
+/// Shown while the next building is put together.
+struct Waiting: View { var text: String
+    var body: some View { VStack(spacing: 14) { ProgressView().controlSize(.large).tint(.white); Text(text).font(.title3.bold()).multilineTextAlignment(.center) }.foregroundStyle(.white).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.deep).contentShape(.rect).ignoresSafeArea().accessibilityElement(children: .combine) }
+}

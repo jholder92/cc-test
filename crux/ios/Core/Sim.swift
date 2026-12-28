@@ -198,7 +198,7 @@ public final class Sim {
         for i in gym.team.indices { gym.team[i].days += 1; let w = gym.team[i], fair = Content.role(w.role).baseSalary * (0.72 + w.skill * 0.6); gym.team[i].mood = clamp(w.mood + (w.wage / fair - 1) * 0.1 + (gym.providing("staffrest").isEmpty ? 0 : 0.01) - 0.004, 0.05, 1); gym.team[i].skill = min(1, w.skill + 0.003) }
         for w in gym.team where w.mood < 0.25 && dice.chance(0.2) { gym.team.removeAll { $0.id == w.id }; tell(.bad, "\(w.name) has quit", "They felt underpaid. A raise in good time keeps people.") }
         if gym.money < 0 && gym.loan < 20000 { borrow(max(3000, -gym.money + 1500)); tell(.warn, "The bank has stepped in", "You ran out of money, so there’s a new loan to pay back. It’s in Money.") }
-        if gym.day % 7 == 6, gym.books.count >= 7 { let run = gym.books.suffix(7).reduce(0) { n, d in n + d.takings - (d.income["Sold"] ?? 0) - d.costs + ["Building", "Improvements", "Training", "Inspection"].reduce(0) { $0 + (d.spent[$1] ?? 0) } }; if run > 0 { gym.goodWeeks += 1 } }
+        if gym.day % 7 == 6, gym.books.count >= 7 { if Sim.run(gym.books.suffix(7)) > 0 { gym.goodWeeks += 1 } }
         gym.floor = min(1, gym.floor + 0.015); gym.day += 1; gym.minute = 412; if gym.day % 2 == 0 { gym.refreshApplicants() }; gym.wants = gym.wants.mapValues { $0 * 2 / 3 }.filter { $0.value > 0 }; startDay(fresh: true); changed.insert("day")
     }
 
@@ -222,6 +222,12 @@ public final class Sim {
         if let b = gym.bookings.firstIndex(where: { $0.day == gym.day && !$0.done }), gym.minute > 1290, let d = NightDef.all.first(where: { $0.id == gym.bookings[b].night }) { gym.bookings[b].done = true; if d.big { gym.bigNights += 1 }; gym.rep = min(5, gym.rep + d.rep); let best = agents.filter { $0.night }.max { $0.sends < $1.sends }; tell(.good, "\(d.name): what a night", d.id == "comp" ? "\(best?.name ?? "Ash") won it, and everybody is talking about your gym." : "People stayed late and made friends."); for a in agents where a.person != nil && a.climb == nil { a.cheer = 4 } }
     }
     public var stepsNow: [FirstStep] { gym.steps.prefix(3).compactMap { id in FirstStep.all.first { $0.id == id } } }
+    /// What a week of ordinary trading made, leaving out money put into the gym or got back from selling bits of it.
+    private static func run(_ week: ArraySlice<DayBook>) -> Double {
+        var made: Double = 0
+        for d in week { made += d.takings; made -= d.costs; made -= d.income["Sold"] ?? 0; for k in ["Building", "Improvements", "Training", "Inspection"] { made += d.spent[k] ?? 0 } }
+        return made
+    }
     func stepDone(_ id: String) -> Bool { switch id { case "top": gym.totalSends > 0; case "drink": !gym.providing("water").isEmpty || !gym.providing("snack").isEmpty; case "routes": gym.routesSet > 0; case "clean": gym.team.contains { $0.role == "cleaner" }; case "v25": gym.totalVisitors >= 25; case "wall": gym.walls.count > gym.startWalls; case "s100": gym.totalSends >= 100; case "class": gym.classes; case "course": gym.team.contains { $0.course == "c_rope" || $0.certs.contains("c_rope") }; case "roof": gym.raised > 0; case "rope": gym.walls.contains { $0.def.roped }; case "join": gym.members >= gym.startMembers + 5; default: false } }
     private func goals() {
         if let s = stepsNow.first(where: { stepDone($0.id) }) { gym.steps.removeAll { $0 == s.id }; earn("Rewards", s.pay); tell(.goal, "Done: \(s.label.prefix(1).lowercased())\(s.label.dropFirst())", "£\(Int(s.pay)) for you.") }

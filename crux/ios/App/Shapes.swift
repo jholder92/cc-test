@@ -31,7 +31,10 @@ enum Picture {
 final class Models {
     let pack: Pack; private var paints: [String: SCNMaterial] = [:], made: [Int: SCNGeometry] = [:]
     init(_ name: String) { pack = Models.open(name) }
-    static func open(_ name: String) -> Pack { let u = Bundle.main.url(forResource: name, withExtension: "gym")!, d = try! Data(contentsOf: u); return try! Pack((d as NSData).decompressed(using: .zlib) as Data) }
+    private static var read: [String: Pack] = [:]
+    /// The buildings are let go of when you leave them; everything else is used in all of them.
+    static func open(_ name: String) -> Pack { if let p = read[name] { return p }; let p = unpack(name); if !["arch", "local", "shed"].contains(name) { read[name] = p }; return p }
+    private static func unpack(_ name: String) -> Pack { let u = Bundle.main.url(forResource: name, withExtension: "gym")!, d = try! Data(contentsOf: u); return try! Pack((d as NSData).decompressed(using: .zlib) as Data) }
 
     func paint(_ name: String) -> SCNMaterial {
         if let p = paints[name] { return p }; let p = SCNMaterial(); paints[name] = p; p.name = name; p.lightingModel = .physicallyBased; p.diffuse.contents = UIColor.white; p.metalness.contents = NSNumber(value: 0); p.roughness.contents = NSNumber(value: 0.8); guard let d = pack.head.materials[name] else { Look.dress(p, Finish.all[name] ?? Finish()); return p }
@@ -71,6 +74,7 @@ final class Models {
 /// Furniture and plants.
 final class Things {
     private let packs = [Models("fitout"), Models("scans")]
+    var kit: Models { packs[0] }
     func parts(_ type: String) -> [(models: Models, mesh: Int)] { for p in packs { if let l = p.pack.head.items?[type] { return l.map { (p, $0) } } }; return [] }
 }
 
@@ -86,5 +90,27 @@ struct HoldMaker {
     private func made(_ w: PlacedWall, _ only: Int?, _ small: Bool, _ today: Int) -> SCNGeometry? {
         guard let s = moulds.shape(w, tints: Content.shared.holdColors.map { UIColor(hex: $0.value).light }, only: only, small: small, today: today) else { return nil }
         let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [paint]; return g
+    }
+}
+
+/// Metalwork, ropes and webbing, made as they're needed.
+extension Models {
+    static let cords: [Cord.Kind: String] = [.red: "f_cordred", .blue: "f_cordblue", .tape: "f_cordtape"]
+    func made(_ s: Shape, _ mat: String) -> SCNGeometry? {
+        if s.i.isEmpty { return nil }
+        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [paint(mat)]; return g
+    }
+    /// Many pieces of metalwork as one node, with a plainer copy for across the room. `mid` is where the node stands.
+    func rigging(_ all: [Hung], mid: F3) -> SCNNode {
+        let n = SCNNode(); n.position = SCNVector3(mid.x, mid.y, mid.z); let full = pack.gather(all, few: false), less = pack.gather(all, few: true)
+        for (mat, shape) in full {
+            var s = shape; s.p = s.p.map { $0 - mid }; guard let g = made(s, mat) else { continue }
+            if var f = less[mat] { f.p = f.p.map { $0 - mid }; if let far = made(f, mat) { g.levelsOfDetail = [SCNLevelOfDetail(geometry: far, worldSpaceDistance: 9)] } }
+            n.addChildNode(SCNNode(geometry: g))
+        }
+        return n
+    }
+    func ropes(_ all: [Cord], eye: V3) -> [(Cord.Kind, SCNGeometry)] {
+        Cord.Kind.allCases.compactMap { k in var s = Shape(); for c in all where c.kind == k { c.tube(into: &s, eye: eye) }; return made(s, Models.cords[k]!).map { (k, $0) } }
     }
 }

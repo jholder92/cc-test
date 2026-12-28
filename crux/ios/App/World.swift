@@ -11,16 +11,24 @@ struct Plan: Equatable { var type: String, wall: Bool, width: Int, color: String
 
 /// The gym as you see it.
 final class World {
-    let scene = SCNScene(), camera = SCNNode(), orbit = Orbit(), arch = Models("arch"), goods = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
+    let scene = SCNScene(), camera = SCNNode(), orbit: Orbit, address = "\(Content.here)/\(Content.risen)", arch = Models(Content.here), shell: Models?, goods = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
     private var street: Street!
     private var hides: [(node: SCNNode, twin: SCNNode?, mask: Int)] = [], side = -1, walls: [Int: (key: String, node: SCNNode, holds: SCNNode, set: String)] = [:], things: [Int: (key: String, node: SCNNode)] = [:], people: [Int: Figure] = [:], dirt: [Int: SCNNode] = [:], plys: [String: SCNMaterial] = [:]
     private let sun = SCNNode(), ghost = SCNNode(), ring = SCNNode(), frame = SCNNode(), heavens = SCNNode(), dust: SCNMaterial; private var ghostKey = "", bubbles: [Int: (Want, SCNNode)] = [:], chalk: SCNParticleSystem, puffAt: [Int: Double] = [:], skyKey = -1
     var tick = 0
+    /// What hangs on each roped wall, and the ropes waiting on its empty lanes. Everything that moves is made afresh as it goes.
+    private var rigs: [Int: (key: String, node: SCNNode, lanes: [Int: SCNNode])] = [:], loose: [String: (item: String, node: SCNNode)] = [:], lines: [Cord.Kind: SCNNode] = [:]; private let ropeWork = RopeWork()
+    private var over = false, full = 17.0
 
-    init() {
-        holds = HoldMaker(); dust = World.smudge(); chalk = World.chalkPuff(); scene.background.contents = UIColor.black; let pack = arch.pack, d = pack.head.sun!.dir; toFloor = V3(d[0], d[1], d[2]); panes = pack.head.fixed!.filter { pack.head.meshes[$0.mesh].mat == "glass" }.flatMap { pack.panes(pack.head.meshes[$0.mesh]) }
+    /// `orbit`: carry on looking from the same place.
+    init(orbit o: Orbit = Orbit()) {
+        Look.measure(); orbit = o; shell = Content.here == "arch" ? nil : Models("shed"); holds = HoldMaker(); let rise = Content.risen, room = Gym.bounds; full = max(17, hypot(room.x1 - room.x0, room.z1 - room.z0) / 2 + 2.5)
+        func panesOf(_ m: Models) -> [LightField.Box] { var l: [LightField.Box] = []; for f in m.pack.head.fixed! where (f.tall ?? rise) == rise { let q = m.pack.head.meshes[f.mesh]; if q.mat == "glass" { l += m.pack.panes(q) } }; return l }
+        dust = World.smudge(); chalk = World.chalkPuff(); scene.background.contents = UIColor.black; let pack = arch.pack, d = pack.head.sun!.dir; toFloor = V3(d[0], d[1], d[2]); panes = panesOf(arch) + (shell.map(panesOf) ?? [])
         let still = SCNNode(); scene.rootNode.addChildNode(still); let skip: Set<String> = ["hull", "sunbeams", "wash"]
-        for f in arch.pack.head.fixed! where !skip.contains(arch.pack.head.meshes[f.mesh].mat) { let n = SCNNode(geometry: arch.shape(f.mesh)); n.castsShadow = !["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "flags", "soil", "roadPaint", "floor_concrete", "floor_tile"].contains(arch.pack.head.meshes[f.mesh].mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } }
+        let flat: Set<String> = ["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "flags", "soil", "roadPaint", "floor_concrete", "floor_tile", "h_lamp", "h_print"]
+        for m in [arch, shell].compactMap({ $0 }) { for f in m.pack.head.fixed! where (f.tall ?? rise) == rise { let mat = m.pack.head.meshes[f.mesh].mat; if skip.contains(mat) { continue }
+            let n = SCNNode(geometry: m.shape(f.mesh)); n.castsShadow = !flat.contains(mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } } }
         for p in arch.pack.head.places! where !skip.contains(arch.pack.head.meshes[p.mesh].mat) {
             let n = SCNNode(geometry: arch.shape(p.mesh)), a = p.at
             // Babylon keeps its axes in rows and z the other way round
@@ -31,8 +39,12 @@ final class World {
         let air = SCNSphere(radius: 380); air.segmentCount = 48; air.materials = [Look.sky()]; heavens.geometry = air; heavens.castsShadow = false; heavens.renderingOrder = -100; scene.rootNode.addChildNode(heavens); scene.fogStartDistance = 90; scene.fogEndDistance = 230
         let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = false; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
         scene.rootNode.addChildNode(ghost); scene.rootNode.addChildNode(ring); scene.rootNode.addChildNode(frame); ring.isHidden = true; frame.isHidden = true
+        for k in Cord.Kind.allCases { let n = SCNNode(); lines[k] = n; scene.rootNode.addChildNode(n) }
         let t = SCNTorus(ringRadius: 0.42, pipeRadius: 0.022), q = SCNMaterial(); q.lightingModel = .constant; q.diffuse.contents = UIColor(hex: "#6fc0ff"); t.materials = [q]; ring.geometry = t; ring.castsShadow = false
     }
+
+    /// Before the building changes: let any light still being worked out finish, and take no more notice of it.
+    func retire() { over = true; orbit.follow = nil; bench.sync {} }
 
     // ---------------------------------------------------------------- light
     private var field: LightField?, hour = LightField.hour(720), working = false, stale = false, mixing = false, halos: [SCNNode] = []
@@ -44,7 +56,7 @@ final class World {
         bench.async { [self] in let f = LightField(g, openings: panes, sun: toFloor); DispatchQueue.main.async { self.working = false; self.shine(f, g) } }
     }
     private func shine(_ f: LightField, _ g: Gym) {
-        field = f; skyKey = -1; halos.forEach { $0.removeFromParentNode() }
+        if over { return }; field = f; skyKey = -1; halos.forEach { $0.removeFromParentNode() }
         halos = f.lamps.map { l in let p = SCNPlane(width: 1.5, height: 1.5), n = SCNNode(geometry: p); p.materials = [haloPaint]; n.position = SCNVector3(Float(l.at.x), Float(l.at.y), Float(-l.at.z)); n.constraints = [SCNBillboardConstraint()]; n.castsShadow = false; n.renderingOrder = 30; scene.rootNode.addChildNode(n); return n }
     }
     /// A soft warm glow that fades to nothing at all, so the square it's drawn on can never show.
@@ -55,7 +67,7 @@ final class World {
         l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1500 * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); street.dark(max(h.night, h.golden * 0.35)); haloPaint.transparency = CGFloat(0.35 + 0.65 * max(h.night, h.golden * 0.6))
         guard let f = field else { return }; mixing = true
         let mix = { () -> [[F4]] in var w = LightField.around.w, y = LightField.around.h, out = [f.sheet(h.mood), f.surroundings(h.mood)]; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }; return out }
-        let show = { [self] (p: [[F4]]) in mixing = false; Look.fill(Look.glow, p[0]); for (i, q) in p.dropFirst().enumerated() { Look.fill(Look.mirror, q, level: i) } }
+        let show = { [self] (p: [[F4]]) in if over { return }; mixing = false; Look.fill(Look.glow, p[0]); for (i, q) in p.dropFirst().enumerated() { Look.fill(Look.mirror, q, level: i) } }
         if tick < 5 { show(mix()) } else { bench.async { let p = mix(); DispatchQueue.main.async { show(p) } } }
     }
     /// Where people are, for the soft shadows under them, and the colours of the open air.
@@ -66,9 +78,9 @@ final class World {
     }
     /// The sun's shadows cover what you're looking at, so they get sharper as you come closer. They move in whole steps to keep their edges still.
     private func aim() {
-        let near: Double = orbit.nowRadius * 0.75, size: Double = near < 7 ? 7 : near < 9 ? 9 : near < 12 ? 12 : 17, b = Gym.bounds, d: V3 = V3(toFloor.x, toFloor.y, -toFloor.z).unit, z: V3 = d * -1, x: V3 = V3(z.z, 0, -z.x).unit
+        let near: Double = orbit.nowRadius * 0.75, size: Double = near < 7 ? 7 : near < 9 ? 9 : near < 12 ? 12 : near < 17 ? min(17, full) : full, b = Gym.bounds, d: V3 = V3(toFloor.x, toFloor.y, -toFloor.z).unit, z: V3 = d * -1, x: V3 = V3(z.z, 0, -z.x).unit
         let yx: Double = z.y * x.z - z.z * x.y, yy: Double = z.z * x.x - z.x * x.z, yz: Double = z.x * x.y - z.y * x.x, y = V3(yx, yy, yz)
-        let all = V3((b.x0 + b.x1) / 2, 0, -(b.z0 + b.z1) / 2), at: V3 = size < 17 ? V3(orbit.look.x, 1, -orbit.look.z) : all, step: Double = size / 128, u: Double = (at.dot(x) / step).rounded() * step, v: Double = (at.dot(y) / step).rounded() * step
+        let all = V3((b.x0 + b.x1) / 2, 0, -(b.z0 + b.z1) / 2), at: V3 = size < full ? V3(orbit.look.x, 1, -orbit.look.z) : all, step: Double = size / 128, u: Double = (at.dot(x) / step).rounded() * step, v: Double = (at.dot(y) / step).rounded() * step
         var mid: V3 = x * u; mid += y * v; mid += z * at.dot(z); let from: V3 = mid - d * 45
         if sun.light!.orthographicScale != CGFloat(size) { sun.light!.orthographicScale = CGFloat(size) }; sun.position = vec(from); sun.look(at: vec(mid), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
     }
@@ -79,13 +91,13 @@ final class World {
     /// Stands something with its own floor plan in the room.
     static func stand(_ n: SCNNode, _ p: Placement) { let o = p.world(0, 0), a = p.world(1, 0); n.position = SCNVector3(Float(o.x), 0, Float(-o.z)); n.eulerAngles = SCNVector3(0, Float(atan2(a.z - o.z, a.x - o.x)), 0) }
     private func ply(_ c: String) -> SCNMaterial { if let p = plys[c] { return p }; let p = shapes.paint("panel").copy() as! SCNMaterial, l = UIColor(hex: c.isEmpty ? "#c8a57a" : c).light; let k = F3(0.97, 0.96, 0.95) * l * 1.25, top = max(1, k.max()); p.multiply.contents = UIColor(light: Double(k.x / top), Double(k.y / top), Double(k.z / top)); p.diffuse.intensity = CGFloat(top); Look.dress(p, Finish.all["panel"]!, tint: true); plys[c] = p; return p }
-    private static let pad: SCNMaterial = { let m = SCNMaterial(); m.name = "pad"; m.lightingModel = .physicallyBased; m.diffuse.contents = UIColor.white; m.roughness.contents = NSNumber(value: 0.5); m.metalness.contents = NSNumber(value: 0); Look.dress(m, Finish(macro: 0.1, pad: true)); return m }()
-    private static var floors: [String: SCNGeometry] = [:]
-    private static func flooring(_ type: String, _ width: Int) -> SCNNode {
+    private lazy var pad: SCNMaterial = { let m = SCNMaterial(); m.name = "pad"; m.lightingModel = .physicallyBased; m.diffuse.contents = UIColor.white; m.roughness.contents = NSNumber(value: 0.5); m.metalness.contents = NSNumber(value: 0); Look.dress(m, Finish(macro: 0.1, pad: true)); return m }()
+    private var floors: [String: SCNGeometry] = [:]
+    private func flooring(_ type: String, _ width: Int) -> SCNNode {
         let key = "\(type)/\(width)"; if let g = floors[key] { return SCNNode(geometry: g) }; let s = Flooring.under(type, width, seed: width * 5 + type.count); var from = [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color)]; for t in s.t { from.append(Models.source2(t)) }
-        let g = SCNGeometry(sources: from, elements: [Models.element(s.i)]); g.materials = [World.pad]; floors[key] = g; return SCNNode(geometry: g)
+        let g = SCNGeometry(sources: from, elements: [Models.element(s.i)]); g.materials = [pad]; floors[key] = g; return SCNNode(geometry: g)
     }
-    func wallNode(_ type: String, _ width: Int, _ color: String) -> SCNNode { let n = SCNNode(); n.addChildNode(World.flooring(type, width)); for i in shapes.pack.head.walls!["\(type)_\(width)"] ?? [] { let m = shapes.pack.head.meshes[i]; if m.mat == "mat" || m.mat == "webbing" { continue }; let q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { q.geometry = shapes.shape(i).copy() as? SCNGeometry; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) }; return n }
+    func wallNode(_ type: String, _ width: Int, _ color: String) -> SCNNode { let n = SCNNode(); n.addChildNode(flooring(type, width)); for i in shapes.pack.head.walls!["\(type)_\(width)"] ?? [] { let m = shapes.pack.head.meshes[i]; if m.mat == "mat" || m.mat == "webbing" { continue }; let q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { q.geometry = shapes.shape(i).copy() as? SCNGeometry; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) }; return n }
     func thingNode(_ type: String) -> SCNNode {
         let n = SCNNode(); for (from, i) in goods.parts(type) { let m = from.pack.head.meshes[i]
             let q = SCNNode(geometry: from.shape(i)); q.castsShadow = !["f_glow", "f_glass", "f_sticker", "f_screen", "f_print"].contains(m.mat); n.addChildNode(q) }; return n
@@ -96,11 +108,38 @@ final class World {
         for w in g.walls { keep.insert(w.id); let key = "\(w.type)/\(w.width)/\(w.color)/\(w.x)/\(w.z)/\(w.rot)", set = w.routes.map { "\($0.id)" }.joined(separator: ",")
             if walls[w.id]?.key != key { let new = walls[w.id] == nil, was = walls[w.id]; was?.node.removeFromParentNode(); let n = wallNode(w.type, w.width, w.color); let h = was?.holds ?? SCNNode(); n.addChildNode(h); World.stand(n, Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)); scene.rootNode.addChildNode(n); walls[w.id] = (key, n, h, was?.set ?? "-"); if new && !quiet { pop(n) } }
             if walls[w.id]!.set != set { let h = walls[w.id]!.holds; h.geometry = holds.shape(w, today: g.day); walls[w.id]!.set = set; if !quiet { h.opacity = 0; h.runAction(.fadeIn(duration: 0.4)) } } }
-        for (id, w) in walls where !keep.contains(id) { w.node.removeFromParentNode(); walls[id] = nil }
+        for (id, w) in walls where !keep.contains(id) { w.node.removeFromParentNode(); walls[id] = nil; rigs[id]?.node.removeFromParentNode(); rigs[id] = nil }
+        for w in g.walls where w.def.roped { rig(w, walls[w.id]!.key + walls[w.id]!.set) }
         keep = []
         for o in g.objects { keep.insert(o.id); let key = "\(o.x)/\(o.z)/\(o.rot)"
             if things[o.id]?.key != key { let new = things[o.id] == nil, n = things[o.id]?.node ?? thingNode(o.type); World.stand(n, o.place); if new { scene.rootNode.addChildNode(n); if !quiet { pop(n) } }; things[o.id] = (key, n) } }
         for (id, t) in things where !keep.contains(id) { t.node.removeFromParentNode(); things[id] = nil }
+    }
+    /// Bolts, quickdraws, anchors, auto belays, and a rope or a gate on every line that's free.
+    private func rig(_ w: PlacedWall, _ key: String) {
+        if rigs[w.id]?.key == key { return }; rigs[w.id]?.node.removeFromParentNode()
+        let kit = goods.kit, f = w.frame, half: Double = Double(w.width) / 2, m = f.point(half, f.shape.length / 2), mid = F3(Float(m.x), Float(m.y), Float(-m.z)), root = SCNNode(), eye = m + V3(0, 0, 18), auto = w.def.discipline == "autobelay"; var lanes: [Int: SCNNode] = [:]
+        root.addChildNode(kit.rigging(Hung.fixed(w), mid: mid))
+        for r in w.routes where lanes[r.lane] == nil {
+            let l = Hung.idle(w, r), n = SCNNode(); lanes[r.lane] = n; root.addChildNode(n)
+            for (_, g) in kit.ropes(l, eye: eye) { n.addChildNode(SCNNode(geometry: g)) }
+            if auto, let first = l.first {
+                let gate = Hung.gate(f, r.middle, (Rig.Gate.up, Rig.Gate.up), odd: r.lane & 1 == 1), krab = Hung("gear_krab", first.pts[0], right: f.turned(V3(1, 0, 0)), up: .up, out: f.turned(V3(0, 0, 1)))
+                n.addChildNode(kit.rigging(gate + [krab], mid: mid))
+            }
+        }
+        scene.rootNode.addChildNode(root); rigs[w.id] = (key, root, lanes)
+    }
+    /// Ropes in use, with everything that moves on them.
+    private func ropes(_ sim: Sim, _ dt: Double, _ eye: V3) {
+        if rigs.isEmpty && loose.isEmpty { return }
+        ropeWork.update(sim.agents, { [self] a in people[a.id]?.body() }, dt: dt); let kit = goods.kit, made = kit.ropes(ropeWork.cords, eye: eye); for (k, n) in lines { n.geometry = made.first { $0.0 == k }?.1 }
+        for (id, r) in rigs { for (lane, n) in r.lanes { let busy = ropeWork.busy.contains("\(id)/\(lane)"); if n.isHidden != busy { n.isHidden = busy } } }
+        for (k, h) in ropeWork.gear {
+            if loose[k]?.item != h.item { loose[k]?.node.removeFromParentNode(); let n = thingNode(h.item); scene.rootNode.addChildNode(n); loose[k] = (h.item, n) }
+            loose[k]!.node.simdTransform = simd_float4x4(columns: (SIMD4(h.x.x, h.x.y, h.x.z, 0), SIMD4(h.y.x, h.y.y, h.y.z, 0), SIMD4(h.z.x, h.z.y, h.z.z, 0), SIMD4(h.at.x, h.at.y, h.at.z, 1)))
+        }
+        for (k, q) in loose where ropeWork.gear[k] == nil { q.node.removeFromParentNode(); loose[k] = nil }
     }
     static func smudge() -> SCNMaterial { let m = SCNMaterial(); var d = Dice(5); m.lightingModel = .constant; m.diffuse.contents = Picture.draw(128, 128) { c in for _ in 0..<70 { let a = d.range(0, 6.28), r = 48 * d.roll() * d.roll() + 4, s = d.range(3, 15), v = d.range(0.55, 0.9); c.setFillColor(UIColor(white: v, alpha: 0.16).cgColor); c.fillEllipse(in: CGRect(x: 64 + cos(a) * r - s / 2, y: 64 + sin(a) * r * 0.8 - s / 2, width: s, height: s * 0.8)) } }; m.blendMode = .alpha; m.writesToDepthBuffer = false; return m }
     func syncDirt(_ g: Gym, _ nav: Nav) { var keep = Set<Int>(); for d in g.dirt { keep.insert(d.id); let n = dirt[d.id] ?? { let p = SCNPlane(width: 1.1, height: 1.1); p.materials = [dust]; let n = SCNNode(geometry: p); n.eulerAngles = SCNVector3(-Float.pi / 2, Float(d.id % 7), 0); n.castsShadow = false; n.renderingOrder = 3; n.position = SCNVector3(Float(d.x), Float((nav.floor(d.x, d.z)) + 0.014), Float(-d.z)); scene.rootNode.addChildNode(n); dirt[d.id] = n; return n }(); n.opacity = CGFloat(clamp(d.amount, 0.15, 1)) }; for (id, n) in dirt where !keep.contains(id) { n.removeFromParentNode(); dirt[id] = nil } }
@@ -113,10 +152,10 @@ final class World {
         if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute); aim(); heavens.position = camera.position; street.update(real, eye)
         var here = Set<Int>()
         for a in sim.agents { here.insert(a.id); let f = people[a.id] ?? { let f = Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); return f }()
-            let far = (V3(a.x, 1, a.z) - eye).length; f.update(a, time: sim.time, dt: dt, far: far);
+            let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
-        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; tell(sim, eye)
+        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); tell(sim, eye)
     }
     private var faces: [Want: SCNMaterial] = [:]
     private func bubble(_ a: Agent, _ f: Figure, _ eye: V3) {
@@ -137,16 +176,16 @@ final class World {
     func show(_ pick: Pick?, _ plan: Plan?, _ g: Gym) {
         let key: String; if let p = plan { key = "\(p)" } else if let k = pick { switch k { case let .object(i): key = "o\(i)\(things[i]?.key ?? "")"; case let .wall(i): key = "w\(i)\(walls[i]?.key ?? "")"; case let .person(i): key = "p\(i)" } } else { key = "" }
         if plan == nil, case let .person(i) = pick, let f = people[i] { ring.isHidden = false; let y = max(0.03, f.at.y + 0.03); ring.position = SCNVector3(Float(f.at.x), Float(y), Float(-f.at.z)) } else { ring.isHidden = true }
-        if key == shown { return }; shown = key; frame.isHidden = true; for (_, w) in walls { w.node.isHidden = false }; for (_, t) in things { t.node.isHidden = false }
+        if key == shown { return }; shown = key; frame.isHidden = true; for (_, w) in walls { w.node.isHidden = false }; for (_, r) in rigs { r.node.isHidden = false }; for (_, t) in things { t.node.isHidden = false }
         if let p = plan { let gk = "\(p.type)/\(p.width)/\(p.color)"; if gk != ghostKey { ghostKey = gk; ghost.childNodes.forEach { $0.removeFromParentNode() }; let n = p.wall ? wallNode(p.type, p.width, p.color) : thingNode(p.type); n.enumerateChildNodes { q, _ in q.castsShadow = false }; n.name = "model"; ghost.addChildNode(n) }
-            let s = p.size; World.stand(ghost, p.wall ? Placement(x: Double(p.x), z: Double(p.z), rot: p.rot, w: Double(p.width), d: WallFrame(Content.wall(p.type), x: 0, z: 0, rot: 0, width: p.width).depth) : Placement(x: Double(p.x), z: Double(p.z), rot: p.rot, w: Double(Content.object(p.type).w), d: Double(Content.object(p.type).d))); ghost.isHidden = false; ghost.opacity = p.trouble == nil ? 0.92 : 0.5; outline(Double(p.x), Double(p.z), s.w, s.d, UIColor(hex: p.trouble == nil ? "#46dd8a" : "#ff6f66")); if let m = p.moving { walls[m]?.node.isHidden = true; things[m]?.node.isHidden = true } }
+            let s = p.size; World.stand(ghost, p.wall ? Placement(x: Double(p.x), z: Double(p.z), rot: p.rot, w: Double(p.width), d: WallFrame(Content.wall(p.type), x: 0, z: 0, rot: 0, width: p.width).depth) : Placement(x: Double(p.x), z: Double(p.z), rot: p.rot, w: Double(Content.object(p.type).w), d: Double(Content.object(p.type).d))); ghost.isHidden = false; ghost.opacity = p.trouble == nil ? 0.92 : 0.5; outline(Double(p.x), Double(p.z), s.w, s.d, UIColor(hex: p.trouble == nil ? "#46dd8a" : "#ff6f66")); if let m = p.moving { walls[m]?.node.isHidden = true; rigs[m]?.node.isHidden = true; things[m]?.node.isHidden = true } }
         else { ghost.isHidden = true; ghostKey = ""; ghost.childNodes.forEach { $0.removeFromParentNode() }
             if case let .object(i) = pick, let o = g.objects.first(where: { $0.id == i }) { let s = o.place.size; outline(Double(o.x), Double(o.z), s.w, s.d, UIColor(hex: "#6fc0ff")) } else if case let .wall(i) = pick, let w = g.walls.first(where: { $0.id == i }) { let s = Placement(x: 0, z: 0, rot: w.rot, w: Double(w.width), d: w.frame.depth).size; outline(Double(w.x), Double(w.z), s.w, s.d, UIColor(hex: "#6fc0ff")) } }
     }
     /// What's under a finger: whoever is nearest it, or the first thing its line of sight meets.
     func pick(_ p: CGPoint, _ v: SCNView, _ sim: Sim) -> Pick? {
         var best: Int?, d = 34.0; for a in sim.agents { guard let f = people[a.id] else { continue }; let q = v.projectPoint(SCNVector3(Float(f.chest.x), Float(f.chest.y), Float(-f.chest.z))); if q.z > 1 { continue }; let ex = Double(q.x) - Double(p.x), ey = Double(q.y) - Double(p.y), e = hypot(ex, ey * 0.7); if e < d { d = e; best = a.id } }
-        if let b = best { return .person(b) }; guard let (from, dir) = ray(p, v) else { return nil }; var t = max(0, (from.y - 5.6) / max(0.01, -dir.y))
+        if let b = best { return .person(b) }; guard let (from, dir) = ray(p, v) else { return nil }; var t = max(0, (from.y - Content.shared.arch.height) / max(0.01, -dir.y))
         while t < 160 { let q = from + dir * t; t += 0.12; if q.y < 0 { break }
             for o in sim.gym.objects { let s = o.place.size, h = o.def.walkable == true ? 0.12 : 1.35; if q.y < h && q.x > Double(o.x) && q.x < Double(o.x) + s.w && q.z > Double(o.z) && q.z < Double(o.z) + s.d { return .object(o.id) } }
             for w in sim.gym.walls { let f = w.frame, s = Placement(x: 0, z: 0, rot: w.rot, w: Double(w.width), d: f.depth).size; guard q.x > f.x && q.x < f.x + s.w && q.z > f.z && q.z < f.z + s.d && q.y < f.shape.height + 0.2 else { continue }; let a = f.floor(0, 0), n = f.floor(0, 1), out = (q.x - a.x) * (n.x - a.x) + (q.z - a.z) * (n.z - a.z); let lean = f.shape.point(Double(w.width) / 2, min(f.shape.length, q.y / max(0.2, f.shape.height) * f.shape.length)).z; if out < f.base + lean + 0.15 || q.y < 0.36 { return .wall(w.id) } } }
@@ -166,7 +205,7 @@ final class Orbit {
     var look: V3 { V3(nowX, nowY, nowZ) }
     var eye: V3 { look + V3(cos(nowAlpha) * sin(nowBeta), cos(nowBeta), sin(nowAlpha) * sin(nowBeta)) * nowRadius }
     /// Stand back far enough to see the whole building.
-    func home(_ size: CGSize) { let b = Gym.bounds; alpha = 2.32; beta = size.width < size.height ? 0.98 : 1.1; x = (b.x0 + b.x1) / 2; z = (b.z0 + b.z1) / 2; let across = 27.0, t = tan(lens(size) / 2), a = Double(size.width / max(1, size.height)); radius = clamp(max(across / 2 / (t * a) * 0.94, across * 0.42 / t), 12, 70); follow = nil }
+    func home(_ size: CGSize) { let b = Gym.bounds; alpha = 2.32; beta = size.width < size.height ? 0.98 : 1.1; x = (b.x0 + b.x1) / 2; z = (b.z0 + b.z1) / 2; let across = max(27, hypot(b.x1 - b.x0, b.z1 - b.z0) * 0.9), t = tan(lens(size) / 2), a = Double(size.width / max(1, size.height)); radius = clamp(max(across / 2 / (t * a) * 0.94, across * 0.42 / t), 12, 70); follow = nil }
     private func lens(_ s: CGSize) -> Double { let a = Double(s.width / max(1, s.height)); return a >= 1 ? 0.5 : 2 * atan(tan(0.25) * min(1.75, pow(1 / a, 0.8))) }
     func pan(_ dx: Double, _ dy: Double, _ h: Double) { let k = 2 * tan(fov / 2) * radius / h, c = cos(alpha), s = sin(alpha), up = dy * k / max(0.35, cos(beta)); x += s * dx * k - c * up; z += -c * dx * k - s * up; hem(); follow = nil }
     func glide(_ dx: Double, _ dy: Double) { fling = (dx, dy) }

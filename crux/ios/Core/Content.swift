@@ -20,6 +20,14 @@ public struct GymGrade: Codable { public var n: Int, name: String, fee: Double, 
 public struct Tint: Codable, Identifiable { public var id: String, name: String, color: String?, hex: String?; public var value: String { color ?? hex ?? "#888888" } }
 public struct Edge: Codable, Hashable { public var x: Int, z: Int, dir: Int, door: Bool? }
 
+public extension GymGrade {
+    /// What reaching this grade puts within reach, by name.
+    var opens: [String] {
+        let c = Content.shared!; var l: [String] = []; for w in c.walls { if let u = w.unlock, gives.contains(u), !l.contains(w.name) { l.append(w.name) } }; for o in c.objects { if let u = o.unlock, gives.contains(u), !l.contains(o.name) { l.append(o.name) } }
+        if gives.contains("r_events") { l.append("Comps and socials") }; for q in c.courses where q.grade == n { l.append(q.name + " course") }; return l
+    }
+}
+
 /// Something somebody on the team can go away and learn. It opens things up for the whole gym.
 public struct Course: Codable, Identifiable { public var id: String, name: String, role: [String], days: Int, cost: Double, grade: Int, after: String?, gives: [String], desc: String, list: [String] }
 public struct Improvement: Codable, Identifiable { public var id: String, name: String, group: String, cost: Double, grade: Int, after: String?, desc: String }
@@ -46,9 +54,10 @@ public struct Content: Codable {
     }
     public static func site(_ id: String) -> Site { shared.gyms.first { $0.id == id } ?? shared.gyms[0] }
     /// Which building everything else is asking about: one at a time, with its roof as high as it has been raised.
-    public private(set) static var here = "arch"
+    /// The building we're in, and how often its roof has gone up.
+    public private(set) static var here = "arch", risen = 0
     public static func enter(_ id: String, raised: Int = 0) {
-        let s = site(id); here = s.id; shared.arch = s.arch; shared.lot = s.lot; shared.partitions = s.partitions; shared.startWalls = s.startWalls; shared.startObjects = s.startObjects
+        let s = site(id); here = s.id; risen = raised; shared.arch = s.arch; shared.lot = s.lot; shared.partitions = s.partitions; shared.startWalls = s.startWalls; shared.startObjects = s.startObjects
         if raised > 0, !s.roof.isEmpty { shared.arch.height = s.roof[min(raised, s.roof.count) - 1].to }
     }
     /// Improvements that do something here so far.

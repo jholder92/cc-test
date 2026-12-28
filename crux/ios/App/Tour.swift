@@ -19,11 +19,31 @@ enum Tour {
         if let w = g.sim.gym.objects.first(where: { $0.type.contains("desk") }) { let p = w.place.size; o.x = Double(w.x) + p.w / 2; o.z = Double(w.z) + p.d / 2; o.radius = 7; o.beta = 1.15; await wait(3); await shot("08-desk") }
         o.x = 12.5; o.z = 11; o.radius = 9; o.beta = 1.2; o.alpha = 1.9; await wait(3); await shot("09-mats"); o.x = 30; o.z = 32; o.radius = 24; o.beta = 1.2; await wait(3); await shot("09-street")
         o.home(g.view?.bounds.size ?? .zero); await wait(2)
-        for p in [Panel.build, .team, .wants, .goals, .money, .nights, .settings] { g.panel = p; await wait(3); await shot("10-\(p.rawValue)") }; g.panel = nil
+        for p in [Panel.build, .team, .grow, .wants, .goals, .money, .nights, .settings] { g.panel = p; await wait(3); await shot("10-\(p.rawValue)") }; g.panel = nil
         g.begin("bench", wall: false); await wait(2); await shot("11-placing"); g.plan = nil
         if let w = g.sim.gym.walls.first { g.pick = .wall(w.id); await wait(1); await shot("12-wallcard"); g.pick = nil }
         for k in 1...3 { o.alpha += .pi / 2; await wait(2.5); await shot("13-side\(k)") }
-        print("SHOT done"); fflush(stdout)
+        await local(g, wait, shot); print("SHOT done"); fflush(stdout)
+    }
+    /// The second building: as you find it, then with its roof up and its ropes busy.
+    @MainActor private static func local(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
+        func settled() async { for _ in 0..<80 where g.busy != nil { try? await Task.sleep(for: .seconds(0.5)) }; await wait(3) }
+        g.start(name: "", site: "local"); await settled(); await shot("20-local"); g.panel = .grow; await wait(2); await shot("21-grow"); g.panel = nil; await wait(1)
+        g.sim.gym.unlimited = true; for c in Content.shared.courses { for u in c.gives { g.sim.gym.unlocks.append(u) } }; g.raise(); await settled(); await shot("22-raised")
+        for (t, wall, wide) in [("r_vertical", true, 6), ("r_auto8", true, 5), ("rope_store", false, 0)] { put(g.sim, t, wall, wide) }
+        BuildPanel.last = "Ropes"; g.panel = .build; await wait(3); await shot("23-ropes"); g.panel = nil
+        func roped() -> Agent? { g.sim.agents.first { a in guard let c = a.climb else { return false }; return c.kind == .top && !c.phase.grounded && c.step > 6 } }
+        for _ in 0..<60 { for _ in 0..<600 where roped() == nil { g.sim.tick(0.034) }; await wait(0.02); if roped() != nil { break } }; g.day = nil; g.sim.finishedDay = nil; g.celebrate = nil; g.paused = false; await wait(2); await shot("24-busy"); let o = g.world.orbit
+        if let a = roped() ?? g.sim.agents.first(where: { $0.climb != nil }) {
+            o.x = a.x; o.z = a.z; o.radius = 13; o.beta = 1.2; await wait(3); await shot("25-roped"); o.radius = 6; await wait(2); await shot("26-near")
+            if let c = a.climb, let b = g.sim.agents.first(where: { $0.belays === c }) { o.x = b.x; o.z = b.z; o.radius = 4.5; o.beta = 1.35; await wait(2); await shot("27-belayer") }
+        }
+        o.home(g.view?.bounds.size ?? .zero); for k in 1...3 { o.alpha += .pi / 2; await wait(2.5); await shot("28-side\(k)") }
+    }
+    @discardableResult private static func put(_ s: Sim, _ t: String, _ wall: Bool, _ wide: Int) -> Bool {
+        let b = Gym.bounds
+        for r in [0, 1, 3, 2] { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: wall, width: wide, x: x, z: z, rot: r) == nil { return s.build(type: t, wall: wall, width: wide, color: "#8b9096", x: x, z: z, rot: r) != nil } } }
+        return false
     }
 }
 #endif

@@ -2,11 +2,11 @@ import SwiftUI
 import SceneKit
 import Observation
 
-enum Panel: String, Identifiable { case build, team, wants, goals, money, nights, news, settings; var id: String { rawValue } }
+enum Panel: String, Identifiable { case build, team, grow, wants, goals, money, nights, news, settings; var id: String { rawValue } }
 
 /// Gyms on this phone. Each has its own file and its own spare copy, and both are part of the phone's backup.
 enum Shelf {
-    struct Entry: Identifiable { var id: String, name: String, day: Int, members: Int, stars: Int, money: Double, saved: Date }
+    struct Entry: Identifiable { var id: String, name: String, site: String, day: Int, members: Int, stars: Int, money: Double, saved: Date }
     static var folder: URL { let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Gyms", isDirectory: true); try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u }
     static func file(_ id: String) -> URL { folder.appendingPathComponent(id + ".gymsave") }
     private static let queue = DispatchQueue(label: "saving")
@@ -17,13 +17,15 @@ enum Shelf {
     static func open(_ id: String) -> Gym? { let f = file(id); return read(f) ?? read(f.appendingPathExtension("spare")) }
     static func read(_ u: URL) -> Gym? { (try? Data(contentsOf: u)).flatMap(Keep.open) }
     static func all() -> [Entry] { let l = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        return l.filter { $0.pathExtension == "gymsave" }.compactMap { u in let id = u.deletingPathExtension().lastPathComponent; guard let g = open(id) else { return nil }; return Entry(id: id, name: g.name, day: g.day + 1, members: g.members, stars: g.stars.count, money: g.money, saved: (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }.sorted { $0.saved > $1.saved } }
+        return l.filter { $0.pathExtension == "gymsave" }.compactMap { u in let id = u.deletingPathExtension().lastPathComponent; guard let g = open(id) else { return nil }; return Entry(id: id, name: g.name, site: g.site, day: g.day + 1, members: g.members, stars: g.stars.count, money: g.money, saved: (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }.sorted { $0.saved > $1.saved } }
     static func delete(_ id: String) { let f = file(id); try? FileManager.default.removeItem(at: f); try? FileManager.default.removeItem(at: f.appendingPathExtension("spare")) }
 }
 
+struct Cheers { var title: String, text: String }
+
 @Observable final class Game {
-    /// Made in `init`, once the content has loaded: the lights and camera ask how big the gym is.
-    @ObservationIgnored let world: World
+    /// Made once the content has loaded, and made again for each building: the lights and camera ask how big the gym is.
+    @ObservationIgnored private(set) var world: World
     @ObservationIgnored let sound = Sound()
     @ObservationIgnored var sim: Sim
     @ObservationIgnored weak var view: SCNView?
@@ -44,7 +46,12 @@ enum Shelf {
     var day: DayBook?
     var news: [Note] = []
     var gyms: [Shelf.Entry] = []
-    var celebrate: String?
+    var celebrate: Cheers?
+    /// What to say while the next building is being put together.
+    var busy: String?
+    @ObservationIgnored private var arrived = false
+    /// How far through the list of buildings you've got. A star in one opens the next.
+    var reached = UserDefaults.standard.integer(forKey: "reached") { didSet { UserDefaults.standard.set(reached, forKey: "reached") } }
     /// How tall the card about a person or thing would like to be.
     var tall = 260.0
     /// The height a menu or card gets on a screen this size, standing up.
@@ -52,13 +59,37 @@ enum Shelf {
     var soundOn = UserDefaults.standard.object(forKey: "sound") as? Bool ?? true { didSet { UserDefaults.standard.set(soundOn, forKey: "sound"); sound.on = soundOn } }
     var hapticsOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true { didSet { UserDefaults.standard.set(hapticsOn, forKey: "haptics") } }
 
-    init() { try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); world = World(); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035 }
+    init() { try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); Keep.warm(); world = World(); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035; for e in gyms { reach(e.site, e.stars) } }
     var gym: Gym { _ = beat; return sim.gym }
 
     // ---------------------------------------------------------------- starting and stopping
-    func start(name: String) { let n = name.trimmingCharacters(in: .whitespaces), g = Gym.arch(seed: Int.random(in: 1...999_999), name: n.isEmpty ? "The Railway Arch" : n); open(g, id: UUID().uuidString); keep(); sim.tell(.goal, "Welcome to \(sim.gym.name)", "Two walls, a desk and a few regulars. Doors open at seven.") }
-    func resume(_ e: Shelf.Entry) { if let g = Shelf.open(e.id) { open(g, id: e.id) } }
-    private func open(_ g: Gym, id: String) { self.id = id; sim = Sim(g); sim.changed.formUnion(["walls", "objects", "dirt"]); playing = true; paused = false; speed = 1; panel = nil; pick = nil; plan = nil; news = []; day = nil; world.orbit.drift = 0; world.orbit.home(view?.bounds.size ?? CGSize(width: 390, height: 844)); beat += 1; tap() }
+    /// Going to another building takes a moment, so say so before getting on with it.
+    private func travel(_ address: String, _ say: String, _ go: @escaping () -> Void) {
+        if world.address == address { go(); return }; if busy != nil { return }; busy = say; arrived = false; panel = nil; pick = nil; plan = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [self] in
+            let was = world.orbit, same = address.hasPrefix(Content.here + "/"); world.retire(); view?.scene = nil; go(); world = same ? World(orbit: was) : World(); view?.scene = world.scene; view?.pointOfView = world.camera
+            if !same { look() }; arrived = true
+        }
+    }
+    private func look() { world.orbit.drift = 0; world.orbit.home(view?.bounds.size ?? CGSize(width: 390, height: 844)) }
+    /// `extra`: what the stars from your last gym are worth.
+    func start(name: String, site: String = "arch", extra: Double = 0) {
+        let n = name.trimmingCharacters(in: .whitespaces), here = Content.site(site)
+        travel("\(site)/0", "Getting the keys to \(here.arch.name)") { [self] in
+            let g = Gym.start(site, seed: Int.random(in: 1...999_999), name: n.isEmpty ? here.arch.name : n, extra: extra); open(g, id: UUID().uuidString); keep()
+            sim.tell(.goal, "Welcome to \(sim.gym.name)", site == "arch" ? "Two walls, a desk and a few regulars. Doors open at seven." : "It’s tired and it’s low, but the frame will take a taller roof. Look in Grow for how to open your first ropes.")
+        }
+    }
+    func resume(_ e: Shelf.Entry) { guard let g = Shelf.open(e.id) else { return }; travel("\(g.site)/\(g.raised)", "Opening \(g.name)") { [self] in open(g, id: e.id) } }
+    private func open(_ g: Gym, id: String) { self.id = id; sim = Sim(g); sim.changed.formUnion(["walls", "objects", "dirt"]); playing = true; paused = false; speed = 1; panel = nil; pick = nil; plan = nil; news = []; day = nil; celebrate = nil; look(); beat += 1; tap() }
+    /// The roof goes up, and the room is made again with it.
+    func raise() {
+        guard let r = sim.gym.nextRoof, sim.can(r.cost) else { buzz(.error); return }
+        travel("\(sim.gym.site)/\(sim.gym.raised + 1)", "Raising the roof") { [self] in sim.raiseRoof(); sim.changed.remove("roof"); sim.changed.formUnion(["walls", "objects", "dirt"]); beat += 1; sound.play("build"); buzz(.success); keep() }
+    }
+    /// On to the next building. This one stays saved.
+    func moveOn() { guard let n = sim.gym.nextSite, n.deposit > 0 else { return }; keep(wait: true); start(name: "", site: n.site.id, extra: n.deposit) }
+    private func reach(_ site: String, _ stars: Int) { guard stars > 0, let i = Content.shared.gyms.firstIndex(where: { $0.id == site }) else { return }; let n = min(i + 1, Content.shared.gyms.count - 1); if n > reached { reached = n } }
     func keep(wait: Bool = false) { guard playing, let id else { return }; sinceSave = 0; Shelf.save(sim.saved, id, wait: wait) }
     func quit() { keep(wait: true); playing = false; panel = nil; pick = nil; plan = nil; gyms = Shelf.all(); world.orbit.home(view?.bounds.size ?? CGSize(width: 390, height: 844)); world.orbit.drift = 0.035 }
     func delete(_ e: Shelf.Entry) { Shelf.delete(e.id); gyms = Shelf.all() }
@@ -68,17 +99,27 @@ enum Shelf {
 
     // ---------------------------------------------------------------- every frame
     func frame(_ real: Double, _ size: CGSize) {
-        let dt = min(0.1, real), go = paused || day != nil || celebrate != nil ? 0 : dt * Double(playing ? [1, 2, 4][speed - 1] : 1)
+        let dt = min(0.1, real), go = paused || day != nil || celebrate != nil || busy != nil ? 0 : dt * Double(playing ? [1, 2, 4][speed - 1] : 1)
         if go > 0 { var left = go; while left > 1e-6 { let h = min(left, 0.034); sim.tick(h); left -= h } }
         let open = playing && plan == nil && (panel != nil || pick != nil), w = Double(max(1, size.width)), h = Double(max(1, size.height)); world.orbit.cover = !open ? (0, 0) : w > h ? (392 / w, 0) : (0, min(0.62, (sheet(h) + 30) / h)); if playing { hear(); settle(dt) } else { sim.sounds = []; sim.pops = []; sim.finishedDay = nil }
-        SCNTransaction.animationDuration = 0; world.update(sim, dt: dt, gone: go, size: size); world.show(playing ? pick : nil, playing ? plan : nil, sim.gym)
+        SCNTransaction.animationDuration = 0; world.update(sim, dt: dt, gone: go, size: size); world.show(playing ? pick : nil, playing ? plan : nil, sim.gym); if arrived, world.tick > 3 { arrived = false; busy = nil }
     }
     private func hear() {
         for p in sim.pops { rise(p) }; sim.pops = []; let eye = world.orbit.look; for (s, x, z) in sim.sounds { sound.play(s, away: hypot(x - eye.x, z - eye.z) + world.orbit.radius * 0.4) }; sim.sounds = []
         if let d = sim.finishedDay { sim.finishedDay = nil; day = d; panel = nil; keep(); sound.play("day") }
-        if !sim.changed.isDisjoint(with: ["star", "won", "grade"]) { if sim.changed.contains("won") { celebrate = "The Railway Arch has all five stars" } else if sim.changed.contains("grade") { celebrate = "You’re a \(Content.shared.grades.first { $0.n == sim.gym.grade }?.name ?? "bigger gym") now" }; sound.play("star"); buzz(.success); sim.changed.subtract(["star", "won", "grade"]) }
+        if !sim.changed.isDisjoint(with: ["star", "won", "grade"]) { reach(sim.gym.site, sim.gym.stars.count)
+            if sim.changed.contains("won") { celebrate = won() } else if sim.changed.contains("grade") { celebrate = graded() }; sound.play("star"); buzz(.success); sim.changed.subtract(["star", "won", "grade"]) }
         if sim.changed.contains("notes") { sim.changed.remove("notes"); if let n = sim.gym.notes.last, n.id != news.last?.id { news = Array((news + [n]).suffix(2)); let id = n.id; DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in self?.news.removeAll { $0.id == id } }; if n.kind == .goal { sound.play("goal") } } }
         sim.changed.remove("team")
+    }
+    private func won() -> Cheers {
+        var t = "Thank you for playing. You can carry on here for as long as you like; more gyms are on their way to the app."
+        if let n = sim.gym.nextSite { t = "\(n.site.arch.name) is yours whenever you’re ready. Take the keys from Grow, or carry on here for as long as you like." }
+        return Cheers(title: "\(Content.shared.arch.name) has all five stars", text: t)
+    }
+    private func graded() -> Cheers? {
+        guard let n = Content.shared.grades.first(where: { $0.n == sim.gym.grade }) else { return nil }; let l = n.opens.joined(separator: ", ")
+        return Cheers(title: "You’re a \(n.name) now", text: l.isEmpty ? "Well done to everybody." : "Now open to you: \(l).")
     }
     private func settle(_ dt: Double) {
         sinceBeat += dt; sinceSave += dt; if sinceBeat > 0.25 { sinceBeat = 0; beat += 1; tidy() }; if sinceSave > 45 { keep() }

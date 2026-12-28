@@ -11,9 +11,12 @@ public enum Keep {
     private static let books: Set<String> = ["prices", "wants"]
     public static func open(_ d: Data) -> Gym? {
         if let g = try? JSONDecoder().decode(Gym.self, from: d) { return g }
-        guard let was = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let plain = whole(Gym()), let full = whole(Gym.arch(seed: 1, name: "")) else { return nil }
+        guard let was = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let plain = whole(Gym()) else { return nil }
         var o = was; for (k, v) in plain { if let x = o[k] { o[k] = books.contains(k) ? x : merge(x, over: x is [Any] ? full[k] : v) } else { o[k] = v } }
         return (try? JSONSerialization.data(withJSONObject: o)).flatMap { try? JSONDecoder().decode(Gym.self, from: $0) }
     }
+    /// A whole gym to fill gaps from. Making one means visiting the arch for a moment, so it's made once, early on.
+    private static let full: [String: Any] = { let was = (Content.here, Content.risen); defer { Content.enter(was.0, raised: was.1) }; return whole(Gym.arch(seed: 1, name: "")) ?? [:] }()
+    public static func warm() { _ = full }
     private static func whole(_ g: Gym) -> [String: Any]? { (try? JSONEncoder().encode(g)).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } }
 }
