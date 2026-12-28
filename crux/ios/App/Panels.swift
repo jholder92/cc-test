@@ -23,7 +23,7 @@ struct BuildPanel: View { @Environment(Game.self) private var game; @State priva
 }
 
 // ---------------------------------------------------------------- the team
-struct TeamPanel: View { @Environment(Game.self) private var game; @State private var tab = 0, leaving: Worker?
+struct TeamPanel: View { @Environment(Game.self) private var game; @State private var tab = 0; @State private var leaving: Worker?
     var body: some View { let g = game.gym
         PanelHead(title: "Team", sub: "\(pounds(g.team.reduce(0) { $0 + $1.wage })) a day in wages"); Chips(items: [(0, "Working (\(g.team.count))"), (1, "Hire"), (2, "Classes and setting")], pick: $tab).padding(.horizontal, 14).padding(.bottom, 8)
         Scroller {

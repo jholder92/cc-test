@@ -147,11 +147,21 @@ public final class Sim {
         for a in agents where a.person != nil { finish(a) }
         earn("Memberships", Double(gym.members) * gym.price("member") / 30); for (k, v) in costs() { spend(k, v) }
         for i in gym.people.indices where gym.people[i].pass == .member && !gym.people[i].friend { let p = gym.people[i], dear = exp(max(0, gym.price("member") / 58 - 1) * 1.7), cross = 1 + 4 * max(0, 0.66 - p.happy) - max(0, p.happy - 0.75); if dice.chance(0.0026 * dear * cross * (gym.day - p.last > 21 ? 2.2 : 1)) { gym.people[i].pass = .none; gym.today.left += 1 } }
-        let happy = gym.satN > 0 ? gym.sat / Double(gym.satN) : gym.books.last?.happy ?? 0.6, routes = gym.walls.flatMap(\.routes), bands = Set(routes.map { Int($0.grade / 3) }).count
-        let fresh = routes.isEmpty ? 0 : routes.reduce(0) { $0 + $1.quality * 0.5 + $1.freshness(gym.day) * 0.5 - $1.wear * 0.2 } / Double(routes.count), lanes = gym.walls.reduce(0) { $0 + $1.lanes }
-        let variety = min(1, Double(bands) / 5 * 0.6 + min(0.4, Double(lanes) / 40)), kinds = ["toilet", "change", "locker", "water", "coffee", "shower", "browse", "warmup", "hang", "seat", "firstaid", "snack", "play"].filter { !gym.providing($0).isEmpty }.count
-        let looks = min(1, (gym.objects.reduce(0) { $0 + ($1.def.appeal ?? 0) } + gym.walls.reduce(0) { $0 + $1.def.appeal } * 0.3) / 12), sound = gym.walls.isEmpty ? 0.7 : gym.walls.reduce(0) { $0 + $1.condition } / Double(gym.walls.count)
-        let score = happy * 0.38 + fresh * 0.15 + variety * 0.11 + min(1, Double(kinds) / 11) * 0.14 + looks * 0.09 + sound * 0.07 + gym.clean * 0.06, target = clamp((score - 0.3) / 0.6 * 5, 0, 5); gym.rep = clamp(gym.rep + (target - gym.rep) * (target > gym.rep ? 0.05 : 0.04), 0, 5)
+        let happy: Double = gym.satN > 0 ? gym.sat / Double(gym.satN) : gym.books.last?.happy ?? 0.6
+        let routes = gym.walls.flatMap(\.routes), bands = Set(routes.map { Int($0.grade / 3) }).count
+        var fresh = 0.0, lanes = 0, charm = 0.0, wallCharm = 0.0, sound = 0.0
+        for r in routes { fresh += r.quality * 0.5; fresh += r.freshness(gym.day) * 0.5; fresh -= r.wear * 0.2 }
+        if !routes.isEmpty { fresh /= Double(routes.count) }
+        for w in gym.walls { lanes += w.lanes; wallCharm += w.def.appeal; sound += w.condition }
+        for o in gym.objects { charm += o.def.appeal ?? 0 }
+        sound = gym.walls.isEmpty ? 0.7 : sound / Double(gym.walls.count)
+        let spread: Double = Double(bands) / 5 * 0.6, room: Double = min(0.4, Double(lanes) / 40), variety: Double = min(1, spread + room)
+        let kinds = ["toilet", "change", "locker", "water", "coffee", "shower", "browse", "warmup", "hang", "seat", "firstaid", "snack", "play"].filter { !gym.providing($0).isEmpty }.count
+        let looks: Double = min(1, (charm + wallCharm * 0.3) / 12)
+        var score: Double = happy * 0.38 + fresh * 0.15 + variety * 0.11
+        score += min(1, Double(kinds) / 11) * 0.14; score += looks * 0.09; score += sound * 0.07; score += gym.clean * 0.06
+        let target: Double = clamp((score - 0.3) / 0.6 * 5, 0, 5), pace: Double = target > gym.rep ? 0.05 : 0.04
+        gym.rep = clamp(gym.rep + (target - gym.rep) * pace, 0, 5)
         gym.today.members = gym.members; gym.today.rep = gym.rep; gym.today.happy = happy; gym.today.money = gym.money; gym.books.append(gym.today); if gym.books.count > 120 { gym.books.removeFirst() }; finishedDay = gym.today
         for i in gym.objects.indices { gym.objects[i].condition = max(0, gym.objects[i].condition - 0.004); if !gym.objects[i].broken, !gym.objects[i].def.spots.isEmpty, gym.objects[i].condition < 0.5, dice.chance(0.06) { gym.objects[i].broken = true; let o = gym.objects[i]; tell(.warn, "\(o.def.name) is out of order", "Tap it to pay for a repair, or hire a maintenance person.", x: Double(o.x), z: Double(o.z)) }; if let s = gym.objects[i].def.sells { gym.objects[i].stock = s.slots } }
         for i in gym.walls.indices { gym.walls[i].condition = max(0.3, gym.walls[i].condition - 0.002); for j in gym.walls[i].routes.indices { gym.walls[i].routes[j].wear = min(1, gym.walls[i].routes[j].wear + 0.004) } }

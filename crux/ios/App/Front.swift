@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The first screen: your gyms, and a new one.
-struct Front: View { @Environment(Game.self) private var game; @State private var name = "", naming = false, drop: Shelf.Entry?, importing = false; @FocusState private var typing: Bool
+struct Front: View { @Environment(Game.self) private var game; @State private var name = ""; @State private var naming = false; @State private var drop: Shelf.Entry?; @State private var importing = false; @FocusState private var typing: Bool
     var body: some View { GeometryReader { g in let wide = g.size.width > g.size.height
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 0) { Text("Climbing Gym").font(.system(size: 40, weight: .heavy, design: .rounded)); Text("Tycoon").font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(Ink.warn) }.shadow(color: .black.opacity(0.5), radius: 8, y: 2).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)

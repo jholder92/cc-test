@@ -19,7 +19,8 @@ jobs:
         working-directory: crux/ios
         run: |
           set -o pipefail
-          xcodebuild -project ClimbingGym.xcodeproj -scheme ClimbingGym -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee build.log | grep -E "error:|warning: .*(Swift|unused)|BUILD|fatal" || true
+          xcodebuild -project ClimbingGym.xcodeproj -scheme ClimbingGym -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO OTHER_SWIFT_FLAGS='-Xfrontend -warn-long-expression-type-checking=1500' build 2>&1 | tee build.log | grep -E "error:|BUILD|fatal|warning: (expression|.*took)" || true
+          grep -q "BUILD SUCCEEDED" build.log
           test -d build/Build/Products/Release-iphoneos/ClimbingGym.app
           mkdir Payload && cp -R build/Build/Products/Release-iphoneos/ClimbingGym.app Payload/ && zip -qry ClimbingGym.ipa Payload && ls -la ClimbingGym.ipa
       - if: always()
@@ -30,6 +31,7 @@ jobs:
   simulator:
     # the newer Macs are sometimes all busy, so ask for both kinds and use whichever answers
     name: Play it on a pretend iPhone (${{ matrix.mac }})
+    needs: phone
     strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-15-intel] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 45

@@ -8,8 +8,7 @@ func pounds(_ n: Double) -> String { (n < 0 ? "−£" : "£") + abs(n.rounded())
 func clock(_ m: Double) -> String { String(format: "%02d:%02d", Int(m) / 60 % 24, Int(m) % 60) }
 let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-struct Card: ViewModifier { var fill = Ink.panel, r = 16.0; func body(content: Content) -> some View { content.background(fill, in: .rect(cornerRadius: r)).overlay(RoundedRectangle(cornerRadius: r).strokeBorder(Ink.line)) } }
-extension View { func card(_ fill: Color = Ink.panel, r: Double = 16) -> some View { modifier(Card(fill: fill, r: r)) }
+extension View { func card(_ fill: Color = Ink.panel, r: Double = 16) -> some View { background(fill, in: RoundedRectangle(cornerRadius: r)).overlay(RoundedRectangle(cornerRadius: r).strokeBorder(Ink.line)) }
     func small() -> some View { font(.footnote).foregroundStyle(Ink.text2) } }
 
 /// The one button style, in a few strengths.
