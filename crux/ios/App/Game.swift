@@ -22,7 +22,8 @@ enum Shelf {
 }
 
 @Observable final class Game {
-    @ObservationIgnored let world = World()
+    /// Made in `init`, once the content has loaded: the lights and camera ask how big the gym is.
+    @ObservationIgnored let world: World
     @ObservationIgnored let sound = Sound()
     @ObservationIgnored var sim: Sim
     @ObservationIgnored weak var view: SCNView?
@@ -47,7 +48,7 @@ enum Shelf {
     var soundOn = UserDefaults.standard.object(forKey: "sound") as? Bool ?? true { didSet { UserDefaults.standard.set(soundOn, forKey: "sound"); sound.on = soundOn } }
     var hapticsOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true { didSet { UserDefaults.standard.set(hapticsOn, forKey: "haptics") } }
 
-    init() { try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035 }
+    init() { try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); world = World(); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035 }
     var gym: Gym { _ = beat; return sim.gym }
 
     // ---------------------------------------------------------------- starting and stopping
