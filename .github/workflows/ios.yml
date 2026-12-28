@@ -11,7 +11,7 @@ concurrency:
 jobs:
   phone:
     name: Installable file
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -28,9 +28,11 @@ jobs:
       - if: failure()
         run: grep -A4 "error:" crux/ios/build.log | head -150
   simulator:
-    name: Play it on a pretend iPhone
-    runs-on: macos-26
-    timeout-minutes: 35
+    # the newer Macs are sometimes all busy, so ask for both kinds and use whichever answers
+    name: Play it on a pretend iPhone (${{ matrix.mac }})
+    strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-15-intel] } }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Test
@@ -47,4 +49,4 @@ jobs:
           cp test.log shots/ || true; cp -R ~/Library/Logs/DiagnosticReports shots/crashes 2>/dev/null || true; ls -R shots | head -60
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: screenshots, path: crux/ios/shots, if-no-files-found: ignore }
+        with: { name: 'screenshots-${{ matrix.mac }}', path: crux/ios/shots, if-no-files-found: ignore }
