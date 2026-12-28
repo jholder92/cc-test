@@ -1,7 +1,7 @@
 #if DEBUG
 import SceneKit
 
-/// The game plays itself, for taking pictures on GitHub's Macs. Start the app with `-tour`; it says SHOT and a name each time there is something to photograph.
+/// The game plays itself, for taking pictures on GitHub's Macs. Start the app with `-tour`, or `-tour local` for the second building alone; it says SHOT and a name each time there is something to photograph.
 /// Never part of the copy that goes on a phone.
 enum Tour {
     static var wanted: Bool { ProcessInfo.processInfo.arguments.contains("-tour") }
@@ -10,6 +10,7 @@ enum Tour {
         // the picture is taken from outside; wait until it has been, so that each one shows what it says
         let into = ProcessInfo.processInfo.environment["SHOTS"]
         func shot(_ n: String) async { print("SHOT \(n)"); fflush(stdout); guard let into else { await wait(5); return }; for _ in 0..<120 where !FileManager.default.fileExists(atPath: "\(into)/\(n).png") { try? await Task.sleep(for: .seconds(0.5)) }; try? await Task.sleep(for: .seconds(0.7)) }
+        if ProcessInfo.processInfo.arguments.contains("local") { await wait(5); await local(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         let o = g.world.orbit; await wait(5); await shot("01-front"); g.start(name: "The Railway Arch"); await wait(4); await shot("02-morning")
         // most of a day at once, so that there are people to look at
         for _ in 0..<16 { for _ in 0..<600 { g.sim.tick(0.034) }; await wait(0.02) }; g.day = nil; g.sim.finishedDay = nil; await wait(3); await shot("03-busy")
@@ -23,7 +24,7 @@ enum Tour {
         g.begin("bench", wall: false); await wait(2); await shot("11-placing"); g.plan = nil
         if let w = g.sim.gym.walls.first { g.pick = .wall(w.id); await wait(1); await shot("12-wallcard"); g.pick = nil }
         for k in 1...3 { o.alpha += .pi / 2; await wait(2.5); await shot("13-side\(k)") }
-        await local(g, wait, shot); print("SHOT done"); fflush(stdout)
+        print("SHOT done"); fflush(stdout)
     }
     /// The second building: as you find it, then with its roof up and its ropes busy.
     @MainActor private static func local(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
@@ -39,6 +40,17 @@ enum Tour {
             if let c = a.climb, let b = g.sim.agents.first(where: { $0.belays === c }) { o.x = b.x; o.z = b.z; o.radius = 4.5; o.beta = 1.35; await wait(2); await shot("27-belayer") }
         }
         o.home(g.view?.bounds.size ?? .zero); for k in 1...3 { o.alpha += .pi / 2; await wait(2.5); await shot("28-side\(k)") }
+        // the training corner, in place of the rope walls
+        for w in g.sim.gym.walls where w.def.roped { g.sim.sell(w.id) }
+        for (t, wide) in [("t_kilter", 4), ("t_board", 3), ("t_campus", 2)] { put(g.sim, t, true, wide) }
+        BuildPanel.last = "Training"; g.panel = .build; await wait(3); await shot("30-training"); g.panel = nil
+        for (k, t) in ["t_kilter", "t_board", "t_campus"].enumerated() {
+            guard let w = g.sim.gym.walls.first(where: { $0.type == t }) else { continue }; if t == "t_kilter" { g.sim.hold(w.id, at: 45) }
+            func busy() -> Agent? { g.sim.agents.first { $0.climb?.wall == w.id && $0.climb?.phase.grounded == false } }
+            for _ in 0..<40 { for _ in 0..<600 where busy() == nil { g.sim.tick(0.034) }; await wait(0.02); if busy() != nil { break } }; g.day = nil; g.sim.finishedDay = nil; g.celebrate = nil
+            let p = w.frame.stand(Double(w.width) / 2, 1.5); o.x = p.x; o.z = p.z; o.radius = 9; o.beta = 1.2; o.alpha = -.pi / 2 - w.frame.facing; await wait(3); await shot("\(31 + k)-\(t)")
+            if t == "t_kilter" { g.pick = .wall(w.id); await wait(2); await shot("34-angles"); g.pick = nil }
+        }
     }
     @discardableResult private static func put(_ s: Sim, _ t: String, _ wall: Bool, _ wide: Int) -> Bool {
         let b = Gym.bounds
