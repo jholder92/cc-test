@@ -1941,6 +1941,47 @@
    ]
   },
   {
+   "id": "b_game",
+   "name": "Projector Game Wall",
+   "discipline": "boulder",
+   "group": "Show-stoppers",
+   "game": true,
+   "energyPerM": 0.8,
+   "profile": [
+    {
+     "len": 3.9,
+     "angle": 0
+    }
+   ],
+   "minW": 4,
+   "maxW": 8,
+   "defW": 5,
+   "fallZone": 2.5,
+   "costPerM": 4600,
+   "upkeepPerM": 4,
+   "laneWidth": 1.6,
+   "appeal": 1.55,
+   "gradeRange": [
+    0,
+    6
+   ],
+   "unlock": "r_game",
+   "style": "free",
+   "desc": "A projector turns the wall into an arcade game: slap the dots, catch the ghostlets, beat the high score. Families and first-timers queue for it.",
+   "widths": [
+    4,
+    5,
+    6,
+    8
+   ],
+   "foot": [
+    4,
+    4,
+    4,
+    4
+   ]
+  },
+  {
    "id": "k_kids",
    "name": "Kids Wall",
    "discipline": "kids",

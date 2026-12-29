@@ -178,12 +178,12 @@ const inPage = async () => {
   // ---------------------------------------------------------------- climbing walls, one for each width you can build
   const WALLS = { b_vertical: [3, 4, 5, 6, 7, 8], b_slab: [3, 4, 5, 6, 7], b_overhang: [3, 4, 5, 6, 7, 8], b_steep: [3, 4, 5, 6], b_arete: [3, 4, 5], b_dihedral: [3, 4, 5], b_wave: [5, 6, 8], k_kids: [3, 4, 5],
     b_feature: [6, 8, 10], r_vertical: [4, 5, 6, 7, 8], r_slab: [4, 5, 6, 7, 8], r_feature: [4, 5, 7, 9], r_auto8: [3, 5, 7], r_auto: [3, 5, 7], l_lead: [5, 8, 10], l_feature: [4, 6, 8], l_comp: [8, 10], a_speed: [6],
-    b_pit: [5, 7, 9], b_bag: [6, 8, 10], b_pool: [6, 8, 10], b_roof: [3, 4, 5, 6], b_comp: [8, 10, 12], t_spray: [3, 4, 5, 6], t_board: [3, 4], t_kilter: [3, 4], t_campus: [2, 3, 4] };
+    b_pit: [5, 7, 9], b_bag: [6, 8, 10], b_pool: [6, 8, 10], b_game: [4, 5, 6, 8], b_roof: [3, 4, 5, 6], b_comp: [8, 10, 12], t_spray: [3, 4, 5, 6], t_board: [3, 4], t_kilter: [3, 4], t_campus: [2, 3, 4] };
   if (wanted.includes('walls')) {
     const pack = new Pack(), walls = {}, st = __sim.st, keep = [st.objects, st.walls], create = await imp('sim/create'); st.objects = []; __sim.agents.length = 0; __sim.byId.clear();
     for (const [type, widths] of Object.entries(WALLS)) for (const width of widths) {
       const w = create.newWall(st, type, 0, 0, 0, width, '#c8a57a'); if (type === 't_campus') (await imp('sim/setting')).setWall(st, w, null, new (await imp('util/math')).RNG(1)); st.walls = [w]; V.walls.reset(); V.walls.markHoldsDirty(); V.walls.sync(st.walls); for (let i = 0; i < 12; i++) V.walls.step(0.1);
-      const kin = sc.meshes.filter((m) => { if (!m.isEnabled() || m.isVisible === false || !(m.sourceMesh || m).getTotalVertices() || m.name === 'card') return false; let p = m; while (p) { if (p.name === 'drop zone') return false; if (p.name === 'wall' + w.id) return true; p = p.parent; } return false; });
+      const kin = sc.meshes.filter((m) => { if (!m.isEnabled() || m.isVisible === false || !(m.sourceMesh || m).getTotalVertices() || m.name === 'card') return false; let p = m; while (p) { if (p.name === 'drop zone' || p.name === 'game wall') return false; if (p.name === 'wall' + w.id) return true; p = p.parent; } return false; });
       for (const m of kin) if (m.material && /^wall_/.test(m.material.name)) m.material.name = 'panel'; else if (m.material && m.material.name === 'board face') m.material.name = 'board face ' + width;
       // whatever tips over with an adjustable board goes in a list of its own, stood up straight, with its hinge at nothing
       const swing = kin.map((m) => { let p = m; while (p && p.name !== 'hinge') p = p.parent; return p; }).find(Boolean), under = (m) => { let p = m; while (p) { if (p === swing) return true; p = p.parent; } return false; };

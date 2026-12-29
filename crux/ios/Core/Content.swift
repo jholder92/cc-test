@@ -16,6 +16,8 @@ public struct WallDef: Codable, Identifiable {
     public var minAbility: Double?, tilts: [Double]?
     /// What you fall into, on the walls you drop off: "pit", "bag" or "pool".
     public var landing: String?
+    /// Has a projector pointed at it.
+    public var game: Bool?
 }
 
 public struct RoleDef: Codable, Identifiable { public var id: String, name: String, baseSalary: Double, desc: String }

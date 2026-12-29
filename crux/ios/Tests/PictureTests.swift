@@ -5,7 +5,7 @@ import Foundation
 /// Writes the gym out as plain triangles, with everybody in the middle of what they were doing, for tools/look to draw. Only runs when asked to.
 final class PictureTests: XCTestCase {
     override class func setUp() { PlayTests.setUp() }
-    private var out = Data(), count: UInt32 = 0
+    private var out = Data(), count: UInt32 = 0, late: [() -> Void] = []
     private func add<T>(_ v: [T]) { v.withUnsafeBytes { out.append(contentsOf: $0) } }
     private func write(_ name: String, _ p: [F3], _ n: [F3], _ c: [F4]?, _ uv: [Float]?, _ t: [[Float]]?, _ i: [UInt32], mask: Int = 0xffff) {
         count += 1; let s = Array(name.utf8); add([UInt32(s.count)]); add(s); add([UInt32(p.count), UInt32(i.count), UInt32(c == nil ? 0 : 1), UInt32(uv == nil ? 0 : 1), UInt32(t == nil ? 0 : 1), UInt32(mask)])
@@ -25,6 +25,7 @@ final class PictureTests: XCTestCase {
 
     /// A whole wall with its holds: `at` and `turn` stand it in the room.
     private func wall(_ walls: Pack, _ w: PlacedWall, _ holds: Shape?, _ at: @escaping (F3) -> F3, _ turn: @escaping (F3) -> F3, shadows: Bool = true, bare: Bool = false, seen: ([F3]) -> Void = { _ in }) {
+        if w.def.game == true { let k = PlayTests.pack("drops"), g = Arcade(w), to = F3(Float(w.width) / 2, Float(w.frame.shape.height), Float(-w.frame.base)); for i in k.head.items!["projector"] ?? [] { write(k, i, { at($0 + to) }, turn) }; if ProcessInfo.processInfo.environment["GYM_GHOSTS"] != nil { g.step(46, []); for _ in 0..<40 { g.step(0.05, []) } } else { g.step(0.3, [(2, 2.4)]); g.step(0.3, []) }; late.append { [self] in let s = g.sheet(); write("arcade", s.p.map(at), s.p.map { _ in turn(F3(0, 0, -1)) }, s.c, nil, nil, s.i) } }
         if let d = w.def.drop, !bare { landing(w, LandingWork(w.frame, d), at, turn, seen: seen) }
         for q in Boards.pieces(w) { let c = Float(cos(q.turn)), s = Float(sin(q.turn)), a = F3(Float(q.at.x), Float(q.at.y), Float(q.at.z)), b = F3(Float(q.slide.x), Float(q.slide.y), Float(q.slide.z)); func tip(_ v: F3) -> F3 { F3(v.x, v.y * c - v.z * s, v.y * s + v.z * c) }; let put: (F3) -> F3 = { at(tip($0 + b) + a) }, face: (F3) -> F3 = { turn(tip($0)) }
             for i in walls.head.walls![q.name] ?? [] { let m = walls.head.meshes[i]; if m.mat == "mat" || m.mat == "webbing" || m.mat == "contact" && !shadows { continue }; write(walls, i, paint: m.mat == "panel" ? "panel" + (w.color.isEmpty ? "#c8a57a" : w.color) : nil, put, face); seen(walls.points(m).map(put)) }
@@ -67,7 +68,7 @@ final class PictureTests: XCTestCase {
         let tints = Content.shared.holdColors.map { (h) -> F3 in let v = UInt32(h.value.dropFirst(), radix: 16)!; func l(_ b: UInt32) -> Float { Float(pow(Double(b & 255) / 255, 2.2)) }; return F3(l(v >> 16), l(v >> 8), l(v)) }
         var lo = V3(1e9, 1e9, 1e9), hi = V3(-1e9, -1e9, -1e9)
         func reach(_ l: [F3]) { for p in l { lo = V3(min(lo.x, Double(p.x)), min(lo.y, Double(p.y)), min(lo.z, Double(p.z))); hi = V3(max(hi.x, Double(p.x)), max(hi.y, Double(p.y)), max(hi.z, Double(p.z))) } }
-        func keep(_ name: String) throws { let dir = to + "/" + name; try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); var d = Data(); d.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); d.append(out); try d.write(to: URL(fileURLWithPath: dir + "/scene.bin")); out = Data(); count = 0; list.append("\(name) \(lo.x) \(lo.y) \(lo.z) \(hi.x) \(hi.y) \(hi.z)"); lo = V3(1e9, 1e9, 1e9); hi = V3(-1e9, -1e9, -1e9) }
+        func keep(_ name: String) throws { for q in late { q() }; late = []; let dir = to + "/" + name; try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true); var d = Data(); d.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); d.append(out); try d.write(to: URL(fileURLWithPath: dir + "/scene.bin")); out = Data(); count = 0; list.append("\(name) \(lo.x) \(lo.y) \(lo.z) \(hi.x) \(hi.y) \(hi.z)"); lo = V3(1e9, 1e9, 1e9); hi = V3(-1e9, -1e9, -1e9) }
         func lift(_ f: @escaping (F3) -> F3) -> (F3) -> F3 { { let q = f($0); return F3(q.x, q.y + Float(up), q.z) } }
         for w in Content.shared.walls {
             Content.enter("local", raised: 1); var g = Gym.start("local", seed: 5, name: "Test"); g.raised = 1; g.unlimited = true; g.grade = 5; g.walls = []; g.objects = []; let s = Sim(g); for u in Content.shared.courses.flatMap(\.gives) { s.gym.unlocks.append(u) }; Content.shared.arch.height = 20; let width = w.widths.contains(4) ? 4 : w.widths[0]
@@ -117,7 +118,7 @@ final class PictureTests: XCTestCase {
             ropes(work.cords, eye); for (m, s) in kit.gather(Array(work.gear.values), few: false) { write(m, s) }
             for (k, h, ps, pl, y, up) in [(who, h1, o.pose, o.root, o.yaw, true)] + (auto ? [] : [(w2, h2, g, me, f.facing, false)]) { let (P, Q) = person(folk, h, ps, pl, y, climbing: up, full: true); if def.roped { harness(folk, k, P, Q) }; let c = P[1] + Q[1] * V3(0, 0.45, 0); crowd.append([Float(P[1].x), Float(up ? P[1].y : 0.5), Float(-P[1].z), 0.2, Float(c.x), Float(c.y), Float(-c.z), 0]); print("  at", P[1].x, P[1].y, -P[1].z) }
             x += W + 1 }
-        var all = Data(); all.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); all.append(out); try all.write(to: URL(fileURLWithPath: to + "/scene.bin"))
+        for q in late { q() }; late = []; var all = Data(); all.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); all.append(out); try all.write(to: URL(fileURLWithPath: to + "/scene.bin"))
     }
     private func chestOf(_ v: V3) -> String { String(format: "%.2f %.2f %.2f", v.x, v.y, v.z) }
 
@@ -156,7 +157,7 @@ final class PictureTests: XCTestCase {
         // ropes and metalwork
         let work = RopeWork(); for _ in 0..<90 { work.update(s.agents, { bodies[$0.id] }, dt: 1.0 / 60) }; ropes(work.cords, eye); for (m, q) in fitout.gather(Array(work.gear.values), few: false) { write(m, q) }
         for w in s.gym.walls where w.def.roped { for (m, q) in fitout.gather(Hung.fixed(w), few: false) { write(m, q) }; let f = w.frame, auto = w.def.discipline == "autobelay"; for lane in Set(w.routes.map(\.lane)) where !work.busy.contains("\(w.id)/\(lane)") { let r = w.routes.first { $0.lane == lane }!, l = Hung.idle(w, r); ropes(l, eye); if auto { for (m, q) in fitout.gather(Hung.gate(f, r.middle, (Rig.Gate.up, Rig.Gate.up), odd: lane & 1 == 1) + [Hung("gear_krab", l[0].pts[0], right: f.turned(V3(1, 0, 0)), up: .up, out: f.turned(V3(0, 0, 1)))], few: false) { write(m, q) } } } }
-        var all = Data(); all.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); all.append(out); try all.write(to: URL(fileURLWithPath: to + "/scene.bin"))
+        for q in late { q() }; late = []; var all = Data(); all.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); all.append(out); try all.write(to: URL(fileURLWithPath: to + "/scene.bin"))
         // light
         func windows(_ k: Pack) -> [LightField.Box] { var l: [LightField.Box] = []; for q in k.head.fixed! where (q.tall ?? tall) == tall { let m = k.head.meshes[q.mesh]; if m.mat == "glass" { l += k.panes(m) } }; return l }
         let glass: [LightField.Box] = windows(arch) + (shell.map(windows) ?? []), dir = arch.head.sun!.dir, f = LightField(s.gym, openings: glass, sun: V3(dir[0], dir[1], dir[2])); print("panes", glass.count, "lamps", f.lamps.count)

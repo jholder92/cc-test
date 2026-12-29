@@ -93,15 +93,38 @@ def duck(b):
     def bill(A, B): w = np.sin(A); return np.stack([.052 * w * np.cos(B) , .232 + .012 * np.cos(A) + .018 * np.clip(np.sin(B), 0, 1) ** 2 * w, .175 + .062 * w * np.sin(B)], -1)
     b.skin('gloss', bill, (.02, 3.12, 10), (0, 6.283, 22), O, around=True); b.skin('gloss', lambda A, B: bill(A, B) * (.86, 1, 1) - (0, .017, .006), (.02, 3.12, 8), (0, 6.283, 18), '#cf5f16', around=True)
 
+def projector(b):
+    """hung out over the mats on two arms from the top of the wall. x from the middle, y from the top of the panel, z from its face"""
+    y, z = .3, 2.3
+    for s in (-1, 1):
+        x = s * .27; b.box('metal', x - .024, -.02, -.16, x + .024, y + .04, -.112, BLACK, r=.004); b.box('metal', x - .05, -.02, -.112, x + .05, .16, -.1, BLACK, r=.003)
+        b.box('metal', x - .02, y - .02, -.16, x + .02, y + .02, z + .16, BLACK, r=.004); b.rod('metal', (x, .1, -.13), (x, y - .01, .42), .011, BLACK, n=10)
+    for k, q in enumerate((.35, 1.15, z - .16, z + .1)): b.box('metal', -.27, y - .012, q - .014, .27, y + .012, q + .014, BLACK, r=.003)
+    with b.at(0, y - .17, z, pitch=.62):
+        b.box('plastic', -.31, -.095, -.23, .31, .095, .23, '#eceae4', r=.035, seg=5); b.box('plastic', -.312, -.012, -.2, .312, -.004, .2, '#9a9c9d', r=.002); b.box('metal', -.13, .095, -.06, .13, .135, .06, BLACK, r=.006)
+        for s in (-1, 1): b.box('metal', s * .11 - .012, .13, -.02, s * .11 + .012, .175, .02, BLACK, r=.003)
+        if not b.far:
+            for k in range(9): [b.box('plastic', s * .311 - .002, -.06 + .0, -.15 + k * .032, s * .311 + .002, .06, -.138 + k * .032, '#35383c', r=.001) for s in (-1, 1)]
+            for k in range(7): b.box('plastic', .02 + k * .034, -.05, .229, .04 + k * .034, .05, .232, '#35383c', r=.001)
+            b.box('gloss', -.25, .04, -.232, -.24, .05, -.2295, '#35d07f', r=.001)
+        with b.at(-.13, 0, -.23, yaw=math.pi):
+            with b.at(0, 0, 0, pitch=math.pi / 2):
+                b.lathe('plastic', [(0, 0), (.098, 0), (.098, .012), (.088, .02), (.088, .06), (.092, .066), (.092, .082), (.076, .086), (.072, .05)], '#17191c', 40)
+                b.lathe('chrome', [(.0925, .069), (.0935, .072), (.0925, .075)], STEEL, 40); b.lathe('gloss', [(.0, .072), (.03, .069), (.058, .06), (.072, .048)], '#4a63c8', 34)
+    # its cable, looped along one arm
+    b.tube('rubber', [(.1, y - .1, z + .16), (.2, y - .02, z + .2), (.262, y + .028, z + .02), (.27, y + .03, 1.6), (.262, y + .026, .8), (.27, y + .03, .1), (.27, y - .04, -.172), (.27, -.2, -.172)], .009, BLACK, n=8, smooth=8)
+    for q in (.5, 1.3, 2.0): b.box('plastic', .243, y - .024, q - .006, .297, y + .042, q + .006, '#101214', r=.002)
+
 def make(job):
     kind, W, D, e, far = job; b = Build(far); b.shade = True
     if kind == 'duck': duck(b)
+    elif kind == 'projector': projector(b)
     else: dict(pit=pit, bag=bag, pool=pool)[kind](b, W, D - BASE, e)
     return finish(b)
 if __name__ == '__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True); t0 = time.time(); pictures(False); paint_drops()
     for k, w, h, d in (('pit', 2.3 * 360, .4 * 360, words('FOAM PIT', tall=.86, fit=.96)), ('pool', 2.5 * 390, .2 * 390, words('DEEP WATER  ·  CANNONBALLS WELCOME', tall=.8, fit=.97))): PRINTS.add(k, w, h, d)
-    fitkit.OWN.update(m for m in MATS if m not in ('print', 'sticker')); names = [('drop_%s_%d' % (k, w), (k, w, d, e)) for k, (ws, d, e) in KINDS.items() for w in ws] + [('duck', ('duck', 0, 0, 0))]
+    fitkit.OWN.update(m for m in MATS if m not in ('print', 'sticker')); names = [('drop_%s_%d' % (k, w), (k, w, d, e)) for k, (ws, d, e) in KINDS.items() for w in ws] + [('duck', ('duck', 0, 0, 0)), ('projector', ('projector', 0, 0, 0))]
     surface('sticker', 1, .5, tex='d_print', cut=True); jobs = [(*q, far) for _, q in names for far in (False, True)]
     with mp.get_context('fork').Pool(3) as p: done = p.map(make, jobs, chunksize=1)
     for k, (n, q) in enumerate(names):

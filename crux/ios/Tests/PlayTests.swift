@@ -116,7 +116,7 @@ final class PlayTests: XCTestCase {
 
     /// The walls with something soft underneath, in a working gym: people climb them, come out on the floor in front and carry on with their visit.
     func testDropWallsGetUsed() throws {
-        defer { Content.enter("arch") }; Content.enter("local", raised: 1); var g = Gym.start("local", seed: 5, name: "Test"); g.raised = 1; g.unlimited = true; g.grade = 5; g.unlocks += Content.shared.courses.flatMap(\.gives); g.walls = []; let s = Sim(g); let kinds = ["b_pit", "b_bag", "b_pool", "b_slab"]
+        defer { Content.enter("arch") }; Content.enter("local", raised: 1); var g = Gym.start("local", seed: 5, name: "Test"); g.raised = 1; g.unlimited = true; g.grade = 5; g.unlocks += Content.shared.courses.flatMap(\.gives); g.walls = []; let s = Sim(g); let kinds = ["b_pit", "b_bag", "b_pool", "b_slab", "b_game"]
         for t in kinds { let W = Content.wall(t).widths[0], b = Gym.bounds; var id: Int?; search: for rot in 0..<4 { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: true, width: W, x: x, z: z, rot: rot) == nil { id = s.build(type: t, wall: true, width: W, color: "", x: x, z: z, rot: rot); break search } } }; XCTAssertNotNil(id, "no room for \(t)") }
         var goes: [String: Int] = [:], drops: [String: Int] = [:], on: [Int: ObjectIdentifier] = [:], dropped = Set<Int>(), inside = 0, still: [Int: Double] = [:], stuck = 0, young = 0
         while s.gym.day < 4 { s.tick(0.1); for a in s.agents {

@@ -20,7 +20,7 @@ final class World {
     private var rigs: [Int: (key: String, node: SCNNode, lanes: [Int: SCNNode])] = [:], loose: [String: (item: String, node: SCNNode)] = [:], lines: [Cord.Kind: SCNNode] = [:]; private let ropeWork = RopeWork()
     private var over = false, full = 17.0
     /// Foam, airbags and water under the tallest walls.
-    private var landings: [Int: (key: String, work: LandingWork, node: SCNNode, duck: SCNNode?, shown: Int, still: [SCNGeometrySource], order: SCNGeometryElement)] = [:]; private let drops = Models("drops")
+    private var landings: [Int: (key: String, work: LandingWork, node: SCNNode, duck: SCNNode?, shown: Int, still: [SCNGeometrySource], order: SCNGeometryElement)] = [:]; private let drops = Models("drops"), light2D: SCNMaterial = { let m = SCNMaterial(); m.name = "arcade"; m.lightingModel = .constant; m.diffuse.contents = UIColor.white; m.blendMode = .alpha; m.transparency = 0.999; m.transparencyMode = .aOne; m.writesToDepthBuffer = false; m.isDoubleSided = true; Look.dress(m, Finish()); return m }(); private var arcades: [Int: (key: String, game: Arcade, node: SCNNode, shown: Int)] = [:]
 
     /// `orbit`: carry on looking from the same place.
     init(orbit o: Orbit = Orbit()) {
@@ -108,7 +108,22 @@ final class World {
             let l = LandingWork(w.frame, d), top = SCNNode(geometry: surface(l.sheet, d)); top.name = "landing"; top.castsShadow = d != .pool; n.addChildNode(top); if let u = l.under { let q = SCNNode(geometry: surface(u, d)); q.castsShadow = false; n.addChildNode(q) }
             if let at = l.duckAt { let q = SCNNode(); q.name = "duck"; q.position = SCNVector3(at.x, at.y, at.z); for i in drops.pack.head.items!["duck"]! { q.addChildNode(SCNNode(geometry: drops.shape(i))) }; n.addChildNode(q) }
         }
+        if w.def.game == true {
+            let top = SCNNode(geometry: glow(Arcade(w).sheet())); top.name = "arcade"; top.castsShadow = false; top.renderingOrder = 20; n.addChildNode(top)
+            let q = SCNNode(); q.position = SCNVector3(Float(width) / 2, Float(w.frame.shape.height), Float(-w.frame.base)); for i in drops.pack.head.items!["projector"] ?? [] { q.addChildNode(SCNNode(geometry: drops.shape(i))) }; n.addChildNode(q)
+        }
         return n
+    }
+    private func glow(_ s: Arcade.Sheet) -> SCNGeometry { let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source4(s.c, .color)], elements: [Models.element(s.i)]); g.materials = [light2D]; return g }
+    /// The projector wall plays on, and whoever's climbing it scores with whatever their hands come near.
+    private func play(_ sim: Sim, _ dt: Double, _ eye: V3) {
+        for w in sim.gym.walls where w.def.game == true { guard let n = walls[w.id] else { continue }; let key = n.key + n.set
+            if arcades[w.id]?.key != key { if let top = n.node.childNode(withName: "arcade", recursively: false) { arcades[w.id] = (key, Arcade(w), top, -1) } }; guard let l = arcades[w.id] else { continue }
+            var hands: [(u: Double, s: Double)] = []; for a in sim.agents { if let c = a.climb, c.wall == w.id, !c.phase.grounded, let p = people[a.id] { for q in p.palms() { let v = w.frame.inside(q); if v.z < 0.4 { hands.append((v.x, v.y)) } } } }
+            l.game.step(min(dt, 0.1), hands); if l.game.version == l.shown || (V3(Double(w.x), 0, Double(w.z)) - eye).length > 45 && tick % 6 != 0 { continue }
+            l.node.geometry = glow(l.game.sheet()); arcades[w.id]!.shown = l.game.version
+        }
+        for id in arcades.keys where walls[id] == nil { arcades[id] = nil }
     }
     private func surface(_ s: LandingWork.Sheet, _ d: Drop, still: [SCNGeometrySource]? = nil, order: SCNGeometryElement? = nil) -> SCNGeometry {
         var from = [Models.source(s.p, .vertex), Models.source(s.n, .normal)]; from += still ?? World.colours(s); if d == .pool { from.append(Models.source2(s.uv)) }
@@ -200,7 +215,7 @@ final class World {
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
-        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); tell(sim, eye)
+        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); tell(sim, eye)
     }
     private var faces: [Want: SCNMaterial] = [:]
     private func bubble(_ a: Agent, _ f: Figure, _ eye: V3) {

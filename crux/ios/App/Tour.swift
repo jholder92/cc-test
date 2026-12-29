@@ -1,7 +1,7 @@
 #if DEBUG
 import SceneKit
 
-/// The game plays itself, for taking pictures on GitHub's Macs. Start the app with `-tour`, or `-tour local` for the second building alone; it says SHOT and a name each time there is something to photograph.
+/// The game plays itself, for taking pictures on GitHub's Macs. Start the app with `-tour`, or `-tour local` for the second building alone, or `-tour fun` for its stranger walls; it says SHOT and a name each time there is something to photograph.
 /// Never part of the copy that goes on a phone.
 enum Tour {
     static var wanted: Bool { ProcessInfo.processInfo.arguments.contains("-tour") }
@@ -11,6 +11,7 @@ enum Tour {
         let into = ProcessInfo.processInfo.environment["SHOTS"]
         func shot(_ n: String) async { print("SHOT \(n)"); fflush(stdout); guard let into else { await wait(5); return }; for _ in 0..<120 where !FileManager.default.fileExists(atPath: "\(into)/\(n).png") { try? await Task.sleep(for: .seconds(0.5)) }; try? await Task.sleep(for: .seconds(0.7)) }
         if ProcessInfo.processInfo.arguments.contains("local") { await wait(5); await local(g, wait, shot); print("SHOT done"); fflush(stdout); return }
+        if ProcessInfo.processInfo.arguments.contains("fun") { await wait(5); await fun(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         let o = g.world.orbit; await wait(5); await shot("01-front"); g.start(name: "The Railway Arch"); await wait(4); await shot("02-morning")
         // most of a day at once, so that there are people to look at
         for _ in 0..<16 { for _ in 0..<600 { g.sim.tick(0.034) }; await wait(0.02) }; g.day = nil; g.sim.finishedDay = nil; await wait(3); await shot("03-busy")
@@ -51,6 +52,19 @@ enum Tour {
             let p = w.frame.stand(Double(w.width) / 2, 1.5); o.x = p.x; o.z = p.z; o.radius = 9; o.beta = 1.2; o.alpha = -.pi / 2 - w.frame.facing; await wait(3); await shot("\(31 + k)-\(t)")
             if t == "t_kilter" { g.pick = .wall(w.id); await wait(2); await shot("34-angles"); g.pick = nil }
         }
+    }
+    /// Foam, airbag, pool and projector, with people on them.
+    @MainActor private static func fun(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
+        func settled() async { for _ in 0..<80 where g.busy != nil { try? await Task.sleep(for: .seconds(0.5)) }; await wait(3) }
+        g.start(name: "", site: "local"); await settled(); g.sim.gym.unlimited = true; for c in Content.shared.courses { for u in c.gives { g.sim.gym.unlocks.append(u) } }; g.raise(); await settled()
+        for w in g.sim.gym.walls { g.sim.sell(w.id) }; let kinds: [(String, Int)] = [("b_pool", 8), ("b_bag", 8), ("b_pit", 7), ("b_game", 5)]; for (t, wide) in kinds { put(g.sim, t, true, wide) }; await wait(3)
+        let o = g.world.orbit; func look(_ w: PlacedWall, _ out: Double, _ far: Double) { let p = w.frame.stand(Double(w.width) / 2, out); o.x = p.x; o.z = p.z; o.radius = far; o.beta = 1.15; o.alpha = -.pi / 2 - w.frame.facing }
+        await shot("40-all"); for (k, q) in kinds.enumerated() { if let w = g.sim.gym.walls.first(where: { $0.type == q.0 }) { look(w, 1.2, 12); await wait(2.5); await shot("\(41 + k)-\(q.0)") } }
+        BuildPanel.last = "Walls"; g.panel = .build; await wait(3); await shot("45-menu"); g.panel = nil
+        func falling() -> Agent? { g.sim.agents.first { $0.climb?.drops == true } }; g.paused = true
+        for k in 0..<4 { for _ in 0..<30 { for _ in 0..<400 where falling() == nil { g.sim.tick(0.034) }; await wait(0.02); if falling() != nil { break } }; g.day = nil; g.sim.finishedDay = nil; g.celebrate = nil
+            if let a = falling(), let c = a.climb, let w = g.sim.gym.walls.first(where: { $0.id == c.wall }) { look(w, 1.2, 9); g.paused = false; await wait(1.5); await shot("\(46 + k)-\(w.type)-drop"); for _ in 0..<400 where falling() != nil { g.sim.tick(0.034) }; g.paused = true } }
+        g.paused = false
     }
     @discardableResult private static func put(_ s: Sim, _ t: String, _ wall: Bool, _ wide: Int) -> Bool {
         let b = Gym.bounds

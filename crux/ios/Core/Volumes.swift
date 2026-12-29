@@ -31,7 +31,7 @@ public struct Volume: Codable, Equatable {
 
     /// A few to a wall, kept off the edges, the bends and each other, and high enough to stand under.
     static func arrange(_ def: WallDef, width: Int, dice: inout Dice) -> [Volume] {
-        guard def.discipline == "boulder" || def.group == "Kids" else { return [] }; let bare = WallShape(def, width: Double(width)), W = Double(width), kids = def.group == "Kids"; var out: [Volume] = []; let want = kids ? 1 : max(1, Int((W * 0.62).rounded())), house = dice.int(0, 2)
+        guard def.game != true, def.discipline == "boulder" || def.group == "Kids" else { return [] }; let bare = WallShape(def, width: Double(width)), W = Double(width), kids = def.group == "Kids"; var out: [Volume] = []; let want = kids ? 1 : max(1, Int((W * 0.62).rounded())), house = dice.int(0, 2)
         for _ in 0..<160 where out.count < want {
             let v = Volume(u: dice.range(0, W), s: dice.range(kids ? 1 : 1.15, bare.length - 0.55), size: kids ? dice.range(0.3, 0.38) : dice.range(0.36, 0.58), rot: dice.range(-0.5, 0.5) + (dice.chance(0.25) ? .pi : 0), kind: dice.int(0, forms.count - 1), tint: dice.chance(0.7) ? house : dice.int(0, 3)), r = v.reach
             if v.u - r * 0.8 < 0.12 || v.u + r * 0.8 > W - 0.12 || v.s + r * 0.7 > bare.length - 0.12 || v.s - r * 0.8 < 0.75 { continue }
