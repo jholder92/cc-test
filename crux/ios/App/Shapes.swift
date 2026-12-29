@@ -97,6 +97,7 @@ final class Models {
         return tight.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: s, vectorCount: n, usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12) }
     }
     /// Something that never changes, kept in one piece of memory that the graphics chip reads directly. SceneKit otherwise keeps a copy for itself and gives the chip another.
+    /// Only for materials without a bump picture. SceneKit can't work out which way bumps face on a shape it has no copy of, and draws the whole thing black.
     static func settled(_ from: [SCNGeometrySource], _ e: SCNGeometryElement) -> SCNGeometry {
         guard let d = Look.device, let first = from.first(where: { $0.semantic == .vertex }), first.vectorCount > 0, e.primitiveCount > 0, e.bytesPerIndex == 4 else { return SCNGeometry(sources: from, elements: [e]) }
         var shared: [SCNGeometrySource] = []
@@ -134,12 +135,12 @@ final class Models {
     /// The same with holes through it. Leaves and such are only thinned out; anything solid is cut cleanly.
     func cut(_ i: Int, _ holes: [LightField.Box]) -> SCNGeometry {
         let m = pack.head.meshes[i]; if m.k2 != nil || m.k3 != nil { return shape(i, keep: { v in let x = Double(v.x), y = Double(v.y), z = Double(-v.z); return !holes.contains { b in x > b.lo.x && x < b.hi.x && y > b.lo.y && y < b.hi.y && z > b.lo.z && z < b.hi.z } }) }
-        let c = Cut(pack, m, holes); var s = [Models.source(c.p, .vertex), Models.source(c.n, .normal)]; if let q = c.c { s.append(Models.source4(q, .color)) }; s.append(Models.source2(c.uv ?? [Float](repeating: 0, count: c.p.count * 2))); let g = Models.settled(s, Models.element(c.i)); g.materials = [paint(m.mat)]; return g
+        let c = Cut(pack, m, holes); var s = [Models.source(c.p, .vertex), Models.source(c.n, .normal)]; if let q = c.c { s.append(Models.source4(q, .color)) }; s.append(Models.source2(c.uv ?? [Float](repeating: 0, count: c.p.count * 2))); let g = SCNGeometry(sources: s, elements: [Models.element(c.i)]); g.materials = [paint(m.mat)]; return g
     }
     func shape(_ i: Int, keep: ((F3) -> Bool)? = nil) -> SCNGeometry {
         if let g = made[i] { return g }; let m = pack.head.meshes[i], from = sources(m); func lay(full: Bool, second: Bool = false) -> SCNGeometry {
         var t = pack.triangles(m, second: second, full: full); if let keep { let p = pack.points(m); var o: [UInt32] = []; o.reserveCapacity(t.count); for f in stride(from: 0, to: t.count, by: 3) where keep(p[Int(t[f])]) { o += t[f..<f + 3] }; t = o }
-        let q = Models.thin(from, t), g = Models.settled(q.sources, Models.element(q.triangles)); g.materials = [paint(m.mat)]; return g }
+        let q = Models.thin(from, t), g = SCNGeometry(sources: q.sources, elements: [Models.element(q.triangles)]); g.materials = [paint(m.mat)]; return g }
         // finely made things have a lighter copy for across the room
         let g = lay(full: true); if m.k2 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false, second: true), worldSpaceDistance: CGFloat(Town.leaves.0)), SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: CGFloat(Town.leaves.1))] } else if m.k3 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: 11)] }; made[i] = g; return g
     }
@@ -175,7 +176,7 @@ extension Models {
     static let cords: [Cord.Kind: String] = [.red: "f_cordred", .blue: "f_cordblue", .tape: "f_cordtape"]
     func made(_ s: Shape, _ mat: String) -> SCNGeometry? {
         if s.i.isEmpty { return nil }
-        let g = Models.settled([Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], Models.element(s.i)); g.materials = [paint(mat)]; return g
+        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [paint(mat)]; return g
     }
     /// Many pieces of metalwork as one node, with a plainer copy for across the room. `mid` is where the node stands.
     func rigging(_ all: [Hung], mid: F3) -> SCNNode {

@@ -1,7 +1,7 @@
 import SceneKit
 import Metal
 
-/// A shape that changes in every picture: a rope, a beam of light, a swirl of chalk. It's written into the same memory over and over.
+/// A shape that changes in every picture: a beam of light, a sparkle, a swirl of chalk. Not for anything with a bump picture (see Models.settled). It's written into the same memory over and over.
 /// Handing SceneKit a new shape sixty times a second instead means that it's forever setting memory aside.
 final class Loom {
     private struct Bolt { let shape: SCNGeometry, p: MTLBuffer, n: MTLBuffer, c: MTLBuffer, t: MTLBuffer, i: MTLBuffer }
