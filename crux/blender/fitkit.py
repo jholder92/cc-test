@@ -258,11 +258,11 @@ RAYS = None
 def finish(b, floor=True, reach=.42):
     """joins each material's pieces, and darkens the places light has trouble getting to"""
     out = {m: dict(p=np.concatenate([q[0] for q in l]), n=np.concatenate([q[1] for q in l]), uv=np.concatenate([q[2] for q in l]), c=np.concatenate([q[3] for q in l]), i=np.concatenate([q[4] + o for q, o in zip(l, np.cumsum([0] + [len(q[0]) for q in l]))])) for m, l in b.parts.items()}
-    solid = [q for m, q in out.items() if m not in ('glass', 'sticker', 'glow') and not MATS[m]['d'].get('cut')]; P = np.concatenate([q['p'] for q in solid]); I = np.concatenate([q['i'] + o for q, o in zip(solid, np.cumsum([0] + [len(q['p']) for q in solid]))])
+    solid = [q for m, q in out.items() if m not in ('glass', 'sticker', 'glow') and not MATS[m]['d'].get('cut') and not MATS[m]['d'].get('unlit') and MATS[m]['d'].get('alpha', 1) == 1]; P = np.concatenate([q['p'] for q in solid]); I = np.concatenate([q['i'] + o for q, o in zip(solid, np.cumsum([0] + [len(q['p']) for q in solid]))])
     if floor: k = len(P); P = np.vstack([P, [(-3, -.002, -3), (9, -.002, -3), (9, -.002, 6), (-3, -.002, 6)]]); I = np.vstack([I, [(k, k + 1, k + 2), (k, k + 2, k + 3)]])
     T = BVHTree.FromPolygons([Vector(v) for v in P], I.tolist(), all_triangles=True); N = 8 if b.far else 14; g = np.arange(N) + .5; z = np.sqrt(1 - g / N); a = g * 2.39996; r = np.sqrt(g / N); D = np.stack([r * np.cos(a), r * np.sin(a), z], 1)
     for m, q in out.items():
-        if m in ('glass', 'glow', 'screen'): continue
+        if m in ('glass', 'glow', 'screen') or MATS[m]['d'].get('unlit') or MATS[m]['d'].get('alpha', 1) < 1: continue
         p, n = q['p'], q['n']; key = np.round(np.hstack([p * 400, n * 6])).astype('i8'); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.reshape(-1); x = np.where(np.abs(n[first][:, 1:2]) < .9, [[0., 1, 0]], [[1., 0, 0]]); x = unit(np.cross(x, n[first])); y = np.cross(n[first], x); dark = np.zeros(len(first))
         for k, (o, t, u, w) in enumerate(zip(p[first] + n[first] * .003, n[first], x, y)):
             o = Vector(o); s = 0.

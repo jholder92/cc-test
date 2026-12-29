@@ -2,16 +2,17 @@ import SceneKit
 
 /// Everybody's bodies: loaded once, shared by everyone who looks the same.
 final class Cast {
-    let models: Models, moves: Moves, props: Models; private var belts: [Int: Belt] = [:], skins: [Int: Skin] = [:], inverse: [Int: [NSValue]] = [:], byTag: [String: [Int]] = [:]
+    let models: Models, moves: Moves, props: Models; private var belts: [Int: Belt] = [:], skins: [Int: Skin] = [:], inverse: [Int: [NSValue]] = [:], byTag: [String: [Int]] = [:], home: Cast?
     /// A body's points, how they follow the bones, and a shape for each pair of shoes, near and far.
     final class Skin { let sources: [SCNGeometrySource], weights: SCNGeometrySource, which: SCNGeometrySource; var shapes: [Int: SCNGeometry] = [:]; init(_ s: [SCNGeometrySource], _ w: SCNGeometrySource, _ i: SCNGeometrySource) { sources = s; weights = w; which = i } }
-    init() {
-        models = Models("people"); props = Models("clips"); moves = Moves(props.pack); for (i, h) in models.pack.head.people!.enumerated() { byTag[h.tag, default: []].append(i) }
+    /// `like`: another cast, whose movements and materials this one shares.
+    init(_ name: String = "people", like: Cast? = nil) {
+        models = Models(name); props = like?.props ?? Models("clips"); moves = like?.moves ?? Moves(props.pack); home = like; for (i, h) in models.pack.head.people!.enumerated() { byTag[h.tag, default: []].append(i) }
     }
     /// Which body goes with a name like "woman3" or "reception/1".
     func index(_ look: String) -> Int {
         if let s = look.firstIndex(of: "/") { let r = String(look[..<s]), n = Int(look[look.index(after: s)...]) ?? 0; if let l = byTag[r] { return l[n % l.count] }; let l = byTag[["cafe": "reception", "chef": "maintenance", "retail": "instructor"][r] ?? "reception"]!; return l[n % l.count] }
-        if let l = byTag[look] { return l[0] }; let word = look.prefix { $0.isLetter }, n = Int(look.dropFirst(word.count)) ?? 0, l = byTag[String(word)] ?? byTag["man"]!; return l[n % l.count]
+        if let l = byTag[look] { return l[0] }; let word = look.prefix { $0.isLetter }, n = Int(look.dropFirst(word.count)) ?? 0, l = byTag[String(word)] ?? byTag["man"] ?? [0]; return l[n % l.count]
     }
     func human(_ i: Int) -> Pack.Human { models.pack.head.people![i] }
     /// How big a helmet has to be to go over somebody's hair, if any would.
@@ -25,7 +26,7 @@ final class Cast {
         let s = Skin(models.sources(m), Models.source4(w, .boneWeights), which); skins[i] = s; return s
     }
     private func shape(_ i: Int, climbing: Bool, full: Bool) -> SCNGeometry {
-        let s = skin(i), key = (climbing ? 1 : 0) + (full ? 2 : 0); if let g = s.shapes[key] { return g }; let m = models.pack.head.meshes[human(i).mesh], g = SCNGeometry(sources: s.sources, elements: [Models.element(models.pack.triangles(m, second: climbing, full: full))]); g.materials = [models.paint(m.mat)]; s.shapes[key] = g; return g
+        let s = skin(i), key = (climbing ? 1 : 0) + (full ? 2 : 0); if let g = s.shapes[key] { return g }; let m = models.pack.head.meshes[human(i).mesh], g = SCNGeometry(sources: s.sources, elements: [Models.element(models.pack.triangles(m, second: climbing, full: full))]); g.materials = [(home?.models ?? models).paint(m.mat)]; s.shapes[key] = g; return g
     }
     /// A harness cut to fit one body. Working one out takes a moment, so that happens to one side the first time somebody needs it.
     final class Belt { var front = 0.185, cut: Harness? }
@@ -51,11 +52,11 @@ final class Cast {
 
 /// One person in the room.
 final class Figure {
-    let root = SCNNode(), cast: Cast, who: Int, human: Pack.Human, seed: Double; private(set) var bones: [SCNNode] = []; private var bodies: [Int: SCNNode] = [:], worn = -1, held: [SCNNode] = [], heldClip = ""
+    let root = SCNNode(), cast: Cast, who: Int, human: Pack.Human, seed: Double, swim: Bool; private(set) var bones: [SCNNode] = []; private var bodies: [Int: SCNNode] = [:], worn = -1, held: [SCNNode] = [], heldClip = ""
     private var now = Pose(), old = Pose(), blend = 1.0, clip = "", frame = 0.0, climb: ClimbPose?, climbing: Climb?, belay: BelayPose?, belaying: Climb?, harness: SCNNode?, slide = V3(), yaw = 0.0, first = true, brow = V3(), blinkAt = 1.0, mouth = 0.0, wantY = 0.0
     private(set) var at = V3(), hip = V3(), chest = V3(), chalk = 0.0
-    init(_ c: Cast, look: String, id: Int) {
-        cast = c; who = c.index(look); human = c.human(who); seed = Double(id % 97) + 0.31; let p = Cast.spots(human)
+    init(_ c: Cast, look: String, id: Int, swim: Bool = false) {
+        cast = c; self.swim = swim; who = c.index(look); human = c.human(who); seed = Double(id % 97) + 0.31; let p = Cast.spots(human)
         for b in 0..<p.count { let n = SCNNode(); bones.append(n); let up = b == 0 ? -1 : b < 20 ? Body.parent[b] : human.extra[b - 20].parent; let q = up < 0 ? p[b] : p[b] - p[up]; n.position = vec(q); if up < 0 { root.addChildNode(n) } else { bones[up].addChildNode(n) } }
         brow = spot(bones[28].position); if bones.count > 31 { bones[31].scale = SCNVector3(0.001, 0.001, 0.001) }; blinkAt = 1 + seed.truncatingRemainder(dividingBy: 3); wear(false, full: false)
     }
@@ -88,7 +89,7 @@ final class Figure {
             let name = a.speed > 0.05 ? (a.speed > 0.85 ? "walk" : "stroll") : a.clip == "walk" ? "idle0" : a.clip
             if name != clip { old = now; blend = 0; if name != "walk" && name != "stroll" || !(clip == "walk" || clip == "stroll") { frame = name == "walk" || name == "stroll" ? 0 : seed * 7 }; if cast.moves.clips[name]?.loop == false { frame = 0 }; clip = name; hold(name) }
             if let c = cast.moves.clips[name] { frame += c.stride.map { a.speed * dt / ($0 * human.scale) * Double(c.frames) } ?? c.fps * dt }
-            cast.moves.pose(name, at: frame, into: &to); to.pelvis = to.pelvis * human.scale; if name.hasPrefix("sit") || name == "shoes0" || name == "eat0" || name == "strength2" || name == "desk0" { to.pelvis.y += a.seat - 0.45 * human.scale }
+            cast.moves.pose(name, at: frame, into: &to); to.pelvis = to.pelvis * human.scale; if name.hasPrefix("sit") || name == "shoes0" || name == "eat0" || name == "strength2" || name == "desk0" || name == "recover0" || name == "plunge0" { to.pelvis.y += a.seat - 0.45 * human.scale }
             to.grip = Figure.grips[String(name.prefix { !$0.isNumber })] ?? (0.32, 0.32); place = V3(a.x, a.y, a.z); face = a.yaw
         }
         // turning and changing activity both take a moment

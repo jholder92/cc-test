@@ -9,7 +9,7 @@ struct Scroller<C: View>: View { @Environment(Game.self) private var game; @View
 // ---------------------------------------------------------------- building
 struct BuildPanel: View { @Environment(Game.self) private var game; @State private var kind = BuildPanel.last; static var last = "Walls"
     static let kinds: [(String, String)] = [("Walls", "Walls"), ("Ropes", "Ropes"), ("Comforts", "Comforts"), ("Desk", "Desk"), ("Training", "Training"), ("Food", "Food"), ("Shop", "Shop"), ("Staff", "Staff"), ("Decor", "Decor")]
-    static func shelf(_ cat: String) -> String { switch cat { case "Reception", "Changing": "Desk"; case "Hygiene", "Seating": "Comforts"; case "Café": "Food"; case "Retail": "Shop"; case "Safety": "Staff"; case "Extras": "Training"; default: cat } }
+    static func shelf(_ cat: String) -> String { switch cat { case "Reception", "Changing": "Desk"; case "Hygiene", "Seating": "Comforts"; case "Café": "Food"; case "Retail": "Shop"; case "Safety": "Staff"; case "Extras", "Spa", "Kids": cat == "Extras" ? "Training" : "Comforts"; case "Events": "Comforts"; case "Rewards": "Decor"; default: cat } }
     private func on(_ o: ObjectDef) -> Bool { if o.id == "rope_store" { return kind == "Ropes" }; return BuildPanel.shelf(o.cat) == kind || (kind == "Food" && o.id == "vending") || (kind == "Comforts" && o.id == "bench") }
     private func high(_ w: WallDef) -> Bool { w.roped || w.discipline == "speed" }
     var body: some View { let g = game.gym
@@ -55,6 +55,7 @@ struct TeamPanel: View { @Environment(Game.self) private var game; @State privat
     private func applicant(_ w: Worker) -> some View { HStack(spacing: 12) { Face(look: "\(w.role)/\(w.look)", size: 48); VStack(alignment: .leading, spacing: 3) { Text(w.name).font(.subheadline.bold()); Text("\(TeamPanel.skill(w.skill)) · \(pounds(w.wage)) a day").font(.caption).foregroundStyle(Ink.text2); Meter(value: w.skill) }; Button("Hire") { game.sim.hire(w); game.beat += 1; game.sound.play("join"); game.buzz(.success) }.buttonStyle(.go).disabled(!game.sim.can(w.wage)).accessibilityIdentifier("hire-\(w.role)") }.padding(10).card(Ink.panel2) }
     @ViewBuilder private func classes(_ g: Gym) -> some View { let teacher = g.team.contains { $0.role == "instructor" }, setter = g.team.contains { $0.role == "setter" }
         VStack(alignment: .leading, spacing: 6) { Toggle("Beginners’ class, six o’clock", isOn: Binding(get: { game.gym.classes }, set: { game.sim.gym.classes = $0; game.beat += 1 })).font(.headline).tint(Ink.good).disabled(!teacher); Text(teacher ? "Every evening but Sunday. Newcomers pay \(pounds(g.price("classIntro"))) and often come back." : "Hire an instructor first.").small() }.padding(12).card(Ink.panel2)
+        if g.has("r_wellness") { let studio = !g.providing("yoga").isEmpty; VStack(alignment: .leading, spacing: 6) { Toggle("Yoga for climbers, ten o’clock", isOn: Binding(get: { game.gym.yoga }, set: { game.sim.gym.yoga = $0; game.beat += 1 })).font(.headline).tint(Ink.good).disabled(!teacher || !studio); Text(!studio ? "Build a yoga studio first. It’s under Training." : teacher ? "Every morning. An hour on the mats for \(pounds(g.price("classIntro"))) each, and then they climb." : "Hire an instructor first.").small() }.padding(12).card(Ink.panel2) }
         VStack(alignment: .leading, spacing: 6) { Toggle("Keep the routes fresh", isOn: Binding(get: { game.gym.autoSet }, set: { game.sim.gym.autoSet = $0; game.beat += 1 })).font(.headline).tint(Ink.good).disabled(!setter); Text(setter ? "Each morning your setter picks the oldest wall, if it’s been up for more than twelve days." : "Hire a setter first.").small() }.padding(12).card(Ink.panel2) }
 }
 
@@ -109,8 +110,20 @@ struct GoalsPanel: View { @Environment(Game.self) private var game
             if let n = g.nextGrade { Heading("Inspection: \(n.name)"); Text(n.blurb).small(); VStack(spacing: 10) { ForEach(Array(n.checks.enumerated()), id: \.offset) { check($0.element, g, star: false) } }.padding(12).card(Ink.panel2)
                 Button(n.checks.allSatisfy { g.met($0) } ? "Call the inspector, \(pounds(n.fee))" : "Inspection, \(pounds(n.fee))") { if !game.sim.inspect() { game.buzz(.error) }; game.beat += 1 }.buttonStyle(Push(fill: Ink.good, ink: Ink.deep, wide: true)).disabled(!n.checks.allSatisfy { g.met($0) } || !game.sim.can(n.fee)).accessibilityIdentifier("inspect")
                 if !n.opens.isEmpty { Text("Opens up").font(.footnote.bold()); Text(n.opens.joined(separator: ", ")).small() } }
+            prizes(g)
             if let m = g.nextSite, m.deposit > 0 { Button { game.panel = .grow } label: { Label("\(m.site.arch.name) is ready for you", systemImage: "key.fill") }.buttonStyle(Push(wide: true)) }
         } }
+}
+
+/// What golden carabiners are for.
+extension GoalsPanel {
+    @ViewBuilder func prizes(_ g: Gym) -> some View {
+        HStack(alignment: .firstTextBaseline) { Heading("Golden carabiners"); Spacer(); Label("\(g.biners)", systemImage: "link").font(.headline).monospacedDigit().foregroundStyle(Ink.warn).accessibilityLabel("You have \(g.biners)") }
+        Text("You get one for every star, inspection and comp, and for every third first step. Swap them for something nobody else has.").small()
+        ForEach(Content.shared.prizes) { p in let o = Content.object(p.object), no = g.why(p)
+            HStack(spacing: 12) { Photo(name: "shop_" + o.id).frame(width: 76, height: 60); VStack(alignment: .leading, spacing: 3) { Text(o.name).font(.subheadline.bold()); Text(o.desc).font(.caption).foregroundStyle(Ink.text2) }; Spacer(minLength: 0)
+                if no == "Yours" { Image(systemName: "checkmark.seal.fill").foregroundStyle(Ink.good).accessibilityLabel("Yours") } else { VStack(spacing: 3) { Button("Swap \(p.cost)") { if game.sim.claim(p) { game.buzz(.success); game.sound.play("star") } else { game.buzz(.error) }; game.beat += 1 }.buttonStyle(.go).disabled(no != nil).accessibilityIdentifier("prize-\(p.id)"); if let no { Text(no).font(.caption2).foregroundStyle(Ink.text3) } } } }.padding(12).card(Ink.panel2) }
+    }
 }
 
 // ---------------------------------------------------------------- money

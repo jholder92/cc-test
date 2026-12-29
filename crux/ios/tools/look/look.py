@@ -13,7 +13,7 @@ def prepare():
     fin = {m: {k: float(v) for k, v in re.findall(r'(macro|polish|coat|grit): ([\d.]+)', a)} | {'folk': 'folk: true' in a, 'mould': 'mould: true' in a, 'pad': False, 'leaf': 'leaf: true' in a} for m, a in re.findall(r'"([^"]+)": Finish\((.*?)\)', s.split('static let all')[1].split('\n')[0])}
     fin['hold'] = {'coat': .8, 'grit': .5, 'mould': True}; fin['pad'] = {'macro': .1, 'pad': True}
     v = [float(x) for x in open(f'{D}/space.txt').read().split()]; space = '\n'.join(f'static const float3 gym{k}({v[3*i]}f, {v[3*i+1]}f, {v[3*i+2]}f);' for i, k in enumerate('ONABE'))
-    mats = {}; [mats.update(head(n)['materials']) for n in ('people', 'props', 'scans', 'fitout', 'clips', 'drops', 'fitout_try', 'town', 'town_try', 'walls', 'shed', 'local', 'arch') if os.path.exists(f'{IOS}/Data/{n}.gym')]; mats['hold'] = {'rough': .5}; mats['pad'] = {'rough': .5}; mats.setdefault('fabric', {'rough': .78})
+    mats = {}; [mats.update(head(n)['materials']) for n in ('people', 'props', 'scans', 'fitout', 'clips', 'drops', 'extras', 'extras_try', 'fitout_try', 'town', 'town_try', 'walls', 'shed', 'local', 'arch') if os.path.exists(f'{IOS}/Data/{n}.gym')]; mats['hold'] = {'rough': .5}; mats['pad'] = {'rough': .5}; mats.setdefault('fabric', {'rough': .78})
     names = set(); d = open(f'{D}/scene.bin', 'rb').read(); at = 4
     for _ in range(struct.unpack('<I', d[:4])[0]):
         l = struct.unpack_from('<I', d, at)[0]; names.add(d[at + 4:at + 4 + l].decode()); at += 4 + l; nv, ni, c, uv, t, _m = struct.unpack_from('<6I', d, at); at += 24 + nv * 24 + c * nv * 16 + uv * nv * 8 + t * nv * 24 + ni * 4

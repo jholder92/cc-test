@@ -48,6 +48,34 @@
    "energy": 2
   },
   {
+   "id": "kiosk",
+   "name": "Self Check-in Kiosk",
+   "cat": "Reception",
+   "w": 1,
+   "d": 1,
+   "cost": 1800,
+   "upkeep": 3,
+   "zone": [
+    "reception",
+    "lobby"
+   ],
+   "unlock": "r_booking",
+   "spots": [
+    {
+     "x": 0.5,
+     "z": 1.4,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    }
+   ],
+   "provides": [
+    "checkin_self"
+   ],
+   "capacity": 1,
+   "desc": "Members, returning visitors and anyone who booked ahead can check themselves in. No receptionist needed.",
+   "energy": 1
+  },
+  {
    "id": "shoe_rack",
    "name": "Rental Shoe Rack",
    "cat": "Reception",
@@ -99,6 +127,43 @@
    "provides": [],
    "appeal": 0.15,
    "desc": "Community notices, partner finder and new-set announcements."
+  },
+  {
+   "id": "mural",
+   "name": "Climbing Mural",
+   "cat": "Decor",
+   "w": 3,
+   "d": 1,
+   "cost": 900,
+   "upkeep": 0,
+   "spots": [],
+   "provides": [],
+   "appeal": 0.6,
+   "desc": "Large artwork panel celebrating climbing culture.",
+   "unlock": "r_brand"
+  },
+  {
+   "id": "trophy",
+   "name": "Trophy Cabinet",
+   "cat": "Decor",
+   "w": 2,
+   "d": 1,
+   "cost": 1400,
+   "upkeep": 0,
+   "spots": [
+    {
+     "x": 1,
+     "z": 1.5,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    }
+   ],
+   "provides": [
+    "view"
+   ],
+   "appeal": 0.5,
+   "stars": 2,
+   "desc": "Displays your competition history. Boosts prestige."
   },
   {
    "id": "bench",
@@ -520,6 +585,54 @@
    "desc": "Three beanbags on a big rug. Where sessions go to end."
   },
   {
+   "id": "cowork",
+   "name": "Co-working Table",
+   "cat": "Seating",
+   "w": 3,
+   "d": 2,
+   "cost": 980,
+   "upkeep": 0.5,
+   "unlock": "r_wellness",
+   "spots": [
+    {
+     "x": 0.8,
+     "z": 0.15,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.46
+    },
+    {
+     "x": 2.2,
+     "z": 0.15,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.46
+    },
+    {
+     "x": 0.8,
+     "z": 1.85,
+     "yaw": 3.141592653589793,
+     "kind": "sit",
+     "h": 0.46
+    },
+    {
+     "x": 2.2,
+     "z": 1.85,
+     "yaw": 3.141592653589793,
+     "kind": "sit",
+     "h": 0.46
+    }
+   ],
+   "provides": [
+    "work"
+   ],
+   "capacity": 4,
+   "comfort": 0.4,
+   "appeal": 0.25,
+   "desc": "Power, wifi and a view of the walls. Fills the gym on quiet weekday mornings.",
+   "energy": 1
+  },
+  {
    "id": "foosball",
    "name": "Table Football",
    "cat": "Seating",
@@ -718,6 +831,108 @@
    "provides": [],
    "appeal": 0.2,
    "desc": "A little cluster of pots for a corner."
+  },
+  {
+   "id": "bleacher",
+   "name": "Spectator Stand",
+   "cat": "Events",
+   "w": 4,
+   "d": 3,
+   "cost": 3600,
+   "upkeep": 1,
+   "unlock": "r_events",
+   "spots": [
+    {
+     "x": 0.6,
+     "z": 2.63,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49
+    },
+    {
+     "x": 1.6,
+     "z": 2.63,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49
+    },
+    {
+     "x": 2.6,
+     "z": 2.63,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49
+    },
+    {
+     "x": 3.5,
+     "z": 2.63,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49
+    },
+    {
+     "x": 0.6,
+     "z": 1.73,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49,
+     "y": 0.45
+    },
+    {
+     "x": 1.6,
+     "z": 1.73,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49,
+     "y": 0.45
+    },
+    {
+     "x": 2.6,
+     "z": 1.73,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49,
+     "y": 0.45
+    },
+    {
+     "x": 3.5,
+     "z": 1.73,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49,
+     "y": 0.45
+    },
+    {
+     "x": 0.8,
+     "z": 0.83,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49,
+     "y": 0.9
+    },
+    {
+     "x": 2,
+     "z": 0.83,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49,
+     "y": 0.9
+    },
+    {
+     "x": 3.2,
+     "z": 0.83,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.49,
+     "y": 0.9
+    }
+   ],
+   "provides": [
+    "spectate",
+    "seat"
+   ],
+   "capacity": 11,
+   "desc": "Tiered seating for competitions and events."
   },
   {
    "id": "shop_shelf",
@@ -1018,6 +1233,229 @@
    "desc": "A dedicated warm-up space. Reduces injuries and congestion on the walls."
   },
   {
+   "id": "recovery",
+   "name": "Recovery Pod",
+   "cat": "Training",
+   "w": 2,
+   "d": 2,
+   "cost": 5200,
+   "upkeep": 2,
+   "unlock": "r_recovery",
+   "spots": [
+    {
+     "x": 1,
+     "z": 1,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.42
+    }
+   ],
+   "provides": [
+    "recover"
+   ],
+   "capacity": 1,
+   "comfort": 1,
+   "appeal": 0.4,
+   "desc": "Massage chair and compression boots. Premium members love it.",
+   "energy": 3
+  },
+  {
+   "id": "yoga",
+   "name": "Yoga Studio",
+   "cat": "Training",
+   "w": 5,
+   "d": 4,
+   "cost": 1900,
+   "upkeep": 0.6,
+   "unlock": "r_wellness",
+   "walkable": true,
+   "spots": [
+    {
+     "x": 2.5,
+     "z": 0.75,
+     "yaw": 0,
+     "kind": "stand"
+    },
+    {
+     "x": 0.8,
+     "z": 2.1,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    },
+    {
+     "x": 2.5,
+     "z": 2.1,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    },
+    {
+     "x": 4.2,
+     "z": 2.1,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    },
+    {
+     "x": 1.65,
+     "z": 3.3,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    },
+    {
+     "x": 3.35,
+     "z": 3.3,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    }
+   ],
+   "provides": [
+    "warmup",
+    "yoga"
+   ],
+   "capacity": 5,
+   "comfort": 0.5,
+   "appeal": 0.4,
+   "desc": "Mats, blocks and a mirror. Climbers stretch here all day, and you can timetable yoga classes."
+  },
+  {
+   "id": "spa_change",
+   "name": "Changing Cubicles",
+   "cat": "Spa",
+   "w": 2,
+   "d": 2,
+   "cost": 1900,
+   "upkeep": 0.8,
+   "zone": [
+    "spa"
+   ],
+   "unlock": "r_wellness",
+   "spots": [
+    {
+     "x": 0.52,
+     "z": 0.86,
+     "yaw": 0,
+     "kind": "stand"
+    },
+    {
+     "x": 1.48,
+     "z": 0.86,
+     "yaw": 0,
+     "kind": "stand"
+    }
+   ],
+   "provides": [
+    "spachange"
+   ],
+   "capacity": 2,
+   "comfort": 0.4,
+   "appeal": 0.2,
+   "desc": "Two curtained cubicles where people swap climbing kit for swimwear and a towel. The sauna and plunge stay empty without them."
+  },
+  {
+   "id": "sauna",
+   "name": "Sauna",
+   "cat": "Spa",
+   "w": 3,
+   "d": 2,
+   "cost": 8800,
+   "upkeep": 4,
+   "zone": [
+    "spa"
+   ],
+   "unlock": "r_wellness",
+   "spots": [
+    {
+     "x": 1.1,
+     "z": 0.66,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.5
+    },
+    {
+     "x": 1.9,
+     "z": 0.66,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.5
+    }
+   ],
+   "provides": [
+    "sauna"
+   ],
+   "capacity": 2,
+   "comfort": 1.2,
+   "appeal": 0.6,
+   "desc": "A cedar cabin for after the session. Members stay longer and talk about it.",
+   "energy": 6
+  },
+  {
+   "id": "cold_plunge",
+   "name": "Cold Plunge",
+   "cat": "Spa",
+   "w": 2,
+   "d": 2,
+   "cost": 4600,
+   "upkeep": 2,
+   "zone": [
+    "spa"
+   ],
+   "unlock": "r_wellness",
+   "spots": [
+    {
+     "x": 1,
+     "z": 1,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.2
+    }
+   ],
+   "provides": [
+    "plunge"
+   ],
+   "capacity": 1,
+   "comfort": 0.9,
+   "appeal": 0.6,
+   "desc": "A cedar barrel of very cold water with ice bobbing in it, for straight after the sauna. People pay to be this uncomfortable.",
+   "energy": 4,
+   "water": 2
+  },
+  {
+   "id": "spa_lounger",
+   "name": "Spa Loungers",
+   "cat": "Spa",
+   "w": 3,
+   "d": 2,
+   "cost": 2400,
+   "upkeep": 1,
+   "zone": [
+    "spa"
+   ],
+   "unlock": "r_wellness",
+   "spots": [
+    {
+     "x": 0.75,
+     "z": 0.98,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.4
+    },
+    {
+     "x": 2.25,
+     "z": 0.98,
+     "yaw": 0,
+     "kind": "sit",
+     "h": 0.4
+    }
+   ],
+   "provides": [
+    "lounge"
+   ],
+   "capacity": 2,
+   "comfort": 0.9,
+   "appeal": 0.4,
+   "desc": "Two warm loungers and a jug of cucumber water, for people who have been very hot and then very cold.",
+   "energy": 2
+  },
+  {
    "id": "slackline",
    "name": "Slackline",
    "cat": "Extras",
@@ -1039,6 +1477,31 @@
    "capacity": 1,
    "appeal": 0.45,
    "desc": "Five metres of webbing at knee height. Harder than it looks, which is why everybody has another go."
+  },
+  {
+   "id": "slide",
+   "name": "The Slide",
+   "cat": "Extras",
+   "w": 6,
+   "d": 3,
+   "cost": 3400,
+   "upkeep": 0.8,
+   "unlock": "r_kids",
+   "spots": [
+    {
+     "x": 0.575,
+     "z": 2.3,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    }
+   ],
+   "provides": [
+    "fun",
+    "kidsplay"
+   ],
+   "capacity": 1,
+   "appeal": 0.8,
+   "desc": "A big lift in mood for whoever has a go, most of all children. Earns nothing itself, but happy people come back."
   },
   {
    "id": "treadwall",
@@ -1086,6 +1549,42 @@
    ],
    "appeal": 0.35,
    "desc": "Finish your project, ring the bell, and the whole gym knows about it."
+  },
+  {
+   "id": "taproom",
+   "name": "Pour-Your-Own Taproom",
+   "cat": "Extras",
+   "w": 4,
+   "d": 2,
+   "cost": 6900,
+   "upkeep": 6,
+   "zone": [
+    "cafe",
+    "social",
+    "lobby"
+   ],
+   "unlock": "r_taps",
+   "spots": [
+    {
+     "x": 1.1,
+     "z": 2.35,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    },
+    {
+     "x": 2.9,
+     "z": 2.35,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    }
+   ],
+   "provides": [
+    "taps"
+   ],
+   "capacity": 2,
+   "appeal": 0.9,
+   "desc": "Six self-serve taps, £6 a glass, with 0% and kombucha too. Adults stop for one after climbing, then stay and chat, which cheers them up.",
+   "energy": 3
   },
   {
    "id": "resole",
@@ -1196,6 +1695,33 @@
    "desc": "Route setters work faster with organised hold storage."
   },
   {
+   "id": "washer",
+   "name": "Hold Washing Machine",
+   "cat": "Staff",
+   "w": 2,
+   "d": 2,
+   "cost": 3200,
+   "upkeep": 1.5,
+   "zone": [
+    "storage"
+   ],
+   "unlock": "r_holdwash",
+   "spots": [
+    {
+     "x": 1,
+     "z": 2.3,
+     "yaw": 3.141592653589793,
+     "kind": "stand"
+    }
+   ],
+   "provides": [
+    "holdwash"
+   ],
+   "desc": "Washed holds stay grippy: routes wear out 35% slower.",
+   "energy": 3,
+   "water": 3
+  },
+  {
    "id": "first_aid",
    "name": "First Aid Station",
    "cat": "Safety",
@@ -1238,6 +1764,127 @@
     "ropecare"
    ],
    "desc": "Harness hire and rope maintenance. Needed for roped climbing."
+  },
+  {
+   "id": "softplay",
+   "name": "Soft Play Area",
+   "cat": "Kids",
+   "w": 3,
+   "d": 3,
+   "cost": 2800,
+   "upkeep": 1.2,
+   "zone": [
+    "kids"
+   ],
+   "unlock": "r_kids",
+   "walkable": true,
+   "spots": [
+    {
+     "x": 1,
+     "z": 1.5,
+     "yaw": 0,
+     "kind": "stand"
+    },
+    {
+     "x": 2,
+     "z": 1.5,
+     "yaw": 0,
+     "kind": "stand"
+    }
+   ],
+   "provides": [
+    "kidsplay"
+   ],
+   "capacity": 4,
+   "appeal": 0.3,
+   "desc": "Padded play structures for younger children. Attracts families."
+  },
+  {
+   "id": "gym_cat",
+   "name": "The Gym Cat",
+   "cat": "Rewards",
+   "w": 1,
+   "d": 1,
+   "cost": 0,
+   "upkeep": 1.5,
+   "unlock": "g_cat",
+   "spots": [],
+   "provides": [],
+   "appeal": 0.9,
+   "desc": "A basket, a cushion, a cat. Everybody leaves a little happier."
+  },
+  {
+   "id": "neon",
+   "name": "Neon Sign",
+   "cat": "Rewards",
+   "w": 3,
+   "d": 1,
+   "cost": 0,
+   "upkeep": 0.4,
+   "unlock": "g_neon",
+   "spots": [],
+   "provides": [],
+   "appeal": 1.1,
+   "energy": 1,
+   "desc": "SEND IT, in glowing tubes on a timber frame."
+  },
+  {
+   "id": "mirrorball",
+   "name": "Mirrorball",
+   "cat": "Rewards",
+   "w": 1,
+   "d": 1,
+   "cost": 0,
+   "upkeep": 0.4,
+   "unlock": "g_ball",
+   "spots": [],
+   "provides": [],
+   "appeal": 0.9,
+   "energy": 1,
+   "desc": "On a tall stand, turning slowly. Evenings feel like a party."
+  },
+  {
+   "id": "reef",
+   "name": "Reef Tank",
+   "cat": "Rewards",
+   "w": 2,
+   "d": 1,
+   "cost": 0,
+   "upkeep": 1.5,
+   "unlock": "g_tank",
+   "spots": [],
+   "provides": [],
+   "appeal": 1.2,
+   "energy": 2,
+   "desc": "A softly lit aquarium. Waiting feels shorter with something to look at."
+  },
+  {
+   "id": "old_boulder",
+   "name": "The Old Boulder",
+   "cat": "Rewards",
+   "w": 3,
+   "d": 3,
+   "cost": 0,
+   "upkeep": 0,
+   "unlock": "g_rock",
+   "spots": [],
+   "provides": [],
+   "appeal": 1.6,
+   "desc": "Real gritstone, craned in through the roof. A landmark."
+  },
+  {
+   "id": "gold_biner",
+   "name": "Golden Carabiner",
+   "cat": "Rewards",
+   "w": 2,
+   "d": 1,
+   "cost": 0,
+   "upkeep": 0,
+   "unlock": "g_biner",
+   "spots": [],
+   "provides": [],
+   "appeal": 2,
+   "desc": "Two metres tall and very shiny."
   }
  ],
  "walls": [
@@ -4321,6 +4968,38 @@
    "grade": 2,
    "after": "r_energy",
    "desc": "Another 25% off energy, and price shocks stop mattering."
+  }
+ ],
+ "prizes": [
+  {
+   "id": "g_cat",
+   "cost": 2,
+   "object": "gym_cat"
+  },
+  {
+   "id": "g_neon",
+   "cost": 2,
+   "object": "neon"
+  },
+  {
+   "id": "g_ball",
+   "cost": 3,
+   "object": "mirrorball"
+  },
+  {
+   "id": "g_tank",
+   "cost": 3,
+   "object": "reef"
+  },
+  {
+   "id": "g_rock",
+   "cost": 4,
+   "object": "old_boulder"
+  },
+  {
+   "id": "g_biner",
+   "cost": 5,
+   "object": "gold_biner"
   }
  ],
  "prices": {

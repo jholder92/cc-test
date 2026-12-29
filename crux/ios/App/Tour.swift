@@ -1,7 +1,7 @@
 #if DEBUG
 import SceneKit
 
-/// The game plays itself, for taking pictures on GitHub's Macs. Start the app with `-tour`, or `-tour local` for the second building alone, or `-tour fun` for its stranger walls; it says SHOT and a name each time there is something to photograph.
+/// The game plays itself, for taking pictures on GitHub's Macs. Start the app with `-tour`, or `-tour local` for the second building alone, or `-tour fun` for its stranger walls, or `-tour extras` for the slide, the spa, the prizes and so on; it says SHOT and a name each time there is something to photograph.
 /// Never part of the copy that goes on a phone.
 enum Tour {
     static var wanted: Bool { ProcessInfo.processInfo.arguments.contains("-tour") }
@@ -12,6 +12,7 @@ enum Tour {
         func shot(_ n: String) async { print("SHOT \(n)"); fflush(stdout); guard let into else { await wait(5); return }; for _ in 0..<120 where !FileManager.default.fileExists(atPath: "\(into)/\(n).png") { try? await Task.sleep(for: .seconds(0.5)) }; try? await Task.sleep(for: .seconds(0.7)) }
         if ProcessInfo.processInfo.arguments.contains("local") { await wait(5); await local(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("fun") { await wait(5); await fun(g, wait, shot); print("SHOT done"); fflush(stdout); return }
+        if ProcessInfo.processInfo.arguments.contains("extras") { await wait(5); await extras(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         let o = g.world.orbit; await wait(5); await shot("01-front"); g.start(name: "The Railway Arch"); await wait(4); await shot("02-morning")
         // most of a day at once, so that there are people to look at
         for _ in 0..<16 { for _ in 0..<600 { g.sim.tick(0.034) }; await wait(0.02) }; g.day = nil; g.sim.finishedDay = nil; await wait(3); await shot("03-busy")
@@ -69,6 +70,19 @@ enum Tour {
             for _ in 0..<40 { for _ in 0..<400 where up() == nil { g.sim.tick(0.034) }; await wait(0.02); if up() != nil { break } }; g.day = nil; g.sim.finishedDay = nil; g.celebrate = nil
             if let w = g.sim.gym.walls.first(where: { $0.type == t }) { look(w, 1.2, 13); g.paused = false; await wait(1.5); await shot("\(50 + 2 * k)-\(t)"); if let a = up() { o.x = a.x; o.z = a.z; o.radius = 5; await wait(1.5); await shot("\(51 + 2 * k)-\(t)-close") }; g.paused = true } }
         g.paused = false
+    }
+    /// Everything there is besides climbing, with people making use of it.
+    @MainActor private static func extras(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
+        func settled() async { for _ in 0..<80 where g.busy != nil { try? await Task.sleep(for: .seconds(0.5)) }; await wait(3) }
+        g.start(name: "", site: "local"); await settled(); g.sim.gym.unlimited = true; g.sim.gym.unlocks += Content.shared.improvements.map(\.id); g.sim.give(40); g.panel = .goals; await wait(3); await shot("60-goals"); g.panel = nil
+        for p in Content.shared.prizes { _ = g.sim.claim(p) }
+        let kinds = ["slide", "yoga", "bleacher", "softplay", "spa_change", "sauna", "spa_lounger", "cold_plunge", "taproom", "cowork", "recovery", "old_boulder", "washer", "neon", "mural", "trophy", "reef", "gold_biner", "kiosk", "mirrorball", "gym_cat"]
+        for t in kinds where !put(g.sim, t, false, 0) { print("no room for \(t)") }; g.sim.gym.yoga = true; await wait(4); let o = g.world.orbit; await shot("61-all")
+        BuildPanel.last = "Comforts"; g.panel = .build; await wait(3); await shot("62-menu"); g.panel = nil
+        for (k, t) in kinds.enumerated() { guard let q = g.sim.gym.objects.first(where: { $0.type == t }) else { continue }; let used = !q.def.spots.isEmpty
+            func here() -> Bool { g.sim.agents.contains { $0.hold?.hasPrefix("\(q.id)/") == true && !$0.hidden && $0.speed < 0.02 } }
+            g.paused = true; if used { for _ in 0..<20 { for _ in 0..<400 where !here() { g.sim.tick(0.034) }; await wait(0.02); if here() { break } } }; g.day = nil; g.sim.finishedDay = nil; g.celebrate = nil
+            let p = q.place.size, turn = Placement.yaw(q.rot); o.x = Double(q.x) + p.w / 2; o.z = Double(q.z) + p.d / 2; o.radius = 3 + 1.5 * max(p.w, p.d); o.beta = 1.15; o.alpha = .pi / 2 - turn + 0.35; g.paused = false; await wait(1.5); await shot("\(63 + k)-\(t)") }
     }
     @discardableResult private static func put(_ s: Sim, _ t: String, _ wall: Bool, _ wide: Int) -> Bool {
         let b = Gym.bounds

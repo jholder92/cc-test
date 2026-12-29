@@ -34,6 +34,8 @@ final class Models {
     private static var read: [String: Pack] = [:]
     /// The buildings are let go of when you leave them; everything else is used in all of them.
     static func open(_ name: String) -> Pack { if let p = read[name] { return p }; let p = unpack(name); if !["arch", "local", "shed"].contains(name) { read[name] = p }; return p }
+    /// Read something big without holding anything up, and say when it's here.
+    static func fetch(_ name: String, then: @escaping () -> Void) { if read[name] != nil { then(); return }; DispatchQueue.global(qos: .userInitiated).async { let p = unpack(name); DispatchQueue.main.async { read[name] = p; then() } } }
     private static func unpack(_ name: String) -> Pack { let u = Bundle.main.url(forResource: name, withExtension: "gym")!, d = try! Data(contentsOf: u); return try! Pack((d as NSData).decompressed(using: .zlib) as Data) }
 
     func paint(_ name: String) -> SCNMaterial {
@@ -73,7 +75,7 @@ final class Models {
 
 /// Furniture and plants.
 final class Things {
-    private let packs = [Models("fitout"), Models("scans")]
+    private let packs = [Models("fitout"), Models("extras"), Models("scans")]
     var kit: Models { packs[0] }
     func parts(_ type: String) -> [(models: Models, mesh: Int)] { for p in packs { if let l = p.pack.head.items?[type] { return l.map { (p, $0) } } }; return [] }
 }

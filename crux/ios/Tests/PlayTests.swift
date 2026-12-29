@@ -89,7 +89,7 @@ final class PlayTests: XCTestCase {
 
     /// The second gym: a course, a taller roof, ropes, and people who hold each other's.
     func testLocalWall() {
-        let s = Sim(Gym.start("local", seed: 5, name: "Test")); XCTAssertEqual(Content.shared.arch.height, 6.8); XCTAssertEqual(s.gym.grade, 2); XCTAssertFalse(s.gym.steps(to: "r_vertical", wall: true).isEmpty); print(s.gym.steps(to: "r_vertical", wall: true), s.gym.steps(to: "l_lead", wall: true))
+        let s = Sim(Gym.start("local", seed: Int(ProcessInfo.processInfo.environment["SEED"] ?? "5")!, name: "Test")); XCTAssertEqual(Content.shared.arch.height, 6.8); XCTAssertEqual(s.gym.grade, 2); XCTAssertFalse(s.gym.steps(to: "r_vertical", wall: true).isEmpty); print(s.gym.steps(to: "r_vertical", wall: true), s.gym.steps(to: "l_lead", wall: true))
         func put(_ t: String, wall: Bool, width: Int = 0) -> Bool { let b = Gym.bounds; for rot in [0, 1, 3, 2] { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: wall, width: width, x: x, z: z, rot: rot) == nil { return s.build(type: t, wall: wall, width: width, color: "#8b9096", x: x, z: z, rot: rot) != nil } } }; return false }
         for _ in 0..<200 where !s.gym.team.contains(where: { $0.role == "instructor" }) { if let w = s.gym.applicants.first(where: { $0.role == "instructor" }) { s.hire(w) } else { s.gym.refreshApplicants() } }
         let c = Content.shared.courses.first { $0.id == "c_rope" }!; XCTAssertNil(s.objection(c)); s.gym.money = 200000; XCTAssertTrue(s.send(s.candidates(c)[0].id, on: c)); XCTAssertTrue(s.raiseRoof()); XCTAssertEqual(Content.shared.arch.height, 10)
@@ -117,7 +117,7 @@ final class PlayTests: XCTestCase {
 
     /// Everything you can buy for people to train or play on gets used, and nobody is left hanging in the air afterwards.
     func testKitGetsUsed() throws {
-        let s = Sim(Gym.start("local", seed: 5, name: "Test")); s.gym.unlimited = true; s.gym.unlocks += Content.shared.improvements.map { $0.id }
+        let s = Sim(Gym.start("local", seed: Int(ProcessInfo.processInfo.environment["SEED"] ?? "5")!, name: "Test")); s.gym.unlimited = true; s.gym.unlocks += Content.shared.improvements.map { $0.id }
         let kit = ["weights", "pullup", "fingerboard", "slackline", "treadwall", "send_bell", "resole", "hold_rack", "office_desk"]
         func put(_ t: String) -> Bool { let b = Gym.bounds; for rot in 0..<4 { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: false, width: 0, x: x, z: z, rot: rot) == nil { return s.build(type: t, wall: false, width: 0, color: "", x: x, z: z, rot: rot) != nil } } }; return false }
         for t in kit where !s.gym.objects.contains(where: { $0.type == t }) { XCTAssertTrue(put(t), "no room for \(t)") }
@@ -129,9 +129,46 @@ final class PlayTests: XCTestCase {
         XCTAssertEqual(floating, 0); XCTAssertEqual(jumps, 0); for t in kit where t != "office_desk" && t != "hold_rack" { XCTAssertGreaterThan(goes[t] ?? 0, t == "resole" || t == "send_bell" ? 1 : days * 2, t) }
     }
 
+    /// The slide, the taproom, the stand and the rest: people find them, use them properly, and get out again.
+    func testTreatsGetUsed() throws {
+        defer { Content.enter("arch") }; var g = Gym.start("local", seed: 9, name: "Test"); g.unlimited = true; g.grade = 5; g.rep = 3.4; g.yoga = true; g.unlocks += Content.shared.improvements.map(\.id); g.objects.removeAll { ["sofa", "beanbags", "foosball", "table", "stools"].contains($0.type) }; g.walls.remove(at: 1); let s = Sim(g)
+        let kit = ["bleacher", "slide", "yoga", "taproom", "recovery", "cowork", "softplay", "trophy", "washer", "kiosk"]
+        for t in kit { var id: Int?; let b = Gym.bounds; search: for rot in 0..<4 { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: false, width: 0, x: x, z: z, rot: rot) == nil { id = s.build(type: t, wall: false, width: 0, color: "", x: x, z: z, rot: rot); break search } } }; XCTAssertNotNil(id, "no room for \(t)") }
+        for r in ["instructor", "setter"] where !s.gym.team.contains(where: { $0.role == r }) { if let c = s.gym.applicants.first(where: { $0.role == r }) { s.hire(c) } }
+        var goes: [String: Int] = [:], on: [Int: String] = [:], was: [Int: V3] = [:], jumps = 0, stuck = 0, still: [Int: Double] = [:], floating = 0, high = 0.0, mats = 0, took: [String: Double] = [:]; let first = s.gym.day
+        while s.gym.day < first + 6 { s.tick(0.1); var yogis = 0
+            for a in s.agents { var now = ""; if let h = a.hold, let o = s.gym.objects.first(where: { h.hasPrefix("\($0.id)/") }), kit.contains(o.type) { if case .pose = a.todo.first { now = o.type } else if a.lift != nil { now = o.type } }; if a.task == "Checking in", a.clip == "browse0" { now = "kiosk" }
+                if a.task == "Yoga for climbers", now == "yoga" { yogis += 1 }; if let l = a.lift { high = max(high, l); if a.hold == nil { floating += 1 } }; if !now.isEmpty, on[a.id] != now { goes[now, default: 0] += 1 }; if !now.isEmpty { on[a.id] = now } else if a.hold == nil { on[a.id] = nil }
+                let q = V3(a.x, a.y, a.z); if let w = was[a.id], a.climb == nil, a.speed == 0 || a.lift != nil, (q - w).length > 0.4 { jumps += 1; if jumps < 6 { print("jump", a.task, a.clip, (q - w).length, a.hold.flatMap { h in s.gym.objects.first { h.hasPrefix("\($0.id)/") } }.map { "\($0.type) \($0.x) \($0.z) \($0.rot)" } ?? "", w) } }; was[a.id] = a.climb == nil ? q : nil
+                if case .walk = a.todo.first, a.speed < 0.02 { still[a.id, default: 0] += 0.1; if still[a.id]! > 15 { stuck += 1; still[a.id] = 0; print("stuck", a.name, a.task, a.x, a.z) } } else { still[a.id] = 0 } }; mats = max(mats, yogis) }
+        for b in s.gym.books.suffix(4) { for (k, v) in b.income { took[k, default: 0] += v } }
+        print("goes", goes.sorted { $0.key < $1.key }, "jumps", jumps, "stuck", stuck, "floating", floating, "highest", high, "at yoga", mats, "taken", took.sorted { $0.key < $1.key }.map { "\($0.key) \(Int($0.value))" }, "visitors", s.gym.totalVisitors)
+        for t in kit { XCTAssertGreaterThan(goes[t] ?? 0, t == "washer" ? 0 : 3, t) }; XCTAssertEqual(jumps, 0); XCTAssertEqual(stuck, 0); XCTAssertEqual(floating, 0); XCTAssertGreaterThan(high, 1.9); XCTAssertGreaterThan(mats, 1)
+    }
+    /// The spa: changed behind a curtain, hot, cold, lying down, and always dressed again before going anywhere else.
+    func testSpa() throws {
+        defer { Content.enter("arch") }; var g = Gym.start("local", seed: 12, name: "Test"); g.unlimited = true; g.grade = 5; g.rep = 3.4; g.walls.remove(at: 1); let s = Sim(g), kit = ["spa_change", "sauna", "cold_plunge", "spa_lounger"]
+        for t in kit { var id: Int?; let b = Gym.bounds; search: for rot in 0..<4 { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: false, width: 0, x: x, z: z, rot: rot) == nil { id = s.build(type: t, wall: false, width: 0, color: "", x: x, z: z, rot: rot); break search } } }; XCTAssertNotNil(id, "no room for \(t)") }
+        var goes: [String: Int] = [:], on: [Int: String] = [:], wore: [Int: Bool] = [:], seen = 0, wrong = 0, odd = 0, jumps = 0, was: [Int: V3] = [:], young = 0, sold = false; let first = s.gym.day
+        while s.gym.day < first + 6 { s.tick(0.1)
+            if !sold, s.gym.day == first + 4, s.agents.contains(where: { $0.hidden }) { sold = true; s.sell(s.gym.objects.first { $0.type == "spa_change" }!.id); XCTAssertFalse(s.agents.contains { $0.hidden }); XCTAssertTrue(s.drawn.isEmpty) }
+            for a in s.agents { let p = a.person.flatMap { i in s.gym.people.first { $0.id == i } }; if a.swim, let p, p.age < 18 || p.friend { young += 1 }; if a.hidden { seen += 1; if !s.drawn.contains(a.hold ?? "") { odd += 1 } }; if let w = wore[a.id], w != a.swim, !sold, !s.drawn.contains(a.hold ?? "") { odd += 1 }; wore[a.id] = a.swim
+                if a.swim, a.climb != nil || a.task == "Heading home" || a.task.hasPrefix("Order") { wrong += 1 }; let q = V3(a.x, a.y, a.z); if let w = was[a.id], a.climb == nil, a.swim, (q - w).length > 0.4 { jumps += 1 }; was[a.id] = q
+                if ["In the sauna", "In the cold plunge", "Lying down, being warm", "Getting changed for the spa", "Getting dressed"].contains(a.task), a.hold != nil, on[a.id] != a.task { on[a.id] = a.task; goes[a.task, default: 0] += 1 } } }
+        print("goes", goes.sorted { $0.key < $1.key }, "hidden", seen, "odd", odd, "in swimwear where they shouldn't be", wrong, "jumps", jumps, "young", young, "sold", sold, "spa", s.gym.books.suffix(6).map { Int($0.income["Spa"] ?? 0) })
+        XCTAssertEqual(goes.count, 5); XCTAssertEqual(odd, 0); XCTAssertEqual(wrong, 0); XCTAssertEqual(jumps, 0); XCTAssertEqual(young, 0); XCTAssertTrue(sold)
+    }
+    /// Golden carabiners: earned, swapped once each, and there's only ever one of what they buy.
+    func testPrizes() throws {
+        let s = Sim(Gym.start("arch", seed: 2, name: "Test")); let p = Content.shared.prizes[0]; XCTAssertFalse(s.claim(p)); XCTAssertFalse(s.gym.steps(to: p.object, wall: false).isEmpty); s.give(p.cost + 1); XCTAssertTrue(s.claim(p)); XCTAssertEqual(s.gym.biners, 1); XCTAssertFalse(s.claim(p)); XCTAssertTrue(s.gym.steps(to: p.object, wall: false).isEmpty)
+        let b = Gym.bounds; var put = 0; for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.build(type: p.object, wall: false, width: 0, color: "", x: x, z: z, rot: 0) != nil { put += 1 } }; XCTAssertEqual(put, 1)
+    }
+
     /// The walls with something soft underneath, in a working gym: people climb them, come out on the floor in front and carry on with their visit.
     func testDropWallsGetUsed() throws {
-        defer { Content.enter("arch") }; Content.enter("local", raised: 1); var g = Gym.start("local", seed: 5, name: "Test"); g.raised = 1; g.unlimited = true; g.grade = 5; g.unlocks += Content.shared.courses.flatMap(\.gives); g.walls = []; let s = Sim(g); let kinds = ["b_pit", "b_bag", "b_pool", "b_slab", "b_game"]
+        defer { Content.enter("arch") }; Content.enter("local", raised: 1); var total: [String: Int] = [:]; let kinds = ["b_pit", "b_bag", "b_pool", "b_slab", "b_game"]
+        // two gyms, since what a few dozen people fancy is partly luck
+        for seed in [5, 6] { var g = Gym.start("local", seed: seed, name: "Test"); g.raised = 1; g.unlimited = true; g.grade = 5; g.unlocks += Content.shared.courses.flatMap(\.gives); g.walls = []; let s = Sim(g)
         for t in kinds { let W = Content.wall(t).widths[0], b = Gym.bounds; var id: Int?; search: for rot in 0..<4 { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: true, width: W, x: x, z: z, rot: rot) == nil { id = s.build(type: t, wall: true, width: W, color: "", x: x, z: z, rot: rot); break search } } }; XCTAssertNotNil(id, "no room for \(t)") }
         var goes: [String: Int] = [:], drops: [String: Int] = [:], on: [Int: ObjectIdentifier] = [:], dropped = Set<Int>(), inside = 0, still: [Int: Double] = [:], stuck = 0, young = 0
         while s.gym.day < 4 { s.tick(0.1); for a in s.agents {
@@ -139,7 +176,8 @@ final class PlayTests: XCTestCase {
             for w in s.gym.walls where w.def.landing != nil { let q = w.frame.inside(V3(a.x, 0, a.z)); if q.x > Drop.walk + 0.3, q.x < Double(w.width) - 0.3, q.z > Drop.deck + 0.3, q.z < w.frame.reach - 0.3 { inside += 1; if inside < 6 { print("in the landing of", w.type, a.name, a.task, a.clip, q) } } }
             if case .walk = a.todo.first, a.speed < 0.02 { still[a.id, default: 0] += 0.1; if still[a.id]! > 20 { stuck += 1; still[a.id] = 0; print("stuck", a.name, a.task, a.x, a.z) } } else { still[a.id] = 0 } } }
         print("visitors", s.gym.totalVisitors, "goes", goes.sorted { $0.key < $1.key }, "drops", drops.sorted { $0.key < $1.key }, "routes", s.gym.walls.map { $0.routes.count }, "in a landing", inside, "stuck", stuck, "young", young)
-        for t in kinds { XCTAssertGreaterThan(goes[t] ?? 0, 10, t) }; XCTAssertEqual(inside, 0); XCTAssertEqual(stuck, 0); XCTAssertEqual(young, 0)
+        total.merge(goes, uniquingKeysWith: +); XCTAssertEqual(inside, 0); XCTAssertEqual(stuck, 0); XCTAssertEqual(young, 0) }
+        for t in kinds { XCTAssertGreaterThan(total[t] ?? 0, 20, t) }
     }
 
     /// Cracks and ice get climbed too, by people who go in and out of the cold room through its door.

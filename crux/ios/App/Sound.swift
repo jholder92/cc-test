@@ -22,6 +22,8 @@ final class Sound {
         make("thud", 0.5, [note(72, 0, 0.09, 0.5, soft: 0.004, ring: [(1, 1), (1.6, 0.3)]), hiss(0, 0.05, 0.6, 0.06)])
         make("grip", 0.12, [hiss(0, 0.02, 0.16, 0.25)])
         make("bell", 3.2, [note(1046, 0, 0.62, 0.17, soft: 0.002, ring: [(1, 1), (2.41, 0.5), (3.9, 0.22), (5.3, 0.1)]), note(1046, 0.84, 0.62, 0.13, soft: 0.002, ring: [(1, 1), (2.41, 0.5), (3.9, 0.22)])])
+        // down the slide: a long breath of air that falls away
+        make("whoosh", 2, [hiss(0, 0.5, 0.35, 0.1), hiss(0.25, 0.6, 0.45, 0.2), hiss(0.9, 0.35, 0.3, 0.08)])
         make("flop", 0.6, [note(58, 0, 0.1, 0.4, soft: 0.01, ring: [(1, 1), (1.5, 0.25)]), hiss(0, 0.11, 0.7, 0.05)])
         make("splash", 1.6, [hiss(0, 0.1, 0.9, 0.35), hiss(0.09, 0.32, 0.5, 0.16), hiss(0.3, 0.42, 0.2, 0.4)])
         // the motor in an adjustable board

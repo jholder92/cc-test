@@ -57,16 +57,19 @@ final class PictureTests: XCTestCase {
 
     /// People in the middle of using things: GYM_USE=object:who:clip:local x:local z:height:facing[:seconds in], one after another, "+" first to share the last object.
     func testUse() throws {
-        let env = ProcessInfo.processInfo.environment; guard let to = env["GYM_KIT"] else { return }; let folk = PlayTests.pack("people"), kit = PlayTests.pack("fitout"), pack = PlayTests.pack("clips"), moves = Moves(pack); var x = 8, last = Placement(x: 0, z: 0, rot: 0, w: 1, d: 1)
+        let env = ProcessInfo.processInfo.environment; guard let to = env["GYM_KIT"] else { return }; let folk = PlayTests.pack("people"), pack = PlayTests.pack("clips"), moves = Moves(pack); var x = 8, last = Placement(x: 0, z: 0, rot: 0, w: 1, d: 1)
         write("floor_concrete", [F3(2, 0, -2), F3(40, 0, -2), F3(40, 0, -30), F3(2, 0, -30)], [F3](repeating: F3(0, 1, 0), count: 4), nil, [0, 0, 12, 0, 12, 9, 0, 9], nil, [0, 1, 2, 0, 2, 3])
-        for q in env["GYM_USE"]!.split(separator: ",") { var a = q.split(separator: ":").map(String.init); if a[0] != "+" { let o = PlacedObject(id: x, type: a[0], x: x, z: 9, rot: 0, bought: 0); last = o.place; let (at, turn) = stand(last); for i in kit.head.items![a[0]] ?? kit.head.items![a[0] + "0"] ?? [] { write(kit, i, at, turn) }; print(a[0], "at", x); x += Int(o.place.w) + 1 }; a += ["1.5"]
-            let h = folk.head.people![Int(a[1])!]; var pose = Pose(); let c = moves.clips[a[2]]!, f = Double(a[7])! * c.fps; moves.pose(a[2], at: f, into: &pose); pose.pelvis = pose.pelvis * h.scale; let high = Double(a[5])!, sits = a[2].hasPrefix("sit") || a[2] == "strength2" || a[2] == "desk0"; if sits { pose.pelvis.y += high - 0.45 * h.scale }
+        for q in env["GYM_USE"]!.split(separator: ",") { var a = q.split(separator: ":").map(String.init); if a[0] != "+" { let o = PlacedObject(id: x, type: a[0], x: x, z: 9, rot: 0, bought: 0); last = o.place; let (at, turn) = stand(last); let from = PictureTests.from(a[0]); for i in from.head.items![a[0]] ?? from.head.items![a[0] + "0"] ?? [] { write(from, i, at, turn) }; print(a[0], "at", x); x += Int(o.place.w) + 1 }; a += ["1.5"]
+            let bare = a[1].hasPrefix("s"), folk = bare ? PlayTests.pack("swim") : folk, h = folk.head.people![Int(a[1].drop { $0 == "s" })!]; var pose = Pose(); let c = moves.clips[a[2]]!, f = Double(a[7])! * c.fps; moves.pose(a[2], at: f, into: &pose); pose.pelvis = pose.pelvis * h.scale; let high = Double(a[5])!, sits = a[2].hasPrefix("sit") || a[2] == "strength2" || a[2] == "desk0" || a[2] == "recover0" || a[2] == "plunge0"; if sits { pose.pelvis.y += high - 0.45 * h.scale }
             let w = last.world(Double(a[3])!, Double(a[4])!), me = V3(w.x, sits ? 0 : high, w.z), yaw = Double(a[6])!; person(folk, h, pose, me, yaw, climbing: true, full: true); let base = Quat(axis: V3.up, angle: -yaw)
             for g in c.held { let i = pack.head.props![g.src]!, o = Int(f) % c.frames * 7, t = g.track.map(Double.init), r = base * Quat(t[o + 3], t[o + 4], t[o + 5], t[o + 6]), at = V3(me.x, me.y, -me.z) + base * (V3(t[o], t[o + 1], t[o + 2]) * h.scale); func v(_ k: V3) -> F3 { F3(Float(k.x), Float(k.y), Float(k.z)) }
                 write(pack, i, { p in v(at + r * V3(Double(p.x * g.size[0]), Double(p.y * g.size[1]), Double(p.z * g.size[2]))) }, { n in v(r * V3(Double(n.x), Double(n.y), Double(n.z))) }) } }
         var d = Data(); d.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); d.append(out); try d.write(to: URL(fileURLWithPath: to + "/scene.bin"))
     }
 
+    private static let kits = ["fitout", "extras", "scans"].map { PlayTests.pack($0) }
+    /// The file a piece of furniture is in.
+    static func from(_ id: String) -> Pack { kits.first { $0.head.items![id] != nil } ?? kits[0] }
     /// Everything there's a picture of in the menus, each on its own high up where the shading knows it's a studio. tools/look/shelf.py does the rest.
     func testShelf() throws {
         guard let to = ProcessInfo.processInfo.environment["GYM_SHELF"] else { return }; let up = 500.0, walls = PlayTests.pack("walls"), moulds = Moulds(PlayTests.pack("moulds")), fitout = PlayTests.pack("fitout"), scans = PlayTests.pack("scans"), folk = PlayTests.pack("people"), moves = Moves(PlayTests.pack("clips")); defer { Content.enter("arch") }; var list: [String] = []
@@ -86,7 +89,8 @@ final class PictureTests: XCTestCase {
                 for l in Set(q.routes.map(\.lane)) { var g = Shape(), kind = Cord.Kind.red; for c in Hung.idle(q, q.routes.first { $0.lane == l }!) { kind = c.kind; c.tube(into: &g, eye: V3(22, 3, 26)) }; g.p = g.p.map { F3($0.x, $0.y + Float(up), $0.z) }; write(PictureTests.cloth[kind]!, g) } }
             try keep("wall_" + w.id)
         }
-        for o in Content.shared.objects { let from = fitout.head.items![o.id] != nil ? fitout : scans, at = lift { F3($0.x + 20, $0.y, $0.z - 18) }
+        for o in Content.shared.objects { let from = PictureTests.from(o.id), at = lift { F3($0.x + 20, $0.y, $0.z - 18) }
+            for q in Oddments.parts(o.id) { let far = q.name.hasSuffix("curtain") ? F3(0.17, 1, 1) : F3(1, 1, 1), to = F3(Float(Double(o.w) - q.at.x), Float(q.at.y), Float(-q.at.z)); for i in from.head.items![q.name]! { write(from, i, { at($0 * far + to) }, { $0 }) } }
             for i in from.head.items![o.id] ?? [] { let m = from.head.meshes[i]; write(from, i, at, { $0 }); if m.mat != "contact" { reach(from.points(m).map(at)) } }
             if hi.x < lo.x { print("missing", o.id) } else { try keep("shop_" + o.id) } }
         for (i, h) in folk.head.people!.enumerated() { var pose = Pose(); moves.pose("idle0", at: 1.3 + Double(i) * 2.1, into: &pose); pose.pelvis = pose.pelvis * h.scale; let (P, _) = person(folk, h, pose, V3(20, up, 18), 0, climbing: false, full: true), top = P.max { $0.y < $1.y }!; reach([F3(Float(top.x), Float(top.y), Float(top.z))]); print("face", i, h.tag, h.height, top.y - up); try keep("face_\(i)") }
@@ -148,7 +152,8 @@ final class PictureTests: XCTestCase {
         for s in all0 where s.still != true { let (at, turn) = Town.stand(s), dx = s.at[0] - eye.x, dz = s.at[2] - eye.z, near = (dx * dx + dz * dz + eye.y * eye.y * 0.6).squareRoot() < Town.close(s.i); for i in town.head.items![near ? s.i : s.i + "~"] ?? [] { let m = town.head.meshes[i]; write(m.mat, town.points(m).map(at), town.normals(m).map(turn), Town.colours(m, town, tint: s.tint), m.uv.map { town.numbers($0, m.n * 2, Float.self) }, nil, town.triangles(m), mask: s.mask ?? 0xffff) } }
         let tints = Content.shared.holdColors.map { (h) -> F3 in let v = UInt32(h.value.dropFirst(), radix: 16)!; func l(_ b: UInt32) -> Float { Float(pow(Double(b & 255) / 255, 2.2)) }; return F3(l(v >> 16), l(v >> 8), l(v)) }, moulds = Moulds(PlayTests.pack("moulds"))
         for w in s.gym.walls { let (at, turn) = stand(Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)); let pad = Flooring.under(w.type, w.width, seed: w.width * 5 + w.type.count); write("pad", pad.p.map(at), pad.n.map(turn), pad.c.map { F4($0, 1) }, nil, pad.t, pad.i); let h = moulds.shape(w, tints: tints, small: env["GYM_FAR"] != nil, today: 9); print(w.type, "holds", (h?.i.count ?? 0) / 3, "triangles"); wall(walls, w, h, at, turn) }
-        for o in s.gym.objects { let (at, turn) = stand(o.place); let from = fitout.head.items![o.type] != nil ? fitout : scans; for i in from.head.items![o.type] ?? [] { write(from, i, at, turn) } }
+        for o in s.gym.objects { let (at, turn) = stand(o.place); let from = PictureTests.from(o.type); for i in from.head.items![o.type] ?? [] { write(from, i, at, turn) }
+            for q in Oddments.parts(o.type) { let far = q.name.hasSuffix("curtain") ? F3(0.17, 1, 1) : F3(1, 1, 1), to = F3(Float(Double(o.def.w) - q.at.x), Float(q.at.y), Float(-q.at.z)); for i in from.head.items![q.name]! { write(from, i, { at($0 * far + to) }, turn) } } }
         // people
         var crowd: [[Float]] = []; var tags: [String: [Int]] = [:]; for (i, h) in folk.head.people!.enumerated() { tags[h.tag, default: []].append(i) }
         var bodies: [Int: RopeWork.Body] = [:]; func front(_ i: Int) -> Double { Harness(folk, folk.head.people![i], kit: i).front }

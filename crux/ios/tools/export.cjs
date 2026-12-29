@@ -116,12 +116,27 @@ const inPage = async () => {
     out.people = pack.done({ people }); out.log = people.map((p) => `${p.tag} ${pack.meshes[p.mesh].n}v ${p.full}->${p.few}t`).join('; ');
   }
 
+  // the same grown-ups dressed for the spa, with bare feet and rather fewer triangles
+  if (wanted.includes('swim')) {
+    const pack = new Pack(), people = [];
+    for (const c of cast) {
+      if (!/^(older)?(wo)?man$/.test(c.tag)) continue; const g = H.buildHuman(A.swimwear(c.ap)), all = H.shod(g, false), joined = thin.pieces(g.positions, g.indices, false), xyz = (p) => [p.x, p.y, -p.z].map((v) => +v.toFixed(5));
+      // faces keep every triangle, and arms never join the side they hang beside: both are moved well apart before the thinning looks for neighbours
+      const neck = g.layout.joints[4].y - 0.05, apart = Float32Array.from(g.positions); for (let v = 0; v < apart.length / 3; v++) { let top = 0; for (let k = 1; k < 4; k++) if (g.boneW[4 * v + k] > g.boneW[4 * v + top]) top = k; const far = apart[3 * v + 1] > neck; for (let k = 0; k < 3; k++) apart[3 * v + k] = apart[3 * v + k] * (far ? 6 : 1) + (k === 0 ? g.boneIdx[4 * v + top] * 20 : 0); }
+      const near = thin.sparse(apart, all, joined, 0.0075 * g.layout.scaleY), few = thin.sparse(g.positions, near, joined, thin.CELLS[0] * g.layout.scaleY * 1.35), at = new Map(), old = []; for (const L of [near, few]) for (const v of L) if (!at.has(v)) { at.set(v, old.length); old.push(v); }
+      const own = (l, w) => { if (!l) return l; const o = new l.constructor(old.length * w); old.forEach((v, i) => { for (let k = 0; k < w; k++) o[i * w + k] = l[v * w + k]; }); return o; }, less = (L) => Uint32Array.from(L, (v) => at.get(v));
+      const mesh = pack.mesh('swim' + c.tag, 'fabric', { p: own(g.positions, 3), n: own(g.normals, 3), c: own(Float32Array.from(g.colors), 4), i: less(few), i3: less(near), bi: own(g.boneIdx, 4), bw: own(g.boneW, 4), rest: own(g.rest, 3), kind: own(g.kind, 4), weave: own(g.weave, 3) });
+      people.push({ tag: 'swim' + c.tag, female: !!c.female, age: c.age, mesh, height: c.ap.body.height, scale: g.layout.scaleY, joints: g.layout.joints.map(xyz), extra: g.extra.map((e) => ({ parent: e.parent, pos: xyz(e.pos) })), tips: [g.layout.handTipL, g.layout.handTipR, g.layout.toeL, g.layout.toeR, g.layout.headTop].map(xyz), was: all.length / 3, full: near.length / 3, few: few.length / 3 });
+    }
+    out.swim = pack.done({ people }); out.log = people.map((p) => `${p.tag} ${pack.meshes[p.mesh].n}v ${p.was}->${p.full}->${p.few}t`).join('; ');
+  }
+
   // ---------------------------------------------------------------- animations, sampled from the moving figure
   if (wanted.includes('clips')) {
     const { Mover } = await imp('character/mover'), gearMod = await imp('character/gear'), gearSet = gearMod.gear(sc), pack = new Pack(), clips = [], props = {};
     const FPS = 20, ap = A.generateAppearance(5, { female: false, age: 28 }); ap.body.height = 1.75; Object.assign(ap.body, { shoulder: 1, hip: 1, ape: 1, legRatio: 1, headScale: 1, build: 0.3, muscle: 0.4 });
     const layout = H.buildHuman(ap).layout, world = { wall: () => undefined, agent: () => undefined, time: 0 };
-    const LIST = [['idle', 0, 6], ['idle', 1, 6], ['idle', 2, 6], ['idle', 3, 6], ['sit', 0, 6], ['sit', 1, 6], ['sit', 2, 6], ['talk', 0, 6], ['talk', 1, 6], ['talk', 2, 6], ['talk', 10, 6], ['phone', 0, 6, 'phone'], ['drink', 0, 5, 'cup'], ['stretch', 0, 6], ['stretch', 1, 6], ['stretch', 2, 6], ['stretch', 3, 6], ['shoes', 0, 6], ['deskStaff', 0, 6], ['deskStaff', 1, 6], ['desk', 0, 5], ['clean', 0, 5, 'mop'], ['setting', 0, 5, 'drill'], ['inspect', 0, 6, 'clipboard'], ['cheer', 0, 4], ['spectate', 0, 6], ['eat', 0, 6], ['matsit', 0, 6], ['hang', 0, 7], ['pullup', 0, 6], ['pullup', 1, 6], ['strength', 0, 6], ['strength', 1, 6], ['strength', 2, 5], ['slack', 0, 8], ['tread', 0, 4.7], ['ring', 0, 4.2], ['mime', 0, 6], ['recover', 0, 5], ['wave', 0, 4], ['highfive', 0, 2], ['selfie', 0, 5, 'phone'], ['browse', 0, 6], ['wash', 0, 4], ['fill', 0, 4], ['instruct', 0, 6], ['present', 0, 5], ['yoga', 0, 6]];
+    const LIST = [['idle', 0, 6], ['idle', 1, 6], ['idle', 2, 6], ['idle', 3, 6], ['sit', 0, 6], ['sit', 1, 6], ['sit', 2, 6], ['sit', 10, 8], ['talk', 0, 6], ['talk', 1, 6], ['talk', 2, 6], ['talk', 10, 6], ['phone', 0, 6, 'phone'], ['drink', 0, 5, 'cup'], ['stretch', 0, 6], ['stretch', 1, 6], ['stretch', 2, 6], ['stretch', 3, 6], ['shoes', 0, 6], ['deskStaff', 0, 6], ['deskStaff', 1, 6], ['desk', 0, 5], ['clean', 0, 5, 'mop'], ['setting', 0, 5, 'drill'], ['inspect', 0, 6, 'clipboard'], ['cheer', 0, 4], ['spectate', 0, 6], ['eat', 0, 6], ['matsit', 0, 6], ['hang', 0, 7], ['pullup', 0, 6], ['pullup', 1, 6], ['strength', 0, 6], ['strength', 1, 6], ['strength', 2, 5], ['slack', 0, 8], ['tread', 0, 4.7], ['ring', 0, 4.2], ['mime', 0, 6], ['recover', 0, 5], ['wave', 0, 4], ['highfive', 0, 2], ['selfie', 0, 5, 'phone'], ['browse', 0, 6], ['wash', 0, 4], ['fill', 0, 4], ['instruct', 0, 6], ['present', 0, 5], ['yoga', 0, 28], ['ladder', 0, 4.8], ['slide', 0, 4], ['plunge', 0, 6]];
     const quat = (q) => [-q.x, -q.y, q.z, q.w]; // turned round with everything else
     const record = (name, frames, m, loop) => {
       const F = frames.length, B = 20, q = new Int16Array(F * B * 4), root = new Float32Array(F * 3); let prev = null;
@@ -154,8 +169,8 @@ const inPage = async () => {
 
   // ---------------------------------------------------------------- furniture and holds
   const O = await imp('content/objects'), W = await imp('content/walls');
-  const DROP = ['lead', 'toprope', 'autobelay'], arch = (d) => !d.unlock || ['r_holds2', 'r_fingerboard', 'r_campus', 'r_strength', 'r_cafe', 'r_retail', 'r_showers', 'r_ropes'].includes(d.unlock);
-  const objs = O.OBJECTS.filter((d) => arch(d) && !d.stars && !['Spa', 'Events', 'Rewards'].includes(d.cat));
+  const DROP = ['lead', 'toprope', 'autobelay'], arch = (d) => !d.unlock || ['r_holds2', 'r_fingerboard', 'r_campus', 'r_strength', 'r_cafe', 'r_retail', 'r_showers', 'r_ropes', 'r_kids', 'r_events', 'r_taps', 'r_wellness', 'r_recovery', 'r_booking', 'r_brand', 'r_holdwash', 'g_cat', 'g_neon', 'g_ball', 'g_tank', 'g_rock', 'g_biner'].includes(d.unlock);
+  const objs = O.OBJECTS.filter((d) => arch(d));
   const parts = async (pack, meshes, origin) => { const by = new Map(); for (const m of meshes) { const mat = m.material, key = await material(pack, mat); if (!by.has(key)) by.set(key, []); by.get(key).push(shape(m, origin ? m.computeWorldMatrix(true).multiply(origin) : m.computeWorldMatrix(true), mat)); } return [...by].map(([key, l]) => ({ key, g: join(l) })); };
   if (wanted.includes('props')) {
     const pack = new Pack(), items = {};
@@ -263,7 +278,7 @@ const inPage = async () => {
 
   // ---------------------------------------------------------------- the rules: names, prices, sizes
   if (wanted.includes('content')) {
-    const GR = await imp('content/growth'), C = await imp('sim/create'), L = await imp('sim/layout'), F = await imp('climbing/wallFrame'), { st } = C.newGame('arch', { seed: 7 }), clean = (o) => JSON.parse(JSON.stringify(o));
+    const GR = await imp('content/growth'), C = await imp('sim/create'), L = await imp('sim/layout'), F = await imp('climbing/wallFrame'), T = await imp('content/town'), { st } = C.newGame('arch', { seed: 7 }), clean = (o) => JSON.parse(JSON.stringify(o));
     const site = (id) => { const { st } = C.newGame(id, { seed: 7 }), s = G.SCENARIO_BY_ID[id], has = new Set(objs.map((o) => o.id)); return {
       id, sub: s.subtitle, grade: s.grade, unlocks: s.unlocks, roof: s.roof ?? [], arch: { money: s.money, rep: s.rep, members: s.members, difficulty: s.difficulty, objectives: s.objectives, catchment: s.catchment, demand: s.marketDemand, abilityMix: s.abilityMix, name: s.name, desc: s.desc, height: st.lot.height, rent: st.lot.rentPerM2 },
       lot: { w: st.lot.w, h: st.lot.h, plot: st.lot.plotSize, owned: st.lot.owned, entrance: st.lot.entrance }, partitions: st.partitions, team: st.staff.map((p) => ({ role: p.role, skill: +p.skill.toFixed(2) })),
@@ -272,22 +287,22 @@ const inPage = async () => {
       objects: objs.map(({ sells, ...d }) => ({ ...d, sells: sells && { item: sells.item.id ?? sells.item.name ?? 'thing', name: sells.item.name, price: sells.item.price, slots: sells.slots } })),
       walls: W.WALL_TYPES.filter((d) => WALLS[d.id]).map((d) => ({ ...d, widths: WALLS[d.id], foot: WALLS[d.id].map((w) => F.wallFootprint(d.id, w).d) })),
       roles: G.ROLES, grades: GR.GYM_GRADES, women: G.FIRST_NAMES_F, men: G.FIRST_NAMES_M, surnames: G.LAST_NAMES, traits: G.STAFF_TRAITS,
-      ...site('arch'), gyms: ['arch', 'local'].map(site), courses: GR.COURSES.filter((c) => ['c_rope', 'c_lead', 'c_grade'].includes(c.id)), improvements: GR.IMPROVEMENTS, prices: st.prices, palettes: W.WALL_PALETTES, holdColors: W.HOLD_COLORS, start: C.STEPS,
+      ...site('arch'), gyms: ['arch', 'local'].map(site), courses: GR.COURSES.filter((c) => ['c_rope', 'c_lead', 'c_grade'].includes(c.id)), improvements: GR.IMPROVEMENTS, prizes: T.PRIZES.map(({ id, cost, object }) => ({ id, cost, object })), prices: st.prices, palettes: W.WALL_PALETTES, holdColors: W.HOLD_COLORS, start: C.STEPS,
     });
     void L;
   }
   out.pictures = pictures; return out;
 };
 (async () => {
-  const b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'clips', 'props', 'walls', 'arch', 'local'].filter(want);
+  const b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'swim', 'clips', 'props', 'walls', 'arch', 'local'].filter(want);
   p.on('pageerror', (e) => console.log('page:', e.message.slice(0, 200)));
   await p.addInitScript(() => { window.__fine = 2; }); await p.addInitScript(() => localStorage.setItem('crux.settings', JSON.stringify({ look: '3d', quality: 'low', picked: true })));
-  await p.goto((process.env.GYM_SITE || 'http://localhost:5173') + '/?unlock'); const alone = all.every((x) => x === 'people'); // people are built without a gym round them
+  await p.goto((process.env.GYM_SITE || 'http://localhost:5173') + '/?unlock'); const alone = all.every((x) => x === 'people' || x === 'swim'); // people are built without a gym round them
   if (alone) await p.locator('.scard h3').first().waitFor(); else { await p.locator('.scard h3', { hasText: all.includes('local') ? 'Local Wall' : 'Railway' }).first().click(); await p.click('text=Open the doors'); }
   if (!alone) await p.waitForFunction(() => window.__sim && window.__view && !document.querySelector('.loading'), null, { timeout: 100000 });
   if (process.env.GYM_FOLIAGE) await p.evaluate((t) => { window.__leaves = JSON.parse(t); }, fs.readFileSync(process.env.GYM_FOLIAGE, 'utf8'));
   const r = await p.evaluate(`(${inPage.toString().replace('WANT', JSON.stringify(all))})()`); await b.close(); fs.mkdirSync(path.join(OUT, 'pics'), { recursive: true });
-  for (const k of ['people', 'clips', 'props', 'walls', 'arch', 'local']) if (r[k]) {
+  for (const k of ['people', 'swim', 'clips', 'props', 'walls', 'arch', 'local']) if (r[k]) {
     const head = Buffer.from(JSON.stringify(r[k].head)), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), size = Buffer.alloc(4); size.writeUInt32LE(head.length + pad.length); const raw = Buffer.concat([size, head, pad, Buffer.from(r[k].blob, 'base64')]), z = zlib.deflateRawSync(raw, { level: 9 });
     fs.writeFileSync(path.join(OUT, k + '.gym'), z); console.log(k, r[k].head.meshes.length, 'meshes', (raw.length / 1e6).toFixed(1) + ' MB ->', (z.length / 1e6).toFixed(1) + ' MB;', r[k].head.meshes.reduce((s, m) => s + m.k / 3, 0), 'triangles');
   }

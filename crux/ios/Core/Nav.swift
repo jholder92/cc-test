@@ -34,6 +34,14 @@ public final class Nav {
         }
         return true
     }
+    /// Is there glass, or a thin wall, between two places? What stands on the floor doesn't count.
+    func parted(_ x0: Double, _ z0: Double, _ x1: Double, _ z1: Double) -> Bool {
+        let n = max(1, Int((hypot(x1 - x0, z1 - z0) / 0.06).rounded(.up))); guard var k = at(x0, z0) else { return true }
+        for i in 1...n { let t = Double(i) / Double(n); guard let q = at(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t) else { return true }; let dx = q % w - k % w, dz = q / w - k / w; if dx == 0 && dz == 0 { continue }
+            func side(_ a: Int) -> Bool { dx == 0 ? false : dx > 0 ? east[a] : east[a - 1] }; func end(_ a: Int) -> Bool { dz == 0 ? false : dz > 0 ? north[a] : north[a - w] }
+            if side(k) || end(k) || (dx != 0 && dz != 0 && (side(k + dz * w) || end(k + dx))) { return true }; k = q }
+        return false
+    }
     func nearest(_ x: Double, _ z: Double) -> Int? {
         guard let k = at(x, z) else { return nil }; if !solid[k] { return k }; var best: Int?, d = 1e9
         for dz in -3...3 { for dx in -3...3 { let i = k % w + dx, j = k / w + dz; if i < 0 || j < 0 || i >= w || j >= h || solid[j * w + i] { continue }; let q = hypot(Double(i) * 0.5 + 0.25 - x, Double(j) * 0.5 + 0.25 - z); if q < d { d = q; best = j * w + i } } }

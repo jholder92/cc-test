@@ -31,17 +31,17 @@ def paint_drops():
         X = (np.arange(px - 40, px + 40)) % 1024; Y = (np.arange(py - 40, py + 40)) % 1024; q = np.hypot(*np.meshgrid(np.arange(-40, 40), np.arange(-40, 40) * 1.5)); h[np.ix_(Y, X)] -= 3.4 * np.exp(-(q / s) ** 2)
     save('d_rock', Image.fromarray(np.clip(214 + h * 11, 60, 255).astype('u1')).convert('RGB'), 1024); save('d_rock_n', bumps(h, .16), 1024)
     # window frost: feathers of ice creeping in from the edges, clear in the middle
-    n = 512; y, x = np.mgrid[0:n, 0:n] / n; e = np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)); f = fuzz(n, 91, (2, 2, .5), (7, 7, .8), (22, 22, 1)); r = np.random.default_rng(3); fern = np.zeros((n, n))
+    n = 1024; y, x = np.mgrid[0:n, 0:n] / n; e = np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)); f = fuzz(n, 91, (2, 2, .5), (7, 7, .8), (22, 22, 1)); r = np.random.default_rng(3); fern = np.zeros((n, n))
     for _ in range(170):
         t = r.uniform(0, 1); s = r.integers(4); px, py = [(t, 0), (t, 1), (0, t), (1, t)][s]; g = [math.pi / 2, -math.pi / 2, 0, math.pi][s] + r.normal(0, .55); L = r.uniform(.05, .22) * (1 + .6 * (min(t, 1 - t) < .15)); m = int(L * n); im = Image.new('L', (n, n), 0); d = ImageDraw.Draw(im)
         for k in range(0, m, 2):
             q = k / m; cx, cy = (px + math.cos(g) * L * q) * n, (py + math.sin(g) * L * q) * n; l = (1 - q) * L * .28 * n * (.4 + .6 * (k % 6 < 2))
             for u in (-1, 1): d.line((cx, cy, cx + math.cos(g + u * 1.0) * l, cy + math.sin(g + u * 1.0) * l), fill=int(210 * (1 - q * .7)), width=1)
         fern = np.maximum(fern, np.asarray(im) / 255.)
-    k = np.clip(1 - e / (.07 + .045 * f / 1.6), 0, 1); al = np.clip(.05 + .62 * k ** 1.6 + .42 * fern * np.clip(1.15 - e * 3.4, 0, 1), 0, .94); c = np.stack([np.clip(200 + 48 * k + 20 * fern, 0, 252), np.clip(222 + 28 * k + 14 * fern, 0, 253), np.full((n, n), 246.), al * 255], -1); Image.fromarray(c.astype('u1')).save(f'{PICS}/d_frost.webp', quality=86, method=6)
+    k = np.clip(1 - e / np.maximum(.03, .07 + .045 * f / 1.6), 0, 1); fern = np.asarray(Image.fromarray((fern * 255).astype('u1')).filter(ImageFilter.GaussianBlur(1.1))) / 255. * 1.25; al = np.clip(.035 + .62 * k ** 1.6 + .42 * fern * np.clip(1.15 - e * 3.4, 0, 1), 0, .9); c = np.stack([np.clip(200 + 48 * k + 20 * fern, 0, 252), np.clip(222 + 28 * k + 14 * fern, 0, 253), np.full((n, n), 246.), al * 255], -1); Image.fromarray(c.astype('u1')).save(f'{PICS}/d_frost.webp', quality=86, method=6)
     # snow and ice: soft grains, a few boot prints' worth of lumps
     h = fuzz(512, 95, (1, 1, .7), (4, 4, .8), (16, 16, 1)); save('d_snow_n', bumps(h, .07), 512); h = fuzz(512, 96, (3, 9, .6), (9, 26, 1), (28, 50, 1)); save('d_ice_n', bumps(h, .045), 512)
-    surface('frost', 1, .12, tex='d_frost', cut=True); surface('snow', 1, .9); surface('curtain', 1, .1, alpha=.3, color=(.82, .92, .95)); surface('coldlight', 1, 1, unlit=True, glow=[.78, .92, 1.]); surface('print', 1, .55, tex='d_print')
+    surface('frost', 1, .12, tex='d_frost', cut=True, unlit=True); surface('snow', 1, .9); surface('curtain', 1, .1, alpha=.3, color=(.82, .92, .95)); surface('coldlight', 1, 1, unlit=True, glow=[.78, .92, 1.]); surface('print', 1, .55, tex='d_print')
 
 def shown(d, w, h, im): pass
 def surround(b, W, D, e, c, trim):

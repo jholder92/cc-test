@@ -74,7 +74,7 @@ final class World {
     }
     /// Where people are, for the soft shadows under them, and the colours of the open air.
     private func tell(_ sim: Sim, _ eye: V3) {
-        var rows = [F4](repeating: F4(), count: Look.crowd * 3), near = sim.agents.compactMap { a in people[a.id].map { (a, $0) } }; if near.count > Look.crowd { near.sort { ($0.1.at - orbit.look).length < ($1.1.at - orbit.look).length }; near = Array(near.prefix(Look.crowd)) }
+        var rows = [F4](repeating: F4(), count: Look.crowd * 3), near = sim.agents.compactMap { a in a.hidden ? nil : people[a.id].map { (a, $0) } }; if near.count > Look.crowd { near.sort { ($0.1.at - orbit.look).length < ($1.1.at - orbit.look).length }; near = Array(near.prefix(Look.crowd)) }
         for (i, (a, f)) in near.enumerated() { let low = a.climb == nil ? max(0.25, f.hip.y - 0.6) : f.hip.y; rows[i] = F4(Float(f.hip.x), Float(low), Float(f.hip.z), 0.2); rows[Look.crowd + i] = F4(Float(f.chest.x), Float(f.chest.y), Float(f.chest.z), 0) }
         let s = -toFloor.unit, o = Look.crowd * 2; rows[o].x = Float(near.count); for (i, c) in [hour.mood.up, hour.mood.down, hour.top, hour.haze, hour.glow].enumerated() { rows[o + 1 + i] = F4(c, 1) }; rows[o + 6] = F4(Float(s.x), Float(s.y), Float(s.z), 0.8); Look.fill(Look.table, rows, half: false)
     }
@@ -173,9 +173,22 @@ final class World {
         }
         if boards.count > 0 { for id in boards.keys where walls[id] == nil { boards[id] = nil } }
     }
-    func thingNode(_ type: String) -> SCNNode {
-        let n = SCNNode(); for (from, i) in goods.parts(type) { let m = from.pack.head.meshes[i]
-            let q = SCNNode(geometry: from.shape(i)); q.castsShadow = !["f_glow", "f_glass", "f_sticker", "f_screen", "f_print"].contains(m.mat); n.addChildNode(q) }; return n
+    /// People in swimming things, fetched once there's somewhere to wear them.
+    private var bathers: Cast?, fetching = false, movers: [Int: [(node: SCNNode, name: String, n: Int)]] = [:]
+    /// Fish swim, the cat breathes, the mirrorball turns, and curtains are pulled across and back.
+    private func stir(_ sim: Sim, _ dt: Double, _ eye: V3) {
+        for (id, l) in movers { guard let first = l.first, let home = things[id]?.node else { movers[id] = nil; continue }; let near = (spot(home.position) - V3(eye.x, eye.y, -eye.z)).length < 34, kind = first.name; if !near && kind != "spa_change~curtain" { continue }
+            for (node, name, n) in l { switch name {
+                case "gym_cat~cat": node.scale = SCNVector3(1, Float(Oddments.breath(sim.time)), 1)
+                case "mirrorball~ball": node.eulerAngles.y = Float((sim.time * 0.45).truncatingRemainder(dividingBy: 2 * .pi))
+                case "spa_change~curtain": let to: Float = sim.drawn.contains("\(id)/\(n)") ? 1 : 0.17, k = Float(min(1, dt * 6)); if abs(node.scale.x - to) > 0.001 { node.scale.x += (to - node.scale.x) * k }
+                default: let f = Oddments.fish(n, sim.time), w = Float(Content.object("reef").w); node.position = SCNVector3(w - Float(f.at.x), Float(f.at.y), -Float(f.at.z)); node.eulerAngles = SCNVector3(0, Float(f.yaw), 0) } } }
+    }
+    func thingNode(_ type: String, moving: ((SCNNode, String, Int) -> Void)? = nil) -> SCNNode {
+        let n = SCNNode()
+        for q in Oddments.parts(type) { let p = SCNNode(), w = Double(Content.object(type).w); for (from, i) in goods.parts(q.name) { let c = SCNNode(geometry: from.shape(i)); c.castsShadow = !q.name.hasPrefix("reef"); p.addChildNode(c) }; p.position = SCNVector3(Float(w - q.at.x), Float(q.at.y), Float(-q.at.z)); if q.name.hasSuffix("curtain") { p.scale.x = 0.17 }; n.addChildNode(p); moving?(p, q.name, q.n) }
+        for (from, i) in goods.parts(type) { let m = from.pack.head.meshes[i]
+            let q = SCNNode(geometry: from.shape(i)); q.castsShadow = !["f_glow", "f_glass", "f_sticker", "f_screen", "f_print", "contact", "x_print", "x_sticker", "x_screen", "x_rug", "x_clear", "x_water", "x_beer", "x_pink", "x_teal", "x_amber", "x_aqua"].contains(m.mat); n.addChildNode(q) }; return n
     }
     private func pop(_ n: SCNNode) { n.scale = SCNVector3(0.01, 0.01, 0.01); let a = SCNAction.customAction(duration: 0.45) { n, t in let k: Double = Double(t) / 0.45 - 1, cube: Double = 2.4 * k * k * k, square: Double = 1.4 * k * k, s: Float = max(0.01, Float(1 + cube + square)); n.scale = SCNVector3(s, s, s) }; n.runAction(a) }
     func sync(_ g: Gym, quiet: Bool) {
@@ -187,8 +200,9 @@ final class World {
         for w in g.walls where w.def.roped { rig(w, walls[w.id]!.key + walls[w.id]!.set) }
         keep = []
         for o in g.objects { keep.insert(o.id); let key = "\(o.x)/\(o.z)/\(o.rot)"
-            if things[o.id]?.key != key { let new = things[o.id] == nil, n = things[o.id]?.node ?? thingNode(o.type); World.stand(n, o.place); if new { scene.rootNode.addChildNode(n); if !quiet { pop(n) } }; things[o.id] = (key, n) } }
-        for (id, t) in things where !keep.contains(id) { t.node.removeFromParentNode(); things[id] = nil }
+            if things[o.id]?.key != key { let new = things[o.id] == nil, n = things[o.id]?.node ?? thingNode(o.type) { self.movers[o.id, default: []].append(($0, $1, $2)) }; World.stand(n, o.place); if new { scene.rootNode.addChildNode(n); if !quiet { pop(n) } }; things[o.id] = (key, n) } }
+        for (id, t) in things where !keep.contains(id) { t.node.removeFromParentNode(); things[id] = nil; movers[id] = nil }
+        if bathers == nil, !fetching, g.objects.contains(where: { $0.type == "spa_change" }) { fetching = true; Models.fetch("swim") { [weak self] in guard let self else { return }; self.bathers = Cast("swim", like: self.cast) } }
     }
     /// Bolts, quickdraws, anchors, auto belays, and a rope or a gate on every line that's free.
     private func rig(_ w: PlacedWall, _ key: String) {
@@ -226,11 +240,12 @@ final class World {
         let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, t, m) in hides { let gone = m >> s & 1 == 0; n.isHidden = gone; t?.isHidden = !gone } }
         if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute); aim(); heavens.position = camera.position; street.update(real, eye); train(sim.gym)
         var here = Set<Int>()
-        for a in sim.agents { here.insert(a.id); let f = people[a.id] ?? { let f = Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); return f }()
+        for a in sim.agents { here.insert(a.id); if let f = people[a.id], f.swim != (a.swim && bathers != nil) { f.root.removeFromParentNode(); people[a.id] = nil }
+            let f = people[a.id] ?? { let wet = a.swim ? bathers : nil, f = wet.map { Figure($0, look: "swim" + a.look, id: a.id, swim: true) } ?? Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); return f }(); if f.root.isHidden != a.hidden { f.root.isHidden = a.hidden }
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
-        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); tell(sim, eye)
+        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); stir(sim, dt, eye); tell(sim, eye)
     }
     private var faces: [Want: SCNMaterial] = [:]
     private func bubble(_ a: Agent, _ f: Figure, _ eye: V3) {

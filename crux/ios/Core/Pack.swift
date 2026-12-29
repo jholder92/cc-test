@@ -27,7 +27,7 @@ public final class Pack {
     /// Where the middle of a helmet sits, from the bottom of the head.
     static let brow = (up: 0.195, back: -0.022)
     /// `second`: the other pair of shoes. `full`: every triangle, for close up.
-    public func triangles(_ m: Mesh, second: Bool = false, full: Bool = false) -> [UInt32] { var at = second ? m.i2 ?? m.i : m.i, n = second ? m.k2 ?? m.k : m.k; if full, let a = second ? m.i4 : m.i3, let k = second ? m.k4 : m.k3 { at = a; n = k }; return m.wide == true ? numbers(at, n, UInt32.self) : numbers(at, n, UInt16.self).map(UInt32.init) }
+    public func triangles(_ m: Mesh, second: Bool = false, full: Bool = false) -> [UInt32] { var at = second ? m.i2 ?? m.i : m.i, n = second ? m.k2 ?? m.k : m.k; if full, let a = second ? m.i4 ?? m.i3 : m.i3, let k = second ? m.k4 ?? m.k3 : m.k3 { at = a; n = k }; return m.wide == true ? numbers(at, n, UInt32.self) : numbers(at, n, UInt16.self).map(UInt32.init) }
 }
 
 /// Movement worked out ahead of time, played back smoothly.

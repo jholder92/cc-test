@@ -38,6 +38,8 @@ public struct Gym: Codable {
     public var totalSends = 0, totalVisitors = 0, routesSet = 0, bigNights = 0, classesRun = 0, startMembers = 0, startWalls = 0, opened = false, sat = 0.0, satN = 0, finished = false, unlimited = false
     /// Which building, how many times its roof has gone up, and what courses and improvements have opened.
     public var site = "arch", raised = 0, unlocks: [String] = [], goodWeeks = 0
+    /// Golden carabiners in hand, and whether there's yoga in the mornings.
+    public var biners = 0, yoga = false
     public mutating func id() -> Int { next += 1; return next }
     public var members: Int { people.reduce(0) { $0 + ($1.pass == .member ? 1 : 0) } }
     public var clean: Double { clamp(1 - floor * 0.75 - min(0.35, dirt.reduce(0) { $0 + $1.amount } * 0.02), 0, 1) }
@@ -67,8 +69,9 @@ public struct Gym: Codable {
         }
         if let u = need, !has(u) {
             if let c = Content.shared.courses.first(where: { $0.gives.contains(u) }) { if let w = team.first(where: { $0.course == c.id }) { l.append("\(w.name) is on the course for this, back in \(max(1, w.away - day)) day\(w.away - day > 1 ? "s" : "")") } else { l.append("Send \(c.role[0] == "instructor" ? "an instructor" : "a \(c.role[0])") on the \(c.name) course") } }
-            else if let g = Content.shared.grades.first(where: { $0.gives.contains(u) }) { l.append("Become a \(g.name)") } else { l.append("Not open yet") }
+            else if let g = Content.shared.grades.first(where: { $0.gives.contains(u) }) { l.append("Become a \(g.name)") } else if let p = Content.shared.prizes.first(where: { $0.id == u }) { l.append("Swap \(p.cost) golden carabiners for it, in Goals") } else if let m = Content.shared.improvements.first(where: { $0.id == u }) { l.append("\(m.name), in Grow") } else { l.append("Not open yet") }
         }
+        if !wall, let n = Content.object(type).stars, rep < n { l.append("Reach \(Int(n)) stars for reputation") }
         return l
     }
     public var nextRoof: Site.Roof? { let r = Content.site(site).roof; return raised < r.count ? r[raised] : nil }
@@ -107,7 +110,7 @@ public struct Gym: Codable {
     }
     /// Why something can't go here, or nil if it can.
     public func objection(type: String, wall: Bool, width: Int, x: Int, z: Int, rot: Int, except: Int? = nil) -> String? {
-        let w: Double, d: Double
+        let w: Double, d: Double; if !wall, except == nil, Content.shared.prizes.contains(where: { $0.object == type }), objects.contains(where: { $0.type == type }) { return "There’s only one of these, and it’s already out" }
         if wall { let def = Content.wall(type), f = WallFrame(def, x: x, z: z, rot: rot, width: width); w = Double(width); d = f.depth; if f.shape.height > Content.shared.arch.height { return "The roof is too low" } } else { let o = Content.object(type); w = Double(o.w); d = Double(o.d) }
         let s = Placement(x: 0, z: 0, rot: rot, w: w, d: d).size, x1 = x + Int(s.w), z1 = z + Int(s.d)
         for j in z..<z1 { for i in x..<x1 where !Gym.owns(i, j) { return "That’s outside the building" } }
@@ -138,7 +141,8 @@ public struct Gym: Codable {
         for o in objects { let s = o.place.size, x = Double(o.x), z = Double(o.z); if o.def.walkable == true { nav.rect(x, z, x + s.w, z + s.d) { nav.cost[$0] = 0.4 } } else {
             // people stand inside the outline of some things, so only the part behind them is solid
             let front = o.def.spots.filter { $0.kind == "stand" && $0.z < Double(o.def.d) }.map(\.z).min(), open = o.def.cat == "Training" || o.def.cat == "Extras" || o.type == "foosball"
-            if open { nav.rect(x, z, x + s.w, z + s.d) { nav.cost[$0] = 1.2 }; if o.type == "fingerboard" || o.type == "treadwall" { let a = o.place.world(0, 0), b = o.place.world(Double(o.def.w), 0.45); nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } }; if o.type == "foosball" { let a = o.place.world(0.1, 0.6), b = o.place.world(1.9, 2.4); nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } } }
+            if let l = o.def.blocks { nav.rect(x, z, x + s.w, z + s.d) { nav.cost[$0] = 3 }; for r in l { let a = o.place.world(r.x0, r.z0), b = o.place.world(r.x1, r.z1); nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } } }
+            else if open { nav.rect(x, z, x + s.w, z + s.d) { nav.cost[$0] = 1.2 }; if o.type == "fingerboard" || o.type == "treadwall" { let a = o.place.world(0, 0), b = o.place.world(Double(o.def.w), 0.45); nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } }; if o.type == "foosball" { let a = o.place.world(0.1, 0.6), b = o.place.world(1.9, 2.4); nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } } }
             else if let st = o.def.spots.first(where: { $0.kind == "staff" }) { let W = Double(o.def.w), a = o.place.world(0, st.z + 0.25), b = o.place.world(W, Double(o.def.d)), c = o.place.world(0, 0); let e = o.place.world(W, st.z + 0.25); nav.rect(c.x, c.z, e.x, e.z) { nav.cost[$0] = 4 }; nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } }
             else if let f = front { let a = o.place.world(0, 0), b = o.place.world(Double(o.def.w), max(0.5, f - 0.3)); nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } }
             else { nav.rect(x, z, x + s.w, z + s.d) { nav.solid[$0] = true } } } }

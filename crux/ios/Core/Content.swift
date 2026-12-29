@@ -1,11 +1,11 @@
 import Foundation
 
-public struct Spot: Codable { public var x: Double, z: Double, yaw: Double, kind: String, h: Double? }
+public struct Spot: Codable { public var x: Double, z: Double, yaw: Double, kind: String, h: Double?, y: Double? }
 
 public struct ObjectDef: Codable, Identifiable {
     public struct Sells: Codable { public var slots: Int }
     public var id: String, name: String, cat: String, w: Int, d: Int, cost: Double, upkeep: Double, spots: [Spot], provides: [String]
-    public var capacity: Double?, staffRole: String?, appeal: Double?, desc: String, energy: Double?, water: Double?, comfort: Double?, walkable: Bool?, unlock: String?, sells: Sells?
+    public var capacity: Double?, staffRole: String?, appeal: Double?, desc: String, energy: Double?, water: Double?, comfort: Double?, walkable: Bool?, unlock: String?, sells: Sells?, stars: Double?
 }
 
 public struct WallDef: Codable, Identifiable {
@@ -51,7 +51,7 @@ public struct Content: Codable {
     public struct Door: Codable { public var x: Int, z: Int, side: Int }
     public struct StartWall: Codable { public var type: String, x: Int, z: Int, rot: Int, width: Int, color: String }
     public struct StartObject: Codable { public var type: String, x: Int, z: Int, rot: Int }
-    public var objects: [ObjectDef], walls: [WallDef], roles: [RoleDef], grades: [GymGrade], women: [String], men: [String], surnames: [String], arch: Arch, lot: Lot, partitions: [Edge], prices: [String: Double], startWalls: [StartWall], startObjects: [StartObject], gyms: [Site], courses: [Course], improvements: [Improvement], palettes: [Tint], holdColors: [Tint]
+    public var objects: [ObjectDef], walls: [WallDef], roles: [RoleDef], grades: [GymGrade], women: [String], men: [String], surnames: [String], arch: Arch, lot: Lot, partitions: [Edge], prices: [String: Double], startWalls: [StartWall], startObjects: [StartObject], gyms: [Site], courses: [Course], improvements: [Improvement], prizes: [Prize], palettes: [Tint], holdColors: [Tint]
 
     public internal(set) static var shared: Content! = nil
     private static var object: [String: ObjectDef] = [:], wall: [String: WallDef] = [:], role: [String: RoleDef] = [:]
@@ -68,7 +68,7 @@ public struct Content: Codable {
         if raised > 0, !s.roof.isEmpty { shared.arch.height = s.roof[min(raised, s.roof.count) - 1].to }
     }
     /// Improvements that do something here so far.
-    public static let useful: Set<String> = ["r_settools", "r_padding", "r_membership", "r_booking", "r_marketing", "r_hr", "r_safety"]
+    public static let useful: Set<String> = ["r_settools", "r_padding", "r_membership", "r_booking", "r_marketing", "r_hr", "r_safety", "r_brand", "r_holdwash"]
     public static func object(_ id: String) -> ObjectDef { object[id]! }
     public static func wall(_ id: String) -> WallDef { wall[id]! }
     public static func role(_ id: String) -> RoleDef { role[id]! }
