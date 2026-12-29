@@ -65,6 +65,11 @@ final class Models {
     func sources(_ m: Pack.Mesh) -> [SCNGeometrySource] {
         var s = [Models.source(pack.points(m), .vertex), Models.source(pack.normals(m), .normal)]; if let c = pack.colours(m) { s.append(Models.source4(c, .color)) }; if let u = m.uv { s.append(Models.source2(pack.numbers(u, m.n * 2, Float.self))) } else if m.t == nil { s.append(Models.source2([Float](repeating: 0, count: m.n * 2))) }; for t in pack.makings(m) ?? [] { s.append(Models.source2(t)) }; return s
     }
+    /// The same with holes through it. Leaves and such are only thinned out; anything solid is cut cleanly.
+    func cut(_ i: Int, _ holes: [LightField.Box]) -> SCNGeometry {
+        let m = pack.head.meshes[i]; if m.k2 != nil || m.k3 != nil { return shape(i, keep: { v in let x = Double(v.x), y = Double(v.y), z = Double(-v.z); return !holes.contains { b in x > b.lo.x && x < b.hi.x && y > b.lo.y && y < b.hi.y && z > b.lo.z && z < b.hi.z } }) }
+        let c = Cut(pack, m, holes); var s = [Models.source(c.p, .vertex), Models.source(c.n, .normal)]; if let q = c.c { s.append(Models.source4(q, .color)) }; s.append(Models.source2(c.uv ?? [Float](repeating: 0, count: c.p.count * 2))); let g = SCNGeometry(sources: s, elements: [Models.element(c.i)]); g.materials = [paint(m.mat)]; return g
+    }
     func shape(_ i: Int, keep: ((F3) -> Bool)? = nil) -> SCNGeometry {
         if let g = made[i] { return g }; let m = pack.head.meshes[i], from = sources(m); func lay(full: Bool, second: Bool = false) -> SCNGeometry {
         var t = pack.triangles(m, second: second, full: full); if let keep { let p = pack.points(m); var o: [UInt32] = []; o.reserveCapacity(t.count); for f in stride(from: 0, to: t.count, by: 3) where keep(p[Int(t[f])]) { o += t[f..<f + 3] }; t = o }

@@ -16,6 +16,7 @@ enum Tour {
         if ProcessInfo.processInfo.arguments.contains("town") { await wait(5); await town(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("rex") { await wait(5); await rex(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("gigs") { await wait(5); await gigs(g, wait, shot); print("SHOT done"); fflush(stdout); return }
+        if ProcessInfo.processInfo.arguments.contains("rooms") { await wait(5); await rooms(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("havoc") { await wait(5); await havoc(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("play") { await wait(5); await play(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         let o = g.world.orbit; await wait(5); await shot("01-front"); g.start(name: "The Railway Arch"); await wait(4); await shot("02-morning")
@@ -32,6 +33,17 @@ enum Tour {
         if let w = g.sim.gym.walls.first { g.pick = .wall(w.id); await wait(1); await shot("12-wallcard"); g.pick = nil }
         for k in 1...3 { o.alpha += .pi / 2; await wait(2.5); await shot("13-side\(k)") }
         print("SHOT done"); fflush(stdout)
+    }
+    /// Floors, inside walls, a whole room and an extension out the back.
+    @MainActor private static func rooms(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
+        func settled() async { for _ in 0..<80 where g.busy != nil { try? await Task.sleep(for: .seconds(0.5)) }; await wait(3) }
+        let o = g.world.orbit; g.start(name: "The Railway Arch"); await wait(4); g.sim.gym.unlimited = true; BuildPanel.last = "Rooms"; g.panel = .build; await wait(3); await shot("150-menu"); g.panel = nil
+        _ = g.sim.lay("oak", x0: 9, z0: 20, x1: 14, z1: 26); _ = g.sim.lay("check", x0: 18, z0: 20, x1: 22, z1: 25); _ = g.sim.draw(Edge.line((19, 20), (22, 20), .window), .window); _ = g.sim.draw(Edge.line((17, 20), (19, 20), .door), .door); o.x = 16; o.z = 21; o.radius = 20; o.beta = 0.9; await wait(4); await shot("151-floors")
+        g.draw(.part(.wall)); g.sketch?.a = (12, 16); g.sketch?.b = (17, 16); await wait(3); await shot("152-drawing"); g.sketch = nil
+        if let r = Content.shared.rooms.first(where: { $0.id == "bp_social" }) { g.draw(.room(r)); g.aim(15, 17); await wait(3); await shot("153-room"); g.placeRoom(); g.sketch = nil }
+        g.panel = nil; if let p = g.sim.gym.forSale.last { g.extend(p.i) }; await settled(); let q = g.world.orbit; q.x = 19; q.z = 8; q.radius = 20; q.beta = 1.1; q.alpha = 5.4; await wait(4); await shot("154-extension"); q.alpha = 1.6; q.radius = 14; await wait(4); await shot("155-inside")
+        // the same gym as pixel art
+        g.pixel = true; q.home(g.view?.bounds.size ?? .zero); await wait(5); await shot("160-pixel"); q.x = 14; q.z = 16; q.radius = 16; await wait(4); await shot("161-pixelnear"); g.panel = .build; await wait(3); await shot("162-pixelmenu"); g.panel = nil; q.alpha += .pi / 2; g.sim.gym.minute = 1290; await wait(4); await shot("163-pixelnight"); g.quit(); await wait(3); await shot("164-pixelfront"); g.pixel = false
     }
     /// The second building: as you find it, then with its roof up and its ropes busy.
     @MainActor private static func local(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {

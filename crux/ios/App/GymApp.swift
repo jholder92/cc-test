@@ -5,7 +5,7 @@ import SceneKit
     @State private var game = Game(); @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
-            ZStack { Stage(game: game).ignoresSafeArea(); if game.playing { Hud() } else { Front() }; if let b = game.busy { Waiting(text: b).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: game.busy)
+            ZStack { Stage(game: game).ignoresSafeArea(); Group { if game.playing { Hud() } else { Front() } }.id(game.pixel); if let b = game.busy { Waiting(text: b).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: game.busy)
                 .environment(game).preferredColorScheme(.dark).statusBarHidden().persistentSystemOverlays(.hidden).fontDesign(.rounded)
                 .onOpenURL { game.bring($0) }
                 #if DEBUG
@@ -21,14 +21,14 @@ struct Stage: UIViewRepresentable {
     func makeCoordinator() -> Hands { Hands(game) }
     func makeUIView(context: Context) -> SCNView {
         let v = SCNView(frame: .zero, options: nil); v.scene = game.world.scene; v.pointOfView = game.world.camera; v.antialiasingMode = .multisampling4X; v.preferredFramesPerSecond = 60; v.isPlaying = true; v.rendersContinuously = true; v.backgroundColor = .black; v.isMultipleTouchEnabled = true; v.accessibilityIdentifier = "gym"
-        let o = UIView(); o.isUserInteractionEnabled = false; o.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(o); game.overlay = o; let c = Calls(); c.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(c); c.press = { [weak game] id in game?.cheer(id) }; game.calls = c; game.view = v; context.coordinator.attach(v); return v
+        let o = UIView(); o.isUserInteractionEnabled = false; o.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(o); game.overlay = o; let c = Calls(); c.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(c); c.press = { [weak game] id in game?.cheer(id) }; game.calls = c; game.view = v; PixelArt.dress(v, game.pixel); context.coordinator.attach(v); return v
     }
     func updateUIView(_ v: SCNView, context: Context) {}
 }
 
 /// Drag to look around, pinch to zoom, twist to turn, two fingers up and down to tilt.
 final class Hands: NSObject, UIGestureRecognizerDelegate {
-    let game: Game; private var link: CADisplayLink?, last = 0.0, dragging = false, home = false, two: (CGPoint, CGPoint)?
+    let game: Game; private var link: CADisplayLink?, last = 0.0, dragging = false, drawing = false, home = false, two: (CGPoint, CGPoint)?
     init(_ g: Game) { game = g }
     func attach(_ v: SCNView) {
         let pan = UIPanGestureRecognizer(target: self, action: #selector(drag)), pinch = UIPinchGestureRecognizer(target: self, action: #selector(zoom)), twist = UIRotationGestureRecognizer(target: self, action: #selector(turn)), tilt = UIPanGestureRecognizer(target: self, action: #selector(lean)), tap = UITapGestureRecognizer(target: self, action: #selector(press)), long = UILongPressGestureRecognizer(target: self, action: #selector(lift)); long.minimumPressDuration = 0.32; tap.require(toFail: long)
@@ -43,12 +43,12 @@ final class Hands: NSObject, UIGestureRecognizerDelegate {
     @objc private func drag(_ g: UIPanGestureRecognizer) {
         guard game.playing, let v = g.view else { return }; let p = g.location(in: v); switch g.state {
         case _ where game.lifted != nil: g.setTranslation(.zero, in: v)
-        case .began: dragging = game.onPlan(p); game.world.orbit.glide(0, 0); if !dragging { game.follow = false }
-        case .changed: if dragging { game.dragPlan(p) } else { let t = g.translation(in: v); g.setTranslation(.zero, in: v); game.world.orbit.pan(Double(t.x), Double(t.y), Double(v.bounds.height)) }
-        case .ended: if !dragging { let q = g.velocity(in: v); game.world.orbit.glide(Double(q.x), Double(q.y)) }; dragging = false
-        default: dragging = false } }
+        case .began: drawing = game.sketching(p, first: true); if drawing { game.world.orbit.glide(0, 0); return }; dragging = game.onPlan(p); game.world.orbit.glide(0, 0); if !dragging { game.follow = false }
+        case .changed: if drawing { _ = game.sketching(p, first: false) } else if dragging { game.dragPlan(p) } else { let t = g.translation(in: v); g.setTranslation(.zero, in: v); game.world.orbit.pan(Double(t.x), Double(t.y), Double(v.bounds.height)) }
+        case .ended: if drawing { drawing = false; game.finish(); return }; if !dragging { let q = g.velocity(in: v); game.world.orbit.glide(Double(q.x), Double(q.y)) }; dragging = false
+        default: dragging = false; if drawing { drawing = false; game.sketch?.a = nil; game.sketch?.b = nil } } }
     @objc private func zoom(_ g: UIPinchGestureRecognizer) { guard game.playing else { return }; game.world.orbit.zoom(Double(g.scale)); g.scale = 1 }
-    @objc private func turn(_ g: UIRotationGestureRecognizer) { guard game.playing else { return }; game.world.orbit.alpha += Double(g.rotation); g.rotation = 0 }
+    @objc private func turn(_ g: UIRotationGestureRecognizer) { guard game.playing else { return }; game.world.orbit.alpha += Double(g.rotation); g.rotation = 0; if g.state == .ended || g.state == .cancelled { game.world.orbit.square() } }
     @objc private func lean(_ g: UIPanGestureRecognizer) { guard game.playing, let v = g.view else { return }; let t = g.translation(in: v); g.setTranslation(.zero, in: v); if abs(t.y) > abs(t.x) { game.world.orbit.tilt(Double(-t.y) * 0.004) } }
     /// Hold a finger on somebody to pick them up.
     @objc private func lift(_ g: UILongPressGestureRecognizer) { let p = g.location(in: g.view); switch g.state { case .began: game.lift(p); case .changed: game.finger = p; case .ended, .cancelled, .failed: game.drop(); default: break } }

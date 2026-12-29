@@ -1,6 +1,12 @@
 import SwiftUI
 
-enum Ink { static let deep = c(0x131a31), panel = c(0x1c2645), panel2 = c(0x2a3660), panel3 = c(0x3b4a7e), line = Color.white.opacity(0.13), text2 = c(0xbdc9ea), text3 = c(0xa2b0d8), accent = c(0x3a9bff), sky = c(0x6fc0ff), good = c(0x46dd8a), warn = c(0xffbe3b), bad = c(0xff6f66), violet = c(0xb39bff)
+enum Ink { static var deep: Color { Skin.pixel ? c(0x0f3b52) : c(0x131a31) }
+    static var panel: Color { Skin.pixel ? c(0x17506a) : c(0x1c2645) }
+    static var panel2: Color { Skin.pixel ? c(0x1f6683) : c(0x2a3660) }
+    static var panel3: Color { Skin.pixel ? c(0x2c7f9d) : c(0x3b4a7e) }
+    static var text2: Color { Skin.pixel ? c(0xd3edf5) : c(0xbdc9ea) }
+    static var text3: Color { Skin.pixel ? c(0xb4dbe8) : c(0xa2b0d8) }
+    static let line = Color.white.opacity(0.13), accent = c(0x3a9bff), sky = c(0x6fc0ff), good = c(0x46dd8a), warn = c(0xffbe3b), bad = c(0xff6f66), violet = c(0xb39bff)
     static func c(_ v: UInt32) -> Color { Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255) }
     static func mood(_ v: Double) -> Color { v < 0.4 ? bad : v < 0.6 ? warn : good } }
 extension Color { init(hex: String) { self.init(uiColor: UIColor(hex: hex)) } }
@@ -8,16 +14,16 @@ func pounds(_ n: Double) -> String { (n < 0 ? "−£" : "£") + abs(n.rounded())
 func clock(_ m: Double) -> String { String(format: "%02d:%02d", Int(m) / 60 % 24, Int(m) % 60) }
 let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
-extension View { func card(_ fill: Color = Ink.panel, r: Double = 16) -> some View { background(fill, in: RoundedRectangle(cornerRadius: r)).overlay(RoundedRectangle(cornerRadius: r).strokeBorder(Ink.line)) }
+extension View { @ViewBuilder func card(_ fill: Color = Ink.panel, r: Double = 16) -> some View { if Skin.pixel { background { Tile(fill: fill, r: r) } } else { background(fill, in: RoundedRectangle(cornerRadius: r)).overlay(RoundedRectangle(cornerRadius: r).strokeBorder(Ink.line)) } }
     func small() -> some View { font(.footnote).foregroundStyle(Ink.text2) } }
 
 /// The one button style, in a few strengths.
 struct Push: ButtonStyle { var fill = Ink.panel3, ink = Color.white, wide = false; @Environment(\.isEnabled) private var on
-    func makeBody(configuration c: Configuration) -> some View { c.label.font(.subheadline.weight(.bold)).foregroundStyle(ink).padding(.horizontal, 14).frame(maxWidth: wide ? .infinity : nil, minHeight: 44).background(fill, in: .capsule).opacity(on ? 1 : 0.4).scaleEffect(c.isPressed ? 0.96 : 1).animation(.snappy(duration: 0.15), value: c.isPressed) } }
+    func makeBody(configuration c: Configuration) -> some View { c.label.font(.uiSubheadline.weight(.bold)).foregroundStyle(ink).padding(.horizontal, 14).frame(maxWidth: wide ? .infinity : nil, minHeight: 44).background { if Skin.pixel { Tile(fill: fill, r: 10) } else { Capsule().fill(fill) } }.opacity(on ? 1 : 0.4).scaleEffect(c.isPressed ? 0.96 : 1).animation(.snappy(duration: 0.15), value: c.isPressed) } }
 extension ButtonStyle where Self == Push { static var push: Push { Push() }; static var main: Push { Push(fill: Ink.accent) }; static var go: Push { Push(fill: Ink.good, ink: Ink.deep) }; static var risky: Push { Push(fill: Ink.c(0x6d2d42)) } }
 
 struct Meter: View { var value: Double, tint = Ink.accent; var body: some View { GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Ink.text2.opacity(0.18)); Capsule().fill(tint).frame(width: max(6, g.size.width * clamp(value, 0, 1))) } }.frame(height: 6).accessibilityHidden(true) } }
-struct Stars: View { var value: Double; var body: some View { HStack(spacing: 1) { ForEach(0..<5, id: \.self) { i in Image(systemName: value >= Double(i) + 0.75 ? "star.fill" : value >= Double(i) + 0.25 ? "star.leadinghalf.filled" : "star").foregroundStyle(value >= Double(i) + 0.25 ? Ink.warn : Ink.text3.opacity(0.6)) } }.font(.caption2).accessibilityElement().accessibilityLabel("Reputation \(value.formatted(.number.precision(.fractionLength(1)))) of 5") } }
+struct Stars: View { var value: Double; var body: some View { HStack(spacing: 1) { ForEach(0..<5, id: \.self) { i in Sign(value >= Double(i) + 0.75 ? "star.fill" : value >= Double(i) + 0.25 ? "star.leadinghalf.filled" : "star").foregroundStyle(value >= Double(i) + 0.25 ? Ink.warn : Ink.text3.opacity(0.6)) } }.font(.uiCaption2).accessibilityElement().accessibilityLabel("Reputation \(value.formatted(.number.precision(.fractionLength(1)))) of 5") } }
 
 /// Pictures of the real models, drawn before the app was built (tools/look/shelf.py), so that opening a menu is only a matter of reading small files. Never on the main thread.
 @MainActor enum Shots {
@@ -31,11 +37,11 @@ struct Stars: View { var value: Double; var body: some View { HStack(spacing: 1)
     }
 }
 struct Photo: View { var name: String; @State private var image: UIImage?
-    var body: some View { ZStack { if let i = image ?? Shots.ready(name) { Image(uiImage: i).resizable().scaledToFit() } else { Color.clear } }.task(id: name) { image = await Shots.load(name) }.accessibilityHidden(true) } }
+    var body: some View { ZStack { if let i = image ?? Shots.ready(name) { Image(uiImage: Skin.pixel ? PixelArt.coarse(i) : i).resizable().interpolation(Skin.pixel ? .none : .medium).scaledToFit() } else { Color.clear } }.task(id: name) { image = await Shots.load(name) }.accessibilityHidden(true) } }
 struct Face: View { @Environment(Game.self) private var game; var look: String, size = 52.0; var body: some View { Photo(name: "face_\(game.world.cast.index(look))").frame(width: size, height: size).background(Ink.panel3).clipShape(.circle) } }
 
-struct Line: View { var label: String, value: String, tint = Color.white; var body: some View { HStack { Text(label).foregroundStyle(Ink.text2); Spacer(); Text(value).fontWeight(.bold).monospacedDigit().foregroundStyle(tint) }.font(.subheadline).padding(.vertical, 3).accessibilityElement(children: .combine) } }
-struct Heading: View { var text: String; init(_ t: String) { text = t }; var body: some View { Text(text).font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader) } }
+struct Line: View { var label: String, value: String, tint = Color.white; var body: some View { HStack { Text(label).foregroundStyle(Ink.text2); Spacer(); Text(value).fontWeight(.bold).monospacedDigit().foregroundStyle(tint) }.font(.uiSubheadline).padding(.vertical, 3).accessibilityElement(children: .combine) } }
+struct Heading: View { var text: String; init(_ t: String) { text = t }; var body: some View { Text(text).font(.uiHeadline).padding(.top, 8).accessibilityAddTraits(.isHeader) } }
 
 /// Rows of buttons that wrap on to the next line.
 struct Wrap: Layout { var gap = 8.0

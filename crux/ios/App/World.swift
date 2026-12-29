@@ -11,10 +11,15 @@ struct Plan: Equatable { var type: String, wall: Bool, width: Int, color: String
 
 /// The gym as you see it.
 final class World {
-    let scene = SCNScene(), camera = SCNNode(), orbit: Orbit, address = "\(Content.here)/\(Content.risen)", arch = Models(Content.here), shell: Models?, goods = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
+    let scene = SCNScene(), camera = SCNNode(), orbit: Orbit, address = World.address(Content.here, Content.risen, Content.shared.lot.owned.filter { $0 }.count - Content.site(Content.here).lot.owned.filter { $0 }.count), arch = Models(Content.here), shell: Models?, goods = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
     private var street: Street!; private(set) var life: TownLife!, havoc: Havoc!, rampage: Rampage!, gig: Gig!
     private var hides: [(node: SCNNode, twin: SCNNode?, mask: Int)] = [], side = -1, walls: [Int: (key: String, node: SCNNode, holds: SCNNode, set: String)] = [:], things: [Int: (key: String, node: SCNNode)] = [:], people: [Int: Figure] = [:], dirt: [Int: SCNNode] = [:], plys: [String: SCNMaterial] = [:]
     private let sun = SCNNode(), ghost = SCNNode(), ring = SCNNode(), frame = SCNNode(), heavens = SCNNode(), dust: SCNMaterial; private var ghostKey = "", bubbles: [Int: (Want, SCNNode)] = [:], chalk: SCNParticleSystem, puffAt: [Int: Double] = [:], skyKey = -1
+    /// A building as it stands: which one, how high, and how much has been built on.
+    static func address(_ site: String, _ raised: Int, _ land: Int) -> String { "\(site)/\(raised)/\(land)" }
+    private var inside: Inside!
+    /// Drawn as pixel art: from one of four corners, and without perspective.
+    var pixel = false
     var tick = 0
     /// What hangs on each roped wall, and the ropes waiting on its empty lanes. Everything that moves is made afresh as it goes.
     private var rigs: [Int: (key: String, node: SCNNode, lanes: [Int: SCNNode])] = [:], loose: [String: (item: String, node: SCNNode)] = [:], lines: [Cord.Kind: SCNNode] = [:]; private let ropeWork = RopeWork()
@@ -28,15 +33,16 @@ final class World {
         func panesOf(_ m: Models) -> [LightField.Box] { var l: [LightField.Box] = []; for f in m.pack.head.fixed! where (f.tall ?? rise) == rise { let q = m.pack.head.meshes[f.mesh]; if q.mat == "glass" { l += m.pack.panes(q) } }; return l }
         dust = World.smudge(); chalk = World.chalkPuff(); scene.background.contents = UIColor.black; let pack = arch.pack, d = pack.head.sun!.dir; toFloor = V3(d[0], d[1], d[2]); panes = panesOf(arch) + (shell.map(panesOf) ?? [])
         let still = SCNNode(); scene.rootNode.addChildNode(still); let skip: Set<String> = ["hull", "sunbeams", "wash"]
-        let flat: Set<String> = ["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "flags", "soil", "roadPaint", "floor_concrete", "floor_tile", "h_lamp", "h_print"]
+        let flat: Set<String> = ["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "flags", "soil", "roadPaint", "floor_concrete", "floor_tile", "h_lamp", "h_print"], more = Annex()
         for m in [arch, shell].compactMap({ $0 }) { for f in m.pack.head.fixed! where (f.tall ?? rise) == rise { let mat = m.pack.head.meshes[f.mesh].mat; if skip.contains(mat) { continue }
-            let n = SCNNode(geometry: m.shape(f.mesh)); n.castsShadow = !flat.contains(mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } } }
-        for p in arch.pack.head.places! where !skip.contains(arch.pack.head.meshes[p.mesh].mat) {
+            let through = more.through(m.pack.head.meshes[f.mesh]), n = SCNNode(geometry: through.isEmpty ? m.shape(f.mesh) : m.cut(f.mesh, through)); n.castsShadow = !flat.contains(mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } } }
+        for p in arch.pack.head.places! where !skip.contains(arch.pack.head.meshes[p.mesh].mat) && !more.clears(Double(p.at[12]), Double(p.at[14])) {
             let n = SCNNode(geometry: arch.shape(p.mesh)), a = p.at
             // Babylon keeps its axes in rows and z the other way round
             n.simdTransform = simd_float4x4(columns: (SIMD4(a[0], a[1], -a[2], 0), SIMD4(a[4], a[5], -a[6], 0), SIMD4(-a[8], -a[9], a[10], 0), SIMD4(a[12], a[13], -a[14], 1))); still.addChildNode(n); if p.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), p.mask)) }
         }
-        street = Street(arch.pack.head) { n, m in self.hides.append((n, nil, m)) }; scene.rootNode.addChildNode(street.root); life = TownLife(scene.rootNode, goods); havoc = Havoc(scene.rootNode, goods, holds); rampage = Rampage(scene.rootNode, goods); gig = Gig(scene.rootNode)
+        inside = Inside(scene.rootNode, floor: arch.paint("floor_concrete")); inside.extend(more, arch.paint("slabEdge")) { n, m in self.hides.append((n, World.twin(n), m)) }
+        street = Street(arch.pack.head, more) { n, m in self.hides.append((n, nil, m)) }; scene.rootNode.addChildNode(street.root); life = TownLife(scene.rootNode, goods); havoc = Havoc(scene.rootNode, goods, holds); rampage = Rampage(scene.rootNode, goods); gig = Gig(scene.rootNode)
         let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .forward; l.shadowMapSize = CGSize(width: 4096, height: 4096); l.shadowSampleCount = 16; l.shadowRadius = 2.5; l.shadowBias = 1.5; l.automaticallyAdjustsShadowProjection = false; l.orthographicScale = 17; l.zNear = 5; l.zFar = 90; l.shadowColor = UIColor.black; sun.light = l; scene.rootNode.addChildNode(sun)
         let air = SCNSphere(radius: 380); air.segmentCount = 48; air.materials = [Look.sky()]; heavens.geometry = air; heavens.castsShadow = false; heavens.renderingOrder = -100; scene.rootNode.addChildNode(heavens); scene.fogStartDistance = 90; scene.fogEndDistance = 230
         let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = false; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
@@ -237,9 +243,12 @@ final class World {
 
     // ---------------------------------------------------------------- every frame
     func update(_ sim: Sim, dt real: Double, gone dt: Double, size: CGSize) {
-        tick += 1; orbit.update(real, size); camera.camera!.fieldOfView = CGFloat(orbit.fov * 180 / .pi); let aside = orbit.aside, eye = orbit.eye + aside, to = orbit.look + aside; camera.position = SCNVector3(Float(eye.x), Float(eye.y), Float(-eye.z)); camera.look(at: SCNVector3(Float(to.x), Float(to.y), Float(-to.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1)); jolt(eye, real)
+        tick += 1; orbit.pixel = pixel; orbit.update(real, size); let lens = camera.camera!, aside = orbit.aside, eye = orbit.eye + aside; var to = orbit.look + aside, from = eye
+        if pixel { let half = orbit.nowRadius * tan(orbit.fov / 2); to = orbit.whole(to, 2 * half / Double(max(1, size.height))); from = to + (orbit.eye - orbit.look).unit * PixelArt.away; if !lens.usesOrthographicProjection { lens.usesOrthographicProjection = true; lens.zNear = PixelArt.near; lens.zFar = PixelArt.far; scene.fogStartDistance = 5000; scene.fogEndDistance = 6000 }; lens.orthographicScale = half }
+        else { if lens.usesOrthographicProjection { lens.usesOrthographicProjection = false; lens.zNear = 0.4; lens.zFar = 420; scene.fogStartDistance = 90; scene.fogEndDistance = 230 }; lens.fieldOfView = CGFloat(orbit.fov * 180 / .pi) }
+        camera.position = SCNVector3(Float(from.x), Float(from.y), Float(-from.z)); camera.look(at: SCNVector3(Float(to.x), Float(to.y), Float(-to.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1)); jolt(eye, real)
         let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, t, m) in hides { let gone = m >> s & 1 == 0; n.isHidden = gone; t?.isHidden = !gone } }
-        if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute, sim.gym.life.now); aim(); heavens.position = camera.position; street.road(LizardShow.road(sim)); street.update(real, eye); train(sim.gym)
+        if tick == 1 || sim.changed.contains("parts") { inside.sync(sim.gym) }; if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects", "parts"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day", "parts"]); light(sim.gym.minute, sim.gym.life.now); aim(); heavens.position = camera.position; street.road(LizardShow.road(sim)); street.update(real, eye); train(sim.gym)
         if today != sim.gym.theme { today = sim.gym.theme; for a in sim.agents { people[a.id]?.change(sim.costume(a), goods) }; if today == nil { cast.undress() } }
         var here = Set<Int>()
         for a in sim.agents { here.insert(a.id); let wet = a.swim ? bathers : nil, famous = stars?.has(a.look) == true ? stars : nil, from: Cast = wet ?? famous ?? cast, look = wet == nil ? a.look : "swim" + a.look; if let f = people[a.id], f.cast !== from || f.look != look { f.root.removeFromParentNode(); people[a.id] = nil }
@@ -277,6 +286,7 @@ final class World {
 
     // ---------------------------------------------------------------- choosing and placing
     private func outline(_ x: Double, _ z: Double, _ w: Double, _ d: Double, _ c: UIColor) { frame.childNodes.forEach { $0.removeFromParentNode() }; let m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = c; let mx = x + w / 2, mz = z + d / 2, long = w + 0.1, bars: [(Double, Double, Double, Double)] = [(mx, z, long, 0.1), (mx, z + d, long, 0.1), (x, mz, 0.1, d), (x + w, mz, 0.1, d)]; for (cx, cz, sx, sz) in bars { let b = SCNBox(width: CGFloat(sx), height: 0.04, length: CGFloat(sz), chamferRadius: 0.015); b.materials = [m]; let n = SCNNode(geometry: b); n.castsShadow = false; n.position = SCNVector3(Float(cx), 0.03, Float(-cz)); frame.addChildNode(n) }; frame.isHidden = false }
+    func sketch(_ s: Sketch?, _ g: Gym) { inside.show(s, g, wall: { wallNode($0, $1, $2) }, thing: { thingNode($0) }) }
     private var shown = ""
     func show(_ pick: Pick?, _ plan: Plan?, _ g: Gym) {
         let key: String; if let p = plan { key = "\(p)" } else if let k = pick { switch k { case let .object(i): key = "o\(i)\(things[i]?.key ?? "")"; case let .wall(i): key = "w\(i)\(walls[i]?.key ?? "")"; case let .person(i): key = "p\(i)" } } else { key = "" }
@@ -319,8 +329,14 @@ final class Orbit {
     func tilt(_ d: Double) { beta = clamp(beta + d, 0.2, 1.42) }
     func update(_ dt: Double, _ size: CGSize) {
         fov = lens(size); nowAspect = Double(size.width / max(1, size.height)); nowCover = (damp(nowCover.0, cover.0, 9, dt), damp(nowCover.1, cover.1, 9, dt)); if let f = follow { if let p = f() { x = p.x; z = p.z; nowY = damp(nowY, p.y, 5, dt) } else { follow = nil } } else { nowY = damp(nowY, 0.4 + clamp((radius - 8) / 12, 0, 1) * 1.6, 5, dt) }
-        if abs(fling.0) + abs(fling.1) > 12 { pan(fling.0 * dt, fling.1 * dt, Double(max(1, size.height))); let e = exp(-4.2 * dt); fling = (fling.0 * e, fling.1 * e) }; alpha += drift * dt
-        if !set { set = true; nowAlpha = alpha; nowBeta = beta; nowRadius = radius; nowX = x; nowZ = z }; let r = 13.0; nowAlpha = damp(nowAlpha, alpha, r, dt); nowBeta = damp(nowBeta, beta, r, dt); nowRadius = damp(nowRadius, radius, r, dt); nowX = damp(nowX, x, r, dt); nowZ = damp(nowZ, z, r, dt)
+        if abs(fling.0) + abs(fling.1) > 12 { pan(fling.0 * dt, fling.1 * dt, Double(max(1, size.height))); let e = exp(-4.2 * dt); fling = (fling.0 * e, fling.1 * e) }; if !pixel { alpha += drift * dt }; let turned = pixel ? corner : alpha, leant = pixel ? Double.pi / 3 : beta
+        if !set { set = true; nowAlpha = turned; nowBeta = leant; nowRadius = radius; nowX = x; nowZ = z }; let r = 13.0; nowAlpha = damp(nowAlpha, turned, r, dt); nowBeta = damp(nowBeta, leant, r, dt); nowRadius = damp(nowRadius, radius, r, dt); nowX = damp(nowX, x, r, dt); nowZ = damp(nowZ, z, r, dt)
     }
     func jump() { set = false }
+    /// Pixel art is only ever seen from the corners.
+    var pixel = false
+    private var corner: Double { ((alpha - .pi / 4) / (.pi / 2)).rounded() * (.pi / 2) + .pi / 4 }
+    func square() { if pixel { alpha = corner } }
+    /// The nearest place that's a whole number of pixels along, so that nothing shimmers as you move about.
+    func whole(_ p: V3, _ step: Double) -> V3 { let c = cos(nowAlpha), s = sin(nowAlpha), right = V3(-s, 0, c), up = V3(-c * cos(nowBeta), sin(nowBeta), -s * cos(nowBeta)), a = p.dot(right), b = p.dot(up); return p + right * ((a / step).rounded() * step - a) + up * ((b / step).rounded() * step - b) }
 }

@@ -19,7 +19,7 @@ struct Sight {
     init(_ g: Gym) {
         for w in g.walls { let f = w.frame, W = Double(w.width); var low = 0.05, y = 0.3; while y < 1.9 { low = max(low, f.shape.point(W / 2, min(f.shape.length, y)).z); y += 0.2 }; let a = f.floor(0, 0), b = f.floor(W, f.base + low); solid.append((min(a.x, b.x), min(a.z, b.z), max(a.x, b.x), max(a.z, b.z))) }
         for o in g.objects where Sight.tall.contains(o.type) { let s = o.place.size; solid.append((Double(o.x), Double(o.z), Double(o.x) + s.w, Double(o.z) + s.d)) }
-        for e in Content.shared.partitions where e.door != true { fences.append((Double(e.x), Double(e.z), e.dir == 0)) }
+        for e in Content.shared.partitions where !e.clear { fences.append((Double(e.x), Double(e.z), e.dir == 0)) }
     }
     func clear(_ ax: Double, _ az: Double, _ bx: Double, _ bz: Double) -> Bool {
         let dx = bx - ax, dz = bz - az

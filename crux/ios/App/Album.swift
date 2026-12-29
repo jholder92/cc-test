@@ -44,15 +44,15 @@ struct Print: View { var url: URL; @State private var image: UIImage?
 struct Scrapbook: View { @Environment(Game.self) private var game; @State private var open: Snap?
     var body: some View {
         if let s = open, let u = game.photo(s) {
-            Print(url: u).aspectRatio(900.0 / 1080, contentMode: .fit).clipShape(.rect(cornerRadius: 14)).accessibilityLabel(s.title); Text(s.title).font(.headline); Text("Day \(s.day + 1)").small()
+            Print(url: u).aspectRatio(900.0 / 1080, contentMode: .fit).clipShape(.rect(cornerRadius: 14)).accessibilityLabel(s.title); Text(s.title).font(.uiHeadline); Text("Day \(s.day + 1)").small()
             Wrap { Button("Back") { open = nil; game.tap() }.buttonStyle(.main); ShareLink(item: u) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(.push); Button("Throw away") { game.bin(s); open = nil }.buttonStyle(.risky) }
         } else if game.photos.isEmpty { Text("Nothing in here yet. When something worth remembering happens, a photo of it lands here by itself.").small() }
-        else { LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 12) { ForEach(game.photos) { s in Button { open = s; game.tap() } label: { VStack(alignment: .leading, spacing: 4) { if let u = game.photo(s) { Print(url: u).aspectRatio(900.0 / 1080, contentMode: .fit).clipShape(.rect(cornerRadius: 12)) }; Text(s.title).font(.footnote.bold()).multilineTextAlignment(.leading).lineLimit(2); Text("Day \(s.day + 1)").font(.caption).foregroundStyle(Ink.text2) } }.buttonStyle(.plain).accessibilityElement(children: .combine) } } }
+        else { LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 12) { ForEach(game.photos) { s in Button { open = s; game.tap() } label: { VStack(alignment: .leading, spacing: 4) { if let u = game.photo(s) { Print(url: u).aspectRatio(900.0 / 1080, contentMode: .fit).clipShape(.rect(cornerRadius: 12)) }; Text(s.title).font(.uiFootnote.bold()).multilineTextAlignment(.leading).lineLimit(2); Text("Day \(s.day + 1)").font(.uiCaption).foregroundStyle(Ink.text2) } }.buttonStyle(.plain).accessibilityElement(children: .combine) } } }
     }
 }
 /// The mood in the room. Fill it up and the mirrorball comes down.
 struct BuzzChip: View { @Environment(Game.self) private var game
     var body: some View { let g = game.gym, on = g.buzzing, m = g.mood
-        return Button { game.townTab = .today; game.panel = .town; game.pick = nil; game.tap() } label: { VStack(alignment: .leading, spacing: 5) { HStack(spacing: 5) { Image(systemName: on ? "party.popper.fill" : "waveform").font(.caption.bold()).foregroundStyle(on ? Ink.c(0xff8fd0) : Ink.sky); Text(on ? "Buzzing!" : "Buzz").font(.caption.bold()) }; Meter(value: m, tint: on ? Ink.c(0xff8fd0) : Ink.sky).frame(width: 70) }.padding(.horizontal, 12).frame(minHeight: 44).card(Ink.panel.opacity(0.94)) }
+        return Button { game.townTab = .today; game.panel = .town; game.pick = nil; game.tap() } label: { VStack(alignment: .leading, spacing: 5) { HStack(spacing: 5) { Sign(on ? "party.popper.fill" : "waveform").font(.uiCaption.bold()).foregroundStyle(on ? Ink.c(0xff8fd0) : Ink.sky); Text(on ? "Buzzing!" : "Buzz").font(.uiCaption.bold()) }; Meter(value: m, tint: on ? Ink.c(0xff8fd0) : Ink.sky).frame(width: 70) }.padding(.horizontal, 12).frame(minHeight: 44).card(Ink.panel.opacity(0.94)) }
             .buttonStyle(.plain).accessibilityLabel(on ? "The gym is buzzing" : "Buzz, \(Int(m * 100)) per cent").accessibilityIdentifier("buzz") }
 }

@@ -25,7 +25,7 @@ public struct RoleDef: Codable, Identifiable { public var id: String, name: Stri
 public struct Check: Codable { public var label: String, kind: String, param: String?, target: Double, star: Int? }
 public struct GymGrade: Codable { public var n: Int, name: String, fee: Double, blurb: String, checks: [Check], gives: [String], list: [String] }
 public struct Tint: Codable, Identifiable { public var id: String, name: String, color: String?, hex: String?; public var value: String { color ?? hex ?? "#888888" } }
-public struct Edge: Codable, Hashable { public var x: Int, z: Int, dir: Int, door: Bool? }
+public struct Edge: Codable, Hashable { public var x: Int, z: Int, dir: Int, door: Bool?, window: Bool? = nil }
 
 public extension GymGrade {
     /// What reaching this grade puts within reach, by name.
@@ -42,7 +42,7 @@ public struct Improvement: Codable, Identifiable { public var id: String, name: 
 public struct Site: Codable, Identifiable {
     public struct Roof: Codable { public var to: Double, cost: Double }
     public struct Start: Codable { public var role: String, skill: Double }
-    public var id: String, sub: String, grade: Int, unlocks: [String], roof: [Roof], arch: Content.Arch, lot: Content.Lot, partitions: [Edge], team: [Start], startWalls: [Content.StartWall], startObjects: [Content.StartObject]
+    public var id: String, sub: String, grade: Int, unlocks: [String], roof: [Roof], arch: Content.Arch, lot: Content.Lot, partitions: [Edge], team: [Start], startWalls: [Content.StartWall], startObjects: [Content.StartObject], landCost: Double
 }
 
 public struct Content: Codable {
@@ -51,7 +51,7 @@ public struct Content: Codable {
     public struct Door: Codable { public var x: Int, z: Int, side: Int }
     public struct StartWall: Codable { public var type: String, x: Int, z: Int, rot: Int, width: Int, color: String }
     public struct StartObject: Codable { public var type: String, x: Int, z: Int, rot: Int }
-    public var objects: [ObjectDef], walls: [WallDef], roles: [RoleDef], grades: [GymGrade], women: [String], men: [String], surnames: [String], arch: Arch, lot: Lot, partitions: [Edge], prices: [String: Double], startWalls: [StartWall], startObjects: [StartObject], gyms: [Site], courses: [Course], improvements: [Improvement], prizes: [Prize], palettes: [Tint], holdColors: [Tint], nights: [NightDef], guests: [Star], acts: [PopAct]
+    public var objects: [ObjectDef], walls: [WallDef], roles: [RoleDef], grades: [GymGrade], women: [String], men: [String], surnames: [String], arch: Arch, lot: Lot, partitions: [Edge], prices: [String: Double], startWalls: [StartWall], startObjects: [StartObject], gyms: [Site], courses: [Course], improvements: [Improvement], prizes: [Prize], palettes: [Tint], holdColors: [Tint], nights: [NightDef], guests: [Star], acts: [PopAct], rooms: [RoomPlan]
 
     public internal(set) static var shared: Content! = nil
     private static var object: [String: ObjectDef] = [:], wall: [String: WallDef] = [:], role: [String: RoleDef] = [:]
@@ -67,6 +67,9 @@ public struct Content: Codable {
         let s = site(id); here = s.id; risen = raised; shared.arch = s.arch; shared.lot = s.lot; shared.partitions = s.partitions; shared.startWalls = s.startWalls; shared.startObjects = s.startObjects
         if raised > 0, !s.roof.isEmpty { shared.arch.height = s.roof[min(raised, s.roof.count) - 1].to }
     }
+    /// The inside walls and extra land of one particular gym.
+    static func fit(_ g: Gym) { shared.partitions = g.parts; let l = site(g.site).lot; shared.lot.owned = l.owned; for i in g.land where shared.lot.owned.indices.contains(i) { shared.lot.owned[i] = true } }
+    static func fit(_ l: Lot, _ p: [Edge]) { shared.lot = l; shared.partitions = p }
     /// Improvements that do something here so far.
     public static let useful: Set<String> = ["r_settools", "r_padding", "r_membership", "r_booking", "r_marketing", "r_hr", "r_safety", "r_brand", "r_holdwash"]
     public static func object(_ id: String) -> ObjectDef { object[id]! }

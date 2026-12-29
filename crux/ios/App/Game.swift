@@ -52,6 +52,10 @@ struct Cheers { var title: String, text: String }
     var panel: Panel?
     var pick: Pick?
     var plan: Plan?
+    /// Inside walls, floors or a whole room on their way in.
+    var sketch: Sketch?
+    /// Rooms copied from any of your gyms.
+    var rooms: [RoomPlan] = Copies.all() { didSet { Copies.keep(rooms) } }
     var follow = false
     var day: DayBook?
     var news: [Note] = []
@@ -69,7 +73,9 @@ struct Cheers { var title: String, text: String }
     var soundOn = UserDefaults.standard.object(forKey: "sound") as? Bool ?? true { didSet { UserDefaults.standard.set(soundOn, forKey: "sound"); sound.on = soundOn } }
     var hapticsOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true { didSet { UserDefaults.standard.set(hapticsOn, forKey: "haptics") } }
 
-    init() { try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); Keep.warm(); world = World(); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035; for e in gyms { reach(e.site, e.stars) } }
+    /// The gym and its menus as pixel art, or in 3D.
+    var pixel = UserDefaults.standard.bool(forKey: "pixel") { didSet { UserDefaults.standard.set(pixel, forKey: "pixel"); Skin.pixel = pixel; world.pixel = pixel; if let v = view { PixelArt.dress(v, pixel) } } }
+    init() { Skin.ready(); Skin.pixel = UserDefaults.standard.bool(forKey: "pixel"); try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); Keep.warm(); world = World(); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035; for e in gyms { reach(e.site, e.stars) } }
     var gym: Gym { _ = beat; return sim.gym }
     var crisis: Crisis? { _ = beat; return sim.crisis }
     var trouble: Trouble? { _ = beat; return sim.trouble }
@@ -88,15 +94,16 @@ struct Cheers { var title: String, text: String }
     private func speak() {
         if let s = sim.speaker { sim.speaker = nil; words += 1; let n = words; said = s; UIAccessibility.post(notification: .announcement, argument: s); DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) { [weak self] in if self?.words == n { self?.said = nil } } }
         if sim.changed.contains("choice") { sim.changed.remove("choice"); sound.play("chime"); buzz(.warning); beat += 1 }; if asking, sim.gym.life.choice == nil { asking = false }; sim.changed.remove("life")
-        if sim.changed.contains("crisis") { sim.changed.remove("crisis"); beat += 1; if sim.crisis != nil { sound.play("chime"); buzz(.warning); facing = panel == nil && plan == nil } else { facing = false } }; if sim.changed.contains("trouble") { sim.changed.remove("trouble"); beat += 1 }
+        if sim.changed.contains("crisis") { sim.changed.remove("crisis"); beat += 1; if sim.crisis != nil { sound.play("chime"); buzz(.warning); facing = panel == nil && !making } else { facing = false } }; if sim.changed.contains("trouble") { sim.changed.remove("trouble"); beat += 1 }
     }
 
     // ---------------------------------------------------------------- starting and stopping
     /// Going to another building takes a moment, so say so before getting on with it.
+    func rebuild(_ address: String, _ say: String, _ go: @escaping () -> Void) { travel(address, say) { [self] in go(); sim.changed.remove("roof"); sim.changed.formUnion(["walls", "objects", "dirt", "parts"]); beat += 1; sound.play("build"); buzz(.success); keep() } }
     private func travel(_ address: String, _ say: String, _ go: @escaping () -> Void) {
-        if world.address == address { go(); return }; if busy != nil { return }; busy = say; arrived = false; panel = nil; pick = nil; plan = nil
+        if world.address == address { go(); return }; if busy != nil { return }; busy = say; arrived = false; panel = nil; pick = nil; plan = nil; sketch = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [self] in
-            let was = world.orbit, same = address.hasPrefix(Content.here + "/"); world.retire(); view?.scene = nil; go(); world = same ? World(orbit: was) : World(); view?.scene = world.scene; view?.pointOfView = world.camera
+            let was = world.orbit, same = address.hasPrefix(Content.here + "/"); world.retire(); view?.scene = nil; go(); world = same ? World(orbit: was) : World(); world.pixel = pixel; view?.scene = world.scene; view?.pointOfView = world.camera
             if !same { look() }; arrived = true
         }
     }
@@ -104,34 +111,34 @@ struct Cheers { var title: String, text: String }
     /// `extra`: what the stars from your last gym are worth.
     func start(name: String, site: String = "arch", extra: Double = 0) {
         let n = name.trimmingCharacters(in: .whitespaces), here = Content.site(site)
-        travel("\(site)/0", "Getting the keys to \(here.arch.name)") { [self] in
+        travel(World.address(site, 0, 0), "Getting the keys to \(here.arch.name)") { [self] in
             let g = Gym.start(site, seed: Int.random(in: 1...999_999), name: n.isEmpty ? here.arch.name : n, extra: extra); open(g, id: UUID().uuidString); keep()
             sim.tell(.goal, "Welcome to \(sim.gym.name)", site == "arch" ? "Two walls, a desk and a few regulars. Doors open at seven." : "It’s tired and it’s low, but the frame will take a taller roof. Look in Grow for how to open your first ropes.")
         }
     }
-    func resume(_ e: Shelf.Entry) { guard let g = Shelf.open(e.id) else { return }; travel("\(g.site)/\(g.raised)", "Opening \(g.name)") { [self] in open(g, id: e.id) } }
-    private func open(_ g: Gym, id: String) { self.id = id; photos = Album.all(id); hint = nil; lifted = nil; sim = Sim(g); sim.changed.formUnion(["walls", "objects", "dirt"]); playing = true; paused = false; speed = 1; panel = nil; pick = nil; plan = nil; news = []; day = nil; celebrate = nil; asking = false; facing = false; said = nil; townTab = .today; look(); beat += 1; tap() }
+    func resume(_ e: Shelf.Entry) { guard let g = Shelf.open(e.id) else { return }; travel(World.address(g.site, g.raised, g.land.count), "Opening \(g.name)") { [self] in open(g, id: e.id) } }
+    private func open(_ g: Gym, id: String) { self.id = id; photos = Album.all(id); hint = nil; lifted = nil; sim = Sim(g); sim.changed.formUnion(["walls", "objects", "dirt", "parts"]); playing = true; paused = false; speed = 1; panel = nil; pick = nil; plan = nil; sketch = nil; news = []; day = nil; celebrate = nil; asking = false; facing = false; said = nil; townTab = .today; look(); beat += 1; tap() }
     /// The roof goes up, and the room is made again with it.
     func raise() {
         guard let r = sim.gym.nextRoof, sim.can(r.cost) else { buzz(.error); return }
-        travel("\(sim.gym.site)/\(sim.gym.raised + 1)", "Raising the roof") { [self] in sim.raiseRoof(); sim.changed.remove("roof"); sim.changed.formUnion(["walls", "objects", "dirt"]); beat += 1; sound.play("build"); buzz(.success); keep() }
+        rebuild(World.address(sim.gym.site, sim.gym.raised + 1, sim.gym.land.count), "Raising the roof") { [self] in sim.raiseRoof() }
     }
     /// On to the next building. This one stays saved.
     func moveOn() { guard let n = sim.gym.nextSite, n.deposit > 0 else { return }; keep(wait: true); start(name: "", site: n.site.id, extra: n.deposit) }
     private func reach(_ site: String, _ stars: Int) { guard stars > 0, let i = Content.shared.gyms.firstIndex(where: { $0.id == site }) else { return }; let n = min(i + 1, Content.shared.gyms.count - 1); if n > reached { reached = n } }
     func keep(wait: Bool = false) { guard playing, let id else { return }; sinceSave = 0; Shelf.save(sim.saved, id, wait: wait) }
-    func quit() { drop(); sound.band(-1, going: false, away: 0, at: 0); keep(wait: true); playing = false; panel = nil; pick = nil; plan = nil; gyms = Shelf.all(); world.orbit.home(view?.bounds.size ?? CGSize(width: 390, height: 844)); world.orbit.drift = 0.035 }
+    func quit() { drop(); sound.band(-1, going: false, away: 0, at: 0); keep(wait: true); playing = false; panel = nil; pick = nil; plan = nil; sketch = nil; gyms = Shelf.all(); world.orbit.home(view?.bounds.size ?? CGSize(width: 390, height: 844)); world.orbit.drift = 0.035 }
     func delete(_ e: Shelf.Entry) { Shelf.delete(e.id); Album.forget(e.id); gyms = Shelf.all() }
     /// Take in a gym sent from another phone.
     func bring(_ u: URL) { let ok = u.startAccessingSecurityScopedResource(); defer { if ok { u.stopAccessingSecurityScopedResource() } }; if let g = Shelf.read(u) { let id = UUID().uuidString; Shelf.save(g, id, wait: true); gyms = Shelf.all() } }
     func copyToSend() -> URL { keep(wait: true); let safe = sim.gym.name.filter { $0.isLetter || $0.isNumber || $0 == " " }, u = FileManager.default.temporaryDirectory.appendingPathComponent((safe.isEmpty ? "Gym" : safe) + ".gymsave"); try? FileManager.default.removeItem(at: u); try? JSONEncoder().encode(sim.saved).write(to: u); return u }
 
     // ---------------------------------------------------------------- every frame
-    func frame(_ real: Double, _ size: CGSize) {
+    func frame(_ real: Double, _ size: CGSize) { if world.pixel != pixel { world.pixel = pixel };
         let dt = min(0.1, real), go = paused || day != nil || celebrate != nil || busy != nil || asking || playing && sim.gym.life.show ? 0 : dt * Double(playing ? [1, 2, 4][speed - 1] : 1)
         if go > 0 { var left = go; while left > 1e-6 { let h = min(left, 0.034); sim.tick(h); left -= h } }
-        let open = playing && plan == nil && (panel != nil || pick != nil), w = Double(max(1, size.width)), h = Double(max(1, size.height)); world.orbit.cover = !open ? (0, 0) : w > h ? (392 / w, 0) : (0, min(0.62, (sheet(h) + 30) / h)); if playing { carry(dt, size); hear(); settle(dt) } else { sim.moment = nil; sim.sounds = []; sim.pops = []; sim.finishedDay = nil; sim.speaker = nil }
-        SCNTransaction.animationDuration = 0; world.update(sim, dt: dt, gone: go, size: size); world.show(playing ? pick : nil, playing ? plan : nil, sim.gym); if let v = view { calls?.update(sim, v, show: playing && !open && plan == nil && day == nil && celebrate == nil && busy == nil && !asking) { [world] in world.place(of: $0) } }; if arrived, world.tick > 3 { arrived = false; busy = nil }
+        let open = playing && !making && (panel != nil || pick != nil), w = Double(max(1, size.width)), h = Double(max(1, size.height)); world.orbit.cover = !open ? (0, 0) : w > h ? (392 / w, 0) : (0, min(0.62, (sheet(h) + 30) / h)); if playing { carry(dt, size); hear(); settle(dt) } else { sim.moment = nil; sim.sounds = []; sim.pops = []; sim.finishedDay = nil; sim.speaker = nil }
+        SCNTransaction.animationDuration = 0; world.update(sim, dt: dt, gone: go, size: size); world.show(playing ? pick : nil, playing ? plan : nil, sim.gym); world.sketch(playing ? sketch : nil, sim.gym); if let v = view { calls?.update(sim, v, show: playing && !open && !making && day == nil && celebrate == nil && busy == nil && !asking) { [world] in world.place(of: $0) } }; if arrived, world.tick > 3 { arrived = false; busy = nil }
     }
     private func hear() {
         for p in sim.pops { rise(p) }; sim.pops = []; let eye = world.orbit.look; for (s, x, z) in sim.sounds { sound.play(s, away: hypot(x - eye.x, z - eye.z) + world.orbit.radius * 0.4) }; sim.sounds = []
@@ -170,13 +177,13 @@ struct Cheers { var title: String, text: String }
 
     // ---------------------------------------------------------------- fingers
     func touch(_ p: CGPoint) {
-        guard playing, let v = view else { return }; if var q = plan { if let g = world.ground(p, v) { q = centred(q, g.x, g.z); plan = q; tick() }; return }
+        guard playing, let v = view else { return }; if sketch != nil { if sketching(p, first: true) { finish() }; return }; if var q = plan { if let g = world.ground(p, v) { q = centred(q, g.x, g.z); plan = q; tick() }; return }
         if panel != nil { shut(); return }; if let f = world.life.find(p, v, sim) { switch f { case .bird: sim.shooPigeon(); buzz(.success); case .gold: sim.findGold(); sound.play("star"); buzz(.success); case .cat: sim.pet(); buzz(.success); case .leak: if sim.gym.life.choice?.kind == "leak" { ask() } else { townTab = .today; panel = .town; tap() } }; return }; let k = world.pick(p, v, sim); pick = k; follow = false; world.orbit.follow = nil; if k != nil { tap() }
     }
     // ---------------------------------------------------------------- lending a hand
     func cheer(_ id: Int) { guard let a = sim.agent(id), sim.shout(a) else { return }; if hapticsOn { UIImpactFeedbackGenerator(style: .medium).impactOccurred() } }
     func lift(_ p: CGPoint) {
-        guard playing, plan == nil, busy == nil, let v = view, case let .person(i)? = world.pick(p, v, sim), let a = sim.agent(i) else { return }; if panel != nil || pick != nil { shut() }
+        guard playing, !making, busy == nil, let v = view, case let .person(i)? = world.pick(p, v, sim), let a = sim.agent(i) else { return }; if panel != nil || pick != nil { shut() }
         if let no = sim.cannotLift(a) { suggest(no); buzz(.warning); return }; guard sim.pickUp(a) else { return }; world.orbit.follow = nil; follow = false; world.orbit.glide(0, 0); lifted = i; finger = p; if hapticsOn { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
     }
     func drop() { guard let i = lifted else { return }; lifted = nil; if let a = sim.agent(i) { sim.putDown(a); if hapticsOn { UIImpactFeedbackGenerator(style: .medium).impactOccurred() } } }
@@ -186,7 +193,7 @@ struct Cheers { var title: String, text: String }
         func push(_ at: Double, _ all: Double) -> Double { at < m ? 1 - at / m : at > all - m ? -(1 - (all - at) / m) : 0 }; let px = push(x, w), py = push(y - 60, h - 150); if px != 0 || py != 0 { world.orbit.pan(px * 420 * dt, py * 420 * dt, h) }
         if let (from, d) = world.ray(finger, v), d.y < -0.02 { let t = (sim.nav.floor(a.x, a.z) + 2.1 - from.y) / d.y; sim.carry(a, x: from.x + d.x * t, z: from.z + d.z * t) }
     }
-    private func suggest(_ s: String) { hints += 1; let n = hints; hint = s; UIAccessibility.post(notification: .announcement, argument: s); DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in if self?.hints == n { self?.hint = nil } } }
+    func suggest(_ s: String) { hints += 1; let n = hints; hint = s; UIAccessibility.post(notification: .announcement, argument: s); DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in if self?.hints == n { self?.hint = nil } } }
     /// Something worth keeping has just happened.
     private func remember(_ m: Moment) {
         guard let id, let v = view else { return }; let day = sim.gym.day; shutter.take(world, v, m, sim.gym) { [weak self] i in Album.add(id, i, Snap(id: UUID().uuidString, title: m.title, day: day)) { l in guard let self, self.id == id else { return }; self.photos = l } }

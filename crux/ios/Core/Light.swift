@@ -38,15 +38,18 @@ public final class LightField {
     private func fill(_ g: Gym, _ openings: [Box], _ b: (x0: Double, z0: Double, x1: Double, z1: Double), _ H: Double) {
         let ply = paint(0.74, 0.56, 0.34), brick = Content.here == "arch" ? paint(0.5, 0.42, 0.36) : paint(0.62, 0.62, 0.58), floor = paint(0.4, 0.37, 0.33), road = paint(0.11, 0.13, 0.15), wood = paint(0.46, 0.28, 0.15), mat = paint(0.055, 0.073, 0.12), white = paint(0.8, 0.77, 0.7), plaster = paint(0.6, 0.58, 0.54), dark = paint(0.1, 0.11, 0.13), M = LightField.margin
         box(V3(x0, -1, z0), V3(b.x1 + M, 0, b.z1 + M), road); box(V3(b.x0, -1, b.z0), V3(b.x1, 0, b.z1), floor)
-        let t = 0.75; for (a, c) in [(V3(b.x0 - t, 0, b.z0 - t), V3(b.x0, H, b.z1 + t)), (V3(b.x1, 0, b.z0 - t), V3(b.x1 + t, H, b.z1 + t)), (V3(b.x0, 0, b.z0 - t), V3(b.x1, H, b.z0)), (V3(b.x0, 0, b.z1), V3(b.x1, H, b.z1 + t))] { box(a, c, brick) }
-        for o in openings { let e = V3(o.hi.x - o.lo.x < 0.6 ? 1 : 0, 0, o.hi.z - o.lo.z < 0.6 ? 1 : 0); box(o.lo - e, o.hi + e, 0) }
+        let t = 0.75; for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) { let X = Double(x), Z = Double(z); if !Gym.owns(x, z) { box(V3(X, -1, Z), V3(X + 1, 0, Z + 1), road); continue }
+            let w = !Gym.owns(x - 1, z), e = !Gym.owns(x + 1, z), n = !Gym.owns(x, z - 1), s = !Gym.owns(x, z + 1), i = w ? X - t : X, j = e ? X + 1 + t : X + 1; if w { box(V3(X - t, 0, Z), V3(X, H, Z + 1), brick) }; if e { box(V3(X + 1, 0, Z), V3(X + 1 + t, H, Z + 1), brick) }; if n { box(V3(i, 0, Z - t), V3(j, H, Z), brick) }; if s { box(V3(i, 0, Z + 1), V3(j, H, Z + 1 + t), brick) } } }
+        // land bought since has a roof of its own, with an opening in the middle, and holes through the old back wall to get to it
+        let more = Annex(); for r in more.roofs { box(r.lo, r.hi, white) }; for r in more.over { box(r.lo, r.hi, brick) }; let b = Annex.hall
+        for o in openings + more.panes { let e = V3(o.hi.x - o.lo.x < 0.6 ? 1 : 0, 0, o.hi.z - o.lo.z < 0.6 ? 1 : 0); box(o.lo - e, o.hi + e, 0) }
         // the strip of roof round the edge, rising towards the middle, with a skylight every few metres
         if Content.here != "arch" { // sheets for the first stretch, then bare steel with the sky above it
             for d in stride(from: 0.0, to: 1.35, by: 0.25) { let y = H + 0.25; for (a, c) in [(V3(b.x0 + d, y, b.z0 + d), V3(b.x0 + d + 0.25, y + 0.25, b.z1 - d)), (V3(b.x1 - d - 0.25, y, b.z0 + d), V3(b.x1 - d, y + 0.25, b.z1 - d)), (V3(b.x0 + d, y, b.z0 + d), V3(b.x1 - d, y + 0.25, b.z0 + d + 0.25)), (V3(b.x0 + d, y, b.z1 - d - 0.25), V3(b.x1 - d, y + 0.25, b.z1 - d))] { box(a, c, white) } }
         } else { for d in stride(from: 0.0, to: 4.4, by: 0.25) { let y = H + 0.5 * d; for (a, c, along) in [(V3(b.x0 + d, y, b.z0 + d), V3(b.x0 + d + 0.25, y + 0.25, b.z1 - d), true), (V3(b.x1 - d - 0.25, y, b.z0 + d), V3(b.x1 - d, y + 0.25, b.z1 - d), true), (V3(b.x0 + d, y, b.z0 + d), V3(b.x1 - d, y + 0.25, b.z0 + d + 0.25), false), (V3(b.x0 + d, y, b.z1 - d - 0.25), V3(b.x1 - d, y + 0.25, b.z1 - d), false)] {
             box(a, c, white); if d > 1 && d < 3.8 { let from = along ? a.z : a.x, to = along ? c.z : c.x; var q = from + 2; while q + 2 < to { if along { box(V3(a.x, a.y, q), V3(c.x, c.y, q + 2), 0) } else { box(V3(q, a.y, a.z), V3(q + 2, c.y, c.z), 0) }; q += 4.5 } } } } }
         // the washroom is lit from inside, so its walls would only confuse things: leave them low
-        for e in Content.shared.partitions where e.door != true { let x = Double(e.x), z = Double(e.z); box(V3(x, 0, z), V3(x + (e.dir == 0 ? 1 : 0.25), 2.5, z + (e.dir == 0 ? 0.25 : 1)), plaster) }
+        for e in g.parts where !e.clear { let x = Double(e.x), z = Double(e.z); box(V3(x, 0, z), V3(x + (e.dir == 0 ? 1 : 0.25), 2.5, z + (e.dir == 0 ? 0.25 : 1)), plaster) }
         for w in g.walls { let f = w.frame, W = Double(w.width), a = f.floor(0, 0), c = f.floor(W, f.depth); if f.mat > 0.1 { box(V3(min(a.x, c.x), 0, min(a.z, c.z)), V3(max(a.x, c.x), 0.25, max(a.z, c.z)), mat) }
             if let d = w.def.drop { let p = f.floor(0, f.base + Drop.deck), q = f.floor(W - Drop.walk, f.depth); box(V3(min(p.x, q.x), 0, min(p.z, q.z)), V3(max(p.x, q.x), d.surface, max(p.z, q.z)), mat) }
             // solid from the climbing face to the back
@@ -56,12 +59,12 @@ public final class LightField {
     }
     /// Pendants over the open floor, floods washing down each climbing wall, and something warm over the desk and the seats.
     static func lamps(_ g: Gym, _ H: Double) -> [Lamp] {
-        let b = Gym.bounds, y = H - 1.0, nx = max(1, Int(((b.x1 - b.x0) / 5).rounded())), nz = max(1, Int(((b.z1 - b.z0) / 5).rounded())), soft = F3(1, 0.87, 0.7), warm = F3(1, 0.74, 0.46); var out: [Lamp] = []
-        for j in 0..<nz { for i in 0..<nx { let x: Double = b.x0 + (Double(i) + 0.5) * (b.x1 - b.x0) / Double(nx), z: Double = b.z0 + (Double(j) + 0.5) * (b.z1 - b.z0) / Double(nz); out.append(Lamp(at: V3(x, y, z), power: 13, tight: 0.5, tint: soft)) } }
+        let b = Annex.hall, y = H - 1.0, nx = max(1, Int(((b.x1 - b.x0) / 5).rounded())), nz = max(1, Int(((b.z1 - b.z0) / 5).rounded())), soft = F3(1, 0.87, 0.7), warm = F3(1, 0.74, 0.46); var out: [Lamp] = []
+        for j in 0..<nz { for i in 0..<nx { let x: Double = b.x0 + (Double(i) + 0.5) * (b.x1 - b.x0) / Double(nx), z: Double = b.z0 + (Double(j) + 0.5) * (b.z1 - b.z0) / Double(nz); if Gym.owns(Int(x), Int(z)) { out.append(Lamp(at: V3(x, y, z), power: 13, tight: 0.5, tint: soft)) } } }; for q in Annex().lamps { out.append(Lamp(at: q, power: 11, tight: 0.5, tint: soft)) }
         for w in g.walls { let f = w.frame, W = Double(w.width), n = max(1, Int((W / 2.5).rounded())); for i in 0..<n { let along: Double = (Double(i) + 0.5) * W / Double(n), out0: Double = f.base + max(0.6, f.shape.furthest) + 1.7, p = f.floor(along, out0); out.append(Lamp(at: V3(p.x, min(H - 0.3, f.shape.height + 0.9), p.z), power: 9 + f.shape.height * 0.9, tight: 0.42, tint: F3(1, 0.93, 0.82))) } }
         let cosy: [String: Double] = ["desk": 3.6, "cafe_counter": 4, "pizza_counter": 4, "shop_counter": 3.2, "table": 2.6, "sofa": 2.8, "beanbags": 2.6, "bookshelf": 2.2, "lamp": 4.5, "bench": 1.6, "shoe_rack": 2.2, "staff_table": 2.4, "taproom": 3.8, "cowork": 3, "recovery": 2.2, "trophy": 2.6, "sauna": 3.2, "spa_lounger": 2.4, "neon": 3, "yoga": 2.4]
         for o in g.objects { if let p = cosy[o.type] { let s = o.place.size; out.append(Lamp(at: V3(Double(o.x) + s.w / 2, 2.5, Double(o.z) + s.d / 2), power: p, tight: 0.25, tint: warm)) } }
-        for e in Set(Content.shared.partitions.map { [$0.x, $0.z] }).prefix(1) { _ = e; out.append(Lamp(at: V3(b.x0 + 1.5, 2.6, b.z1 - 2), power: 3.4, tight: 0.1, tint: F3(1, 0.95, 0.88))) }
+        for e in Set(g.parts.map { [$0.x, $0.z] }).prefix(1) { _ = e; out.append(Lamp(at: V3(b.x0 + 1.5, 2.6, b.z1 - 2), power: 3.4, tight: 0.1, tint: F3(1, 0.95, 0.88))) }
         return out
     }
 

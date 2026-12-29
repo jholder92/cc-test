@@ -100,6 +100,7 @@ final class PictureTests: XCTestCase {
                 for l in Set(q.routes.map(\.lane)) { var g = Shape(), kind = Cord.Kind.red; for c in Hung.idle(q, q.routes.first { $0.lane == l }!) { kind = c.kind; c.tube(into: &g, eye: V3(22, 3, 26)) }; g.p = g.p.map { F3($0.x, $0.y + Float(up), $0.z) }; write(PictureTests.cloth[kind]!, g) } }
             try keep("wall_" + w.id)
         }
+        for k in ["wall", "door", "window", "rub"] { let l: [Edge] = [.made(0, 0, 0, .wall), .made(1, 0, 0, k == "wall" ? .wall : k == "window" ? .window : .door), .made(2, 0, 0, .wall)]; if k != "rub" { for j in Joint.up(RoomWork.pieces(l), PlayTests.pack("rooms")) { let p = j.p.map { F3($0.x + 20, $0.y + Float(up), $0.z - 18) }; reach(p); write(j.mat, p, j.n, j.c, j.uv, nil, j.i) }; try keep("shop_part_" + k) } }
         for o in Content.shared.objects { let from = PictureTests.from(o.id), at = lift { F3($0.x + 20, $0.y, $0.z - 18) }
             for q in Oddments.parts(o.id) { let far = q.name.hasSuffix("curtain") ? F3(0.17, 1, 1) : F3(1, 1, 1), to = F3(Float(Double(o.w) - q.at.x), Float(q.at.y), Float(-q.at.z)); for i in from.head.items![q.name]! { write(from, i, { at($0 * far + to) }, { $0 }) } }
             for i in from.head.items![o.id] ?? [] { let m = from.head.meshes[i]; write(from, i, at, { $0 }); if m.mat != "contact" { reach(from.points(m).map(at)) } }
@@ -207,6 +208,15 @@ final class PictureTests: XCTestCase {
 
     /// More walls and furniture, for a look at a gym that's been played for a while: type:x:z:rot[:width], ...
     private func extra(_ s: Sim, _ list: String) { for q in list.split(separator: ",") { let a = q.split(separator: ":").map(String.init), wall = a.count > 4, x = Int(a[1])!, z = Int(a[2])!, r = Int(a[3])!; s.gym.unlimited = true; for u in Content.shared.courses.flatMap(\.gives) where !s.gym.unlocks.contains(u) { s.gym.unlocks.append(u) }; s.gym.grade = 3; let id = s.build(type: a[0], wall: wall, width: wall ? Int(a[4])! : 0, color: wall ? "#e8dcc4" : "", x: x, z: z, rot: r); print("built", a[0], id ?? -1, s.gym.objection(type: a[0], wall: wall, width: wall ? Int(a[4])! : 0, x: x, z: z, rot: r) ?? "") } }
+    /// Ready-made rooms, floors and land: room:id:x:z:rot, floor:kind:x0:z0:x1:z1, wall|door|window|rub:x0:z0:x1:z1, land:n
+    private func decorate(_ s: Sim, _ list: String) { s.gym.unlimited = true; for u in Content.shared.courses.flatMap(\.gives) where !s.gym.unlocks.contains(u) { s.gym.unlocks.append(u) }; s.gym.grade = 5
+        for q in list.split(separator: ",") { let a = q.split(separator: ":").map(String.init), n = a.compactMap(Int.init); switch a[0] {
+            case "room": let r = Content.shared.rooms.first { $0.id == a[1] }!, l = s.gym.lay(r, x: Double(n[0]), z: Double(n[1]), rot: n[2]); print("room", a[1], l.x, l.z, s.place(l, name: r.name) ?? "built")
+            case "floor": print("floor", s.lay(a[1], x0: n[0], z0: n[1], x1: n[2], z1: n[3]) ?? "laid")
+            case "land": print("land", s.extend(n[0]))
+            default: let k = Part(rawValue: a[0])!; print(a[0], s.draw(Edge.line((Double(n[0]), Double(n[1])), (Double(n[2]), Double(n[3])), k), k) ?? "drawn") } } }
+    private func inside(_ g: Gym) { let k = PlayTests.pack("rooms"), f = RoomWork.floors(g); for (n, q) in f.sheets { write("r_" + n, q) }; write("f_metal", f.trim)
+        for q in RoomWork.pieces(g.parts) { let to = F3(Float(q.x), 0, Float(-q.z)); for i in k.head.items![q.item]! { write(k, i, { v in (q.along ? v : F3(v.z, v.y, -v.x)) + to }, { v in q.along ? v : F3(v.z, v.y, -v.x) }) } } }
     func testPicture() throws {
         guard let to = ProcessInfo.processInfo.environment["GYM_LOOK"] else { return }; let env = ProcessInfo.processInfo.environment, minute = Double(env["GYM_MINUTE"] ?? "") ?? 1080
         let place = env["GYM_PLACE"] ?? "arch", tall = Int(env["GYM_RAISED"] ?? "0")!; defer { Content.enter("arch") }; Content.enter(place, raised: tall); let shell = place == "arch" ? nil : PlayTests.pack("shed")
@@ -215,11 +225,14 @@ final class PictureTests: XCTestCase {
         while s.gym.minute < minute || s.agents.filter({ $0.climb != nil }).count < 3 && s.gym.minute < minute + 60 { s.tick(0.034) }
         if let q = env["GYM_TROUBLE"] { setOff(s, q) }
         if let q = env["GYM_NIGHT"] { night(s, q) }
-        let skip: Set<String> = ["hull", "sunbeams", "wash"]
-        for f in arch.head.fixed! where !skip.contains(arch.head.meshes[f.mesh].mat) { write(arch, f.mesh, mask: f.mask & 0xffff) }
-        if let k = shell { for f in k.head.fixed! where (f.tall ?? tall) == tall { write(k, f.mesh, mask: f.mask & 0xffff) } }
+        if let q = env["GYM_ROOMS"] { decorate(s, q) }; let more = Annex(), skip: Set<String> = ["hull", "sunbeams", "wash"]
+        func solid(_ k: Pack, _ i: Int, _ mask: Int) { let m = k.head.meshes[i], h = more.through(m); if h.isEmpty { write(k, i, mask: mask); return }; if m.k3 != nil || m.k2 != nil { write(k, i, mask: mask, keep: { v in !h.contains { b in Double(v.x) > b.lo.x && Double(v.x) < b.hi.x && Double(v.y) > b.lo.y && Double(v.y) < b.hi.y && Double(-v.z) > b.lo.z && Double(-v.z) < b.hi.z } }); return }; let c = Cut(k, m, h); write(m.mat, c.p, c.n, c.c, c.uv, nil, c.i, mask: mask) }
+        for f in arch.head.fixed! where !skip.contains(arch.head.meshes[f.mesh].mat) { solid(arch, f.mesh, f.mask & 0xffff) }
+        if let k = shell { for f in k.head.fixed! where (f.tall ?? tall) == tall { solid(k, f.mesh, f.mask & 0xffff) } }
+        let rooms = PlayTests.pack("rooms"); for q in more.pieces where !q.item.contains("roof") { let c = Float(cos(q.turn)), n = Float(sin(q.turn)), to = F3(Float(q.x), 0, Float(-q.z)); func r(_ v: F3) -> F3 { F3(v.x * c + v.z * n, v.y, -v.x * n + v.z * c) }; for i in rooms.head.items![q.item]! { write(rooms, i, mask: q.mask, { r($0) + to }, r) } }
+        write("floor_concrete", more.floor); write("slabEdge", more.rim); print("annex", more.pieces.count, "holes", more.holes.count)
         let look = (env["GYM_EYE"] ?? "16 20 8").split(separator: " ").compactMap { Double($0) }, eye = V3(look[0], look[2], look[1])
-        for p in arch.head.places! where !skip.contains(arch.head.meshes[p.mesh].mat) { let a = p.at, X = F3(a[0], a[1], -a[2]), Y = F3(a[4], a[5], -a[6]), Z = F3(-a[8], -a[9], a[10]), T = F3(a[12], a[13], -a[14]); func turn(_ v: F3) -> F3 { X * v.x + Y * v.y + Z * v.z }; let ex = Double(T.x) - eye.x, ez = Double(-T.z) - eye.z, d: Double = (ex * ex + ez * ez + eye.y * eye.y).squareRoot(); write(arch, p.mesh, mask: p.mask & 0xffff, second: d >= Town.leaves.0 && d < Town.leaves.1, full: d < Town.leaves.0, { turn($0) + T }, turn) }
+        for p in arch.head.places! where !skip.contains(arch.head.meshes[p.mesh].mat) && !more.clears(Double(p.at[12]), Double(p.at[14])) { let a = p.at, X = F3(a[0], a[1], -a[2]), Y = F3(a[4], a[5], -a[6]), Z = F3(-a[8], -a[9], a[10]), T = F3(a[12], a[13], -a[14]); func turn(_ v: F3) -> F3 { X * v.x + Y * v.y + Z * v.z }; let ex = Double(T.x) - eye.x, ez = Double(-T.z) - eye.z, d: Double = (ex * ex + ez * ez + eye.y * eye.y).squareRoot(); write(arch, p.mesh, mask: p.mask & 0xffff, second: d >= Town.leaves.0 && d < Town.leaves.1, full: d < Town.leaves.0, { turn($0) + T }, turn) }
         // out of doors
         let town = PlayTests.pack("town"), all0 = arch.head.town ?? []
         let l = Town.pools(all0); write(l.mat, l.p, l.n, l.c, l.uv, nil, l.i)
@@ -230,6 +243,7 @@ final class PictureTests: XCTestCase {
         if env["GYM_PETS"] != nil { pets() }; if let q = env["GYM_TROUBLE"] { trouble(s, q, moulds) }; stage(s); if env["GYM_OPENING"] != nil { let o = GigRig.opening(); write("bunting", o.flags); write("balloon", o.balloons) }
         if env["GYM_PARTY"] != nil { let b = Gym.bounds, at = V3((b.x0 + b.x1) / 2, Sparkle.drop(1), (b.z0 + b.z1) / 2), k = PlayTests.pack("extras"); for i in k.head.items!["mirrorball~ball"]! { write(k, i, { $0 * 1.5 + F3(Float(at.x), Float(at.y), Float(-at.z)) }, { $0 }) }; late.append { [self] in let t = Date(), q = Sparkle.spots(s.gym, at, turn: 0.4, glow: 1); print("lights", q.p.count / 4, Date().timeIntervalSince(t)); write("glint", q.p, q.n, q.c.map { F4($0, 1) }, q.t, nil, q.i) }; s.hideGold(); s.sendPigeon()
             if let g = s.gold { let z = g.out, x = V3.up.cross(z).unit, y = z.cross(x); print("gold", g.at); for i in k.head.items!["gold~hold"]! { write(k, i, { v in let q = g.at + (x * Double(-v.x) + y * Double(v.y) + z * Double(-v.z)) * 1.3; return F3(Float(q.x), Float(q.y), Float(-q.z)) }, { v in let q = x * Double(-v.x) + y * Double(v.y) + z * Double(-v.z); return F3(Float(q.x), Float(q.y), Float(-q.z)) }) } }; if let p = s.pigeon { print("perch", p.at) } }
+        inside(s.gym)
         for (i, id) in (env["GYM_BRANDS"] ?? "").split(separator: ",").enumerated() { s.gym.life.deals.append(Deal(brand: String(id), since: i, until: 99, pay: 1)) }
         for (id, b) in s.gym.banners { let w = s.gym.walls.first { $0.id == id }!, (at, turn) = stand(Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)), q = Banner.build(w, b.id, room: Content.shared.arch.height); write("f_oak", q.frame, at, turn); for f in q.faces { write(f.picture, f.shape, at, turn) } }
         for o in s.gym.objects { let (at, turn) = stand(o.place); let from = PictureTests.from(o.type); for i in from.head.items![o.type] ?? [] { write(from, i, at, turn) }

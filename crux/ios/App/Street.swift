@@ -9,8 +9,8 @@ final class Street {
     private final class Spot { let s: Standing, node = SCNNode(), far = SCNNode(); var near: SCNNode?, close = false; init(_ s: Standing) { self.s = s } }
 
     /// `hide`: told about anything that gets out of the way when you look from behind it.
-    init(_ head: Pack.Head, hide: (SCNNode, Int) -> Void) {
-        let all = head.town ?? []; traffic = Traffic(head.traffic ?? []); down = Float(head.down ?? 0)
+    init(_ head: Pack.Head, _ more: Annex, hide: (SCNNode, Int) -> Void) {
+        let all = (head.town ?? []).filter { !more.clears($0.at[0], $0.at[2]) }; traffic = Traffic(head.traffic ?? []); down = Float(head.down ?? 0)
         for j in Town.joined(all.filter { $0.still == true }, models.pack) {
             let g = SCNGeometry(sources: [Models.source(j.p, .vertex), Models.source(j.n, .normal), Models.source4(j.c, .color), Models.source2(j.uv)], elements: [Models.element(j.i)]); g.materials = [models.paint(j.mat)]
             let n = SCNNode(); if j.mat == "t_lit" { let q = SCNNode(geometry: g); q.castsShadow = false; n.addChildNode(q); lit.append(q) } else { n.geometry = g }; n.castsShadow = false; root.addChildNode(n); if j.mask & 0xffff != 0xffff { hide(n, j.mask) }

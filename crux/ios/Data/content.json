@@ -4187,6 +4187,7 @@
    "rot": 1
   }
  ],
+ "landCost": 1200,
  "gyms": [
   {
    "id": "arch",
@@ -4430,7 +4431,8 @@
      "z": 17,
      "rot": 1
     }
-   ]
+   ],
+   "landCost": 1200
   },
   {
    "id": "local",
@@ -4765,7 +4767,8 @@
      "z": 19,
      "rot": 0
     }
-   ]
+   ],
+   "landCost": 11000
   }
  ],
  "courses": [
@@ -6320,6 +6323,1287 @@
      "chorus": "10.2 10.2 7.4 5.2 7.2 r.4 | 11.2 11.2 8.4 6.2 8.2 r.4 | 8.2 8.2 5.2 8.2 10.4 8.4 | r.8 8.2 5.2 1.4"
     }
    ]
+  }
+ ],
+ "rooms": [
+  {
+   "id": "bp_cave",
+   "name": "The Cave",
+   "desc": "Steep 45° cave next to an overhang. Strong climbers will live here.",
+   "w": 11,
+   "d": 8,
+   "objs": [
+    {
+     "t": "bench",
+     "x": 1,
+     "z": 7,
+     "r": 2
+    }
+   ],
+   "walls": [
+    {
+     "t": "b_steep",
+     "x": 0,
+     "z": 0,
+     "r": 0,
+     "w": 5,
+     "c": "#c8a57a"
+    },
+    {
+     "t": "b_overhang",
+     "x": 5,
+     "z": 0,
+     "r": 0,
+     "w": 6,
+     "c": "#c8a57a"
+    }
+   ],
+   "floors": [],
+   "parts": []
+  },
+  {
+   "id": "bp_corner",
+   "name": "Corner Boulder",
+   "desc": "Slab and overhang meeting in the corner of the room, one big mat.",
+   "w": 11,
+   "d": 6,
+   "objs": [],
+   "walls": [
+    {
+     "t": "b_overhang",
+     "x": 5,
+     "z": 0,
+     "r": 0,
+     "w": 6,
+     "c": "#c8a57a"
+    },
+    {
+     "t": "b_slab",
+     "x": 0,
+     "z": 1,
+     "r": 3,
+     "w": 5,
+     "c": "#c8a57a"
+    }
+   ],
+   "floors": [],
+   "parts": []
+  },
+  {
+   "id": "bp_lead",
+   "name": "Lead Bay",
+   "desc": "Nearly ten metres of lead climbing with room for belayers to move.",
+   "w": 8,
+   "d": 8,
+   "objs": [
+    {
+     "t": "rope_store",
+     "x": 0,
+     "z": 7,
+     "r": 2
+    },
+    {
+     "t": "bench",
+     "x": 4,
+     "z": 7,
+     "r": 2
+    }
+   ],
+   "walls": [
+    {
+     "t": "l_feature",
+     "x": 0,
+     "z": 0,
+     "r": 0,
+     "w": 8,
+     "c": "#c8a57a"
+    }
+   ],
+   "floors": [],
+   "parts": []
+  },
+  {
+   "id": "bp_auto",
+   "name": "Auto-Belay Bay",
+   "desc": "Four auto-belays for people climbing alone, with a bench behind.",
+   "w": 8,
+   "d": 6,
+   "objs": [
+    {
+     "t": "bench",
+     "x": 2,
+     "z": 5,
+     "r": 2
+    },
+    {
+     "t": "fountain",
+     "x": 7,
+     "z": 5,
+     "r": 2
+    }
+   ],
+   "walls": [
+    {
+     "t": "r_auto8",
+     "x": 0,
+     "z": 0,
+     "r": 0,
+     "w": 7,
+     "c": "#c8a57a"
+    }
+   ],
+   "floors": [],
+   "parts": []
+  },
+  {
+   "id": "bp_training",
+   "name": "Training Corner",
+   "desc": "Hangboard, pull-up bar, weights and mats on a timber floor.",
+   "w": 8,
+   "d": 5,
+   "objs": [
+    {
+     "t": "fingerboard",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "pullup",
+     "x": 2,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "weights",
+     "x": 5,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "stretch_mat",
+     "x": 1,
+     "z": 3,
+     "r": 0
+    },
+    {
+     "t": "stretch_mat",
+     "x": 4,
+     "z": 3,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "rubber",
+     "x0": 0,
+     "z0": 0,
+     "x1": 8,
+     "z1": 5
+    }
+   ],
+   "parts": []
+  },
+  {
+   "id": "bp_board",
+   "name": "Board Room",
+   "desc": "System board, campus board and hangboard for the obsessed.",
+   "w": 8,
+   "d": 7,
+   "objs": [
+    {
+     "t": "fingerboard",
+     "x": 5,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "bench",
+     "x": 5,
+     "z": 5,
+     "r": 2
+    }
+   ],
+   "walls": [
+    {
+     "t": "t_board",
+     "x": 0,
+     "z": 0,
+     "r": 0,
+     "w": 3,
+     "c": "#c8a57a"
+    },
+    {
+     "t": "t_campus",
+     "x": 3,
+     "z": 0,
+     "r": 0,
+     "w": 2,
+     "c": "#c8a57a"
+    }
+   ],
+   "floors": [],
+   "parts": []
+  },
+  {
+   "id": "bp_yoga",
+   "name": "Yoga Corner",
+   "desc": "A yoga studio with a plant at each end.",
+   "w": 7,
+   "d": 4,
+   "objs": [
+    {
+     "t": "plant",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "yoga",
+     "x": 1,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "plant",
+     "x": 6,
+     "z": 0,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [],
+   "parts": []
+  },
+  {
+   "id": "bp_spa",
+   "name": "The Spa",
+   "desc": "A room of its own: cubicles to get changed in, a sauna, a cold plunge and loungers to recover on.",
+   "w": 9,
+   "d": 6,
+   "objs": [
+    {
+     "t": "spa_change",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "plant",
+     "x": 2,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "sauna",
+     "x": 6,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "cold_plunge",
+     "x": 3,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "spa_lounger",
+     "x": 5,
+     "z": 4,
+     "r": 2
+    },
+    {
+     "t": "plant",
+     "x": 8,
+     "z": 5,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "slate",
+     "x0": 0,
+     "z0": 0,
+     "x1": 9,
+     "z1": 6
+    }
+   ],
+   "parts": [
+    {
+     "x": 0,
+     "z": 6,
+     "dir": 0
+    },
+    {
+     "x": 1,
+     "z": 6,
+     "dir": 0
+    },
+    {
+     "x": 2,
+     "z": 6,
+     "dir": 0,
+     "door": true
+    },
+    {
+     "x": 3,
+     "z": 6,
+     "dir": 0
+    },
+    {
+     "x": 4,
+     "z": 6,
+     "dir": 0
+    },
+    {
+     "x": 5,
+     "z": 6,
+     "dir": 0
+    },
+    {
+     "x": 6,
+     "z": 6,
+     "dir": 0
+    },
+    {
+     "x": 7,
+     "z": 6,
+     "dir": 0
+    },
+    {
+     "x": 8,
+     "z": 6,
+     "dir": 0
+    },
+    {
+     "x": 9,
+     "z": 0,
+     "dir": 1
+    },
+    {
+     "x": 9,
+     "z": 1,
+     "dir": 1
+    },
+    {
+     "x": 9,
+     "z": 2,
+     "dir": 1
+    },
+    {
+     "x": 9,
+     "z": 3,
+     "dir": 1
+    },
+    {
+     "x": 9,
+     "z": 4,
+     "dir": 1
+    },
+    {
+     "x": 9,
+     "z": 5,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 0,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 1,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 2,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 3,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 4,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 5,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 1,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 2,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 3,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 4,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 5,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 6,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 7,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 8,
+     "z": 0,
+     "dir": 0
+    }
+   ]
+  },
+  {
+   "id": "bp_reception",
+   "name": "Reception",
+   "desc": "Desk, shoe hire, lockers and a noticeboard: everything a visitor needs first.",
+   "w": 9,
+   "d": 5,
+   "objs": [
+    {
+     "t": "desk",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "shoe_rack",
+     "x": 4,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "lockers",
+     "x": 6,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "plant",
+     "x": 8,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "noticeboard",
+     "x": 7,
+     "z": 3,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [],
+   "parts": []
+  },
+  {
+   "id": "bp_shop",
+   "name": "Gear Shop",
+   "desc": "Shoes, harnesses, chalk and clothes on real shelves, with a till. Needs shop staff.",
+   "w": 7,
+   "d": 6,
+   "objs": [
+    {
+     "t": "shop_harness",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "shop_shelf",
+     "x": 2,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "shop_chalk",
+     "x": 4,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "plant",
+     "x": 6,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "shop_clothes",
+     "x": 1,
+     "z": 4,
+     "r": 0
+    },
+    {
+     "t": "shop_counter",
+     "x": 5,
+     "z": 3,
+     "r": 1
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "oak",
+     "x0": 0,
+     "z0": 0,
+     "x1": 7,
+     "z1": 6
+    }
+   ],
+   "parts": []
+  },
+  {
+   "id": "bp_cafe",
+   "name": "Coffee Corner",
+   "desc": "Counter and two tables. Needs a barista.",
+   "w": 8,
+   "d": 6,
+   "objs": [
+    {
+     "t": "cafe_counter",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "table",
+     "x": 5,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "table",
+     "x": 5,
+     "z": 3,
+     "r": 0
+    },
+    {
+     "t": "plant",
+     "x": 7,
+     "z": 5,
+     "r": 0
+    },
+    {
+     "t": "table",
+     "x": 1,
+     "z": 4,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "terrazzo",
+     "x0": 0,
+     "z0": 0,
+     "x1": 8,
+     "z1": 6
+    }
+   ],
+   "parts": []
+  },
+  {
+   "id": "bp_pizza",
+   "name": "Pizza Corner",
+   "desc": "Wood-fired oven and tables to share at. Needs a pizza chef.",
+   "w": 9,
+   "d": 7,
+   "objs": [
+    {
+     "t": "pizza_counter",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "table",
+     "x": 5,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "table",
+     "x": 1,
+     "z": 4,
+     "r": 0
+    },
+    {
+     "t": "table",
+     "x": 4,
+     "z": 4,
+     "r": 0
+    },
+    {
+     "t": "table",
+     "x": 7,
+     "z": 4,
+     "r": 0
+    },
+    {
+     "t": "plant",
+     "x": 8,
+     "z": 0,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "terrazzo",
+     "x0": 0,
+     "z0": 0,
+     "x1": 9,
+     "z1": 7
+    }
+   ],
+   "parts": []
+  },
+  {
+   "id": "bp_social",
+   "name": "Social Corner",
+   "desc": "Sofas, a table and plants. A place to hang about and chat.",
+   "w": 7,
+   "d": 5,
+   "objs": [
+    {
+     "t": "sofa",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "plant",
+     "x": 3,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "sofa",
+     "x": 4,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "table",
+     "x": 2,
+     "z": 2,
+     "r": 0
+    },
+    {
+     "t": "plant",
+     "x": 6,
+     "z": 4,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "oak",
+     "x0": 0,
+     "z0": 0,
+     "x1": 7,
+     "z1": 5
+    }
+   ],
+   "parts": []
+  },
+  {
+   "id": "bp_den",
+   "name": "Chill-Out Den",
+   "desc": "Sofa, beanbags, guidebooks and a tree. People will need telling to go home.",
+   "w": 7,
+   "d": 5,
+   "objs": [
+    {
+     "t": "bookshelf",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "sofa",
+     "x": 2,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "lamp",
+     "x": 5,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "tree",
+     "x": 6,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "beanbags",
+     "x": 0,
+     "z": 3,
+     "r": 0
+    },
+    {
+     "t": "table",
+     "x": 4,
+     "z": 2,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "oak",
+     "x0": 0,
+     "z0": 0,
+     "x1": 7,
+     "z1": 5
+    }
+   ],
+   "parts": []
+  },
+  {
+   "id": "bp_games",
+   "name": "Games Corner",
+   "desc": "Table football, two arcade cabinets and somewhere to flop.",
+   "w": 7,
+   "d": 5,
+   "objs": [
+    {
+     "t": "arcade",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "arcade",
+     "x": 1,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "tree",
+     "x": 6,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "foosball",
+     "x": 4,
+     "z": 1,
+     "r": 0
+    },
+    {
+     "t": "beanbags",
+     "x": 0,
+     "z": 3,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "oak",
+     "x0": 0,
+     "z0": 0,
+     "x1": 7,
+     "z1": 5
+    }
+   ],
+   "parts": []
+  },
+  {
+   "id": "bp_toilets",
+   "name": "Toilets",
+   "desc": "Three cubicles and sinks behind a partition.",
+   "w": 6,
+   "d": 4,
+   "objs": [
+    {
+     "t": "toilet",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "toilet",
+     "x": 1,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "toilet",
+     "x": 2,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "sink",
+     "x": 4,
+     "z": 0,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "tile",
+     "x0": 0,
+     "z0": 0,
+     "x1": 6,
+     "z1": 4
+    }
+   ],
+   "parts": [
+    {
+     "x": 0,
+     "z": 4,
+     "dir": 0
+    },
+    {
+     "x": 1,
+     "z": 4,
+     "dir": 0
+    },
+    {
+     "x": 2,
+     "z": 4,
+     "dir": 0
+    },
+    {
+     "x": 3,
+     "z": 4,
+     "dir": 0,
+     "door": true
+    },
+    {
+     "x": 4,
+     "z": 4,
+     "dir": 0,
+     "door": true
+    },
+    {
+     "x": 5,
+     "z": 4,
+     "dir": 0
+    },
+    {
+     "x": 6,
+     "z": 0,
+     "dir": 1
+    },
+    {
+     "x": 6,
+     "z": 1,
+     "dir": 1
+    },
+    {
+     "x": 6,
+     "z": 2,
+     "dir": 1
+    },
+    {
+     "x": 6,
+     "z": 3,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 0,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 1,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 2,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 3,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 1,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 2,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 3,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 4,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 5,
+     "z": 0,
+     "dir": 0
+    }
+   ]
+  },
+  {
+   "id": "bp_changing",
+   "name": "Changing Room",
+   "desc": "Lockers, benches and showers with a door.",
+   "w": 7,
+   "d": 5,
+   "objs": [
+    {
+     "t": "lockers",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "lockers",
+     "x": 2,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "shower",
+     "x": 5,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "shower",
+     "x": 6,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "bench",
+     "x": 1,
+     "z": 3,
+     "r": 0
+    },
+    {
+     "t": "bench",
+     "x": 3,
+     "z": 3,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "tile",
+     "x0": 0,
+     "z0": 0,
+     "x1": 7,
+     "z1": 5
+    }
+   ],
+   "parts": [
+    {
+     "x": 0,
+     "z": 5,
+     "dir": 0
+    },
+    {
+     "x": 1,
+     "z": 5,
+     "dir": 0
+    },
+    {
+     "x": 2,
+     "z": 5,
+     "dir": 0
+    },
+    {
+     "x": 3,
+     "z": 5,
+     "dir": 0
+    },
+    {
+     "x": 4,
+     "z": 5,
+     "dir": 0
+    },
+    {
+     "x": 5,
+     "z": 5,
+     "dir": 0,
+     "door": true
+    },
+    {
+     "x": 6,
+     "z": 5,
+     "dir": 0,
+     "door": true
+    },
+    {
+     "x": 7,
+     "z": 0,
+     "dir": 1
+    },
+    {
+     "x": 7,
+     "z": 1,
+     "dir": 1
+    },
+    {
+     "x": 7,
+     "z": 2,
+     "dir": 1
+    },
+    {
+     "x": 7,
+     "z": 3,
+     "dir": 1
+    },
+    {
+     "x": 7,
+     "z": 4,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 0,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 1,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 2,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 3,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 4,
+     "dir": 1
+    },
+    {
+     "x": 0,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 1,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 2,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 3,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 4,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 5,
+     "z": 0,
+     "dir": 0
+    },
+    {
+     "x": 6,
+     "z": 0,
+     "dir": 0
+    }
+   ]
+  },
+  {
+   "id": "bp_staff",
+   "name": "Staff Room",
+   "desc": "Table, first aid and a manager’s desk. Staff come back from breaks happier.",
+   "w": 6,
+   "d": 4,
+   "objs": [
+    {
+     "t": "staff_table",
+     "x": 0,
+     "z": 1,
+     "r": 0
+    },
+    {
+     "t": "office_desk",
+     "x": 4,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "first_aid",
+     "x": 3,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "plant",
+     "x": 5,
+     "z": 3,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [
+    {
+     "k": "check",
+     "x0": 0,
+     "z0": 0,
+     "x1": 3,
+     "z1": 4
+    },
+    {
+     "k": "carpet",
+     "x0": 3,
+     "z0": 0,
+     "x1": 6,
+     "z1": 4
+    }
+   ],
+   "parts": [
+    {
+     "x": 0,
+     "z": 4,
+     "dir": 0,
+     "window": true
+    },
+    {
+     "x": 1,
+     "z": 4,
+     "dir": 0
+    },
+    {
+     "x": 2,
+     "z": 4,
+     "dir": 0,
+     "door": true
+    },
+    {
+     "x": 3,
+     "z": 4,
+     "dir": 0
+    },
+    {
+     "x": 4,
+     "z": 4,
+     "dir": 0,
+     "window": true
+    },
+    {
+     "x": 5,
+     "z": 4,
+     "dir": 0
+    },
+    {
+     "x": 6,
+     "z": 0,
+     "dir": 1
+    },
+    {
+     "x": 6,
+     "z": 1,
+     "dir": 1
+    },
+    {
+     "x": 6,
+     "z": 2,
+     "dir": 1
+    },
+    {
+     "x": 6,
+     "z": 3,
+     "dir": 1
+    }
+   ]
+  },
+  {
+   "id": "bp_event",
+   "name": "Event Seating",
+   "desc": "Two banks of raised seating and a trophy cabinet for comp nights.",
+   "w": 11,
+   "d": 4,
+   "objs": [
+    {
+     "t": "bleacher",
+     "x": 0,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "bleacher",
+     "x": 6,
+     "z": 0,
+     "r": 0
+    },
+    {
+     "t": "trophy",
+     "x": 4,
+     "z": 0,
+     "r": 0
+    }
+   ],
+   "walls": [],
+   "floors": [],
+   "parts": []
   }
  ],
  "prices": {

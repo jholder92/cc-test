@@ -50,6 +50,8 @@ public struct Gym: Codable {
     public var jobs: [Int] = [], autoSet = false, classes = false, adverts = 0.0, wants: [String: Int] = [:], applicants: [Worker] = [], dice = Dice(1)
     public var totalSends = 0, totalVisitors = 0, routesSet = 0, bigNights = 0, classesRun = 0, startMembers = 0, startWalls = 0, opened = false, sat = 0.0, satN = 0, finished = false, unlimited = false
     /// Which building, how many times its roof has gone up, and what courses and improvements have opened.
+    /// Inside walls, if they've been changed; land bought; and floors laid, a metre at a time.
+    public internal(set) var ownParts: [Edge]?, land: [Int] = [], floors: [Int: String] = [:]
     public var site = "arch", raised = 0, unlocks: [String] = [], goodWeeks = 0
     /// Golden carabiners in hand, and whether there's yoga in the mornings.
     public var biners = 0, yoga = false
@@ -128,21 +130,12 @@ public struct Gym: Codable {
     /// Why something can't go here, or nil if it can.
     public func objection(type: String, wall: Bool, width: Int, x: Int, z: Int, rot: Int, except: Int? = nil) -> String? {
         let w: Double, d: Double; if !wall, except == nil, Content.shared.prizes.contains(where: { $0.object == type }), objects.contains(where: { $0.type == type }) { return "There’s only one of these, and it’s already out" }
-        if wall { let def = Content.wall(type), f = WallFrame(def, x: x, z: z, rot: rot, width: width); w = Double(width); d = f.depth; if f.shape.height > Content.shared.arch.height { return "The roof is too low" } } else { let o = Content.object(type); w = Double(o.w); d = Double(o.d) }
+        if wall { let def = Content.wall(type), f = WallFrame(def, x: x, z: z, rot: rot, width: width); w = Double(width); d = f.depth; if f.shape.height > Content.shared.arch.height { return "The roof is too low" }; let turned = Placement(x: 0, z: 0, rot: rot, w: w, d: d).size; if Annex.beamed(z, z + Int(turned.d), f.shape.height) { return "The steel over the opening is in the way" } } else { let o = Content.object(type); w = Double(o.w); d = Double(o.d) }
         let s = Placement(x: 0, z: 0, rot: rot, w: w, d: d).size, x1 = x + Int(s.w), z1 = z + Int(s.d)
-        for j in z..<z1 { for i in x..<x1 where !Gym.owns(i, j) { return "That’s outside the building" } }
-        for r in rects(except: except) where Double(x) < r.x1 - 0.01 && Double(x1) > r.x0 + 0.01 && Double(z) < r.z1 - 0.01 && Double(z1) > r.z0 + 0.01 { return "Something is in the way" }
-        for e in Content.shared.partitions { if e.dir == 0 ? (e.x >= x && e.x < x1 && e.z > z && e.z < z1) : (e.z >= z && e.z < z1 && e.x > x && e.x < x1) { return "There’s a wall in the way" } }
-        for s in Gym.stage where hypot(max(Double(x) - s.x, 0, s.x - Double(x1)), max(Double(z) - s.z, 0, s.z - Double(z1))) < s.r { return "The stage is there tonight" }
-        let door = Gym.door.inside; if Double(x) < door.x + 1 && Double(x1) > door.x - 1 && Double(z1) > door.z - 0.5 { return "Keep the front door clear" }
-        for e in Content.shared.partitions where e.door == true { let cx = Double(e.x) + (e.dir == 0 ? 0.5 : 0), cz = Double(e.z) + (e.dir == 1 ? 0.5 : 0); if Double(x) < cx + 0.7 && Double(x1) > cx - 0.7 && Double(z) < cz + 0.7 && Double(z1) > cz - 0.7 { return "That would block a doorway" } }
+        if let no = clash(x: x, z: z, x1: x1, z1: z1, except: except) { return no }
         var g = self; if let e = except { g.objects.removeAll { $0.id == e }; g.walls.removeAll { $0.id == e } }
         if wall { g.walls.append(PlacedWall(id: -1, type: type, x: x, z: z, rot: rot, width: width, color: "", bought: 0)) } else { g.objects.append(PlacedObject(id: -1, type: type, x: x, z: z, rot: rot, bought: 0)) }
-        let nav = Nav(Content.shared.lot.w, Content.shared.lot.h); g.layOut(nav); let got = nav.reach(door.x, door.z)
-        func ok(_ x: Double, _ z: Double) -> Bool { guard let i = nav.at(x, z) else { return false }; return [0, -1, 1, -nav.w, nav.w].contains { k in let q = i + k; return q >= 0 && q < got.count && got[q] } }
-        for o in g.objects { for i in o.def.spots.indices { let p = o.spot(i); if !ok(p.x, p.z) && !(o.def.spots[i].kind == "sit" && o.def.spots.count > 1 && o.def.spots.indices.contains { ok(o.spot($0).x, o.spot($0).z) }) { return o.id == -1 ? "Nobody could get to it" : "Nobody could get to the \(o.def.name.lowercased())" } } }
-        for q in g.walls { let f = q.frame; for u in [0.6, Double(q.width) / 2, Double(q.width) - 0.6] { let p = f.stand(u, 1.1); if q.def.landing != nil { let e = f.exit(u); if !ok(e.x, e.z) { return q.id == -1 ? "People need floor in front to climb out on to" : "Nobody could climb out of the \(q.def.name.lowercased())" } }; if !ok(p.x, p.z) { return q.id == -1 ? "Nobody could get to it" : "Nobody could get to the \(q.def.name.lowercased())" } } }
-        return nil
+        return g.stranded()
     }
     public func cost(type: String, wall: Bool, width: Int) -> Double { wall ? Content.wall(type).costPerM * Double(width) : Content.object(type).cost }
     /// What you'd get back: all of it on the day it was bought.

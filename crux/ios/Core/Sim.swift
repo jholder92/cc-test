@@ -146,7 +146,9 @@ public final class Sim {
     static var most: Int { min(58, Int(Gym.area / 7.3)) }
     static let weekday: [Double] = [0, 0, 0, 0, 0, 0, 0, 0.5, 0.7, 0.6, 0.7, 0.8, 1.2, 1.1, 0.8, 0.8, 1.2, 2.2, 2.8, 2.6, 2.0, 1.1, 0.4, 0], weekend: [Double] = [0, 0, 0, 0, 0, 0, 0, 0.2, 0.8, 1.5, 1.9, 2.0, 1.9, 1.9, 2.0, 1.9, 1.7, 1.4, 1.1, 0.9, 0.6, 0.4, 0.2, 0]
 
-    public init(_ g: Gym) { Content.enter(g.site, raised: g.raised); gym = g; dice = g.dice; nav = Nav(Content.shared.lot.w, Content.shared.lot.h); gym.layOut(nav); let new = !g.opened; beginLife(); if gym.life.challenge?.state == "running" { gym.life.challenge!.state = "booked"; gym.life.challenge!.done = 0 }; if new { planChoice() }; if gym.minute < Sim.shut - 200 { planSurprise() }; startDay(fresh: new); gym.opened = true }
+    /// What can be taken back, newest last.
+    var past: [Undone] = []
+    public init(_ g: Gym) { g.enter(); gym = g; dice = g.dice; nav = Nav(Content.shared.lot.w, Content.shared.lot.h); gym.layOut(nav); let new = !g.opened; beginLife(); if gym.life.challenge?.state == "running" { gym.life.challenge!.state = "booked"; gym.life.challenge!.done = 0 }; if new { planChoice() }; if gym.minute < Sim.shut - 200 { planSurprise() }; startDay(fresh: new); gym.opened = true }
     /// The gym as it should be saved.
     public var saved: Gym { var g = gym; g.dice = dice; return g }
     public var isOpen: Bool { gym.minute >= Sim.open && gym.minute < Sim.shut - 50 }
@@ -167,16 +169,23 @@ public final class Sim {
         spend("Building", cost); let id = gym.id()
         if wall { gym.walls.append(PlacedWall(id: id, type: type, x: x, z: z, rot: rot, width: width, color: color, bought: gym.day)); gym.jobs.append(id); if !gym.team.contains(where: { $0.role == "setter" }) { tell(.warn, "Nobody to set it", "The wall needs holds. Hire a setter to put some routes up.") } }
         else { let d = Content.object(type); gym.objects.append(PlacedObject(id: id, type: type, x: x, z: z, rot: rot, bought: gym.day, stock: d.sells?.slots)) }
-        relay(); return id
+        relay(); remember(wall ? Content.wall(type).name : Content.object(type).name, cost, clear: { [unowned self] in onShow(id) ? "There’s a show on in front of it" : nil }) { [unowned self] in forget([id]) }; return id
+    }
+    private func restore(_ id: Int, x: Int, z: Int, rot: Int, name: String, fee: Double) {
+        let wall = gym.walls.contains { $0.id == id }
+        remember("Moved the \(name.lowercased())", fee, clear: { [unowned self] in if onShow(id) { return "There’s a show on in front of it" }; if wall { guard let w = gym.walls.first(where: { $0.id == id }) else { return "It’s gone" }; return gym.objection(type: w.type, wall: true, width: w.width, x: x, z: z, rot: rot, except: id) }; guard let o = gym.objects.first(where: { $0.id == id }) else { return "It’s gone" }; return gym.objection(type: o.type, wall: false, width: 0, x: x, z: z, rot: rot, except: id) }) { [unowned self] in
+            shoo(id); if let i = gym.objects.firstIndex(where: { $0.id == id }) { gym.objects[i].x = x; gym.objects[i].z = z; gym.objects[i].rot = rot }; if let i = gym.walls.firstIndex(where: { $0.id == id }) { gym.walls[i].x = x; gym.walls[i].z = z; gym.walls[i].rot = rot } }
     }
     public func move(_ id: Int, x: Int, z: Int, rot: Int) -> Bool {
-        if let i = gym.objects.firstIndex(where: { $0.id == id }) { let o = gym.objects[i]; guard gym.objection(type: o.type, wall: false, width: 0, x: x, z: z, rot: rot, except: id) == nil else { return false }; shoo(id); gym.objects[i].x = x; gym.objects[i].z = z; gym.objects[i].rot = rot; relay(); return true }
-        if onShow(id) { return false }; if let i = gym.walls.firstIndex(where: { $0.id == id }) { let w = gym.walls[i], fee = moveFee(id); guard can(fee), gym.objection(type: w.type, wall: true, width: w.width, x: x, z: z, rot: rot, except: id) == nil else { return false }; spend("Building", fee); shoo(id); gym.walls[i].x = x; gym.walls[i].z = z; gym.walls[i].rot = rot; relay(); return true }
+        if let i = gym.objects.firstIndex(where: { $0.id == id }) { let o = gym.objects[i]; guard gym.objection(type: o.type, wall: false, width: 0, x: x, z: z, rot: rot, except: id) == nil else { return false }; shoo(id); gym.objects[i].x = x; gym.objects[i].z = z; gym.objects[i].rot = rot; relay(); restore(id, x: o.x, z: o.z, rot: o.rot, name: o.def.name, fee: 0); return true }
+        if onShow(id) { return false }; if let i = gym.walls.firstIndex(where: { $0.id == id }) { let w = gym.walls[i], fee = moveFee(id); guard can(fee), gym.objection(type: w.type, wall: true, width: w.width, x: x, z: z, rot: rot, except: id) == nil else { return false }; spend("Building", fee); shoo(id); gym.walls[i].x = x; gym.walls[i].z = z; gym.walls[i].rot = rot; relay(); restore(id, x: w.x, z: w.z, rot: w.rot, name: w.def.name, fee: fee); return true }
         return false
     }
     /// Furniture moves for nothing. A wall is free on its first day, then a small charge.
     public func moveFee(_ id: Int) -> Double { guard let w = gym.walls.first(where: { $0.id == id }), w.bought != gym.day else { return 0 }; return (gym.cost(type: w.type, wall: true, width: w.width) * 0.15).rounded() }
-    public func sell(_ id: Int) { if onShow(id) { tell(.warn, "Not tonight", "There’s a show on in front of it."); return }; let r = gym.refund(id); shoo(id); gym.objects.removeAll { $0.id == id }; gym.walls.removeAll { $0.id == id }; gym.jobs.removeAll { $0 == id }; gym.money += r; gym.today.income["Sold", default: 0] += r; relay() }
+    public func sell(_ id: Int) { if onShow(id) { tell(.warn, "Not tonight", "There’s a show on in front of it."); return }; let r = gym.refund(id), o = gym.objects.first { $0.id == id }, w = gym.walls.first { $0.id == id }; shoo(id); gym.objects.removeAll { $0.id == id }; gym.walls.removeAll { $0.id == id }; gym.jobs.removeAll { $0 == id }; gym.money += r; gym.today.income["Sold", default: 0] += r; relay()
+        if let o { remember("Sold the \(o.def.name.lowercased())", -r, clear: { [unowned self] in !can(r) ? "You’ve spent the money" : gym.objection(type: o.type, wall: false, width: 0, x: o.x, z: o.z, rot: o.rot) }) { [unowned self] in gym.objects.append(o) } }
+        if let w { remember("Sold the \(w.def.name.lowercased())", -r, clear: { [unowned self] in !can(r) ? "You’ve spent the money" : gym.objection(type: w.type, wall: true, width: w.width, x: w.x, z: w.z, rot: w.rot) }) { [unowned self] in gym.walls.append(w); if w.routes.isEmpty { gym.jobs.append(w.id) } } } }
     public func paint(_ id: Int, _ c: String) { if let i = gym.walls.firstIndex(where: { $0.id == id }) { gym.walls[i].color = c; changed.insert("walls") } }
     public func setCost(_ w: PlacedWall) -> Double { Double(w.lanes * 2) * 20 }
     public func reset(_ id: Int) -> String? {
@@ -189,7 +198,7 @@ public final class Sim {
     public func repay(_ n: Double) { let k = min(n, gym.loan, max(0, gym.money)); gym.loan -= k; gym.money -= k }
     public func inspect() -> Bool { guard let g = gym.nextGrade, g.checks.allSatisfy({ gym.met($0) }), can(g.fee) else { return false }; spend("Inspection", g.fee); gym.grade = g.n; gym.rep = min(5, gym.rep + 0.25); give(1); tell(.goal, "You’re a \(g.name) now", "There’s a golden carabiner for you, and new things to build."); gym.refreshApplicants(); changed.insert("grade"); return true }
 
-    private func shoo(_ id: Int) { for a in agents { if a.belays?.wall == id { a.belays = nil; a.todo = []; a.path = [] }; if a.climb?.wall == id || a.hold?.hasPrefix("\(id)/") == true { a.hidden = false; a.lift = nil; drawn = drawn.filter { !$0.hasPrefix("\(id)/") }; let c = a.climb; a.climb = nil; free(a); a.todo = []; a.path = []; if let c { let p = c.frame.stand(c.route.at, 1.4); a.x = p.x; a.z = p.z } } }; setting[id] = nil; lines[id] = nil }
+    func shoo(_ id: Int) { for a in agents { if a.belays?.wall == id { a.belays = nil; a.todo = []; a.path = [] }; if a.climb?.wall == id || a.hold?.hasPrefix("\(id)/") == true { a.hidden = false; a.lift = nil; drawn = drawn.filter { !$0.hasPrefix("\(id)/") }; let c = a.climb; a.climb = nil; free(a); a.todo = []; a.path = []; if let c { let p = c.frame.stand(c.route.at, 1.4); a.x = p.x; a.z = p.z } } }; setting[id] = nil; lines[id] = nil }
     func relay() { gym.layOut(nav); keepClear(); plans += 1; changed.insert("walls"); changed.insert("objects"); for a in agents where a.climb == nil { a.path = []; if !nav.open(a.x, a.z) && a.hold == nil { let d = Gym.door.inside; if let k = nav.nearest(a.x, a.z) { let m = nav.mid(k); if hypot(m.0 - a.x, m.1 - a.z) < 1.5 { a.x = m.0; a.z = m.1; continue } }; if let p = nav.path(a.x, a.z, d.x, d.z)?.first { a.x = p.0; a.z = p.1 } } } }
 
     // ---------------------------------------------------------------- the day
