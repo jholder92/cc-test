@@ -48,6 +48,7 @@ final class World {
         let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = false; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
         scene.rootNode.addChildNode(ghost); scene.rootNode.addChildNode(ring); scene.rootNode.addChildNode(frame); ring.isHidden = true; frame.isHidden = true
         for k in Cord.Kind.allCases { let n = SCNNode(); lines[k] = n; scene.rootNode.addChildNode(n) }
+        roofOver()
         let t = SCNTorus(ringRadius: 0.42, pipeRadius: 0.022), q = SCNMaterial(); q.lightingModel = .constant; q.diffuse.contents = UIColor(hex: "#6fc0ff"); t.materials = [q]; ring.geometry = t; ring.castsShadow = false
     }
 
@@ -56,7 +57,7 @@ final class World {
 
     // ---------------------------------------------------------------- light
     private var field: LightField?, hour = LightField.hour(720), working = false, stale = false, mixing = false, halos: [SCNNode] = []
-    private let bench = DispatchQueue(label: "light", qos: .userInitiated), panes: [LightField.Box], toFloor: V3
+    private let bench = DispatchQueue(label: "light", qos: .utility), panes: [LightField.Box], toFloor: V3
     /// Work out how light bounces round the room again. It takes about a third of a second, so only the first time is waited for.
     private func relight(_ g: Gym) {
         if field == nil { shine(LightField(g, openings: panes, sun: toFloor), g); return }
@@ -64,18 +65,44 @@ final class World {
         bench.async { [self] in let f = LightField(g, openings: panes, sun: toFloor); DispatchQueue.main.async { self.working = false; self.shine(f, g) } }
     }
     private func shine(_ f: LightField, _ g: Gym) {
-        if over { return }; field = f; skyKey = -1; halos.forEach { $0.removeFromParentNode() }
-        halos = f.lamps.map { l in let p = SCNPlane(width: 1.5, height: 1.5), n = SCNNode(geometry: p); p.materials = [haloPaint]; n.position = SCNVector3(Float(l.at.x), Float(l.at.y), Float(-l.at.z)); n.constraints = [SCNBillboardConstraint()]; n.castsShadow = false; n.renderingOrder = 30; scene.rootNode.addChildNode(n); return n }
+        if over { return }; field = f; skyKey = -1; while halos.count > f.lamps.count { halos.removeLast().removeFromParentNode() }
+        while halos.count < f.lamps.count { let n = SCNNode(geometry: haloShape); n.constraints = [SCNBillboardConstraint()]; n.castsShadow = false; n.renderingOrder = 30; scene.rootNode.addChildNode(n); halos.append(n) }
+        for (n, l) in zip(halos, f.lamps) { n.position = SCNVector3(Float(l.at.x), Float(l.at.y), Float(-l.at.z)) }
     }
     /// A soft warm glow that fades to nothing at all, so the square it's drawn on can never show.
     private let haloPaint: SCNMaterial = { let m = SCNMaterial(); m.lightingModel = .constant; m.blendMode = .alpha; m.writesToDepthBuffer = false; m.diffuse.contents = Picture.draw(64, 64) { c in let warm = { (a: CGFloat) in UIColor(red: 1, green: 0.85, blue: 0.6, alpha: a).cgColor }; let g = CGGradient(colorsSpace: nil, colors: [warm(0.55), warm(0.2), warm(0.06), warm(0)] as CFArray, locations: [0, 0.18, 0.5, 1])!; c.drawRadialGradient(g, startCenter: CGPoint(x: 32, y: 32), startRadius: 0, endCenter: CGPoint(x: 32, y: 32), endRadius: 31, options: []) }; return m }()
+    static let haze: Float = 0.16
+    private lazy var haloShape: SCNPlane = { let p = SCNPlane(width: 1.7, height: 1.7); p.materials = [haloPaint]; return p }()
+    /// Sunlight you can see in the air under every rooflight and window, with dust drifting in it, and the part of the roof that keeps the rest of the sun out.
+    private var beams: [(paint: SCNMaterial, tint: F3)] = [], motes: SCNNode?, rays = SCNNode()
+    private func roofOver() {
+        let s = Lid.sheet(), g = SCNGeometry(sources: [Models.source(s.p, .vertex)], elements: [Models.element(s.i)]); g.materials = [World.unseen]; let lid = SCNNode(geometry: g); scene.rootNode.addChildNode(lid); scene.rootNode.addChildNode(rays)
+        var specks: [F3] = [], dice = Dice(7)
+        for b in Beam.all(panes, sun: toFloor) {
+            func f(_ v: V3) -> F3 { F3(Float(v.x), Float(v.y), Float(-v.z)) }; let o = f(b.o), c = f(b.c); var u = f(b.a), v = f(b.b); let cx: Float = u.y * v.z - u.z * v.y, cy: Float = u.z * v.x - u.x * v.z, cz: Float = u.x * v.y - u.y * v.x, turn: Float = cx * c.x + cy * c.y + cz * c.z; if turn < 0 { swap(&u, &v) }
+            let paint: SCNMaterial; if let p = beams.first(where: { $0.tint == b.tint }) { paint = p.paint } else { paint = Look.beams(b.tint); beams.append((paint, b.tint)) }
+            let k = World.crate(); k.materials = [paint]; let n = SCNNode(geometry: k); n.simdTransform = simd_float4x4(columns: (F4(u, 0), F4(v, 0), F4(c, 0), F4(o, 1))); n.castsShadow = false; n.renderingOrder = 25; rays.addChildNode(n)
+            for _ in 0..<26 { let i = Float(dice.roll()), j = Float(dice.roll()), l = Float(dice.roll()); var q: F3 = o + u * i; q += v * j; q += c * l; specks.append(q) }
+        }
+        if specks.isEmpty { return }; let e = SCNGeometryElement(indices: Array(0..<UInt32(specks.count)), primitiveType: .point); e.pointSize = 0.014; e.minimumPointScreenSpaceRadius = 0.6; e.maximumPointScreenSpaceRadius = 2.2
+        let d = SCNGeometry(sources: [Models.source(specks, .vertex)], elements: [e]), m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = UIColor(red: 1, green: 0.92, blue: 0.78, alpha: 1); m.blendMode = .add; m.writesToDepthBuffer = false; d.materials = [m]
+        let n = SCNNode(geometry: d); n.castsShadow = false; n.renderingOrder = 26; rays.addChildNode(n); motes = n
+        if !UIAccessibility.isReduceMotionEnabled { let a = SCNAction.moveBy(x: 0.35, y: -0.3, z: 0.2, duration: 9), b = SCNAction.moveBy(x: -0.2, y: 0.12, z: 0.3, duration: 8), c = SCNAction.moveBy(x: -0.15, y: 0.18, z: -0.5, duration: 10); for q in [a, b, c] { q.timingMode = .easeInEaseOut }; n.runAction(.repeatForever(.sequence([a, b, c]))) }
+    }
+    /// A box from 0 to 1 each way, seen from outside.
+    private static func crate() -> SCNGeometry {
+        var p: [F3] = []; for k in 0..<8 { p.append(F3(Float(k & 1), Float(k >> 1 & 1), Float(k >> 2 & 1))) }
+        let i: [UInt32] = [0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5]; return SCNGeometry(sources: [Models.source(p, .vertex)], elements: [Models.element(i)])
+    }
+    private static let unseen: SCNMaterial = { let m = SCNMaterial(); m.lightingModel = .constant; m.colorBufferWriteMask = []; m.writesToDepthBuffer = false; m.isDoubleSided = true; return m }()
     /// Mix the light for the time of day.
     private func light(_ minute: Double, _ air: Weather) {
         let key = Int(minute / 4) * 10 + (Weather.allCases.firstIndex(of: air) ?? 0); if key == skyKey || mixing { return }; skyKey = key; hour = LightField.hour(minute, air); let h = hour, l = sun.light!
-        l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1500 * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); street.dark(max(h.night, h.golden * 0.35)); haloPaint.transparency = CGFloat(0.35 + 0.65 * max(h.night, h.golden * 0.6))
+        l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1000 * LightField.sunny * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); street.dark(max(h.night, h.golden * 0.35)); haloPaint.transparency = CGFloat(0.35 + 0.65 * max(h.night, h.golden * 0.6))
+        let glare = Float(h.strong) * World.haze; rays.isHidden = glare < 0.01 || pixel; for b in beams { let c: F3 = h.beam * b.tint * glare; b.paint.setValue(NSValue(scnVector3: SCNVector3(c.x, c.y, c.z)), forKey: "gymShaft") }; motes?.opacity = CGFloat(min(0.75, h.strong))
         guard let f = field else { return }; mixing = true
-        let mix = { () -> [[F4]] in var w = LightField.around.w, y = LightField.around.h, out = [f.sheet(h.mood), f.surroundings(h.mood)]; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }; return out }
-        let show = { [self] (p: [[F4]]) in if over { return }; mixing = false; Look.fill(Look.glow, p[0]); for (i, q) in p.dropFirst().enumerated() { Look.fill(Look.mirror, q, level: i) } }
+        let mix = { () -> [[SIMD4<Float16>]] in var w = LightField.around.w, y = LightField.around.h, out = [f.sheet(h.mood), f.surroundings(h.mood)]; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }; return out.map(Look.halves) }
+        let show = { [self] (p: [[SIMD4<Float16>]]) in if over { return }; mixing = false; Look.fill(Look.glow, p[0]); for (i, q) in p.dropFirst().enumerated() { Look.fill(Look.mirror, q, level: i) } }
         if tick < 5 { show(mix()) } else { bench.async { let p = mix(); DispatchQueue.main.async { show(p) } } }
     }
     /// Where people are, for the soft shadows under them, and the colours of the open air.
@@ -250,8 +277,10 @@ final class World {
         let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, t, m) in hides { let gone = m >> s & 1 == 0; n.isHidden = gone; t?.isHidden = !gone } }
         if tick == 1 || sim.changed.contains("parts") { inside.sync(sim.gym) }; if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects", "parts"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day", "parts"]); light(sim.gym.minute, sim.gym.life.now); aim(); heavens.position = camera.position; street.road(LizardShow.road(sim)); street.update(real, eye); train(sim.gym)
         if today != sim.gym.theme { today = sim.gym.theme; for a in sim.agents { people[a.id]?.change(sim.costume(a), goods) }; if today == nil { cast.undress() } }
-        var here = Set<Int>()
+        var here = Set<Int>(), made = 0
         for a in sim.agents { here.insert(a.id); let wet = a.swim ? bathers : nil, famous = stars?.has(a.look) == true ? stars : nil, from: Cast = wet ?? famous ?? cast, look = wet == nil ? a.look : "swim" + a.look; if let f = people[a.id], f.cast !== from || f.look != look { f.root.removeFromParentNode(); people[a.id] = nil }
+            // a crowd coming in together is spread over a few pictures, so that none of them takes too long
+            if people[a.id] == nil, tick > 5 { made += 1; if made > 2 { continue } }
             let f = people[a.id] ?? { let f = Figure(from, look: look, id: a.id, swim: wet != nil); people[a.id] = f; scene.rootNode.addChildNode(f.root); f.change(sim.costume(a), goods); return f }(); if f.root.isHidden != a.hidden { f.root.isHidden = a.hidden }
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }

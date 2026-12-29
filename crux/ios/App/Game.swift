@@ -64,6 +64,7 @@ struct Cheers { var title: String, text: String }
     /// What to say while the next building is being put together.
     var busy: String?
     @ObservationIgnored private var arrived = false
+    @ObservationIgnored private var warming = 0
     /// How far through the list of buildings you've got. A star in one opens the next.
     var reached = UserDefaults.standard.integer(forKey: "reached") { didSet { UserDefaults.standard.set(reached, forKey: "reached") } }
     /// The height a menu or card gets on a screen this size, standing up.
@@ -105,6 +106,11 @@ struct Cheers { var title: String, text: String }
             if !same { look() }; arrived = true
         }
     }
+    /// Have the graphics chip get everything ready while the notice is still up, so that nothing catches the first time you look round.
+    private func warm() {
+        guard let v = view else { busy = nil; return }; let w = world; warming += 1; let turn = warming; let done = { [weak self] in guard let self, self.warming == turn else { return }; self.warming += 1; self.busy = nil }
+        v.prepare([w.scene]) { _ in DispatchQueue.main.async { done() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 15) { done() }
+    }
     private func look() { world.orbit.drift = 0; world.orbit.home(view?.bounds.size ?? CGSize(width: 390, height: 844)) }
     /// `extra`: what the stars from your last gym are worth.
     func start(name: String, site: String = "arch", extra: Double = 0) {
@@ -136,7 +142,7 @@ struct Cheers { var title: String, text: String }
         let dt = min(0.1, real), go = paused || day != nil || celebrate != nil || busy != nil || asking || playing && sim.gym.life.show ? 0 : dt * Double(playing ? [1, 2, 4][speed - 1] : 1)
         if go > 0 { var left = go; while left > 1e-6 { let h = min(left, 0.034); sim.tick(h); left -= h } }
         let open = playing && !making && (panel != nil || pick != nil), w = Double(max(1, size.width)), h = Double(max(1, size.height)); world.orbit.cover = !open ? (0, 0) : w > h ? (392 / w, 0) : (0, min(0.62, (sheet(h) + 30) / h)); if playing { carry(dt, size); hear(); settle(dt) } else { sim.moment = nil; sim.sounds = []; sim.pops = []; sim.finishedDay = nil; sim.speaker = nil }
-        SCNTransaction.animationDuration = 0; world.update(sim, dt: dt, gone: go, size: size); world.show(playing ? pick : nil, playing ? plan : nil, sim.gym); world.sketch(playing ? sketch : nil, sim.gym); if let v = view { calls?.update(sim, v, show: playing && !open && !making && day == nil && celebrate == nil && busy == nil && !asking) { [world] in world.place(of: $0) } }; if arrived, world.tick > 3 { arrived = false; busy = nil }
+        SCNTransaction.animationDuration = 0; world.update(sim, dt: dt, gone: go, size: size); world.show(playing ? pick : nil, playing ? plan : nil, sim.gym); world.sketch(playing ? sketch : nil, sim.gym); if let v = view { calls?.update(sim, v, show: playing && !open && !making && day == nil && celebrate == nil && busy == nil && !asking) { [world] in world.place(of: $0) } }; if arrived, world.tick > 3 { arrived = false; warm() }
     }
     private func hear() {
         for p in sim.pops { rise(p) }; sim.pops = []; let eye = world.orbit.look; for (s, x, z) in sim.sounds { sound.play(s, away: hypot(x - eye.x, z - eye.z) + world.orbit.radius * 0.4) }; sim.sounds = []

@@ -5,7 +5,7 @@ import SceneKit
     @State private var game = Game(); @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
-            ZStack { Stage(game: game).ignoresSafeArea(); Group { if game.playing { Hud() } else { Front() } }.id(game.pixel); if let b = game.busy { Waiting(text: b).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: game.busy)
+            ZStack { Stage(game: game).ignoresSafeArea(); if !game.pixel { Lens().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }; Group { if game.playing { Hud() } else { Front() } }.id(game.pixel); if let b = game.busy { Waiting(text: b).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: game.busy)
                 .environment(game).preferredColorScheme(.dark).statusBarHidden().persistentSystemOverlays(.hidden)
                 .onOpenURL { game.bring($0) }
                 #if DEBUG
@@ -13,6 +13,12 @@ import SceneKit
                 #endif
         }.onChange(of: phase) { _, p in if p != .active { game.keep(wait: true) } }
     }
+}
+
+/// The corners of the picture are a little darker, as they are through a real lens.
+struct Lens: View {
+    private let shade = Gradient(stops: [.init(color: .black.opacity(0), location: 0.55), .init(color: .black.opacity(0.16), location: 0.82), .init(color: .black.opacity(0.4), location: 1)])
+    var body: some View { GeometryReader { g in EllipticalGradient(gradient: shade, center: .center, startRadiusFraction: 0, endRadiusFraction: 0.72).frame(width: g.size.width, height: g.size.height) } }
 }
 
 /// The 3D view and the fingers on it.

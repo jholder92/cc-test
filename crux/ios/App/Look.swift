@@ -4,9 +4,9 @@ import UIKit
 
 /// How a surface wears and shines beyond its pictures.
 struct Finish {
-    /// slow, room-sized changes of tone; how much those change the shine; a clear coat on top; a fine cast grain; a person's skin, hair and clothes; a climbing hold, rough where you grip it and glossy or steel where it says so; a fall mat; leaves, which light shines through
-    var macro = 0.0, polish = 0.0, coat = 0.0, grit = 0.0, folk = false, mould = false, pad = false, leaf = false
-    static let all: [String: Finish] = ["f_gloss": Finish(coat: 0.9), "d_foam": Finish(macro: 0.1), "d_skin": Finish(macro: 0.06, coat: 0.25), "d_water": Finish(coat: 1), "d_rock": Finish(macro: 0.3), "d_ice": Finish(polish: 0.3, coat: 0.9), "x_ice": Finish(polish: 0.3, coat: 0.9), "x_water": Finish(coat: 1), "x_clear": Finish(coat: 1), "x_beer": Finish(coat: 1), "x_rock": Finish(macro: 0.3), "d_curtain": Finish(coat: 0.8), "f_paint": Finish(coat: 0.12), "f_plastic": Finish(coat: 0.2), "f_glass": Finish(coat: 1), "f_hide": Finish(coat: 0.1), "f_stone": Finish(polish: 0.4, coat: 0.35), "f_tile": Finish(polish: 0.5, coat: 0.6), "f_oak": Finish(macro: 0.08, polish: 0.4, coat: 0.08), "f_walnut": Finish(macro: 0.08, polish: 0.4), "foliage leaf": Finish(leaf: true), "floor_concrete": Finish(macro: 0.24, polish: 1, coat: 0.55), "floor_tile": Finish(polish: 0.9, coat: 0.3), "stock": Finish(macro: 0.26), "mat": Finish(macro: 0.16, polish: 0.35), "plaster": Finish(macro: 0.12), "dado": Finish(macro: 0.14, polish: 0.5), "slate": Finish(macro: 0.4, polish: 0.4), "asphalt": Finish(macro: 0.42, polish: 0.35), "ground": Finish(macro: 0.4, polish: 0.35), "flags": Finish(macro: 0.24, polish: 0.2), "lawn": Finish(macro: 0.5), "soil": Finish(macro: 0.4), "townBrick": Finish(macro: 0.3), "kerb": Finish(macro: 0.2), "stone": Finish(macro: 0.14), "roadPaint": Finish(macro: 0.5), "volume": Finish(macro: 0.06, grit: 0.22), "joinery": Finish(polish: 0.3), "ceramic": Finish(coat: 0.9), "townGlass": Finish(coat: 1), "carPaint": Finish(coat: 1), "carGlass": Finish(coat: 1), "glass": Finish(coat: 1), "h_block": Finish(macro: 0.1, polish: 0.15), "h_paint": Finish(macro: 0.06, coat: 0.1), "h_gloss": Finish(coat: 0.8), "panel": Finish(macro: 0.12, polish: 0.12), "fabric": Finish(folk: true), "t_red": Finish(macro: 0.3), "t_stock": Finish(macro: 0.3), "t_dark": Finish(macro: 0.3), "t_render": Finish(macro: 0.2), "t_ashlar": Finish(macro: 0.2), "t_slate": Finish(macro: 0.3, polish: 0.4), "t_clay": Finish(macro: 0.3), "t_lead": Finish(macro: 0.3), "t_gloss": Finish(coat: 0.8), "t_flat": Finish(coat: 0.1), "t_pane": Finish(coat: 1), "t_carbody": Finish(coat: 1), "t_carbody2": Finish(coat: 1), "t_tarmac": Finish(macro: 0.42, polish: 0.35), "t_paving": Finish(macro: 0.24, polish: 0.2), "t_leaf": Finish(leaf: true)]
+    /// slow, room-sized changes of tone; how much those change the shine; a clear coat on top; a fine cast grain; a person's skin, hair and clothes; a climbing hold, rough where you grip it and glossy or steel where it says so; a fall mat; how much light soaks through it, like ice or a paper shade; leaves
+    var macro = 0.0, polish = 0.0, coat = 0.0, grit = 0.0, thin = 0.0, folk = false, mould = false, pad = false, leaf = false
+    static let all: [String: Finish] = ["f_gloss": Finish(coat: 0.9), "d_foam": Finish(macro: 0.1), "d_skin": Finish(macro: 0.06, coat: 0.25), "d_water": Finish(coat: 1), "d_rock": Finish(macro: 0.3), "d_ice": Finish(polish: 0.3, coat: 0.9, thin: 0.8), "x_ice": Finish(polish: 0.3, coat: 0.9, thin: 0.8), "x_water": Finish(coat: 1), "x_clear": Finish(coat: 1), "x_beer": Finish(coat: 1), "x_rock": Finish(macro: 0.3), "d_curtain": Finish(coat: 0.8, thin: 0.6), "f_paint": Finish(coat: 0.12), "f_plastic": Finish(coat: 0.2), "f_glass": Finish(coat: 1), "f_hide": Finish(coat: 0.1), "f_stone": Finish(polish: 0.4, coat: 0.35), "f_tile": Finish(polish: 0.5, coat: 0.6), "f_oak": Finish(macro: 0.08, polish: 0.4, coat: 0.08), "f_walnut": Finish(macro: 0.08, polish: 0.4), "foliage leaf": Finish(leaf: true), "floor_concrete": Finish(macro: 0.24, polish: 1, coat: 0.55), "floor_tile": Finish(polish: 0.9, coat: 0.3), "stock": Finish(macro: 0.26), "mat": Finish(macro: 0.16, polish: 0.35), "plaster": Finish(macro: 0.12), "dado": Finish(macro: 0.14, polish: 0.5), "slate": Finish(macro: 0.4, polish: 0.4), "asphalt": Finish(macro: 0.42, polish: 0.35), "ground": Finish(macro: 0.4, polish: 0.35), "flags": Finish(macro: 0.24, polish: 0.2), "lawn": Finish(macro: 0.5), "soil": Finish(macro: 0.4), "townBrick": Finish(macro: 0.3), "kerb": Finish(macro: 0.2), "stone": Finish(macro: 0.14), "roadPaint": Finish(macro: 0.5), "volume": Finish(macro: 0.06, grit: 0.22), "joinery": Finish(polish: 0.3), "ceramic": Finish(coat: 0.9), "townGlass": Finish(coat: 1), "carPaint": Finish(coat: 1), "carGlass": Finish(coat: 1), "glass": Finish(coat: 1), "h_block": Finish(macro: 0.1, polish: 0.15), "h_paint": Finish(macro: 0.06, coat: 0.1), "h_gloss": Finish(coat: 0.8), "panel": Finish(macro: 0.12, polish: 0.12), "fabric": Finish(folk: true), "t_red": Finish(macro: 0.3), "t_stock": Finish(macro: 0.3), "t_dark": Finish(macro: 0.3), "t_render": Finish(macro: 0.2), "t_ashlar": Finish(macro: 0.2), "t_slate": Finish(macro: 0.3, polish: 0.4), "t_clay": Finish(macro: 0.3), "t_lead": Finish(macro: 0.3), "t_gloss": Finish(coat: 0.8), "t_flat": Finish(coat: 0.1), "t_pane": Finish(coat: 1), "t_carbody": Finish(coat: 1), "t_carbody2": Finish(coat: 1), "t_tarmac": Finish(macro: 0.42, polish: 0.35), "t_paving": Finish(macro: 0.24, polish: 0.2), "t_leaf": Finish(leaf: true)]
 }
 
 /// The game's own shading, added to what SceneKit does: light that has bounced round the room, soft shadows under people, reflections, skin, hair and cloth, and a film-like finish.
@@ -18,7 +18,7 @@ enum Look {
     /// Row 0 and 1: each person's hips and chest. Row 2: how many there are, the open air, the sky's colours, how cloudy it is, and how much rain and snow is lying.
     static let table = texture(.rgba32Float, crowd, 3), mirror = texture(.rgba16Float, LightField.around.w, LightField.around.h, mips: true)
     static private(set) var glow = room()
-    private static func room() -> MTLTexture? { let g = LightField.grid; return texture(.rgba16Float, g.px * g.py, g.pz * 3) }
+    private static func room() -> MTLTexture? { let g = LightField.grid; return texture(.rgba16Float, g.px * g.py, g.pz * 4) }
     /// Before anything is made for a new building, or one with a taller roof.
     static func measure() { space = sizes(); glow = room() }
     private static func plain(_ k: UIColor) -> UIImage { Picture.draw(4, 4) { c in c.setFillColor(k.cgColor); c.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) } }
@@ -28,13 +28,16 @@ enum Look {
     private static var space = sizes()
     private static func sizes() -> String { let g = LightField.grid, b = Gym.bounds, H = Content.shared.arch.height, e = LightField.eye; return words(["O": [g.x, g.y, g.z], "N": [Double(g.px), Double(g.py), Double(g.pz)], "A": [b.x0, 0, b.z0], "B": [b.x1, H + 1.5, b.z1], "E": [e.x, e.y, e.z]]) }
     private static func words(_ v: [String: [Double]]) -> String { v.keys.sorted().map { k in "constant float3 gym\(k) = float3(" + v[k]!.map { String(format: "%.4f", $0) }.joined(separator: ", ") + ");" }.joined(separator: "\n") }
+    /// Half the size for the graphics chip. Slow enough to be worth doing away from the main thread.
+    static func halves(_ p: [F4]) -> [SIMD4<Float16>] { var q = [SIMD4<Float16>](repeating: SIMD4<Float16>(), count: p.count); p.withUnsafeBufferPointer { a in q.withUnsafeMutableBufferPointer { b in for i in 0..<a.count { b[i] = SIMD4<Float16>(a[i]) } } }; return q }
+    static func fill(_ t: MTLTexture?, _ q: [SIMD4<Float16>], level: Int = 0) { guard let t else { return }; let w = max(1, t.width >> level), h = max(1, t.height >> level); guard q.count >= w * h else { return }; q.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: level, withBytes: $0.baseAddress!, bytesPerRow: w * 8) } }
     static func fill(_ t: MTLTexture?, _ p: [F4], level: Int = 0, half: Bool = true) { guard let t else { return }; let w = max(1, t.width >> level), h = max(1, t.height >> level), r = MTLRegionMake2D(0, 0, w, h); guard p.count >= w * h else { return }
-        if half { var q = [SIMD4<Float16>](); q.reserveCapacity(p.count); for v in p { q.append(SIMD4<Float16>(v)) }; q.withUnsafeBytes { t.replace(region: r, mipmapLevel: level, withBytes: $0.baseAddress!, bytesPerRow: w * 8) } } else { p.withUnsafeBytes { t.replace(region: r, mipmapLevel: level, withBytes: $0.baseAddress!, bytesPerRow: w * 16) } } }
+        if half { fill(t, Look.halves(p), level: level) } else { p.withUnsafeBytes { t.replace(region: r, mipmapLevel: level, withBytes: $0.baseAddress!, bytesPerRow: w * 16) } } }
 
     /// `glows`: it has light of its own. `tint`: its picture is multiplied by a colour.
     static func dress(_ m: SCNMaterial, _ f: Finish, glows: Bool = false, tint: Bool = false) {
         if m.lightingModel == .constant { m.shaderModifiers = [.fragment: film]; return }
-        var flags = ["#define GYM_MACRO \(Float(f.macro))", "#define GYM_POLISH \(Float(f.polish))", "#define GYM_COAT \(Float(f.coat))", "#define GYM_GRIT \(Float(f.grit))"]
+        var flags = ["#define GYM_MACRO \(Float(f.macro))", "#define GYM_POLISH \(Float(f.polish))", "#define GYM_COAT \(Float(f.coat))", "#define GYM_GRIT \(Float(f.grit))", "#define GYM_THIN \(Float(f.thin))"]
         if f.leaf { flags.append("#define GYM_LEAF") }
         if glows { flags.append("#define GYM_GLOWS") } else { m.emission.contents = UIColor(white: 0.02, alpha: 1) }
         if f.folk || f.pad { flags.append(f.pad ? "#define GYM_PAD" : "#define GYM_FOLK"); for (i, p) in [m.diffuse, m.multiply, m.emission].enumerated() { p.contents = white; p.mappingChannel = i } } else if f.mould { flags.append("#define GYM_MOULD"); m.diffuse.contents = white; m.diffuse.mappingChannel = 0 } else if tint { flags.append("#define GYM_TINT") }
@@ -64,10 +67,19 @@ enum Look {
     /// one colour of the bounced light at a place in the lattice: x, y, z lean towards the light, w is how much there is
     float4 gymAt(texture2d<float> t, float3 g, float channel) {
       g = clamp(g, float3(0.0), gymN - 1.0); float low = min(floor(g.y), gymN.y - 2.0), k = g.y - low;
-      float2 size = float2(gymN.x * gymN.y, gymN.z * 3.0), at = float2(low * gymN.x + g.x + 0.5, channel * gymN.z + g.z + 0.5);
+      float2 size = float2(gymN.x * gymN.y, gymN.z * 4.0), at = float2(low * gymN.x + g.x + 0.5, channel * gymN.z + g.z + 0.5);
       return mix(t.sample(gymSoft, at / size, level(0.0)), t.sample(gymSoft, (at + float2(gymN.x, 0.0)) / size, level(0.0)), k);
     }
     float3 gymAround(texture2d<float> t, float3 d, float l) { d = normalize(d); return t.sample(gymRound, float2(atan2(d.z, d.x) * 0.15915494 + 1.0, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989), level(l)).rgb; }
+    /// Follows a reflection through the room, half a metre or so at a time: the colour of what it meets, and how much of it was met.
+    float4 gymTrace(texture2d<float> t, float3 p, float3 d, float start) {
+      float4 got = float4(0.0); float far = 0.35 + 0.4 * start, pace = 0.45;
+      for (int i = 0; i < 13; i++) {
+        float3 g = (p + d * far - gymO) * 2.0 - 0.5; if (min(g.x, min(g.y, g.z)) < 0.0 || g.x > gymN.x - 1.0 || g.y > gymN.y - 1.0 || g.z > gymN.z - 1.0) break;
+        float4 c = gymAt(t, g, 3.0); c *= min(1.0, pace * 2.0); got += c * (1.0 - got.w); if (got.w > 0.96) break; far += pace; pace *= 1.13;
+      }
+      return got;
+    }
     /// what somebody standing between here and the light takes away
     float gymShade(float3 p, float3 n, float3 d, float3 a, float3 b, float r) {
       float3 ba = b - a, oa = p - a; float baba = dot(ba, ba) + 1e-4, oad = dot(oa, d), dba = dot(d, ba), oaba = dot(oa, ba);
@@ -238,7 +250,13 @@ enum Look {
     // light from the other side comes through a leaf warmer and greener
     { float3 back = mix(max(float3(0.0), float3(gr.w, gg.w, gb.w) - 0.667 * float3(dot(gr.xyz, gN), dot(gg.xyz, gN), dot(gb.xyz, gN))), mix(gDown, gUp, 0.5 - gN.y * 0.5), gFar); gE = gE * 0.75 + back * float3(0.5, 0.62, 0.22); }
     #endif
+    // ice, thin curtains and paper shades glow with whatever is behind them
+    if (GYM_THIN > 0.0) { float3 back = mix(max(float3(0.0), float3(gr.w, gg.w, gb.w) - 0.667 * float3(dot(gr.xyz, gN), dot(gg.xyz, gN), dot(gb.xyz, gN))), mix(gDown, gUp, 0.5 - gN.y * 0.5), gFar); gE += back * GYM_THIN * (0.4 + 0.6 * gC); }
     float gSeen = _surface.ambientOcclusion;
+    #ifndef GYM_FOLK
+    // things close together shut the light out between them
+    if (gFar < 1.0) { float3 near = gG * sign(dot(gG, gN) + 1e-5); float shut = gymAt(gymGlow, gL + near * 0.75 - 0.5, 3.0).w * 0.6 + gymAt(gymGlow, gL + near * 2.0 - 0.5, 3.0).w * 0.3; gSeen *= 1.0 - 0.75 * min(1.0, shut) * (1.0 - gFar); }
+    #endif
     #ifndef GYM_FOLK
     if (gFar < 1.0) {
       // people stand between the surfaces and the light
@@ -260,6 +278,14 @@ enum Look {
       float in0 = step(max(max(gymA.x - gP.x, gP.x - gymB.x), max(gymA.z - gP.z, gP.z - gymB.z)), 0.0); float3 far = max((gymB - gP) / gB, (gymA - gP) / gB), hit = gP + gB * max(0.01, min(min(far.x, far.y), far.z)) - gymE, dir = mix(gB, hit, in0);
       float3 base = gymAround(gymMirror, dir, 5.5), keep = clamp((gS + 0.02) / (base + 0.02), float3(0.0), float3(3.0));
       gS = mix(gymAround(gymMirror, dir, gRo * 5.5) * keep, gS, max(gSoak, smoothstep(0.75, 1.0, gRo))); gClear = gymAround(gymMirror, dir, GYM_POLISH > 0.7 ? 2.6 : 0.4) * keep;
+      // whatever is really in the way, traced through the room
+      if (gFar < 1.0 && gRo < 0.62 && (GYM_POLISH > 0.25 || GYM_COAT > 0.25)) {
+        float4 met = gymTrace(gymGlow, gP + gG * sign(dot(gG, gN) + 1e-5) * 0.3, normalize(gB + gG * sign(dot(gG, gN) + 1e-5) * 0.04), gymHash(gP.xz * 61.0 + gP.y * 17.0)); met *= 1.0 - gFar;
+        gS = gS * (1.0 - met.w) + met.rgb; gClear = gClear * (1.0 - met.w) + met.rgb;
+        // and people stand in the reflection too
+        int many = int(gymTable.read(uint2(0, 2)).x); float past = 1.0; for (int i = 0; i < many; i++) { float4 a = gymTable.read(uint2(uint(i), 0)); float3 off = a.xyz - gP; float along = dot(off, gB); if (along < 0.0 || dot(off, off) > 20.0 || dot(off, off) - along * along > 1.6) continue; float3 b = gymTable.read(uint2(uint(i), 1)).xyz; past *= mix(gymShade(gP, gG, gB, a.xyz, b, a.w), 1.0, 0.35); }
+        gS *= past; gClear *= past;
+      }
     }
     #endif
     float4 gX = gRo * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04); float gA = min(gX.x * gX.x, exp2(-9.28 * gNV)) * gX.x + gX.y; float2 gAB = float2(-1.04, 1.04) * gA + gX.zw;
@@ -306,6 +332,18 @@ enum Look {
 
     """
 
+    /// A shaft of sunlight: how much bright air the view passes through on its way across a slanted box.
+    static let shaft = """
+
+    { float3 o = (scn_node.inverseModelViewTransform * float4(0.0, 0.0, 0.0, 1.0)).xyz, p = (scn_node.inverseModelViewTransform * float4(_surface.position, 1.0)).xyz; float reach = length(_surface.position); float3 d = (p - o) / reach; d += (1.0 - step(1e-6, abs(d))) * 1e-6;
+      float3 a = -o / d, b = (1.0 - o) / d, lo = min(a, b), hi = max(a, b); float t0 = max(0.0, max(lo.x, max(lo.y, lo.z))), t1 = min(hi.x, min(hi.y, hi.z)), deep = max(0.0, t1 - t0); float3 q = o + d * (t0 + t1) * 0.5;
+      float2 e = clamp(q.xy * (1.0 - q.xy) * 5.0, 0.0, 1.0); float3 w = (scn_frame.inverseViewTransform * float4(_surface.position / reach * (t0 + t1) * 0.5, 1.0)).xyz; float t = scn_frame.time;
+      float dust = 0.62 + 0.76 * gymNoise(w.xz * 0.55 + float2(t * 0.05 + w.y * 0.4, w.y * 0.3 - t * 0.03));
+      _output.color = float4(gymShaft * (1.0 - exp(-deep * 0.4)) * e.x * e.y * (1.0 - 0.6 * q.z) * dust, 1.0); }
+
+    """
+    static func beams(_ tint: F3) -> SCNMaterial { let m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = UIColor.black; m.blendMode = .add; m.writesToDepthBuffer = false; m.shaderModifiers = [.fragment: "#pragma arguments\nfloat3 gymShaft;\n#pragma declaration\n" + noise + "\n#pragma body\n" + shaft]; m.setValue(NSValue(scnVector3: SCNVector3(0, 0, 0)), forKey: "gymShaft"); return m }
+
     /// Like film: bright light rolls off softly instead of clipping, colours stay true, and the darks are deep.
     static let film = """
 
@@ -313,7 +351,7 @@ enum Look {
       float peak = max(c.x, max(c.y, c.z)), low = min(c.x, min(c.y, c.z)); c -= low < 0.08 ? low - 6.25 * low * low : 0.04; peak = max(c.x, max(c.y, c.z));
       if (peak > 0.62) { float d = 1.0 - 0.62, to = 1.0 - d * d / (peak + d - 0.62); c *= to / peak; float g = 1.0 - 1.0 / (0.15 * (peak - to) + 1.0); c = mix(c, float3(to), g); }
       // a gentle curve in the way eyes see it: deeper darks, a soft shoulder, slightly richer colour, cool shadows and warm light
-      c = pow(clamp(c, 0.0, 1.0), float3(0.4545)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.3); float l = dot(c, float3(0.2126, 0.7152, 0.0722)); c = mix(float3(l), c, 1.08) + mix(float3(-0.005, 0.001, 0.014), float3(0.008, 0.003, -0.005), smoothstep(0.08, 0.8, l));
+      c = pow(clamp(c, 0.0, 1.0), float3(0.4545)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.5); float l = dot(c, float3(0.2126, 0.7152, 0.0722)); c = mix(float3(l), c, 1.1) + mix(float3(-0.008, 0.002, 0.018), float3(0.012, 0.004, -0.008), smoothstep(0.08, 0.8, l));
       _output.color.rgb = pow(clamp(c, 0.0, 1.0), float3(2.2)) * gA; }
 
     """

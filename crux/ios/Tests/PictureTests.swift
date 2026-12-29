@@ -140,6 +140,7 @@ final class PictureTests: XCTestCase {
             ropes(work.cords, eye); for (m, s) in kit.gather(Array(work.gear.values), few: false) { write(m, s) }
             for (k, h, ps, pl, y, up) in [(who, h1, o.pose, o.root, o.yaw, true)] + (auto ? [] : [(w2, h2, g, me, f.facing, false)]) { let (P, Q) = person(folk, h, ps, pl, y, climbing: up, full: true); if def.roped { harness(folk, k, P, Q) }; let c = P[1] + Q[1] * V3(0, 0.45, 0); crowd.append([Float(P[1].x), Float(up ? P[1].y : 0.5), Float(-P[1].z), 0.2, Float(c.x), Float(c.y), Float(-c.z), 0]); print("  at", P[1].x, P[1].y, -P[1].z) }
             x += W + 1 }
+        do { let s = Lid.sheet(); write("lid", s.p, s.p.map { _ in F3(0, 1, 0) }, nil, nil, nil, s.i) }
         for q in late { q() }; late = []; var all = Data(); all.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); all.append(out); try all.write(to: URL(fileURLWithPath: to + "/scene.bin"))
     }
     /// One joint after another, the way the phone hangs them.
@@ -263,6 +264,7 @@ final class PictureTests: XCTestCase {
         // ropes and metalwork
         let work = RopeWork(); for _ in 0..<90 { work.update(s.agents, { bodies[$0.id] }, dt: 1.0 / 60) }; ropes(work.cords, eye); for (m, q) in fitout.gather(Array(work.gear.values), few: false) { write(m, q) }
         for w in s.gym.walls where w.def.roped { for (m, q) in fitout.gather(Hung.fixed(w), few: false) { write(m, q) }; let f = w.frame, auto = w.def.discipline == "autobelay"; for lane in Set(w.routes.map(\.lane)) where !work.busy.contains("\(w.id)/\(lane)") { let r = w.routes.first { $0.lane == lane }!, l = Hung.idle(w, r); ropes(l, eye); if auto { for (m, q) in fitout.gather(Hung.gate(f, r.middle, (Rig.Gate.up, Rig.Gate.up), odd: lane & 1 == 1) + [Hung("gear_krab", l[0].pts[0], right: f.turned(V3(1, 0, 0)), up: .up, out: f.turned(V3(0, 0, 1)))], few: false) { write(m, q) } } } }
+        do { let s = Lid.sheet(); write("lid", s.p, s.p.map { _ in F3(0, 1, 0) }, nil, nil, nil, s.i) }
         for q in late { q() }; late = []; var all = Data(); all.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); all.append(out); try all.write(to: URL(fileURLWithPath: to + "/scene.bin"))
         // light
         func windows(_ k: Pack) -> [LightField.Box] { var l: [LightField.Box] = []; for q in k.head.fixed! where (q.tall ?? tall) == tall { let m = k.head.meshes[q.mesh]; if m.mat == "glass" { l += k.panes(m) } }; return l }
@@ -272,6 +274,7 @@ final class PictureTests: XCTestCase {
             out = Data(); add([Int32(f.sheet.w), Int32(f.sheet.h), Int32(LightField.around.w), Int32(LightField.around.h), Int32(pics.count), Int32(crowd.count)]); add(sheet); for p in pics { add(p) }; for c in crowd { add(c) }
             func three(_ v: F3) { add([v.x, v.y, v.z]) }; three(h.mood.up); three(h.mood.down); three(h.top); three(h.haze); three(h.glow); three(h.beam * Float(h.strong)); add(dir.map(Float.init)); add([Float(air.cloud), Float(air.wet), Float(air.white)]); try out.write(to: URL(fileURLWithPath: to + "/light_\(name).bin"))
         }
+        try Beam.all(glass, sun: V3(dir[0], dir[1], dir[2])).map { q in [q.o, q.a, q.b, q.c].map { "\($0.x) \($0.y) \(-$0.z)" }.joined(separator: " ") + " \(q.tint.x) \(q.tint.y) \(q.tint.z)" }.joined(separator: "\n").write(toFile: to + "/shafts.txt", atomically: true, encoding: .utf8)
         let e = f.eye, b = Gym.bounds; try "\(f.x0) \(f.y0) \(f.z0) \(f.px) \(f.py) \(f.pz) \(b.x0) 0 \(b.z0) \(b.x1) \(Content.shared.arch.height + 1.5) \(b.z1) \(e.x) \(e.y) \(e.z)".write(toFile: to + "/space.txt", atomically: true, encoding: .utf8)
     }
 }
