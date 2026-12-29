@@ -61,11 +61,16 @@ public extension PlacedWall {
             let mid = add((b.u, b.s), 0.004, dark); for i in 0..<N { let j = (i + 1) % N; o.i += [mid, rings[0][j], rings[0][i]]; for (r, q) in zip(rings, rings.dropFirst()) { o.i += [r[i], r[j], q[j], r[i], q[j], q[i]] } }
             // splinters: long thin wedges, bent off the panel, some still pointing into the hole
             for _ in 0..<34 { let i = d.int(0, N - 1), into = d.chance(0.4), a = on(i, edge(i) + (into ? 0.06 : -0.01)), far = edge(i) + (into ? -d.range(0.15, 0.42) : d.range(0.1, 0.34)), e = on((i + d.int(N - 2, N + 2)) % N, far), rise = d.range(0.01, into ? 0.05 : 0.075), half = d.range(0.005, 0.014), ax = e.0 - a.0, ay = e.1 - a.1, m = max(1e-6, hypot(ax, ay)), sx = -ay / m * half, sy = ax / m * half, c = d.pick([pale, pale, plies[1], plies[3], plies[0]])
-                let s0 = UInt32(o.p.count), n = way(a.0, a.1), P = [point(a.0 + sx, a.1 + sy, 0.004), point(a.0 - sx, a.1 - sy, 0.004), point(a.0, a.1, 0.004 + half * 1.1), point(e.0, e.1, rise)], X = P[0] - P[1], len = (X * X).sum().squareRoot(), S = X / max(1e-6, len); for (q, t) in [(0, S * 0.8 + n * 0.6), (2, S * 0.5 + n), (3, n), (1, S * -0.8 + n * 0.6), (2, S * -0.5 + n), (3, n)] { o.p.append(P[q]); let l = (t * t).sum().squareRoot(); o.n.append(t / l); o.c.append(c); o.t += [0, 0] }
+                let s0 = UInt32(o.p.count), n: F3 = way(a.0, a.1), P: [F3] = [point(a.0 + sx, a.1 + sy, 0.004), point(a.0 - sx, a.1 - sy, 0.004), point(a.0, a.1, 0.004 + half * 1.1), point(e.0, e.1, rise)]
+                let X: F3 = P[0] - P[1], X2: F3 = X * X, len: Float = X2.sum().squareRoot(), S: F3 = X / max(Float(1e-6), len), low: F3 = n * Float(0.6)
+                // one side, then the other: which corner, how far round to the side it faces, and what it leans on
+                let faces: [(Int, Float, F3)] = [(0, 0.8, low), (2, 0.5, n), (3, 0, n), (1, -0.8, low), (2, -0.5, n), (3, 0, n)]
+                for (q, k, lean) in faces { o.p.append(P[q]); let side: F3 = S * k, t: F3 = side + lean, t2: F3 = t * t, l: Float = t2.sum().squareRoot(); o.n.append(t / l); o.c.append(c); o.t += [0, 0] }
                 o.i += [s0, s0 + 1, s0 + 2, s0 + 3, s0 + 5, s0 + 4] }
         }
         // whichever way round each triangle has to be to face out
-        for k in stride(from: 0, to: o.i.count, by: 3) { let a = Int(o.i[k]), b = Int(o.i[k + 1]), c = Int(o.i[k + 2]), u = o.p[b] - o.p[a], v = o.p[c] - o.p[a], x = F3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x); if (x * (o.n[a] + o.n[b] + o.n[c])).sum() < 0 { o.i.swapAt(k + 1, k + 2) } }
+        for k in stride(from: 0, to: o.i.count, by: 3) { let a = Int(o.i[k]), b = Int(o.i[k + 1]), c = Int(o.i[k + 2]), u: F3 = o.p[b] - o.p[a], v: F3 = o.p[c] - o.p[a]
+            let x = F3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x), n: F3 = o.n[a] + o.n[b] + o.n[c], way: F3 = x * n; if way.sum() < 0 { o.i.swapAt(k + 1, k + 2) } }
         return o
     }
 }
