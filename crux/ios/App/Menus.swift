@@ -7,18 +7,18 @@ import SwiftUI
 enum Page: Hashable { case money, prices, wants, headroom, courses, better, prizes, news, timetable, hire(String), worker(Int), town(TownTab), settings, land }
 
 // ---------------------------------------------------------------- glass
-private struct Pane: ViewModifier { var r: CGFloat, touch: Bool, tint: Color?
-    func body(content: Content) -> some View {
-        if Skin.pixel { content.background { Tile(fill: tint ?? Ink.panel, r: r) } } else { glass(content) }
+private struct Pane<C: View>: View { var r: CGFloat, touch: Bool, tint: Color?, content: C
+    var body: some View {
+        if Skin.pixel { content.background { Tile(fill: tint ?? Ink.panel, r: r) } } else { glass }
     }
-    @ViewBuilder private func glass(_ content: Content) -> some View { let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
+    @ViewBuilder private var glass: some View { let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *) { content.glassEffect(Glass.regular.tint(tint ?? Color.black.opacity(0.28)).interactive(touch), in: shape) } else { old(content, shape) }
+        if #available(iOS 26.0, *) { content.glassEffect(Glass.regular.tint(tint ?? Color.black.opacity(0.28)).interactive(touch), in: shape) } else { old(shape) }
         #else
-        old(content, shape)
+        old(shape)
         #endif
     }
-    private func old(_ content: Content, _ shape: RoundedRectangle) -> some View {
+    private func old(_ shape: RoundedRectangle) -> some View {
         content.background { ZStack { shape.fill(.ultraThinMaterial); shape.fill(tint ?? Color.black.opacity(0.22)); shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0.06), Color.white.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1) }.shadow(color: .black.opacity(0.22), radius: 10, y: 4) }
     }
 }
@@ -34,14 +34,16 @@ struct Panes<C: View>: View { @ViewBuilder var content: C
 }
 extension View {
     /// Glass, for things that float over the gym. `touch`: it gives a little when you press it.
-    func pane(_ r: CGFloat = 20, touch: Bool = false, tint: Color? = nil) -> some View { modifier(Pane(r: r, touch: touch, tint: tint)) }
+    func pane(_ r: CGFloat = 20, touch: Bool = false, tint: Color? = nil) -> some View { Pane(r: r, touch: touch, tint: tint, content: self) }
+    /// The menus slide up over this, unless the phone is on its side.
+    func menus(wide: Bool) -> some View { Slide(wide: wide, content: self) }
     /// A cross in the corner of every page of a menu.
-    func closer() -> some View { modifier(Closer()) }
+    func closer() -> some View { Closer(content: self) }
 }
-private struct Closer: ViewModifier { @Environment(Game.self) private var game
-    func body(content: Content) -> some View { clear(content).toolbar { ToolbarItem(placement: .topBarTrailing) { Button { game.shut() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(minWidth: 30, minHeight: 30) }.tint(.white).accessibilityLabel("Close").accessibilityIdentifier("close") } } }
+private struct Closer<C: View>: View { @Environment(Game.self) private var game; let content: C
+    var body: some View { clear.toolbar { ToolbarItem(placement: .topBarTrailing) { Button { game.shut() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(minWidth: 30, minHeight: 30) }.tint(.white).accessibilityLabel("Close").accessibilityIdentifier("close") } } }
     /// Lets the glass behind the menu show through.
-    @ViewBuilder private func clear(_ c: Content) -> some View { if #available(iOS 18.0, *) { c.containerBackground(.clear, for: .navigation) } else { c } }
+    @ViewBuilder private var clear: some View { if #available(iOS 18.0, *) { content.containerBackground(Color.clear, for: .navigation) } else { content } }
 }
 
 // ---------------------------------------------------------------- the sheet
@@ -55,10 +57,10 @@ struct Shell: View { @Environment(Game.self) private var game
     }
 }
 /// Puts the system's own sheet round it.
-struct Slide: ViewModifier { @Environment(Game.self) private var game; var wide: Bool; @State private var tall = PresentationDetent.fraction(0.6)
+struct Slide<C: View>: View { @Environment(Game.self) private var game; var wide: Bool, content: C; @State private var tall = PresentationDetent.fraction(0.6)
     private var open: Bool { !wide && !game.making && (game.panel != nil || game.pick != nil) && game.day == nil && game.celebrate == nil && game.busy == nil }
     private var low: PresentationDetent { game.panel == nil ? .fraction(0.42) : .fraction(0.6) }
-    func body(content: Content) -> some View {
+    var body: some View {
         content.sheet(isPresented: Binding(get: { open }, set: { if !$0 && open { game.shut() } })) {
             back(Shell()).environment(game).preferredColorScheme(.dark).presentationDetents([low, .large], selection: $tall).presentationBackgroundInteraction(.enabled(upThrough: low)).presentationDragIndicator(.visible).presentationContentInteraction(.scrolls)
         }.onChange(of: game.panel) { tall = low }.onChange(of: game.pick) { tall = low }

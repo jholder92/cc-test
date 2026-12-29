@@ -14,7 +14,7 @@ struct Hud: View {
                 if wide, !game.making, game.panel != nil || game.pick != nil { SidePanel().frame(width: 390).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(6).transition(.move(edge: .trailing).combined(with: .opacity)) }
                 if let d = game.day { DaySheet(day: d) } else if let t = game.celebrate { Cheer(cheers: t) } else if let n = game.gym.life.awards.last, game.gym.life.show { AwardsSheet(night: n) } else if game.facing, idle, let c = game.crisis { CrisisCard(crisis: c) } else if game.asking, let c = game.gym.life.choice { ChoiceCard(choice: c) }
             }.animation(.snappy(duration: 0.28), value: game.panel).animation(.snappy(duration: 0.28), value: game.pick).animation(.snappy(duration: 0.28), value: game.making).animation(.snappy(duration: 0.28), value: game.said).animation(.snappy(duration: 0.28), value: game.hint).animation(.snappy(duration: 0.28), value: game.asking).animation(.snappy(duration: 0.28), value: game.facing)
-                .modifier(Slide(wide: wide))
+                .menus(wide: wide)
         }.foregroundStyle(.white)
     }
 }
