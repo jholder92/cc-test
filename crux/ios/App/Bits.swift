@@ -29,6 +29,7 @@ struct Stars: View { var value: Double; var body: some View { HStack(spacing: 1)
 @MainActor enum Shots {
     private static var kept: [String: UIImage] = [:]
     static func ready(_ n: String) -> UIImage? { kept[n] }
+    static func forget() { kept = [:] }
     static func load(_ n: String) async -> UIImage? {
         if let i = kept[n] { return i }
         guard let u = Bundle.main.url(forResource: n, withExtension: "webp") else { return nil }

@@ -19,10 +19,20 @@ extension UIColor {
 enum Picture {
     private static var kept: [String: CGImage] = [:]
     static func named(_ n: String) -> CGImage? {
-        if let i = kept[n] { return i }; guard let u = Bundle.main.url(forResource: n, withExtension: "webp"), let s = CGImageSourceCreateWithURL(u as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
+        if let i = kept[n] { return i }; guard let u = Bundle.main.url(forResource: n, withExtension: "webp"), let s = CGImageSourceCreateWithURL(u as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any], let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        let film = Film(u, w, h); var calls = CGDataProviderDirectCallbacks(version: 0, getBytePointer: { info in info.flatMap { Unmanaged<Film>.fromOpaque($0).takeUnretainedValue().develop() } }, releaseBytePointer: { _, at in free(UnsafeMutableRawPointer(mutating: at)) }, getBytesAtPosition: nil, releaseInfo: { info in if let info { Unmanaged<Film>.fromOpaque(info).release() } })
+        let held = Unmanaged.passRetained(film); guard let d = CGDataProvider(directInfo: held.toOpaque(), size: off_t(w * h * 4), callbacks: &calls) else { held.release(); return nil }
         // straight copies in a plain format, which every graphics chip reads quickly
-        guard let c = CGContext(data: nil, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return i }
-        c.draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height)); let out = c.makeImage() ?? i; kept[n] = out; return out
+        let out = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: d, decode: nil, shouldInterpolate: true, intent: .defaultIntent); kept[n] = out; return out
+    }
+    static func forget() { kept = [:] }
+    /// A picture that is only unpacked while the graphics chip is taking its copy. Keeping every one unpacked as well would use hundreds of megabytes.
+    private final class Film { let url: URL, w: Int, h: Int; init(_ u: URL, _ w: Int, _ h: Int) { url = u; self.w = w; self.h = h }
+        func develop() -> UnsafeRawPointer? {
+            guard let m = calloc(w * h, 4) else { return nil }
+            autoreleasepool { if let s = CGImageSourceCreateWithURL(url as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCache: false] as CFDictionary), let c = CGContext(data: m, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) { c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h)) } }
+            return UnsafeRawPointer(m)
+        }
     }
     static func draw(_ w: Int, _ h: Int, _ f: (CGContext) -> Void) -> UIImage { let r = UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false; f.preferredRange = .standard; return f }()); return r.image { f($0.cgContext) } }
 }
@@ -37,7 +47,17 @@ final class Models {
     static func open(_ name: String) -> Pack { if let p = read[name] { return p }; let p = unpack(name); if !Content.shared.gyms.contains(where: { $0.id == name || Content.shell($0.id) == name }) { read[name] = p }; return p }
     /// Read something big without holding anything up, and say when it's here.
     static func fetch(_ name: String, then: @escaping () -> Void) { if read[name] != nil { then(); return }; DispatchQueue.global(qos: .userInitiated).async { let p = unpack(name); DispatchQueue.main.async { read[name] = p; then() } } }
-    private static func unpack(_ name: String) -> Pack { let u = Bundle.main.url(forResource: name, withExtension: "gym")!, d = try! Data(contentsOf: u); return try! Pack((d as NSData).decompressed(using: .zlib) as Data) }
+    /// Unpacked once into a file the phone can read bits of as they're needed. Held in memory, all of them together come to half a gigabyte.
+    private static func unpack(_ name: String) -> Pack {
+        let u = Bundle.main.url(forResource: name, withExtension: "gym")!, d = try! Data(contentsOf: u, options: .alwaysMapped), files = FileManager.default
+        var mark: UInt64 = 0xcbf29ce484222325; d.withUnsafeBytes { r in for i in 0..<(r.count / 8) { mark = (mark ^ r.loadUnaligned(fromByteOffset: i * 8, as: UInt64.self)) &* 0x100000001b3 } }
+        let home = files.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Models", isDirectory: true), file = home.appendingPathComponent("\(name).\(String(mark, radix: 16)).\(d.count)")
+        if let q = try? Data(contentsOf: file, options: .alwaysMapped), let p = try? Pack(q) { return p }
+        let raw = try! (d as NSData).decompressed(using: .zlib) as Data; try? files.createDirectory(at: home, withIntermediateDirectories: true); for old in (try? files.contentsOfDirectory(atPath: home.path)) ?? [] where old.hasPrefix(name + ".") { try? files.removeItem(at: home.appendingPathComponent(old)) }
+        if (try? raw.write(to: file, options: .atomic)) != nil, let q = try? Data(contentsOf: file, options: .alwaysMapped), let p = try? Pack(q) { return p }; return try! Pack(raw)
+    }
+    /// Let go of every shape and material made so far.
+    func clear() { made = [:]; paints = [:] }
 
     func paint(_ name: String) -> SCNMaterial {
         if let p = paints[name] { return p }; let p = SCNMaterial(); paints[name] = p; p.name = name; p.lightingModel = .physicallyBased; p.diffuse.contents = UIColor.white; p.metalness.contents = NSNumber(value: 0); p.roughness.contents = NSNumber(value: 0.8); guard let d = pack.head.materials[name] else { Look.dress(p, Finish.all[name] ?? Finish()); return p }
@@ -58,7 +78,23 @@ final class Models {
         return p
     }
 
-    static func source(_ v: [F3], _ s: SCNGeometrySource.Semantic) -> SCNGeometrySource { v.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: s, vectorCount: v.count, usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: MemoryLayout<F3>.stride) } }
+    /// Three numbers for each point, without the empty fourth one Swift keeps beside them.
+    static func source(_ v: [F3], _ s: SCNGeometrySource.Semantic) -> SCNGeometrySource {
+        let n = v.count, tight = [Float](unsafeUninitializedCapacity: n * 3) { b, c in for i in 0..<n { let q = v[i]; b[3 * i] = q.x; b[3 * i + 1] = q.y; b[3 * i + 2] = q.z }; c = n * 3 }
+        return tight.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: s, vectorCount: n, usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12) }
+    }
+    /// Only the points these triangles use. The plainer copy of something for across the room would otherwise carry every point of the fine one.
+    static func thin(_ from: [SCNGeometrySource], _ t: [UInt32]) -> (sources: [SCNGeometrySource], triangles: [UInt32]) {
+        guard let all = from.first?.vectorCount, !t.isEmpty, !from.contains(where: { $0.vectorCount != all || $0.dataOffset != 0 }) else { return (from, t) }
+        var place = [UInt32](repeating: .max, count: all), used: [Int] = [], to = t; for i in 0..<t.count { let v = Int(t[i]); if place[v] == .max { place[v] = UInt32(used.count); used.append(v) }; to[i] = place[v] }
+        if used.count * 10 > all * 7 { return (from, t) }
+        let less = from.map { s -> SCNGeometrySource in
+            let step = s.dataStride, was = s.data; var d = Data(count: used.count * step)
+            d.withUnsafeMutableBytes { (q: UnsafeMutableRawBufferPointer) in was.withUnsafeBytes { (p: UnsafeRawBufferPointer) in for i in 0..<used.count { (q.baseAddress! + i * step).copyMemory(from: p.baseAddress! + used[i] * step, byteCount: step) } } }
+            return SCNGeometrySource(data: d, semantic: s.semantic, vectorCount: used.count, usesFloatComponents: s.usesFloatComponents, componentsPerVector: s.componentsPerVector, bytesPerComponent: s.bytesPerComponent, dataOffset: 0, dataStride: step)
+        }
+        return (less, to)
+    }
     static func source4(_ v: [SIMD4<Float>], _ s: SCNGeometrySource.Semantic) -> SCNGeometrySource { v.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: s, vectorCount: v.count, usesFloatComponents: true, componentsPerVector: 4, bytesPerComponent: 4, dataOffset: 0, dataStride: 16) } }
     static func source2(_ v: [Float]) -> SCNGeometrySource { v.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: .texcoord, vectorCount: v.count / 2, usesFloatComponents: true, componentsPerVector: 2, bytesPerComponent: 4, dataOffset: 0, dataStride: 8) } }
     static func element(_ i: [UInt32]) -> SCNGeometryElement { i.withUnsafeBufferPointer { SCNGeometryElement(data: Data(buffer: $0), primitiveType: .triangles, primitiveCount: i.count / 3, bytesPerIndex: 4) } }
@@ -73,7 +109,7 @@ final class Models {
     func shape(_ i: Int, keep: ((F3) -> Bool)? = nil) -> SCNGeometry {
         if let g = made[i] { return g }; let m = pack.head.meshes[i], from = sources(m); func lay(full: Bool, second: Bool = false) -> SCNGeometry {
         var t = pack.triangles(m, second: second, full: full); if let keep { let p = pack.points(m); var o: [UInt32] = []; o.reserveCapacity(t.count); for f in stride(from: 0, to: t.count, by: 3) where keep(p[Int(t[f])]) { o += t[f..<f + 3] }; t = o }
-        let g = SCNGeometry(sources: from, elements: [Models.element(t)]); g.materials = [paint(m.mat)]; return g }
+        let q = Models.thin(from, t), g = SCNGeometry(sources: q.sources, elements: [Models.element(q.triangles)]); g.materials = [paint(m.mat)]; return g }
         // finely made things have a lighter copy for across the room
         let g = lay(full: true); if m.k2 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false, second: true), worldSpaceDistance: CGFloat(Town.leaves.0)), SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: CGFloat(Town.leaves.1))] } else if m.k3 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: 11)] }; made[i] = g; return g
     }
@@ -85,6 +121,7 @@ final class Things {
     /// Something that wasn't needed until now.
     func add(_ m: Models) { if !packs.contains(where: { $0.pack === m.pack }) { packs.append(m) } }
     var kit: Models { packs[0] }
+    func clear() { packs.forEach { $0.clear() } }
     func parts(_ type: String) -> [(models: Models, mesh: Int)] { for p in packs { if let l = p.pack.head.items?[type] { return l.map { (p, $0) } } }; return [] }
 }
 

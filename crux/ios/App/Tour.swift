@@ -9,6 +9,18 @@ enum Tour {
     @MainActor private static func sites(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
         for (i, s) in Content.shared.gyms.enumerated() where s.id != "arch" { g.start(name: "", site: s.id); for _ in 0..<60 where g.busy != nil { await wait(0.5) }; await wait(3); for _ in 0..<8 { for _ in 0..<600 { g.sim.tick(0.034) }; await wait(0.02) }; g.news = []; let o = g.world.orbit; await wait(3); await shot("18\(i)-\(s.id)"); o.radius = 20; o.beta = 1.15; o.alpha += 0.7; await wait(3); await shot("18\(i)-\(s.id)-close") }
     }
+    /// The things that used to use up all the phone's memory, with how much is in use after each: lots of people, looking all round them, a pop act, and one building after another.
+    @MainActor private static func memory(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
+        func say(_ n: String) { print("WEIGHT \(n): \(Weight.line(g)), \(World.standing) worlds"); fflush(stdout) }
+        func tidy() { g.day = nil; g.sim.finishedDay = nil; g.celebrate = nil; g.sim.gym.life.choice = nil; g.asking = false; g.facing = false; g.sim.gym.life.show = false; g.panel = nil }
+        func on(_ most: Int, _ ok: () -> Bool = { false }) async { for _ in 0..<most where !ok() { for _ in 0..<600 where !ok() { g.sim.tick(0.034) }; await wait(0.01) }; tidy() }
+        func round(_ o: Orbit) async { let was = (o.x, o.z); for k in 0..<8 { o.radius = k % 2 == 0 ? 9 : 14; o.beta = 1.2; o.alpha += 0.8; if let a = g.sim.agents.filter({ !$0.hidden }).randomElement() { o.x = a.x; o.z = a.z }; await wait(1.2) }; o.x = was.0; o.z = was.1 }
+        say("front menu"); g.start(name: "The Railway Arch"); for _ in 0..<60 where g.busy != nil { await wait(0.5) }; await wait(3); say("empty gym"); let s = g.sim; s.gym.unlimited = true; for c in Content.shared.courses { s.gym.unlocks += c.gives }; for q in Content.shared.grades { s.gym.unlocks += q.gives }; s.gym.grade = 5
+        await on(16); await wait(3); say("busy"); await shot("190-busy"); for k in 1...4 { await round(g.world.orbit); say("looked round \(k)"); await on(3) }; await shot("191-looked")
+        if let d = NightDef.find("pop_act") { await on(150) { s.gym.minute > 430 && s.gym.minute < d.starts - 100 }; print("SHOT night", s.book(d, day: s.gym.day) ?? "booked"); await on(60) { s.show?.playing == true || s.show?.over == true }; say("pop act on"); g.watchShow(); await wait(6); say("watching"); await shot("192-watching"); await round(g.world.orbit); say("watched"); await on(30) { s.show == nil }; await wait(6); say("pop act over") }
+        await on(75) { s.gym.day > 3 }; await wait(3); say("three days on"); await round(g.world.orbit); say("and looked round")
+        for i in Content.shared.gyms.prefix(4) where i.id != "arch" { g.start(name: "", site: i.id); await wait(1); for _ in 0..<60 where g.busy != nil { await wait(0.5) }; await on(5); await wait(4); say(i.id) }; await shot("193-last")
+    }
     @MainActor static func run(_ g: Game) async {
         func wait(_ s: Double) async { let t = g.world.tick; try? await Task.sleep(for: .seconds(s)); for _ in 0..<40 where g.world.tick < t + 4 { try? await Task.sleep(for: .seconds(0.5)) } }
         // the picture is taken from outside; wait until it has been, so that each one shows what it says
@@ -20,6 +32,7 @@ enum Tour {
         if ProcessInfo.processInfo.arguments.contains("town") { await wait(5); await town(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("rex") { await wait(5); await rex(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("gigs") { await wait(5); await gigs(g, wait, shot); print("SHOT done"); fflush(stdout); return }
+        if ProcessInfo.processInfo.arguments.contains("memory") { await wait(5); await memory(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("sites") { await wait(5); await sites(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("rooms") { await wait(5); await rooms(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("havoc") { await wait(5); await havoc(g, wait, shot); print("SHOT done"); fflush(stdout); return }

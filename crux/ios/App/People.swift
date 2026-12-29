@@ -3,8 +3,17 @@ import SceneKit
 /// Everybody's bodies: loaded once, shared by everyone who looks the same.
 final class Cast {
     let models: Models, moves: Moves, props: Models; private var belts: [Int: Belt] = [:], skins: [Int: Skin] = [:], coats: [Coat: Skin] = [:], inverse: [Int: [NSValue]] = [:], byTag: [String: [Int]] = [:], home: Cast?
-    /// A body's points, how they follow the bones, and a shape for each pair of shoes, near and far.
-    final class Skin { let sources: [SCNGeometrySource], weights: SCNGeometrySource, which: SCNGeometrySource; var shapes: [Int: SCNGeometry] = [:]; init(_ s: [SCNGeometrySource], _ w: SCNGeometrySource, _ i: SCNGeometrySource) { sources = s; weights = w; which = i } }
+    typealias Cut = (g: SCNGeometry, weights: SCNGeometrySource, which: SCNGeometrySource)
+    typealias Points = (sources: [SCNGeometrySource], weights: SCNGeometrySource, which: SCNGeometrySource)
+    /// A body in a shape for each pair of shoes, near and far. The far ones are small and are kept. The near ones have seven times as many points, so they're worked out when somebody comes close and let go of afterwards.
+    final class Skin {
+        private let work: () -> Points; private var whole: Points?; var plain: [Int: Cut] = [:], fine: [Int: Cut] = [:], seen = CACurrentMediaTime()
+        init(_ w: @escaping () -> Points) { work = w }
+        var points: Points { if let w = whole { return w }; let w = work(); whole = w; return w }
+        func rest() { fine = [:]; whole = nil }
+        /// Only worth keeping every point while there's a near shape using them.
+        func slim() { if fine.isEmpty { whole = nil } }
+    }
     /// `like`: another cast, whose movements and materials this one shares.
     init(_ name: String = "people", like: Cast? = nil) {
         models = Models(name); props = like?.props ?? Models("clips"); moves = like?.moves ?? Moves(props.pack); home = like; for (i, h) in models.pack.head.people!.enumerated() { byTag[h.tag, default: []].append(i) }
@@ -20,41 +29,62 @@ final class Cast {
     func lid(_ i: Int) -> Double? { if let l = lids[i] { return l > 0 ? l : nil }; let l = models.pack.lid(human(i)) ?? 0; lids[i] = l; return l > 0 ? l : nil }
     private var lids: [Int: Double] = [:]
     private func skin(_ i: Int) -> Skin {
-        if let s = skins[i] { return s }; let m = models.pack.head.meshes[human(i).mesh], p = models.pack
+        if let s = skins[i] { return s }; let s = Skin { [unowned self] in points(i) }; skins[i] = s; return s
+    }
+    private func points(_ i: Int) -> Points {
+        let m = models.pack.head.meshes[human(i).mesh], p = models.pack
         let bw = p.numbers(m.bw!, m.n * 4, UInt8.self), bi = p.numbers(m.bi!, m.n * 4, UInt8.self); var w: [SIMD4<Float>] = []; w.reserveCapacity(m.n)
         for v in 0..<m.n { let q = SIMD4(Float(bw[4 * v]), Float(bw[4 * v + 1]), Float(bw[4 * v + 2]), Float(bw[4 * v + 3])); w.append(q / max(1, q.sum())) }
         let wide = bi.map(UInt16.init), which = wide.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: .boneIndices, vectorCount: m.n, usesFloatComponents: false, componentsPerVector: 4, bytesPerComponent: 2, dataOffset: 0, dataStride: 8) }
-        let s = Skin(models.sources(m), Models.source4(w, .boneWeights), which); skins[i] = s; return s
+        return (models.sources(m), Models.source4(w, .boneWeights), which)
     }
     /// The same body in clothes of another colour. Dyeing takes a moment, so it's done to one side.
     struct Coat: Hashable { var who: Int, colours: Costume }
     func coat(_ i: Int, _ c: Costume, then: @escaping (Skin) -> Void) {
         let k = Coat(who: i, colours: c.dyed); if let s = coats[k] { then(s); return }; let was = skin(i), p = models.pack, h = human(i)
-        tailor.async { let q = p.dyed(h, c); DispatchQueue.main.async { [self] in if let s = coats[k] { then(s); return }; let s = Skin(was.sources.filter { $0.semantic != .color } + [Models.source4(q, .color)], was.weights, was.which); coats[k] = s; then(s) } }
+        tailor.async { let q = p.dyed(h, c); DispatchQueue.main.async { [self] in if let s = coats[k] { then(s); return }; let s = Skin { let a = was.points; was.slim(); return (a.sources.filter { $0.semantic != .color } + [Models.source4(q, .color)], a.weights, a.which) }; coats[k] = s; then(s) } }
     }
     func undress() { coats = [:] }
-    private func shape(_ i: Int, _ s: Skin, climbing: Bool, full: Bool) -> SCNGeometry {
-        let key = (climbing ? 1 : 0) + (full ? 2 : 0); if let g = s.shapes[key] { return g }; let m = models.pack.head.meshes[human(i).mesh], g = SCNGeometry(sources: s.sources, elements: [Models.element(models.pack.triangles(m, second: climbing, full: full))]); g.materials = [(home?.models ?? models).paint(m.mat)]; s.shapes[key] = g; return g
+    /// Let go of bodies nobody here is using. They're made again if they're wanted.
+    func lighten() { skins.values.forEach { $0.rest() }; coats.values.forEach { $0.rest() } }
+    func empty() { skins = [:]; coats = [:]; belts = [:] }
+    private func shape(_ i: Int, _ s: Skin, climbing: Bool, full: Bool) -> Cut {
+        let key = climbing ? 1 : 0; if let q = full ? s.fine[key] : s.plain[key] { return q }; let m = models.pack.head.meshes[human(i).mesh], a = s.points, n = a.sources.count
+        func cut(_ second: Bool) -> Cut {
+            let q = Models.thin(a.sources + [a.weights, a.which], models.pack.triangles(m, second: second, full: full))
+            let g = SCNGeometry(sources: Array(q.sources[0..<n]), elements: [Models.element(q.triangles)]); g.materials = [(home?.models ?? models).paint(m.mat)]; return (g, q.sources[n], q.sources[n + 1])
+        }
+        // both pairs of shoes at once for the small ones, so that all those points are only read the once
+        if full { s.fine[key] = cut(climbing) } else { s.plain[0] = cut(false); s.plain[1] = cut(true); s.slim() }; return (full ? s.fine[key] : s.plain[key])!
     }
+    /// Every couple of seconds: let go of near shapes nobody has needed for a while, and of clothes nobody is wearing.
+    func tidy(_ most: Int) {
+        let now = CACurrentMediaTime(), fine = (Array(skins.values) + Array(coats.values)).filter { !$0.fine.isEmpty }; var spare = fine.count - most
+        for s in fine.sorted(by: { $0.seen < $1.seen }) where spare > 0 && now - s.seen > 4 { s.rest(); spare -= 1 }; if coats.count > 24 { coats = coats.filter { now - $0.value.seen < 30 } }
+    }
+    func mark(_ i: Int, _ coat: Skin?) { (coat ?? skin(i)).seen = CACurrentMediaTime() }
     /// A harness cut to fit one body. Working one out takes a moment, so that happens to one side the first time somebody needs it.
-    final class Belt { var front = 0.185, cut: Harness? }
+    final class Belt { var front = 0.185, cut: Harness?, made: Cut? }
     private let tailor = DispatchQueue(label: "harness", qos: .userInitiated)
     func belt(_ i: Int) -> Belt {
         if let b = belts[i] { return b }; let b = Belt(), p = models.pack, h = human(i); belts[i] = b
         tailor.async { let c = Harness(p, h, kit: i); DispatchQueue.main.async { b.front = c.front; b.cut = c } }; return b
     }
     func wear(_ c: Harness, _ i: Int, bones: [SCNNode], paint: SCNMaterial) -> SCNNode {
-        let s = c.shape, n = SCNNode(), which = c.bones.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: .boneIndices, vectorCount: c.bones.count, usesFloatComponents: false, componentsPerVector: 4, bytesPerComponent: 2, dataOffset: 0, dataStride: 8) }
-        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [paint]; n.geometry = g
+        let b = belt(i), n = SCNNode(), q = b.made ?? strap(c, paint); b.made = q; n.geometry = q.g
         let inv = Cast.spots(human(i)).map { NSValue(scnMatrix4: SCNMatrix4MakeTranslation(Float(-$0.x), Float(-$0.y), Float(-$0.z))) }
-        let k = SCNSkinner(baseGeometry: g, bones: bones, boneInverseBindTransforms: inv, boneWeights: Models.source4(c.weights, .boneWeights), boneIndices: which); k.skeleton = bones[0]; n.skinner = k; return n
+        let k = SCNSkinner(baseGeometry: q.g, bones: bones, boneInverseBindTransforms: inv, boneWeights: q.weights, boneIndices: q.which); k.skeleton = bones[0]; n.skinner = k; return n
+    }
+    private func strap(_ c: Harness, _ paint: SCNMaterial) -> Cut {
+        let s = c.shape, which = c.bones.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: .boneIndices, vectorCount: c.bones.count, usesFloatComponents: false, componentsPerVector: 4, bytesPerComponent: 2, dataOffset: 0, dataStride: 8) }
+        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [paint]; return (g, Models.source4(c.weights, .boneWeights), which)
     }
     static func spots(_ h: Pack.Human) -> [V3] { h.joints.map { V3($0[0], $0[1], $0[2]) } + h.extra.map { V3($0.pos[0], $0.pos[1], $0.pos[2]) } }
     /// A node with a body in it, and the bones that move it.
     func dress(_ i: Int, bones: [SCNNode], climbing: Bool, full: Bool, coat: Skin? = nil) -> SCNNode {
-        let s = coat ?? skin(i), n = SCNNode(), g = shape(i, s, climbing: climbing, full: full); n.geometry = g
+        let s = coat ?? skin(i), n = SCNNode(), q = shape(i, s, climbing: climbing, full: full), g = q.g; n.geometry = g
         let inv = inverse[i] ?? Cast.spots(human(i)).map { NSValue(scnMatrix4: SCNMatrix4MakeTranslation(Float(-$0.x), Float(-$0.y), Float(-$0.z))) }; inverse[i] = inv
-        let k = SCNSkinner(baseGeometry: g, bones: bones, boneInverseBindTransforms: inv, boneWeights: s.weights, boneIndices: s.which); k.skeleton = bones[0]; n.skinner = k; return n
+        let k = SCNSkinner(baseGeometry: g, bones: bones, boneInverseBindTransforms: inv, boneWeights: q.weights, boneIndices: q.which); k.skeleton = bones[0]; n.skinner = k; return n
     }
 }
 
@@ -70,8 +100,15 @@ final class Figure {
     }
     /// Street or climbing shoes, and all the detail or enough for far away.
     func wear(_ climbing: Bool, full: Bool) {
-        let k = (climbing ? 1 : 0) + (full ? 2 : 0); if k == worn { return }; worn = k; if bodies[k] == nil { let n = cast.dress(who, bones: bones, climbing: climbing, full: full, coat: coat); bodies[k] = n; root.addChildNode(n) }; for (i, n) in bodies { n.isHidden = i != k }
+        let k = (climbing ? 1 : 0) + (full ? 2 : 0); if k == worn { return }; worn = k; rested = 0; if bodies[k] == nil { let n = cast.dress(who, bones: bones, climbing: climbing, full: full, coat: coat); bodies[k] = n; root.addChildNode(n) }; for (i, n) in bodies { n.isHidden = i != k }
+        if k > 1 { shed(5 - k) }
     }
+    /// Each detailed body takes several megabytes of its own to move about, so nobody keeps one they aren't using.
+    private func shed(_ i: Int) { guard let n = bodies.removeValue(forKey: i) else { return }; Figure.off(n) }
+    private static func off(_ n: SCNNode) { n.removeFromParentNode(); n.skinner = nil; n.geometry = nil }
+    private var rested = 0
+    /// Gone home.
+    func leave() { root.removeFromParentNode(); bodies.values.forEach(Figure.off); bodies = [:]; if let h = harness { Figure.off(h); harness = nil }; worn = -1; coat = nil }
     private var goods: Things?
     private var outfit = Costume(), coat: Cast.Skin?, worns: [SCNNode] = [], hat: SCNNode?
     /// Dressing up: something on their head, something on their lip, or everything they own in neon.
@@ -82,7 +119,7 @@ final class Figure {
         if let h = c.hat { hat = put(h, h.contains("band") ? p.band(human) : p.hat(human)) }; if let t = c.tash { _ = put(t, p.tash(human)) }; if same { return }
         if c.plain { coat = nil; again() } else { cast.coat(who, c) { [weak self] s in guard let self, self.outfit.dyed == c.dyed else { return }; self.coat = s; self.again() } }
     }
-    private func again() { let k = max(0, worn); bodies.values.forEach { $0.removeFromParentNode() }; bodies = [:]; worn = -1; wear(k & 1 == 1, full: k & 2 == 2) }
+    private func again() { let k = max(0, worn); bodies.values.forEach(Figure.off); bodies = [:]; worn = -1; wear(k & 1 == 1, full: k & 2 == 2) }
     /// What a rope needs to know: where every joint is, and which hand is busy with it.
     /// Both palms, in the game's own space.
     func palms() -> [V3] { let q = Posed(human, now, at: at, yaw: yaw, front: 0); return [q.palm(-1), q.palm(1)] }
@@ -92,8 +129,11 @@ final class Figure {
         if let h = harness, h.isHidden == on { h.isHidden = !on }
     }
     /// Bring the body up to date with what this person is doing. `mate`: the hips of whoever they're holding the rope for.
-    func update(_ a: Agent, time: Double, dt: Double, far: Double, mate: V3?) {
-        let near = far < 26; wear(a.climbing, full: far < (worn > 1 ? 15 : 13.5))
+    /// `fine`: near enough for every detail.
+    func update(_ a: Agent, time: Double, dt: Double, far: Double, fine: Bool, mate: V3?) {
+        let near = far < 26; wear(a.climbing, full: fine); if fine || rested % 60 == 1 { cast.mark(who, coat) }
+        // kept for a few seconds after you look away, in case you look straight back
+        if !fine { rested += 1; if rested == 240 { shed(2); shed(3) } }
         var to = Pose(), place: V3, face: Double; chalk = 0; if let h = hat { let off = a.climb?.frame.def.ice == true; if h.isHidden != off { h.isHidden = off } }
         let holding = a.climb == nil && a.speed < 0.05 ? a.belays : nil; if belaying != nil, holding !== belaying { belaying = nil; belay = nil; old = now; blend = 0; clip = "" }
         if let c = a.climb {

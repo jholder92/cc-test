@@ -33,7 +33,7 @@ final class Shutter {
     func take(_ w: World, _ v: SCNView, _ m: Moment, _ g: Gym, then: @escaping (UIImage) -> Void) {
         guard !busy, let chip = v.device else { return }; busy = true; let r = lens ?? SCNRenderer(device: chip, options: nil); lens = r; let n = SCNNode(), c = SCNCamera(), eye = Shutter.stand(m, g, w.orbit.nowAlpha); c.zNear = 0.2; c.zFar = 420; c.wantsHDR = false; c.projectionDirection = .vertical; c.fieldOfView = 42; n.camera = c
         n.position = SCNVector3(Float(eye.x), Float(eye.y), Float(-eye.z)); n.look(at: SCNVector3(Float(m.at.x), Float(m.at.y), Float(-m.at.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1)); let room = w.scene
-        line.async { r.scene = room; r.pointOfView = n; let i = r.snapshot(atTime: CACurrentMediaTime(), with: CGSize(width: 900, height: 1080), antialiasingMode: .multisampling4X); r.scene = nil; DispatchQueue.main.async { [weak self] in self?.busy = false; then(i) } }
+        line.async { r.scene = room; r.pointOfView = n; let i = r.snapshot(atTime: CACurrentMediaTime(), with: CGSize(width: 900, height: 1080), antialiasingMode: .multisampling4X); r.scene = nil; DispatchQueue.main.async { [weak self] in self?.busy = false; self?.lens = nil; then(i) } }
     }
 }
 

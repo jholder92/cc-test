@@ -62,7 +62,7 @@ struct Slide<C: View>: View { @Environment(Game.self) private var game; var wide
     private var low: PresentationDetent { game.panel == nil ? .fraction(0.42) : .fraction(0.6) }
     var body: some View {
         content.sheet(isPresented: Binding(get: { open }, set: { if !$0 && open { game.shut() } })) {
-            back(Shell()).environment(game).preferredColorScheme(.dark).presentationDetents([low, .large], selection: $tall).presentationBackgroundInteraction(.enabled(upThrough: low)).presentationDragIndicator(.visible).presentationContentInteraction(.scrolls)
+            back(Shell()).environment(game).preferredColorScheme(.dark).presentationDetents([low, .large], selection: Binding(get: { tall == .large ? .large : low }, set: { tall = $0 })).presentationBackgroundInteraction(.enabled(upThrough: low)).presentationDragIndicator(.visible).presentationContentInteraction(.scrolls)
         }.onChange(of: game.panel) { tall = low }.onChange(of: game.pick) { tall = low }
     }
     @ViewBuilder private func back(_ s: Shell) -> some View { if Skin.pixel { s.presentationBackground(Ink.deep) } else if #available(iOS 26.0, *) { s } else { s.presentationBackground(.regularMaterial) } }

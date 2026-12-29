@@ -11,7 +11,7 @@ import SceneKit
                 #if DEBUG
                 .task { if Tour.wanted { await Tour.run(game) } }
                 #endif
-        }.onChange(of: phase) { _, p in if p != .active { game.keep(wait: true) } }
+        }.onChange(of: phase) { _, p in if p != .active { game.keep(wait: true) }; game.asleep = p == .background }
     }
 }
 
@@ -27,7 +27,7 @@ struct Stage: UIViewRepresentable {
     func makeCoordinator() -> Hands { Hands(game) }
     func makeUIView(context: Context) -> SCNView {
         let v = SCNView(frame: .zero, options: nil); v.scene = game.world.scene; v.pointOfView = game.world.camera; v.antialiasingMode = .multisampling4X; v.preferredFramesPerSecond = 60; v.isPlaying = true; v.rendersContinuously = true; v.backgroundColor = .black; v.isMultipleTouchEnabled = true; v.accessibilityIdentifier = "gym"
-        let o = UIView(); o.isUserInteractionEnabled = false; o.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(o); game.overlay = o; let c = Calls(); c.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(c); c.press = { [weak game] id in game?.cheer(id) }; game.calls = c; game.view = v; PixelArt.dress(v, game.pixel); context.coordinator.attach(v); return v
+        let o = UIView(); o.isUserInteractionEnabled = false; o.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(o); game.overlay = o; let c = Calls(); c.autoresizingMask = [.flexibleWidth, .flexibleHeight]; v.addSubview(c); c.press = { [weak game] id in game?.cheer(id) }; game.calls = c; game.view = v; PixelArt.dress(v, game.pixel); context.coordinator.attach(v); NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak game] _ in game?.lighten() }; return v
     }
     func updateUIView(_ v: SCNView, context: Context) {}
 }

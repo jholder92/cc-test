@@ -65,6 +65,10 @@ struct Cheers { var title: String, text: String }
     var busy: String?
     @ObservationIgnored private var arrived = false
     @ObservationIgnored private var warming = 0
+    /// Between two buildings, when there is nothing to draw.
+    @ObservationIgnored private var leaving = false
+    /// Nothing is drawn while another app is in front.
+    @ObservationIgnored var asleep = false { didSet { if asleep != oldValue { view?.isPlaying = !asleep; view?.rendersContinuously = !asleep } } }
     /// How far through the list of buildings you've got. A star in one opens the next.
     var reached = UserDefaults.standard.integer(forKey: "reached") { didSet { UserDefaults.standard.set(reached, forKey: "reached") } }
     /// The height a menu or card gets on a screen this size, standing up.
@@ -102,8 +106,12 @@ struct Cheers { var title: String, text: String }
     private func travel(_ address: String, _ say: String, _ go: @escaping () -> Void) {
         if world.address == address { go(); return }; if busy != nil { return }; busy = say; arrived = false; panel = nil; pick = nil; plan = nil; sketch = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [self] in
-            let was = world.orbit, same = address.hasPrefix(Content.here + "/"); world.retire(); view?.scene = nil; go(); world = same ? World(orbit: was) : World(); world.pixel = pixel; view?.scene = world.scene; view?.pointOfView = world.camera
-            if !same { look() }; arrived = true
+            let was = world.orbit, same = address.hasPrefix(Content.here + "/"); leaving = true; warming += 1; world.retire(); view?.pointOfView = nil; view?.scene = nil; world.empty(); Picture.forget(); SCNTransaction.flush()
+            // the old building is only really gone once the graphics have caught up
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in
+                go(); world = same ? World(orbit: was) : World(); world.pixel = pixel; view?.scene = world.scene; view?.pointOfView = world.camera; leaving = false
+                if !same { look() }; arrived = true
+            }
         }
     }
     /// Have the graphics chip get everything ready while the notice is still up, so that nothing catches the first time you look round.
@@ -111,6 +119,14 @@ struct Cheers { var title: String, text: String }
         guard let v = view else { busy = nil; return }; let w = world; warming += 1; let turn = warming; let done = { [weak self] in guard let self, self.warming == turn else { return }; self.warming += 1; self.busy = nil }
         v.prepare([w.scene]) { _ in DispatchQueue.main.async { done() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 15) { done() }
     }
+    /// The phone is running short of memory: let go of anything that can be made again.
+    func lighten() { print("MEMORY short: \(Weight.line(self))"); if !leaving { world.lighten() }; Shots.forget() }
+    @ObservationIgnored private var weighed = 0.0
+    #if DEBUG
+    private func weigh(_ dt: Double) { weighed -= dt; if weighed > 0 { return }; weighed = 20; print("MEMORY \(Weight.line(self))") }
+    #else
+    private func weigh(_ dt: Double) {}
+    #endif
     private func look() { world.orbit.drift = 0; world.orbit.home(view?.bounds.size ?? CGSize(width: 390, height: 844)) }
     /// `extra`: what the stars from your last gym are worth.
     func start(name: String, site: String = "arch", extra: Double = 0) {
@@ -138,7 +154,7 @@ struct Cheers { var title: String, text: String }
     func copyToSend() -> URL { keep(wait: true); let safe = sim.gym.name.filter { $0.isLetter || $0.isNumber || $0 == " " }, u = FileManager.default.temporaryDirectory.appendingPathComponent((safe.isEmpty ? "Gym" : safe) + ".gymsave"); try? FileManager.default.removeItem(at: u); try? JSONEncoder().encode(sim.saved).write(to: u); return u }
 
     // ---------------------------------------------------------------- every frame
-    func frame(_ real: Double, _ size: CGSize) { if world.pixel != pixel { world.pixel = pixel };
+    func frame(_ real: Double, _ size: CGSize) { if leaving || asleep { return }; weigh(real); if world.pixel != pixel { world.pixel = pixel };
         let dt = min(0.1, real), go = paused || day != nil || celebrate != nil || busy != nil || asking || playing && sim.gym.life.show ? 0 : dt * Double(playing ? [1, 2, 4][speed - 1] : 1)
         if go > 0 { var left = go; while left > 1e-6 { let h = min(left, 0.034); sim.tick(h); left -= h } }
         let open = playing && !making && (panel != nil || pick != nil), w = Double(max(1, size.width)), h = Double(max(1, size.height)); world.orbit.cover = !open ? (0, 0) : w > h ? (392 / w, 0) : (0, min(0.62, (sheet(h) + 30) / h)); if playing { carry(dt, size); hear(); settle(dt) } else { sim.moment = nil; sim.sounds = []; sim.pops = []; sim.finishedDay = nil; sim.speaker = nil }
