@@ -12,7 +12,7 @@ struct Plan: Equatable { var type: String, wall: Bool, width: Int, color: String
 /// The gym as you see it.
 final class World {
     let scene = SCNScene(), camera = SCNNode(), orbit: Orbit, address = "\(Content.here)/\(Content.risen)", arch = Models(Content.here), shell: Models?, goods = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
-    private var street: Street!; private(set) var life: TownLife!
+    private var street: Street!; private(set) var life: TownLife!, havoc: Havoc!
     private var hides: [(node: SCNNode, twin: SCNNode?, mask: Int)] = [], side = -1, walls: [Int: (key: String, node: SCNNode, holds: SCNNode, set: String)] = [:], things: [Int: (key: String, node: SCNNode)] = [:], people: [Int: Figure] = [:], dirt: [Int: SCNNode] = [:], plys: [String: SCNMaterial] = [:]
     private let sun = SCNNode(), ghost = SCNNode(), ring = SCNNode(), frame = SCNNode(), heavens = SCNNode(), dust: SCNMaterial; private var ghostKey = "", bubbles: [Int: (Want, SCNNode)] = [:], chalk: SCNParticleSystem, puffAt: [Int: Double] = [:], skyKey = -1
     var tick = 0
@@ -36,7 +36,7 @@ final class World {
             // Babylon keeps its axes in rows and z the other way round
             n.simdTransform = simd_float4x4(columns: (SIMD4(a[0], a[1], -a[2], 0), SIMD4(a[4], a[5], -a[6], 0), SIMD4(-a[8], -a[9], a[10], 0), SIMD4(a[12], a[13], -a[14], 1))); still.addChildNode(n); if p.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), p.mask)) }
         }
-        street = Street(arch.pack.head) { n, m in self.hides.append((n, nil, m)) }; scene.rootNode.addChildNode(street.root); life = TownLife(scene.rootNode, goods)
+        street = Street(arch.pack.head) { n, m in self.hides.append((n, nil, m)) }; scene.rootNode.addChildNode(street.root); life = TownLife(scene.rootNode, goods); havoc = Havoc(scene.rootNode, goods, holds)
         let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .forward; l.shadowMapSize = CGSize(width: 4096, height: 4096); l.shadowSampleCount = 16; l.shadowRadius = 2.5; l.shadowBias = 1.5; l.automaticallyAdjustsShadowProjection = false; l.orthographicScale = 17; l.zNear = 5; l.zFar = 90; l.shadowColor = UIColor.black; sun.light = l; scene.rootNode.addChildNode(sun)
         let air = SCNSphere(radius: 380); air.segmentCount = 48; air.materials = [Look.sky()]; heavens.geometry = air; heavens.castsShadow = false; heavens.renderingOrder = -100; scene.rootNode.addChildNode(heavens); scene.fogStartDistance = 90; scene.fogEndDistance = 230
         let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = false; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
@@ -193,9 +193,9 @@ final class World {
     private func pop(_ n: SCNNode) { n.scale = SCNVector3(0.01, 0.01, 0.01); let a = SCNAction.customAction(duration: 0.45) { n, t in let k: Double = Double(t) / 0.45 - 1, cube: Double = 2.4 * k * k * k, square: Double = 1.4 * k * k, s: Float = max(0.01, Float(1 + cube + square)); n.scale = SCNVector3(s, s, s) }; n.runAction(a) }
     func sync(_ g: Gym, quiet: Bool) {
         var keep = Set<Int>()
-        for w in g.walls { keep.insert(w.id); let key = "\(w.type)/\(w.width)/\(w.color)/\(w.x)/\(w.z)/\(w.rot)", set = w.routes.map { "\($0.id)" }.joined(separator: ",")
+        for w in g.walls { keep.insert(w.id); let key = "\(w.type)/\(w.width)/\(w.color)/\(w.x)/\(w.z)/\(w.rot)", ids = w.routes.map { "\($0.id)" }.joined(separator: ","), lost = w.routes.map { "\($0.broken?.count ?? 0)" }.joined(separator: ","), set = ids + "|" + lost + (w.bare == true ? "|bare" : "")
             if walls[w.id]?.key != key { let new = walls[w.id] == nil, was = walls[w.id]; was?.node.removeFromParentNode(); let n = wallNode(w.type, w.width, w.color, lean: w.lean); let h = was?.holds ?? SCNNode(); (n.childNode(withName: "swing", recursively: true) ?? n).addChildNode(h); World.stand(n, Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)); scene.rootNode.addChildNode(n); walls[w.id] = (key, n, h, was?.set ?? "-"); if new && !quiet { pop(n) } }
-            if walls[w.id]!.set != set { let h = walls[w.id]!.holds; h.geometry = holds.shape(w, today: g.day); walls[w.id]!.set = set; if !quiet { h.opacity = 0; h.runAction(.fadeIn(duration: 0.4)) } } }
+            if walls[w.id]!.set != set { let h = walls[w.id]!.holds; h.geometry = holds.shape(w, today: g.day); let fresh = !walls[w.id]!.set.hasPrefix(ids + "|"); walls[w.id]!.set = set; if !quiet, fresh { h.opacity = 0; h.runAction(.fadeIn(duration: 0.4)) } } }
         for (id, w) in walls where !keep.contains(id) { w.node.removeFromParentNode(); walls[id] = nil; rigs[id]?.node.removeFromParentNode(); rigs[id] = nil }
         for w in g.walls where w.def.roped { rig(w, walls[w.id]!.key + walls[w.id]!.set) }
         keep = []
@@ -246,7 +246,7 @@ final class World {
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
-        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); stir(sim, dt, eye); life.update(sim, scene, dt: real, gone: dt, hour: hour) { [self] in people[$0]?.at }; tell(sim, eye)
+        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); stir(sim, dt, eye); life.update(sim, scene, dt: real, gone: dt, hour: hour) { [self] in people[$0]?.at }; havoc.update(sim, scene, gone: dt); tell(sim, eye)
     }
     /// What everybody has come dressed as.
     private var today: Theme?

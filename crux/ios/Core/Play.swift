@@ -60,6 +60,7 @@ extension Sim {
     // ---------------------------------------------------------------- picking people up
     /// Why not this one, if there is a reason.
     public func cannotLift(_ a: Agent) -> String? {
+        if a.part != nil { return "\(a.name) would rather not be picked up." }; if !a.flight.isEmpty { return "\(a.name) has other things to worry about." }
         if a.climb != nil { return "\(a.name) is on the wall. Wait until they’re down." }; if a.belays != nil || a.harness && a.hold != nil { return "\(a.name) is busy with a rope. Best not." }; if a.swim || a.hidden { return "\(a.name) would like some privacy." }
         if a.lesson || a.stretching { return "\(a.name) is in a class." }; if a.leaving || a.person != nil && !a.paid { return "\(a.name) is on their way \(a.leaving ? "out" : "in")." }; if a.worker != nil, setting.values.contains(a.id) { return "\(a.name) is in the middle of a job." }; if a.lift != nil { return "\(a.name) has their feet off the ground already." }; return nil
     }

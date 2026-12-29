@@ -5,7 +5,7 @@ struct Hud: View {
     var body: some View {
         GeometryReader { g in let wide = g.size.width > g.size.height
             ZStack {
-                VStack(spacing: 8) { TopBar(wide: wide); if game.panel == nil && game.plan == nil && game.pick == nil { HStack(alignment: .top, spacing: 8) { Nudge().frame(maxWidth: 340); Spacer(minLength: 0); VStack(alignment: .trailing, spacing: 8) { TownChip(); BuzzChip() } }; Speaker() }; Spacer(minLength: 0)
+                VStack(spacing: 8) { TopBar(wide: wide); if game.panel == nil && game.plan == nil && game.pick == nil { HStack(alignment: .top, spacing: 8) { Nudge().frame(maxWidth: 340); Spacer(minLength: 0); VStack(alignment: .trailing, spacing: 8) { TownChip(); BuzzChip() } }; TroubleChip(); Speaker() }; Spacer(minLength: 0)
                     if game.panel == nil && game.plan == nil && game.pick == nil { if let h = game.hint { Text(h).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).padding(.horizontal, 14).padding(.vertical, 10).card(Ink.panel.opacity(0.95), r: 14).allowsHitTesting(false).transition(.opacity) }; Feed(); Asking() }
                     if game.plan != nil { Placer().frame(maxWidth: 480) } else if game.panel == nil && game.pick == nil { Dock() }
                 }.padding(.horizontal, 10).padding(.vertical, 6)
@@ -13,8 +13,8 @@ struct Hud: View {
                     Sheet { if let p = game.panel { PanelView(panel: p) } else if let k = game.pick { Inspector(pick: k) } }
                         .frame(width: wide ? 380 : nil, height: wide ? nil : game.sheet(g.size.height)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .trailing : .bottom).padding(wide ? .vertical : .bottom, 6).padding(.horizontal, 6).transition(.move(edge: wide ? .trailing : .bottom).combined(with: .opacity))
                 }
-                if let d = game.day { DaySheet(day: d) } else if let t = game.celebrate { Cheer(cheers: t) } else if let n = game.gym.life.awards.last, game.gym.life.show { AwardsSheet(night: n) } else if game.asking, let c = game.gym.life.choice { ChoiceCard(choice: c) }
-            }.animation(.snappy(duration: 0.28), value: game.panel).animation(.snappy(duration: 0.28), value: game.pick).animation(.snappy(duration: 0.28), value: game.plan == nil).animation(.snappy(duration: 0.28), value: game.said).animation(.snappy(duration: 0.28), value: game.hint).animation(.snappy(duration: 0.28), value: game.asking)
+                if let d = game.day { DaySheet(day: d) } else if let t = game.celebrate { Cheer(cheers: t) } else if let n = game.gym.life.awards.last, game.gym.life.show { AwardsSheet(night: n) } else if game.facing, game.panel == nil, game.plan == nil, game.pick == nil, let c = game.crisis { CrisisCard(crisis: c) } else if game.asking, let c = game.gym.life.choice { ChoiceCard(choice: c) }
+            }.animation(.snappy(duration: 0.28), value: game.panel).animation(.snappy(duration: 0.28), value: game.pick).animation(.snappy(duration: 0.28), value: game.plan == nil).animation(.snappy(duration: 0.28), value: game.said).animation(.snappy(duration: 0.28), value: game.hint).animation(.snappy(duration: 0.28), value: game.asking).animation(.snappy(duration: 0.28), value: game.facing)
         }.foregroundStyle(.white)
     }
 }

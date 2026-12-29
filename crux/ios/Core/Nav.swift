@@ -70,6 +70,13 @@ public final class Nav {
     private func dearer(_ a: (Double, Double), _ p: [(Double, Double)], _ i: Int, _ j: Int) -> Bool { var top: Float = 0; for q in p[i...j] { if let k = at(q.0, q.1) { top = max(top, cost[k]) } }; let n = max(1, Int(hypot(p[j].0 - a.0, p[j].1 - a.1) * 2)); for s in 0...n { let t = Double(s) / Double(n); if let k = at(a.0 + (p[j].0 - a.0) * t, a.1 + (p[j].1 - a.1) * t), cost[k] > top + 0.05 { return true } }; return false }
     func mid(_ k: Int) -> (Double, Double) { (Double(k % w) * 0.5 + 0.25, Double(k / w) * 0.5 + 0.25) }
     /// Everywhere you can get to from here.
+    /// Which square to go to next, from every square of the floor, to end up at the door. Anything with no way round is let through the furniture.
+    func wayOut(_ x: Double, _ z: Double) -> [Int32] {
+        var to = Array(repeating: Int32(-1), count: w * h); guard let s = nearest(x, z) else { return to }; to[s] = Int32(s); var l = [s]
+        for free in [false, true] { var n = 0; while n < l.count { let k = l[n]; n += 1; for q in [k - 1, k + 1, k - w, k + w] where q >= 0 && q < w * h && to[q] < 0 && abs(q % w - k % w) <= 1 && (free ? Gym.owns(q % w / 2, q / w / 2) : step(k, q)) { to[q] = Int32(k); l.append(q) } } }; return to
+    }
+    /// Every square people can get to from here, nearest first.
+    func spread(_ s: Int) -> [Int] { var seen = Array(repeating: false, count: w * h), l = [s], n = 0; seen[s] = true; while n < l.count { let k = l[n]; n += 1; for q in [k - 1, k + 1, k - w, k + w] where q >= 0 && q < w * h && !seen[q] && abs(q % w - k % w) <= 1 && step(k, q) { seen[q] = true; l.append(q) } }; return l }
     func reach(_ x: Double, _ z: Double) -> [Bool] { var out = Array(repeating: false, count: w * h); guard let a = nearest(x, z) else { return out }; var todo = [a]; out[a] = true; while let k = todo.popLast() { for q in [k - 1, k + 1, k - w, k + w] where q >= 0 && q < w * h && !out[q] && abs(q % w - k % w) <= 1 && step(k, q) { out[q] = true; todo.append(q) } }; return out }
 
     private struct Heap { var a: [(Int, Float)] = []

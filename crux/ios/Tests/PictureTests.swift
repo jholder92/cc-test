@@ -48,13 +48,20 @@ final class PictureTests: XCTestCase {
         return (P, Q)
     }
     func testLids() { let k = PlayTests.pack("people"); for (i, h) in k.head.people!.enumerated() { print("lid", i, h.tag, k.lid(h) ?? 0, h.joints[5], h.extra.count > 9 ? h.extra[9].pos : []) } }
-    private static func outfit(_ kind: String, _ n: Int) -> Costume { var c = Costume(); let q = Costume.neon; switch kind { case "neon": c.top = q[n % 5]; c.bottom = q[(n / 5 % 4 + n + 1) % 5]; if n % 2 == 0 { c.hat = "wear~band\((n / 2 + 2) % 5)" }; case "tash": c.tash = "wear~tash\(n % 3)"; case "hats": c.hat = "wear~hat\(n % 6)"; case "trip": c.top = "#d9ef2e"; c.strips = true; default: break }; return c }
+    /// Whatever the animation has in their hands.
+    private func carry(_ moves: Moves, _ clip: String, _ frame: Double, _ h: Pack.Human, _ me: V3, _ yaw: Double, _ n: Int) {
+        guard let c = moves.clips[clip] else { return }; let pack = PlayTests.pack("clips"), kit = PlayTests.pack("extras"), base = Quat(axis: V3.up, angle: -yaw)
+        for g in c.held { let o = Int(frame) % c.frames * 7, t = g.track.map(Double.init), r = base * Quat(t[o + 3], t[o + 4], t[o + 5], t[o + 6]), at = V3(me.x, me.y, -me.z) + base * (V3(t[o], t[o + 1], t[o + 2]) * h.scale); func v(_ k: V3) -> F3 { F3(Float(k.x), Float(k.y), Float(k.z)) }
+            func one(_ from: Pack, _ i: Int) { write(from, i, { p in v(at + r * V3(Double(p.x * g.size[0]), Double(p.y * g.size[1]), Double(p.z * g.size[2]))) }, { n in v(r * V3(Double(n.x), Double(n.y), Double(n.z))) }) }
+            if let l = kit.head.items!["held~" + Pack.held(g.src, n)] { for i in l { one(kit, i) } } else if let i = pack.head.props![g.src] { one(pack, i) } }
+    }
+    private static func outfit(_ kind: String, _ n: Int) -> Costume { var c = Costume(); let q = Costume.neon; switch kind { case "neon": c.top = q[n % 5]; c.bottom = q[(n / 5 % 4 + n + 1) % 5]; if n % 2 == 0 { c.hat = "wear~band\((n / 2 + 2) % 5)" }; case "tash": c.tash = "wear~tash\(n % 3)"; case "hats": c.hat = "wear~hat\(n % 6)"; case "suit": c = .suit; case "trip": c.top = "#d9ef2e"; c.strips = true; default: break }; return c }
     /// People on their own in a row, for looking at closely: GYM_FOLK=0,4,9 or a tag, GYM_CLIP, GYM_FEW for the far copies.
     func testPeople() throws {
         let env = ProcessInfo.processInfo.environment; guard let to = env["GYM_PEOPLE"] else { return }; let folk = PlayTests.pack(env["GYM_PACK"] ?? "people"), moves = Moves(PlayTests.pack("clips")), all = folk.head.people!, turn = Double(env["GYM_TURN"] ?? "0")!
         let who = (env["GYM_FOLK"] ?? "0,9").split(separator: ",").compactMap { q in Int(q) ?? all.firstIndex { $0.tag == q } }
         write("floor_concrete", [F3(2, 0, -6), F3(26, 0, -6), F3(26, 0, -28), F3(2, 0, -28)], [F3](repeating: F3(0, 1, 0), count: 4), nil, [0, 0, 8, 0, 8, 7, 0, 7], nil, [0, 1, 2, 0, 2, 3])
-        for (k, i) in who.enumerated() { let h = all[i]; var pose = Pose(); moves.pose(env["GYM_CLIP"] ?? "idle0", at: 1.3 + Double(k) * 2.1, into: &pose); pose.pelvis = pose.pelvis * h.scale; person(folk, h, pose, V3(12 + Double(k) * 0.8, 0, 16), turn, climbing: env["GYM_CLIMB"] != nil, full: env["GYM_FEW"] == nil, on: PictureTests.outfit(env["GYM_WEAR"] ?? "", k)); print("who", i, h.tag, h.height) }
+        for (k, i) in who.enumerated() { let h = all[i]; var pose = Pose(); moves.pose(env["GYM_CLIP"] ?? "idle0", at: 1.3 + Double(k) * 2.1, into: &pose); pose.pelvis = pose.pelvis * h.scale; person(folk, h, pose, V3(12 + Double(k) * 0.8, 0, 16), turn, climbing: env["GYM_CLIMB"] != nil, full: env["GYM_FEW"] == nil, on: PictureTests.outfit(env["GYM_WEAR"] ?? "", k)); carry(moves, env["GYM_CLIP"] ?? "idle0", 1.3 + Double(k) * 2.1, h, V3(12 + Double(k) * 0.8, 0, 16), turn, k); print("who", i, h.tag, h.height) }
         var d = Data(); d.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); d.append(out); try d.write(to: URL(fileURLWithPath: to + "/scene.bin"))
     }
 
@@ -162,6 +169,19 @@ final class PictureTests: XCTestCase {
     }
     private func chestOf(_ v: V3) -> String { String(format: "%.2f %.2f %.2f", v.x, v.y, v.z) }
 
+    /// Start a disaster and let it run: GYM_TROUBLE="holds 30", how many seconds in to look.
+    private func setOff(_ s: Sim, _ q: String) {
+        let a = q.split(separator: " "), d = Disaster(rawValue: String(a[0]))!; s.gym.money = 90000; print("trouble", s.setOff(d) ?? "started"); var t = 0.0; while t < Double(a[1])! { s.tick(0.034); t += 0.034; if a.count > 2, s.crisis != nil { s.pick(Int(a[2])!) } }
+        if let T = s.trouble { print("at", T.note, T.x, T.z, "crew", T.crew.count, "runners", T.runners.filter { $0.at == .run }.count, "clouds", T.clouds.filter { $0.k > 0.5 }.count) }; for a in s.agents where a.part != nil || !a.flight.isEmpty { print("who", a.name, a.part ?? "", a.clip, a.x, a.z) }
+    }
+    private func trouble(_ s: Sim, _ q: String, _ moulds: Moulds) {
+        let c = Calamity(moulds), k = PlayTests.pack("extras"); _ = c.fresh(s, 3.3); func sheet(_ m: String, _ q: Calamity.Sheet) { if !q.i.isEmpty { write(m, q.p, q.n, q.c.map { F4($0, 1) }, q.uv, nil, q.i) } }
+        for z in Calamity.cones(s) { for i in k.head.items!["cone"]! { let p = k.head.meshes[i]; if p.mat != "contact" { write(k, i, { $0 + F3(Float(z.x) - 0.5, Float(z.y), Float(-z.z) + 0.5) }, { $0 }) } } }
+        guard let T = s.trouble else { return }; if let h = c.run(T.runners) { print("herd", h.p.count, h.i.count / 3); let t0 = Date(); for _ in 0..<20 { _ = c.run(T.runners) }; print("each time", Date().timeIntervalSince(t0) / 20); hold(h) }; if let h = c.debris(T.twister) { hold(h) }
+        late.append { [self] in if let w = T.twister { let day = F3(1, 1, 1); sheet("streaks", c.funnel(w, inner: true, hour: day)); sheet("streaks", c.funnel(w, inner: false, hour: day)) }; let l = c.smell(T.clouds, hour: F3(1, 1, 1)); sheet("haze", l.haze) }; let l = c.smell(T.clouds, hour: F3(1, 1, 1)); sheet("stink", l.lines)
+    }
+    private func hold(_ h: Shape) { let none = [Float](repeating: 0, count: h.t.count); write("hold", h.p, h.n, h.c.map { F4($0, 1) }, none, [h.t, none, none], h.i) }
+
     /// More walls and furniture, for a look at a gym that's been played for a while: type:x:z:rot[:width], ...
     private func extra(_ s: Sim, _ list: String) { for q in list.split(separator: ",") { let a = q.split(separator: ":").map(String.init), wall = a.count > 4, x = Int(a[1])!, z = Int(a[2])!, r = Int(a[3])!; s.gym.unlimited = true; for u in Content.shared.courses.flatMap(\.gives) where !s.gym.unlocks.contains(u) { s.gym.unlocks.append(u) }; s.gym.grade = 3; let id = s.build(type: a[0], wall: wall, width: wall ? Int(a[4])! : 0, color: wall ? "#e8dcc4" : "", x: x, z: z, rot: r); print("built", a[0], id ?? -1, s.gym.objection(type: a[0], wall: wall, width: wall ? Int(a[4])! : 0, x: x, z: z, rot: r) ?? "") } }
     func testPicture() throws {
@@ -170,6 +190,7 @@ final class PictureTests: XCTestCase {
         let arch = PlayTests.pack(place), fitout = PlayTests.pack("fitout"), scans = PlayTests.pack("scans"), walls = PlayTests.pack("walls"), folk = PlayTests.pack("people"), clips = PlayTests.pack("clips"), moves = Moves(clips), s = Sim(place == "arch" ? Gym.arch(seed: 3, name: "Test") : { var g = Gym.start(place, seed: 3, name: "Test"); g.raised = tall; return g }())
         if place == "arch" { for (t, x, z, r) in [("sofa", 12, 25, 0), ("fountain", 21, 26, 0), ("plant", 11, 18, 0), ("tree", 12, 18, 0), ("planter", 13, 26, 0), ("vending", 22, 16, 0)] { for q in [r, 1, 2, 3] where s.gym.objection(type: t, wall: false, width: 0, x: x, z: z, rot: q) == nil { s.gym.objects.append(PlacedObject(id: s.gym.id(), type: t, x: x, z: z, rot: q, bought: -1)); break } } } else { extra(s, env["GYM_EXTRA"] ?? "") }
         while s.gym.minute < minute || s.agents.filter({ $0.climb != nil }).count < 3 && s.gym.minute < minute + 60 { s.tick(0.034) }
+        if let q = env["GYM_TROUBLE"] { setOff(s, q) }
         let skip: Set<String> = ["hull", "sunbeams", "wash"]
         for f in arch.head.fixed! where !skip.contains(arch.head.meshes[f.mesh].mat) { write(arch, f.mesh, mask: f.mask & 0xffff) }
         if let k = shell { for f in k.head.fixed! where (f.tall ?? tall) == tall { write(k, f.mesh, mask: f.mask & 0xffff) } }
@@ -182,7 +203,7 @@ final class PictureTests: XCTestCase {
         for s in all0 where s.still != true { let (at, turn) = Town.stand(s), dx = s.at[0] - eye.x, dz = s.at[2] - eye.z, near = (dx * dx + dz * dz + eye.y * eye.y * 0.6).squareRoot() < Town.close(s.i); for i in town.head.items![near ? s.i : s.i + "~"] ?? [] { let m = town.head.meshes[i]; write(m.mat, town.points(m).map(at), town.normals(m).map(turn), Town.colours(m, town, tint: s.tint), m.uv.map { town.numbers($0, m.n * 2, Float.self) }, nil, town.triangles(m), mask: s.mask ?? 0xffff) } }
         let tints = Content.shared.holdColors.map { (h) -> F3 in let v = UInt32(h.value.dropFirst(), radix: 16)!; func l(_ b: UInt32) -> Float { Float(pow(Double(b & 255) / 255, 2.2)) }; return F3(l(v >> 16), l(v >> 8), l(v)) }, moulds = Moulds(PlayTests.pack("moulds"))
         for w in s.gym.walls { let (at, turn) = stand(Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)); let pad = Flooring.under(w.type, w.width, seed: w.width * 5 + w.type.count); write("pad", pad.p.map(at), pad.n.map(turn), pad.c.map { F4($0, 1) }, nil, pad.t, pad.i); let h = moulds.shape(w, tints: tints, small: env["GYM_FAR"] != nil, today: 9); print(w.type, "holds", (h?.i.count ?? 0) / 3, "triangles"); wall(walls, w, h, at, turn) }
-        if env["GYM_PETS"] != nil { pets() }
+        if env["GYM_PETS"] != nil { pets() }; if let q = env["GYM_TROUBLE"] { trouble(s, q, moulds) }
         if env["GYM_PARTY"] != nil { let b = Gym.bounds, at = V3((b.x0 + b.x1) / 2, Sparkle.drop(1), (b.z0 + b.z1) / 2), k = PlayTests.pack("extras"); for i in k.head.items!["mirrorball~ball"]! { write(k, i, { $0 * 1.5 + F3(Float(at.x), Float(at.y), Float(-at.z)) }, { $0 }) }; late.append { [self] in let t = Date(), q = Sparkle.spots(s.gym, at, turn: 0.4, glow: 1); print("lights", q.p.count / 4, Date().timeIntervalSince(t)); write("glint", q.p, q.n, q.c.map { F4($0, 1) }, q.t, nil, q.i) }; s.hideGold(); s.sendPigeon()
             if let g = s.gold { let z = g.out, x = V3.up.cross(z).unit, y = z.cross(x); print("gold", g.at); for i in k.head.items!["gold~hold"]! { write(k, i, { v in let q = g.at + (x * Double(-v.x) + y * Double(v.y) + z * Double(-v.z)) * 1.3; return F3(Float(q.x), Float(q.y), Float(-q.z)) }, { v in let q = x * Double(-v.x) + y * Double(v.y) + z * Double(-v.z); return F3(Float(q.x), Float(q.y), Float(-q.z)) }) } }; if let p = s.pigeon { print("perch", p.at) } }
         for (i, id) in (env["GYM_BRANDS"] ?? "").split(separator: ",").enumerated() { s.gym.life.deals.append(Deal(brand: String(id), since: i, until: 99, pay: 1)) }
@@ -197,8 +218,8 @@ final class PictureTests: XCTestCase {
             let h = folk.head.people![who], m = folk.head.meshes[h.mesh], seed = Double(a.id % 97) + 0.31; var pose = Pose(), place = V3(a.x, a.y, a.z), yaw = a.yaw
             if let c = a.climb { let p = ClimbPose(Body(h), c, seed: Int(seed)); var r = p.pose(s.time - 0.5, 0.02); for k in 0..<25 { r = p.pose(s.time - 0.48 + Double(k) * 0.02, 0.02) }; pose = r.pose; place = r.root; yaw = r.yaw; bodies[a.id] = RopeWork.Body(Posed(h, pose, at: place, yaw: yaw, front: front(who)), climbing: !c.phase.grounded, hand: p.ropeHand, axes: p.axes ? p.swing : nil, lid: c.frame.def.ice ? folk.lid(h) : nil) }
             else if let c = a.belays, a.speed < 0.05 { let up = s.agents.first { $0.climb === c }, p = BelayPose(Body(h), seed: Int(seed)); for k in 0..<25 { pose = p.pose(c, hip: V3(up?.x ?? a.x, (up?.climb == nil ? 1 : max(1, c.rope)), up?.z ?? a.z), me: V3(a.x, a.y, a.z), yaw: yaw, s.time - 0.48 + Double(k) * 0.02, 0.02) }; bodies[a.id] = RopeWork.Body(Posed(h, pose, at: place, yaw: yaw, front: front(who)), climbing: false, hand: 0) }
-            else { let n = a.speed > 0.05 ? "walk" : a.clip == "walk" ? "idle0" : a.clip; moves.pose(n, at: seed * 7, into: &pose); pose.pelvis = pose.pelvis * h.scale; if n.hasPrefix("sit") || n == "shoes0" || n == "eat0" { pose.pelvis.y += a.seat - 0.45 * h.scale } }
-            let (P, Q) = person(folk, h, pose, place, yaw, climbing: a.climbing, full: true); if a.harness { harness(folk, who, P, Q) }; let hip = P[1], chest = P[1] + Q[1] * V3(0, 0.45 * h.scale, 0); crowd.append([Float(hip.x), Float(a.climb == nil && a.speed >= 0 ? max(0.25, hip.y - 0.6) : hip.y), Float(-hip.z), 0.2, Float(chest.x), Float(chest.y), Float(-chest.z), 0]); print("person", look, a.climb == nil ? a.clip : "climbing", chest.x, chest.y, chest.z)
+            else { let n = a.speed > 0.05 ? a.gait ?? "walk" : a.clip == "walk" ? "idle0" : a.clip; moves.pose(n, at: seed * 7, into: &pose); pose.pelvis = pose.pelvis * h.scale; if n.hasPrefix("sit") || n == "shoes0" || n == "eat0" { pose.pelvis.y += a.seat - 0.45 * h.scale }; carry(moves, n, seed * 7, h, place, yaw, a.variant) }
+            let (P, Q) = person(folk, h, pose, place, yaw, climbing: a.climbing, full: true, on: s.costume(a)); if a.harness { harness(folk, who, P, Q) }; let hip = P[1], chest = P[1] + Q[1] * V3(0, 0.45 * h.scale, 0); crowd.append([Float(hip.x), Float(a.climb == nil && a.speed >= 0 ? max(0.25, hip.y - 0.6) : hip.y), Float(-hip.z), 0.2, Float(chest.x), Float(chest.y), Float(-chest.z), 0]); print("person", look, a.climb == nil ? a.clip : "climbing", chest.x, chest.y, chest.z)
         }
         // ropes and metalwork
         let work = RopeWork(); for _ in 0..<90 { work.update(s.agents, { bodies[$0.id] }, dt: 1.0 / 60) }; ropes(work.cords, eye); for (m, q) in fitout.gather(Array(work.gear.values), few: false) { write(m, q) }

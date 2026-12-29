@@ -71,9 +71,11 @@ final class Figure {
     func wear(_ climbing: Bool, full: Bool) {
         let k = (climbing ? 1 : 0) + (full ? 2 : 0); if k == worn { return }; worn = k; if bodies[k] == nil { let n = cast.dress(who, bones: bones, climbing: climbing, full: full, coat: coat); bodies[k] = n; root.addChildNode(n) }; for (i, n) in bodies { n.isHidden = i != k }
     }
+    private var goods: Things?
     private var outfit = Costume(), coat: Cast.Skin?, worns: [SCNNode] = [], hat: SCNNode?
     /// Dressing up: something on their head, something on their lip, or everything they own in neon.
     func change(_ c: Costume, _ goods: Things) {
+        self.goods = goods
         guard c != outfit else { return }; let same = c.dyed == outfit.dyed; outfit = c; worns.forEach { $0.removeFromParentNode() }; worns = []; hat = nil; let p = cast.models.pack
         func put(_ name: String, _ on: (at: V3, k: V3)) -> SCNNode { let n = SCNNode(); for (from, i) in goods.parts(name) { n.addChildNode(SCNNode(geometry: from.shape(i))) }; n.position = vec(on.at); n.scale = vec(on.k); bones[5].addChildNode(n); worns.append(n); return n }
         if let h = c.hat { hat = put(h, h.contains("band") ? p.band(human) : p.hat(human)) }; if let t = c.tash { _ = put(t, p.tash(human)) }; if same { return }
@@ -102,8 +104,8 @@ final class Figure {
             place = V3(a.x, a.y, a.z); face = a.yaw; to = belay!.pose(c, hip: mate ?? V3(c.frame.stand(c.route.middle, 0.4).x, 1, c.frame.stand(c.route.middle, 0.4).z), me: place, yaw: face, time, max(dt, 1e-4))
         } else {
             if climbing != nil { climbing = nil; climb = nil; old = now; blend = 0; first = false; slideFrom = true }
-            let name = a.speed > 0.05 ? (a.speed > 0.85 ? "walk" : "stroll") : a.clip == "walk" ? "idle0" : a.clip
-            if name != clip { old = now; blend = 0; if name != "walk" && name != "stroll" || !(clip == "walk" || clip == "stroll") { frame = name == "walk" || name == "stroll" ? 0 : seed * 7 }; if cast.moves.clips[name]?.loop == false { frame = 0 }; clip = name; hold(name) }
+            let name = a.speed > 0.05 ? a.gait ?? (a.speed > 0.85 ? "walk" : "stroll") : a.clip == "walk" ? "idle0" : a.clip
+            if name != clip { old = now; blend = 0; if name != "walk" && name != "stroll" || !(clip == "walk" || clip == "stroll") { frame = name == "walk" || name == "stroll" ? 0 : seed * 7 }; if cast.moves.clips[name]?.loop == false { frame = 0 }; clip = name; hold(name, a.variant) }
             if let c = cast.moves.clips[name] { frame += c.stride.map { a.speed * dt / ($0 * human.scale) * Double(c.frames) } ?? c.fps * dt }
             cast.moves.pose(name, at: frame, into: &to); to.pelvis = to.pelvis * human.scale; if name.hasPrefix("sit") || name == "shoes0" || name == "eat0" || name == "strength2" || name == "desk0" || name == "recover0" || name == "plunge0" { to.pelvis.y += a.seat - 0.45 * human.scale }
             to.grip = Figure.grips[String(name.prefix { !$0.isNumber })] ?? (0.32, 0.32); place = V3(a.x, a.y, a.z); face = a.yaw
@@ -119,7 +121,7 @@ final class Figure {
     private var slideFrom = false
     private func turned(_ p: V3) -> V3 { let c = cos(yaw), s = sin(yaw), z = -p.z; return V3(p.x * c + z * s, p.y, -p.x * s + z * c) }
     private func world(_ p: V3) -> V3 { at + turned(p) }
-    static let grips: [String: (Double, Double)] = ["walk": (0.42, 0.42), "stroll": (0.42, 0.42), "sit": (0.3, 0.3), "talk": (0.22, 0.22), "phone": (0.3, 0.62), "drink": (0.34, 0.66), "hang": (0.62, 0.62), "pullup": (0.95, 0.95), "strength": (0.9, 0.9), "slack": (0.1, 0.1), "tread": (0.6, 0.6), "ring": (0.3, 0.9), "clean": (0.95, 0.95), "instruct": (0.12, 0.12), "cheer": (0.5, 0.5), "setting": (0.4, 0.9), "inspect": (0.7, 0.55), "eat": (0.4, 0.6), "shoes": (0.6, 0.6), "wave": (0.3, 0.02), "dangle": (0.12, 0.12)]
+    static let grips: [String: (Double, Double)] = ["walk": (0.42, 0.42), "stroll": (0.42, 0.42), "sit": (0.3, 0.3), "talk": (0.22, 0.22), "phone": (0.3, 0.62), "drink": (0.34, 0.66), "hang": (0.62, 0.62), "pullup": (0.95, 0.95), "strength": (0.9, 0.9), "slack": (0.1, 0.1), "tread": (0.6, 0.6), "ring": (0.3, 0.9), "clean": (0.95, 0.95), "instruct": (0.12, 0.12), "cheer": (0.5, 0.5), "setting": (0.4, 0.9), "inspect": (0.7, 0.55), "eat": (0.4, 0.6), "shoes": (0.6, 0.6), "wave": (0.3, 0.02), "dangle": (0.12, 0.12), "chant": (0.86, 0.86), "march": (0.86, 0.86), "floorsit": (0.86, 0.4), "spray": (0.8, 0.8), "suitidle": (0.8, 0.8), "suitwalk": (0.8, 0.8), "aim": (0.75, 0.75), "gunidle": (0.75, 0.75), "gunwalk": (0.75, 0.75), "run": (0.35, 0.35), "cower": (0.4, 0.4), "haul": (0.95, 0.95)]
 
     /// Blinking, glancing, talking and fingers: only worth doing when you're close enough to see.
     private func express(_ a: Agent, _ time: Double, _ dt: Double) {
@@ -132,9 +134,9 @@ final class Figure {
         bones[28].position = vec(brow + V3(0, glad ? 0.004 : speaking ? sin(time * 1.3) * 0.003 : 0, 0))
     }
     /// Phones, mugs, mops and drills, following the hand as they were animated.
-    private func hold(_ name: String) {
+    private func hold(_ name: String, _ which: Int = 0) {
         held.forEach { $0.removeFromParentNode() }; held = []; heldClip = name; guard let c = cast.moves.clips[name] else { return }
-        for h in c.held { guard let i = cast.props.pack.head.props?[h.src] else { continue }; let n = SCNNode(geometry: cast.props.shape(i)); n.scale = SCNVector3(h.size[0], h.size[1], h.size[2]); root.addChildNode(n); held.append(n) }; carry()
+        for h in c.held { let n: SCNNode; if let l = goods?.parts("held~" + Pack.held(h.src, which)), !l.isEmpty { n = SCNNode(); for (from, i) in l { n.addChildNode(SCNNode(geometry: from.shape(i))) } } else if let i = cast.props.pack.head.props?[h.src] { n = SCNNode(geometry: cast.props.shape(i)) } else { continue }; n.scale = SCNVector3(h.size[0], h.size[1], h.size[2]); root.addChildNode(n); held.append(n) }; carry()
     }
     private func carry() {
         guard let c = cast.moves.clips[heldClip] else { return }; let n = Double(c.frames), t = c.loop ? frame - (frame / n).rounded(.down) * n : min(frame, n - 1.001), i = max(0, min(c.frames - 1, Int(t))) * 7, j = (Int(t) + 1) % c.frames * 7, k = Float(t - t.rounded(.down)), s = Float(human.scale)

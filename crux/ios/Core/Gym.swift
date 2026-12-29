@@ -8,6 +8,8 @@ public struct PlacedObject: Codable, Identifiable, Equatable { public var id: In
 public struct PlacedWall: Codable, Identifiable { public var id: Int, type: String, x: Int, z: Int, rot: Int, width: Int, color: String, bought: Int, routes: [Route] = [], condition = 1.0, volumes: [Volume]? = nil
     /// Adjustable boards: how far over one is, where it's on its way to, and where you've said it should stay.
     public var lean: Double? = nil, toward: Double? = nil, locked: Double? = nil
+    /// Every hold has left.
+    public var bare: Bool? = nil
     /// Shut until this day.
     public var closed: Int? = nil
     public var def: WallDef { Content.wall(type) }

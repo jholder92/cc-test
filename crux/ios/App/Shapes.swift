@@ -82,7 +82,7 @@ final class Things {
 
 /// Holds of every colour on one wall, in one shape.
 struct HoldMaker {
-    private let moulds: Moulds; let paint: SCNMaterial
+    let moulds: Moulds, paint: SCNMaterial
     init() { moulds = Moulds(Models.open("moulds")); paint = SCNMaterial(); paint.name = "hold"; paint.lightingModel = .physicallyBased; paint.diffuse.contents = UIColor.white; paint.roughness.contents = NSNumber(value: 0.5); paint.metalness.contents = NSNumber(value: 0); Look.dress(paint, Finish(coat: 0.8, grit: 0.5, mould: true)) }
     func shape(_ w: PlacedWall, only: Int? = nil, today: Int = 0) -> SCNGeometry? {
         guard let g = made(w, only, false, today) else { return nil }

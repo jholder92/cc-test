@@ -25,6 +25,8 @@ public struct Route: Codable, Identifiable {
     public var tries = 0, sends = 0, triesToday = 0
     /// Roped routes know how high their draws are (none, on a top rope), and where the rope runs at the top.
     public var draws: [Double]? = nil, topAt: Double? = nil
+    /// Holds that have come off, or gone off, since it was set. Nobody can climb it until it's set again.
+    public var broken: [Int]? = nil
     public var top: Double { topAt ?? holds.map(\.s).max() ?? 1 }
     /// The middle of its strip, which every route on it shares a rope with.
     public var middle: Double { (left + right) / 2 }

@@ -45,6 +45,14 @@ final class Sound {
             let stab: Double = q > 0.25 ? 1 : 0, s: Double = q - 0.25; var chord = 0.0; if stab > 0 { for k in [4.0, 4.757, 5.993] { let w: Double = 2 * Double.pi * root * k * s; chord += sin(w) + 0.4 * sin(2 * w) }; chord *= exp(-s * 16) * 0.035 }
             return (kick + bass + chord) * min(1, (8 - t) / 0.4) }, hats])
         var e = Dice(8); make("crowd", 2.2, (0..<34).map { i in let at: Double = 0.03 + Double(i) * 0.05 + e.range(0, 0.04), loud: Double = 0.34 * (1 - Double(i) / 48); return hiss(at, 0.011, loud, 0.45) })
+        // disasters: a hundred small feet, a chalknado, something breaking, a spray can, a wet shoe, and a protest three streets away
+        func breath(_ dull: Double, _ shape: @escaping (Double) -> Double) -> (Double) -> Double { let h = hiss(0, 9, 1, dull); return { (t: Double) -> Double in h(t) * shape(t) } }
+        var f = Dice(21); make("patter", 0.75, (0..<12).map { i in hiss(Double(i) * 0.05 + f.range(0, 0.03), 0.009, 0.3, f.range(0.25, 0.5)) })
+        make("wind", 2.1, [breath(0.07) { (t: Double) -> Double in let swell: Double = sin(Double.pi * min(1, t / 2.05)), gust: Double = 0.75 + 0.25 * sin(2 * Double.pi * 1.7 * t); return swell * gust * 0.75 }, breath(0.35) { (t: Double) -> Double in let s: Double = sin(Double.pi * min(1, t / 2.05)); return s * s * 0.09 }])
+        make("crash", 0.9, (0..<6).map { i in hiss(Double(i) * 0.05 + f.range(0, 0.03), 0.045, 0.75 - Double(i) * 0.09, f.range(0.12, 0.55)) } + [note(74, 0, 0.09, 0.4, soft: 0.004), note(612, 0.1, 0.05, 0.06, soft: 0.002, ring: [(1, 1), (2.7, 0.5), (4.1, 0.3)])])
+        make("spray", 0.55, [breath(0.8) { (t: Double) -> Double in let on: Double = min(1, t / 0.03), off: Double = min(1, max(0, 0.5 - t) / 0.12); return on * off * 0.085 }])
+        make("squelch", 0.5, [voice(150, 0, 0.13, 0.12, bend: -70), voice(95, 0.12, 0.16, 0.13, bend: 150), hiss(0.02, 0.05, 0.5, 0.09)]); make("pop", 0.16, [voice(330, 0, 0.09, 0.1, bend: 420)]); make("puff", 0.5, [hiss(0, 0.13, 0.7, 0.07)])
+        var chant: [(Double) -> Double] = []; for (k, at) in [0.0, 0.42, 0.84, 1.26].enumerated() { let long: Double = k == 3 ? 0.62 : 0.33, tune: Double = [1.0, 1.0, 1.12, 0.94][k], bend: Double = k == 3 ? -30 : 12; for (i, p) in [146.0, 175.0, 220.0, 262.0, 330.0].enumerated() { chant.append(voice(p * tune, at + Double(i) * 0.012, long, 0.038, bend: bend)) } }; make("chant", 2.2, chant)
         // a few friendly claps rather than a crowd
         var d = Dice(3); make("cheer", 1.3, (0..<13).map { i in let at: Double = 0.05 + Double(i) * 0.075 + d.range(0, 0.04); return hiss(at, 0.011, 0.42, 0.45) })
     }

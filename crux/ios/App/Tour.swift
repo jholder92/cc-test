@@ -14,6 +14,7 @@ enum Tour {
         if ProcessInfo.processInfo.arguments.contains("fun") { await wait(5); await fun(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("extras") { await wait(5); await extras(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("town") { await wait(5); await town(g, wait, shot); print("SHOT done"); fflush(stdout); return }
+        if ProcessInfo.processInfo.arguments.contains("havoc") { await wait(5); await havoc(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("play") { await wait(5); await play(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         let o = g.world.orbit; await wait(5); await shot("01-front"); g.start(name: "The Railway Arch"); await wait(4); await shot("02-morning")
         // most of a day at once, so that there are people to look at
@@ -110,6 +111,18 @@ enum Tour {
         s.goOff(); await wait(4); o.home(g.view?.bounds.size ?? .zero); await wait(3); await shot("87-party"); o.radius = 14; o.beta = 1.25; await wait(2); await shot("88-party-close")
         if let a = s.agents.first(where: { s.cannotLift($0) == nil }) { o.x = a.x; o.z = a.z; o.radius = 7; await wait(2); s.pickUp(a); await wait(1.5); await shot("89-carried"); s.putDown(a); await wait(1); await shot("90-down") }
         g.townTab = .photos; g.panel = .town; await wait(3); await shot("91-photos"); g.townTab = .today; await wait(1); await shot("92-buzz"); g.panel = nil
+    }
+    /// Each disaster, close up and with the question it asks.
+    @MainActor private static func havoc(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
+        g.start(name: "The Railway Arch"); await wait(4); let o = g.world.orbit, s = g.sim; s.gym.unlimited = true; func tidy() { g.day = nil; s.finishedDay = nil; g.celebrate = nil; s.gym.life.choice = nil; g.asking = false }
+        func run(_ t: Double) async { g.paused = true; for _ in 0..<Int(t / 6.8) + 1 { for _ in 0..<200 { s.tick(0.034) }; await wait(0.02) }; tidy() }
+        func look(_ x: Double, _ z: Double, _ r: Double, _ b: Double, _ a: Double = -1.2) { o.follow = nil; o.x = x; o.z = z; o.radius = r; o.beta = b; o.alpha = a }
+        for (n, d) in Disaster.ready.enumerated() {
+            for _ in 0..<40 { if s.notNow(d) == nil, s.visitorsNow > 4 { break }; await run(60) }; for i in s.gym.objects.indices { s.gym.objects[i].broken = false }; for w in s.gym.walls where w.routes.contains(where: { $0.broken != nil }) { s.newRoutes(w.id, by: nil, quiet: true) }
+            print("SHOT trouble", d.rawValue, s.setOff(d) ?? "started"); await run(d == .holds ? 17 : d == .nado ? 13 : 36); guard let t = s.trouble else { continue }; g.facing = false; look(t.x, t.z, 9, 1.15); g.paused = false; await wait(1.5); g.facing = false; await wait(1.5); await shot("\(100 + n * 4)-\(d.rawValue)"); look(t.x, t.z, 4.5, 1.25, 1.9); await wait(2); await shot("\(101 + n * 4)-\(d.rawValue)-close")
+            for _ in 0..<40 where s.crisis == nil { await run(6) }; if s.crisis != nil { g.face(); await wait(2); await shot("\(102 + n * 4)-\(d.rawValue)-card"); g.settle(0); if d == .stink { await run(16); if let a = s.agents.first(where: { $0.part == "suit" }) { look(a.x, a.z, 5, 1.25); g.paused = false; await wait(2); await shot("\(103 + n * 4)-stink-crew") } } }; for _ in 0..<40 where s.trouble != nil { await run(20) }
+        }
+        g.panel = .settings; await wait(2); await shot("119-buttons"); g.panel = nil
     }
     @discardableResult private static func put(_ s: Sim, _ t: String, _ wall: Bool, _ wide: Int) -> Bool {
         let b = Gym.bounds

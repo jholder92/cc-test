@@ -62,7 +62,7 @@ extension Sim {
     func swap(_ a: Agent, _ c: Climb) -> Bool {
         guard let b = agents.first(where: { $0.id == c.partner }) else { return false }; b.belays = nil; b.todo = []; a.todo = a.todo.filter { if case .pose = $0 { return true }; return false }; let five = c.topped; if five { for q in [a, b] { let o = q === a ? b : a; q.todo.insert(contentsOf: [.run { _, q in q.face(o.x, o.z) }, .pose("highfive0", 1.9)], at: 0) } }
         guard b.worker == nil, let p = person(b.person), let me = person(a.person), me.belays, c.swaps < 3, b.energy > 0.28, b.left > 15, a.left > 5, let w = gym.walls.first(where: { $0.id == c.wall }), w.def.discipline != "lead" || p.leads else { b.todo.append(.run { _, b in b.task = "" }); return false }
-        let fit = w.routes.filter { abs($0.grade - p.ability + 0.6) < 2.4 && ($0.lane == c.route.lane || taken["\(w.id)/\($0.lane)"] == nil) }; guard !fit.isEmpty else { return false }
+        let fit = w.routes.filter { $0.broken == nil && !blocked(w) && abs($0.grade - p.ability + 0.6) < 2.4 && ($0.lane == c.route.lane || taken["\(w.id)/\($0.lane)"] == nil) }; guard !fit.isEmpty else { return false }
         let r = dice.pick(fit, weights: fit.map { exp(-abs($0.grade - p.ability + 0.6)) * (b.done.contains($0.id) ? 0.2 : 1) }); a.task = "Swapping over"; let first = b.todo; rope(b, p, w, r, with: a, swaps: c.swaps + 1); b.todo = first + b.todo; return true
     }
 }

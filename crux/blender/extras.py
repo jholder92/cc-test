@@ -610,6 +610,50 @@ def spa_lounger(b):
 def glass2(b, x, y, z):
     with b.at(x, y, z): b.lathe('x_water', [(0, .006), (.026, .006), (.03, .07), (0, .07)], '#cfeadd', 14); b.lathe('x_clear', [(0, 0), (.03, 0), (.035, .095)], n=14)
 
+# ---------------------------------------------------------------- disasters: what people bring with them, and what gets left behind
+# held things are as the hand holds them: x to the left of whoever has it, y up, z forwards
+SAYS = [('HOLDS ARE\nMADE OF OIL', '#1d3f2c', '#fbf6ea'), ('JUST HALT\nOIL (AND RESIN)', '#c2401f', '#f6cf4a'), ('REAL ROCK\nNOW!', '#183a5c', '#fbf6ea'), ('SEND IT\nPLASTIC FREE', '#1f7a4d', '#fbf6ea'), ('CRIMP\nDON’T PUMP', '#7a2350', '#f6cf4a'), ('THIS ROUTE\nIS CRUDE', '#222222', '#fbf6ea')]
+for k_, say_ in enumerate(SAYS):
+    @thing(f'held~placard{k_}', 0, 0)
+    def placard(b, k=k_, say=say_):
+        """a bit of cardboard, some poster paint, and a length of timber. The card is a little bent"""
+        b.bar('oak', (0, -.4, 0), (0, 1.16, 0), .032, .02, '#ecd2a6', r=.003); w, h, y, q = .66, .47, .98, np.random.default_rng(k); bend = lambda x, v: .016 + .014 * (x / .33) ** 2 * (1 if k % 2 else .5) + .006 * np.sin(v * 9 + k)
+        ink = words(say[0], say[1], say[2], weight='Black', fit=.86, tall=.74); n = 2 if b.far else 12; u0, v0, u1, v1 = PRINTS.add(f'say{k}', w * 620, h * 620, ink); X, V = np.meshgrid(np.linspace(-w / 2, w / 2, n + 1), np.linspace(0, 1, n + 1)); Y = y + h * (V - .5)
+        b.sheet('print', np.stack([X, Y, bend(X, Y) + .0035], -1), uv=np.stack([u0 + (u1 - u0) * (X / w + .5), v1 + (v0 - v1) * V], -1), mid=(0, y, -9)); b.sheet('canvas', np.stack([X, Y, bend(X, Y) - .0035], -1), '#c39a68', mid=(0, y, 9))
+        e = np.linspace(-w / 2, w / 2, n + 1); f = np.linspace(y - h / 2, y + h / 2, n + 1); [b.sheet('canvas', np.stack([np.stack([e, np.full(n + 1, yy), bend(e, yy) + d], 1) for d in (-.0035, .0035)]), '#b48a58', mid=(0, y, .02)) for yy in (y - h / 2, y + h / 2)]; [b.sheet('canvas', np.stack([np.stack([np.full(n + 1, xx), f, bend(np.full(n + 1, xx), f) + d], 1) for d in (-.0035, .0035)]), '#b48a58', mid=(0, y, .02)) for xx in (-w / 2, w / 2)]
+        if not b.far: [b.box('canvas', -.055, yy - .02, bend(0, yy) + .0036, .055, yy + .02, bend(0, yy) + .0044, '#d9cfae', r=0) for yy in (.82, 1.14)]
+def held_z(b, mat, x, y, z0, z1, r, c, n=16, r1=None, bev=.0): b.rod(mat, (x, y, z0), (x, y, z1), r, c, n=n if not b.far else 7, r1=r1, bev=bev)
+@thing('held~sprayer', 0, 0)
+def sprayer(b):
+    """a long brass lance with a green nozzle, a trigger grip, and the hose that feeds it"""
+    held_z(b, 'metal', 0, 0, .06, .62, .009, '#d8b36a'); held_z(b, 'plastic', 0, 0, .6, .635, .014, '#2f8f5b', r1=.024); held_z(b, 'plastic', 0, 0, .635, .66, .027, '#2f8f5b', bev=.004); held_z(b, 'rubber', 0, 0, -.15, .09, .0205, '#24282d', bev=.006); [held_z(b, 'rubber', 0, 0, z, z + .008, .0222, '#33383e') for z in np.arange(-.12, .06, .022)] if not b.far else None
+    b.box('plastic', -.011, .016, -.03, .011, .04, .075, '#2f8f5b', r=.006, seg=2); b.bar('metal', (0, .03, .07), (0, .042, -.06), .012, .006, '#c9ced2'); held_z(b, 'chrome', 0, 0, .09, .11, .015, '#ffffff'); b.tube('rubber', [(0, 0, -.15), (0, -.02, -.2), (.03, -.1, -.24), (.08, -.17, -.26), (.12, -.12, -.36)], .009, '#24282d', n=8)
+@thing('held~tank', 0, 0)
+def tank(b):
+    """worn on the back: a green tank with a lemon on it"""
+    b.lathe('paint', [(0, -.18), (.07, -.18), (.098, -.165), (.1, -.15), (.1, .15), (.092, .185), (.06, .212), (.03, .222), (0, .222)], '#3f9f68', 34); b.lathe('chrome', [(.018, .22), (.018, .25), (.034, .25), (.034, .275), (0, .275)], '#ffffff', 18); b.tube('rubber', [(0, .235, 0), (.06, .25, .01), (.12, .16, .03), (.13, -.02, .08), (.12, -.12, .16)], .009, '#24282d', n=8); [b.box('sling', s * .078 - .018, -.16, .096, s * .078 + .018, .19, .106, '#24282d', r=.002) for s in (-1, 1)]
+    def lemon(d, w, h, im): d.rectangle((0, 0, w, h), fill='#f4efdf'); d.ellipse((w * .5 - h * .33, h * .1, w * .5 + h * .33, h * .62), fill='#f6cf2e'); d.ellipse((w * .5 + h * .27, h * .3, w * .5 + h * .41, h * .43), fill='#f6cf2e'); d.ellipse((w * .5 - h * .2, h * .18, w * .5 - h * .02, h * .3), fill='#fdeb8a'); words('SOLE SURVIVORS', TEAL, None, weight='Black', fit=.9, tall=.8)(d_ := __import__('PIL.ImageDraw', fromlist=['x']).Draw(q := Image.new('RGBA', (int(w), int(h * .32)))), int(w), int(h * .32), q); im.alpha_composite(q, (0, int(h * .64))) if im.mode == 'RGBA' and hasattr(im, 'alpha_composite') and im.size == (int(w), int(h)) else im.paste(q, (0, int(h * .64)), q)
+    with b.at(0, -.1, 0, yaw=math.pi): b.wrap('lemon', .1008, .2, lemon, span=3.0, dots=620)
+@thing('wear~hood', 0, 0)
+def hood(b):
+    """a sealed yellow hood with a big clear window and two filters. The middle of a head is at 0"""
+    Y, n = '#f2c21c', 72 if not b.far else 20; A, B, T0, T1 = .205, .222, 1.4, 2.24
+    def at(t, a):
+        # over the top, down to the neck, and out over the shoulders
+        t = np.asarray(t, float); y = np.where(t < 1.9, .225 * np.cos(np.minimum(t, 1.9)) + .012, -.061 - (t - 1.9) * .2); r = np.where(t < 1.45, np.sin(np.minimum(t, 1.45)), np.interp(t, (1.45, 1.9, 2.4, 2.75, 3.1), (.993, .985, .86, .92, 1.12))); w = 1 + (.012 * np.sin(a * 5 + t * 4) + .01 * np.sin(a * 11 + 2)) * np.clip((t - 1.6) * 1.2, 0, 1); return np.stack([A * r * w * np.cos(a), y, B * r * w * np.sin(a) * (1 - .12 * np.clip((t - 2.3) * 2, 0, 1)) - .004], -1)
+    h, m = .98, math.pi / 2; F = dict(c=Y, around=False, mid=(0, 0, 0)); b.skin('rubber', at, (.001, T0, 18 if not b.far else 6), (0, 6.2832, n), Y, around=True, mid=(0, 0, 0)); b.skin('rubber', at, (T1, 3.1, 18 if not b.far else 5), (0, 6.2832, n), Y, around=True, mid=(0, 0, 0)); b.skin('rubber', at, (T0, T1, 12 if not b.far else 4), (m + h, m + 6.2832 - h, int(n * .7)), Y, mid=(0, 0, 0))
+    q = np.linspace(0, 1, 7); edge = [at(np.array([T0]), np.array([m - h + 2 * h * x]))[0] for x in q] + [at(np.array([T0 + (T1 - T0) * x]), np.array([m + h]))[0] for x in q[1:]] + [at(np.array([T1]), np.array([m + h - 2 * h * x]))[0] for x in q[1:]] + [at(np.array([T1 + (T0 - T1) * x]), np.array([m - h]))[0] for x in q[1:-1]]; b.tube('rubber', edge, .0085, '#24282d', n=8, smooth=3, closed=True); b.skin('x_clear', lambda t, a: at(t, a) * 1.004, (T0, T1, 8), (m - h, m + h, 16), '#ffffff', mid=(0, 0, 0))
+    b.box('rubber', -.034, -.196, .172, .034, -.146, .216, '#24282d', r=.014, seg=3)
+    for s in (-1, 1):
+        with b.at(s * .043, -.172, .2, yaw=s * .75): b.rod('plastic', (0, 0, 0), (0, 0, .034), .03, '#2f8f5b', n=26, bev=.004); b.rod('rubber', (0, 0, .034), (0, 0, .04), .025, '#e9e4d4', n=24); [b.box('plastic', -.022, y, .04, .022, y + .003, .043, '#24282d', r=0) for y in (-.014, -.0045, .005, .0145)] if not b.far else None
+@thing('cone', 1, 1)
+def cone(b):
+    """goes next to whatever is out of order"""
+    with b.at(.5, 0, .5):
+        b.box('rubber', -.17, 0, -.17, .17, .032, .17, '#26282c', r=.012, seg=3); r = lambda y: .128 - .222 * y; O, W = '#f0541e', '#f2efe6'; n = 40
+        for y0, y1, c, m, d in ((.03, .17, O, 'plastic', 0), (.17, .28, W, 'gloss', .0012), (.28, .36, O, 'plastic', 0), (.36, .42, W, 'gloss', .0012), (.42, .49, O, 'plastic', 0)): b.lathe(m, [(r(y0) + d, y0), (r(y1) + d, y1)], c, n)
+        b.lathe('plastic', [(r(.49), .49), (.012, .495), (0, .495)], O, 20); b.lathe('plastic', [(.15, .032), (.142, .044), (.124, .046)], O, n)
+
 def make(job): n, far = job; b = Build(far); MAKE[n][2](b); return finish(b, floor='~' not in n)
 if __name__ == '__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True); t0 = time.time(); a = sys.argv[1:]; names = a or list(MAKE); pictures(False); surfaces(); fitkit.OWN.update(m for m in MATS if not m.startswith('x_') and m not in ('print', 'sticker', 'screen', 'rug'))
@@ -619,7 +663,7 @@ if __name__ == '__main__':
         def scan(s, *a, **k): pass
         def hold(s, *a, **k): pass
     for n in names:
-        if '~' not in n: melt_ = melt; melt = lambda *a, **k: None; [MAKE[n][2](Dry(f)) for f in (False, True)] if n != 'gold_biner' else (PRINTS.add('goldie', .5 * 560, .06 * 560, words('YOU HAVE ARRIVED', INK, None, weight='Black', fit=.95, tall=.72))); melt = melt_
+        if '~' not in n or n.startswith('held~'): melt_ = melt; melt = lambda *a, **k: None; [MAKE[n][2](Dry(f)) for f in (False, True)] if n != 'gold_biner' else (PRINTS.add('goldie', .5 * 560, .06 * 560, words('YOU HAVE ARRIVED', INK, None, weight='Black', fit=.95, tall=.72))); melt = melt_
     print('laid out', round(time.time() - t0, 1)); near = {}
     # photographed models are brought in once, by this process, so that every helper uses the same names for their pictures
     B = {}

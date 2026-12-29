@@ -71,6 +71,13 @@ struct Cheers { var title: String, text: String }
 
     init() { try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); Keep.warm(); world = World(); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035; for e in gyms { reach(e.site, e.stars) } }
     var gym: Gym { _ = beat; return sim.gym }
+    var crisis: Crisis? { _ = beat; return sim.crisis }
+    var trouble: Trouble? { _ = beat; return sim.trouble }
+    /// The disaster's question is on the screen.
+    var facing = false
+    func face() { guard sim.crisis != nil else { return }; panel = nil; pick = nil; facing = true; tap() }
+    func settle(_ i: Int) { let was = sim.crisis?.id; guard sim.pick(i) else { buzz(.error); return }; facing = sim.crisis != nil && sim.crisis?.id != was; beat += 1; sound.play("build"); buzz(.success); keep() }
+    func visit(_ x: Double, _ z: Double) { panel = nil; pick = nil; world.orbit.follow = nil; world.orbit.x = x; world.orbit.z = z; world.orbit.radius = min(13, world.orbit.radius); tap() }
     /// Which part of town you were last looking at, whether a decision is open in front of you, and what the loudspeaker is saying.
     var townTab = TownTab.today
     var asking = false
@@ -81,6 +88,7 @@ struct Cheers { var title: String, text: String }
     private func speak() {
         if let s = sim.speaker { sim.speaker = nil; words += 1; let n = words; said = s; UIAccessibility.post(notification: .announcement, argument: s); DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) { [weak self] in if self?.words == n { self?.said = nil } } }
         if sim.changed.contains("choice") { sim.changed.remove("choice"); sound.play("chime"); buzz(.warning); beat += 1 }; if asking, sim.gym.life.choice == nil { asking = false }; sim.changed.remove("life")
+        if sim.changed.contains("crisis") { sim.changed.remove("crisis"); beat += 1; if sim.crisis != nil { sound.play("chime"); buzz(.warning); facing = panel == nil && plan == nil } else { facing = false } }; if sim.changed.contains("trouble") { sim.changed.remove("trouble"); beat += 1 }
     }
 
     // ---------------------------------------------------------------- starting and stopping
@@ -102,7 +110,7 @@ struct Cheers { var title: String, text: String }
         }
     }
     func resume(_ e: Shelf.Entry) { guard let g = Shelf.open(e.id) else { return }; travel("\(g.site)/\(g.raised)", "Opening \(g.name)") { [self] in open(g, id: e.id) } }
-    private func open(_ g: Gym, id: String) { self.id = id; photos = Album.all(id); hint = nil; lifted = nil; sim = Sim(g); sim.changed.formUnion(["walls", "objects", "dirt"]); playing = true; paused = false; speed = 1; panel = nil; pick = nil; plan = nil; news = []; day = nil; celebrate = nil; asking = false; said = nil; townTab = .today; look(); beat += 1; tap() }
+    private func open(_ g: Gym, id: String) { self.id = id; photos = Album.all(id); hint = nil; lifted = nil; sim = Sim(g); sim.changed.formUnion(["walls", "objects", "dirt"]); playing = true; paused = false; speed = 1; panel = nil; pick = nil; plan = nil; news = []; day = nil; celebrate = nil; asking = false; facing = false; said = nil; townTab = .today; look(); beat += 1; tap() }
     /// The roof goes up, and the room is made again with it.
     func raise() {
         guard let r = sim.gym.nextRoof, sim.can(r.cost) else { buzz(.error); return }

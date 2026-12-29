@@ -7,7 +7,7 @@ public struct Shape { public var p: [F3] = [], n: [F3] = [], c: [F3] = [], t: [F
 /// blender/moulds.py makes a few designs of each kind, every one of them twice: for close up, and with a tenth of the triangles.
 public struct Moulds {
     struct Mould { var p: [F3] = [], n: [F3] = [], pale: [Float] = [], gloss: [Float] = [], chalk: [Float] = [], steel: [Float] = [], i: [UInt32] = [] }
-    private var near: [HoldShape: [Mould]] = [:], far: [HoldShape: [Mould]] = [:]
+    private var near: [HoldShape: [Mould]] = [:]; private(set) var far: [HoldShape: [Mould]] = [:]
     public init(_ m: Pack) {
         let all = m.head.holds ?? [:]
         for k in HoldShape.allCases { for n in 0..<16 { guard let a = all["\(k.rawValue)\(n)"], let b = all["\(k.rawValue)\(n)~"] else { break }; near[k, default: []].append(Moulds.open(m, a)); far[k, default: []].append(Moulds.open(m, b)) } }
@@ -17,7 +17,7 @@ public struct Moulds {
         o.pale = c.map(\.x); o.gloss = c.map(\.y); o.chalk = c.map(\.z); o.steel = c.map { $0.w < 0.5 ? 1 : 0 }; return o
     }
     /// A number between 0 and 1 that always comes out the same for the same hold.
-    private static func chance(_ h: Hold, _ k: Double) -> Double { let v = sin(h.u * 127.1 + h.s * 311.7 + k * 74.7) * 43758.5453; return v - v.rounded(.down) }
+    static func chance(_ h: Hold, _ k: Double) -> Double { let v = sin(h.u * 127.1 + h.s * 311.7 + k * 74.7) * 43758.5453; return v - v.rounded(.down) }
 
     /// In the wall's own space, before it is stood in the room. `today` is for how much chalk has built up.
     public func shape(_ w: PlacedWall, tints: [F3], only: Int? = nil, small: Bool = false, today: Int = 0) -> Shape? {
@@ -31,9 +31,9 @@ public struct Moulds {
         let kinds = small ? far : near, white = F3(0.86, 0.85, 0.83), metal = F3(0.78, 0.77, 0.75)
         // a setter mostly reaches into one box of holds for a route
         var all: [(h: Hold, tint: F3, used: Float, box: Int)] = []
-        if w.def.style == "board" { for (i, q) in Boards.layout(w.def, width: Double(w.width)).enumerated() { all.append((q.hold, Boards.tones[q.tone], 0.8, i / 9 % 7)) } }
-        for r in w.routes where !w.def.fixed && (only == nil || r.id == only) { let tint = tints[r.color % tints.count], used = Float(0.5 + 0.5 * (1 - r.freshness(today))); for h in r.holds where !h.isVolume { all.append((h, tint, used, r.id % 7)) } }
-        if only == nil && w.def.style == "spray" { for (h, c, b) in RouteSetter.spray(w, colors: tints.count) { all.append((h, tints[c], 1, b)) } }
+        if w.def.style == "board", w.bare != true { for (i, q) in Boards.layout(w.def, width: Double(w.width)).enumerated() { all.append((q.hold, Boards.tones[q.tone], 0.8, i / 9 % 7)) } }
+        for r in w.routes where !w.def.fixed && (only == nil || r.id == only) { let tint = tints[r.color % tints.count], used = Float(0.5 + 0.5 * (1 - r.freshness(today))); for (j, h) in r.holds.enumerated() where !h.isVolume && r.broken?.contains(j) != true { all.append((h, tint, used, r.id % 7)) } }
+        if only == nil && w.def.style == "spray" && w.bare != true { for (h, c, b) in RouteSetter.spray(w, colors: tints.count) { all.append((h, tints[c], 1, b)) } }
         for (h, tint, used, box) in all {
                 guard let l = kinds[h.shape], !l.isEmpty else { continue }
                 let pick = Moulds.chance(h, 1) < 0.55 ? box % l.count : Int(Moulds.chance(h, 2) * Double(l.count)) % l.count, m = l[pick], flip: Float = Moulds.chance(h, 3) < 0.5 ? -1 : 1

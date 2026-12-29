@@ -57,6 +57,8 @@ public struct Life: Codable {
     public var buzz = 0.1, fun = Fun()
     /// Who on the team gets on with whom.
     public var bonds: [Bond] = []
+    /// Big disasters: when the last one was, and what it left behind.
+    public var wreck = Wreck()
     public var now: Weather { weather.first ?? .fair }
     public func rule(_ id: String) -> Bool { rules.contains { $0.id == id } }
 }
