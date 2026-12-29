@@ -27,4 +27,14 @@ for f in sorted(glob.glob('App/*.swift') + glob.glob('Core/*.swift')):
                 if k: n[(bool(st.group(1)), k.group(1))] += 1
         for (_, k), c in n.items():
             if c > 1: print(f'{f}: {m.group(1)}.{k} is declared {c} times'); bad = 1
+# something private to one file, used by an extension in another
+owned = {}; whole = {f: clean(open(f).read()) for f in glob.glob('App/*.swift') + glob.glob('Core/*.swift')}
+for f, s in whole.items():
+    for m in re.finditer(r'\b(?:class|struct|enum|extension)\s+(\w+)[^{}\n]*\{', s):
+        for k in re.finditer(r'(?:@\w+(?:\([^)]*\))?\s+)*\bprivate\s+(?!\(set\))(?:static\s+|lazy\s+|weak\s+|final\s+)*(?:var|let|func)\s+(\w+)', s[m.end():close(s, m.end() - 1)]): owned.setdefault(m.group(1), {}).setdefault(k.group(1), set()).add(f)
+for f, s in whole.items():
+    for m in re.finditer(r'\bextension\s+(\w+)[^{}\n]*\{', s):
+        b = s[m.end():close(s, m.end() - 1)]
+        for k, at in owned.get(m.group(1), {}).items():
+            if f not in at and re.search(r'(?<![\w.])(?:self\.)?' + k + r'\b(?!\s*:)', b) and not re.search(r'\b(?:let|var|func|for|in)\s+\(?(?:\w+,\s*)*' + k + r'\b|\b' + k + r'\s*[:,]|, ' + k + r'\s*=', b): print(f'{f}: extension {m.group(1)} uses {k}, which is private to {sorted(at)}'); bad = 1
 print('names are fine' if not bad else ''); sys.exit(bad)

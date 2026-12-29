@@ -99,7 +99,7 @@ struct WantsPanel: View { @Environment(Game.self) private var game
 }
 
 // ---------------------------------------------------------------- goals
-struct GoalsPanel: View { @Environment(Game.self) private var game
+struct GoalsPanel: View { @Environment(Game.self) var game
     private func amount(_ c: Check, _ g: Gym) -> String { let p = g.progress(c); return c.kind == "cleanliness" ? "\(Int(p * 100))%" : c.kind == "grade" ? (g.met(c) ? "Passed" : "Not yet") : "\(Int(p)) of \(Int(c.target))" }
     private func check(_ c: Check, _ g: Gym, star: Bool) -> some View { let done = star ? g.stars.contains(c.star ?? 0) : g.met(c); return VStack(alignment: .leading, spacing: 5) { HStack { Image(systemName: star ? (done ? "star.fill" : "star") : done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? (star ? Ink.warn : Ink.good) : Ink.text3); Text(c.label).font(.subheadline.weight(.semibold)); Spacer(); Text(amount(c, g)).font(.footnote.bold()).monospacedDigit().foregroundStyle(done ? Ink.good : Ink.text2) }; if !done { Meter(value: g.progress(c) / max(0.01, c.target)) } }.accessibilityElement(children: .combine) }
     var body: some View { let g = game.gym
