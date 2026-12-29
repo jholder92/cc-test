@@ -44,10 +44,14 @@ struct Sign: View { var name: String; init(_ n: String) { name = n }
     private static func cut(_ i: Int) -> UIImage? { let k = "#\(i)"; if let u = kept[k] { return u }; guard let c = sheet?.cgImage?.cropping(to: CGRect(x: i % 9 * 24, y: i / 9 * 24, width: 24, height: 24)) else { return nil }; let u = UIImage(cgImage: c); kept[k] = u; return u }
     /// Any sign, on a grid of 14 squares.
     private static func squares(_ n: String) -> UIImage? {
+        #if os(WASI)
+        return nil
+        #else
         if let u = kept[n] { return u }; let N = 14; guard let s = UIImage(systemName: n, withConfiguration: UIImage.SymbolConfiguration(pointSize: 60, weight: .bold)) else { return nil }; let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false
         let k = CGFloat(N) / max(s.size.width, s.size.height), w = s.size.width * k, h = s.size.height * k; let small = UIGraphicsImageRenderer(size: CGSize(width: N, height: N), format: f).image { _ in s.withTintColor(.white, renderingMode: .alwaysOriginal).draw(in: CGRect(x: (CGFloat(N) - w) / 2, y: (CGFloat(N) - h) / 2, width: w, height: h)) }
         guard let c = small.cgImage, let g = CGContext(data: nil, width: N, height: N, bitsPerComponent: 8, bytesPerRow: N * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }; g.draw(c, in: CGRect(x: 0, y: 0, width: N, height: N)); guard let d = g.data?.bindMemory(to: UInt8.self, capacity: N * N * 4) else { return nil }
         for i in 0..<(N * N) { let on: UInt8 = d[i * 4 + 3] > 110 ? 255 : 0; for j in 0..<4 { d[i * 4 + j] = on } }; guard let o = g.makeImage() else { return nil }; let u = UIImage(cgImage: o).withRenderingMode(.alwaysTemplate); kept[n] = u; return u
+        #endif
     }
     var body: some View { if Skin.pixel, let i = Sign.drawn[name], let u = Sign.cut(i) { Image(uiImage: u).resizable().interpolation(.none).frame(width: 24, height: 24).accessibilityHidden(true) } else if Skin.pixel, let u = Sign.squares(name) { Image(uiImage: u).resizable().interpolation(.none).frame(width: 17, height: 17).accessibilityHidden(true) } else { Image(systemName: name) } }
 }
@@ -56,6 +60,9 @@ struct Sign: View { var name: String; init(_ n: String) { name = n }
 enum PixelArt {
     /// How far off the camera stands, and the nearest and furthest things it sees.
     static let away = 120.0, near = 1.0, far = 320.0
+    #if os(WASI)
+    static func dress(_ v: SCNView, _ on: Bool) {}
+    #else
     private static let ink = """
     #include <metal_stdlib>
     using namespace metal;
@@ -87,6 +94,7 @@ enum PixelArt {
     static func dress(_ v: SCNView, _ on: Bool) {
         v.usesReverseZ = true; v.antialiasingMode = on ? .none : .multisampling4X; v.layer.magnificationFilter = on ? .nearest : .linear; v.contentScaleFactor = on ? 1 : (v.window?.screen.scale ?? UITraitCollection.current.displayScale); v.technique = on ? technique(v.device) : nil
     }
+    #endif
     /// A menu picture with squares you can see.
     static func coarse(_ i: UIImage) -> UIImage { let k = min(1, 112 / max(i.size.width, 1)), f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false; let s = CGSize(width: (i.size.width * k).rounded(), height: (i.size.height * k).rounded()); return UIGraphicsImageRenderer(size: s, format: f).image { _ in i.draw(in: CGRect(origin: .zero, size: s)) } }
 }

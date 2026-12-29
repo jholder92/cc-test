@@ -36,8 +36,12 @@ struct Stars: View { var value: Double; var body: some View { HStack(spacing: 1)
     static func forget() { kept = [:] }
     static func load(_ n: String) async -> UIImage? {
         if let i = kept[n] { return i }
+        #if os(WASI)
+        let i = UIImage(named: n)
+        #else
         guard let u = Bundle.main.url(forResource: n, withExtension: "webp") else { return nil }
         let i = await Task.detached(priority: .userInitiated) { () -> UIImage? in guard let d = try? Data(contentsOf: u), let raw = UIImage(data: d) else { return nil }; return raw.preparingForDisplay() ?? raw }.value
+        #endif
         kept[n] = i; return i
     }
 }

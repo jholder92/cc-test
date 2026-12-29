@@ -51,6 +51,7 @@ final class Toys {
     var goldAt: V3? { gold?.at }
 }
 
+#if !os(WASI)
 /// Buttons that hang over anybody who is about to fall. They sit in the 3D view, under the menus.
 final class Calls: UIView {
     private var buttons: [Int: UIButton] = [:]; var press: ((Int) -> Void)?
@@ -68,3 +69,4 @@ final class Calls: UIView {
         for (id, b) in buttons where !here.contains(id) { b.removeFromSuperview(); buttons[id] = nil }
     }
 }
+#endif

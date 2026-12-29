@@ -7,15 +7,21 @@ struct Toy: View { var name: String, size: CGFloat, dim: Bool
     init(_ n: String, _ size: CGFloat = 40, dim: Bool = false) { name = n; self.size = size; self.dim = dim }
     nonisolated(unsafe) private static var kept: [String: UIImage] = [:]
     nonisolated static func image(_ n: String) -> UIImage? {
+        #if os(WASI)
+        if let i = kept[n] { return i }; let i = UIImage(named: "toy_" + n); kept[n] = i; return i
+        #else
         if let i = kept[n] { return i }; guard let u = Bundle.main.url(forResource: "toy_" + n, withExtension: "webp"), let d = try? Data(contentsOf: u), let raw = UIImage(data: d) else { return nil }
         let i = raw.preparingForDisplay() ?? raw; kept[n] = i; return i
+        #endif
     }
     /// Reads them all in the background when the app starts, so that no menu has to wait for them.
     nonisolated static func warm() {
+        #if !os(WASI)
         DispatchQueue.global(qos: .utility).async {
             var l: [String: UIImage] = [:]; for u in Bundle.main.urls(forResourcesWithExtension: "webp", subdirectory: nil) ?? [] { let n = u.deletingPathExtension().lastPathComponent; if n.hasPrefix("toy_"), let d = try? Data(contentsOf: u), let i = UIImage(data: d) { l[String(n.dropFirst(4))] = i.preparingForDisplay() ?? i } }
             let all = l; DispatchQueue.main.async { kept.merge(all) { a, _ in a } }
         }
+        #endif
     }
     var body: some View { Group { if let i = Toy.image(name) { Image(uiImage: i).resizable().interpolation(.medium).scaledToFit() } else { Color.clear } }.frame(width: size, height: size).saturation(dim ? 0.15 : 1).opacity(dim ? 0.55 : 1).accessibilityHidden(true) }
 

@@ -3,3 +3,5 @@ dist
 __pycache__/
 ios/Data/*_try.gym
 ios/Data/*.part
+web/build
+web/out

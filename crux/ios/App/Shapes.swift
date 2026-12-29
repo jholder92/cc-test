@@ -23,6 +23,12 @@ enum Picture {
     static func named(_ n: String) -> Any? {
         if let t = squashed[n] { return t }; if let t = chip(n) { squashed[n] = t; return t }; return plain(n)
     }
+    #if os(WASI)
+    // in a browser the page looks after pictures, and only needs to know which
+    private static func chip(_ n: String) -> MTLTexture? { nil }
+    private static func plain(_ n: String) -> CGImage? { CGImage(name: n) }
+    static func forget() {}
+    #else
     private static func chip(_ n: String) -> MTLTexture? {
         guard let g = Look.device, g.supportsFamily(.apple2), let u = Bundle.main.url(forResource: n, withExtension: "pix"), let d = try? Data(contentsOf: u, options: .alwaysMapped), d.count > 20 else { return nil }
         let h: [Int] = d.withUnsafeBytes { r in (0..<5).map { Int(r.loadUnaligned(fromByteOffset: $0 * 4, as: UInt32.self)) } }, block = h[2], form: MTLPixelFormat = h[3] == 1 ? (block == 4 ? .astc_4x4_srgb : .astc_5x5_srgb) : (block == 4 ? .astc_4x4_ldr : .astc_5x5_ldr)
@@ -47,6 +53,7 @@ enum Picture {
             return UnsafeRawPointer(m)
         }
     }
+    #endif
     static func draw(_ w: Int, _ h: Int, _ f: (CGContext) -> Void) -> UIImage { let r = UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; f.opaque = false; f.preferredRange = .standard; return f }()); return r.image { f($0.cgContext) } }
 }
 
@@ -62,12 +69,16 @@ final class Models {
     static func fetch(_ name: String, then: @escaping () -> Void) { if read[name] != nil { then(); return }; DispatchQueue.global(qos: .userInitiated).async { let p = unpack(name); DispatchQueue.main.async { read[name] = p; then() } } }
     /// Unpacked once into a file the phone can read bits of as they're needed. Held in memory, all of them together come to half a gigabyte.
     private static func unpack(_ name: String) -> Pack {
+        #if os(WASI)
+        return try! Pack(Data(contentsOf: Bundle.main.url(forResource: name, withExtension: "gym")!))
+        #else
         let u = Bundle.main.url(forResource: name, withExtension: "gym")!, d = try! Data(contentsOf: u, options: .alwaysMapped), files = FileManager.default
         var mark: UInt64 = 0xcbf29ce484222325; d.withUnsafeBytes { r in for i in 0..<(r.count / 8) { mark = (mark ^ r.loadUnaligned(fromByteOffset: i * 8, as: UInt64.self)) &* 0x100000001b3 } }
         let home = files.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Models", isDirectory: true), file = home.appendingPathComponent("\(name).\(String(mark, radix: 16)).\(d.count)")
         if let q = try? Data(contentsOf: file, options: .alwaysMapped), let p = try? Pack(q) { return p }
         let raw = try! (d as NSData).decompressed(using: .zlib) as Data; try? files.createDirectory(at: home, withIntermediateDirectories: true); for old in (try? files.contentsOfDirectory(atPath: home.path)) ?? [] where old.hasPrefix(name + ".") { try? files.removeItem(at: home.appendingPathComponent(old)) }
         if (try? raw.write(to: file, options: .atomic)) != nil, let q = try? Data(contentsOf: file, options: .alwaysMapped), let p = try? Pack(q) { return p }; return try! Pack(raw)
+        #endif
     }
     /// Let go of every shape and material made so far.
     func clear() { made = [:]; paints = [:] }
@@ -98,6 +109,9 @@ final class Models {
     }
     /// Something that never changes, kept in one piece of memory that the graphics chip reads directly. SceneKit otherwise keeps a copy for itself and gives the chip another.
     /// Only for materials without a bump picture. SceneKit can't work out which way bumps face on a shape it has no copy of, and draws the whole thing black.
+    #if os(WASI)
+    static func settled(_ from: [SCNGeometrySource], _ e: SCNGeometryElement) -> SCNGeometry { SCNGeometry(sources: from, elements: [e]) }
+    #else
     static func settled(_ from: [SCNGeometrySource], _ e: SCNGeometryElement) -> SCNGeometry {
         guard let d = Look.device, let first = from.first(where: { $0.semantic == .vertex }), first.vectorCount > 0, e.primitiveCount > 0, e.bytesPerIndex == 4 else { return SCNGeometry(sources: from, elements: [e]) }
         var shared: [SCNGeometrySource] = []
@@ -114,6 +128,7 @@ final class Models {
         g.boundingBox = (min: SCNVector3(lo.x, lo.y, lo.z), max: SCNVector3(hi.x, hi.y, hi.z)); return g
     }
     private static func buffer(_ d: MTLDevice, _ v: Data) -> MTLBuffer? { v.withUnsafeBytes { r in r.count == 0 ? nil : d.makeBuffer(bytes: r.baseAddress!, length: r.count, options: .storageModeShared) } }
+    #endif
     /// Only the points these triangles use. The plainer copy of something for across the room would otherwise carry every point of the fine one.
     static func thin(_ from: [SCNGeometrySource], _ t: [UInt32]) -> (sources: [SCNGeometrySource], triangles: [UInt32]) {
         guard let all = from.first?.vectorCount, !t.isEmpty, !from.contains(where: { $0.vectorCount != all || $0.dataOffset != 0 }) else { return (from, t) }

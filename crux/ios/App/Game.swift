@@ -194,8 +194,12 @@ struct Cheers { var title: String, text: String }
     /// Money and good news float up from where they happened.
     private func rise(_ p: (Double, Double, Double, String)) {
         guard let v = view, let o = overlay, speed < 3 || !p.3.hasPrefix("+") else { return }; let q = v.projectPoint(SCNVector3(Float(p.0), Float(p.1), Float(-p.2))); guard q.z < 1, o.subviews.count < 14 else { return }
+        #if os(WASI)
+        o.floats(p.3, Double(q.x), Double(q.y))
+        #else
         let l = UILabel(); l.text = p.3; l.font = .systemFont(ofSize: 15, weight: .heavy).rounded; l.textColor = p.3.hasPrefix("+") ? UIColor(hex: "#8df5bb") : UIColor(hex: "#ffd36b"); l.shadowColor = UIColor(white: 0, alpha: 0.6); l.shadowOffset = CGSize(width: 0, height: 1.5); l.sizeToFit(); l.center = CGPoint(x: CGFloat(q.x), y: CGFloat(q.y)); o.addSubview(l)
         UIView.animate(withDuration: 1.5, delay: 0, options: .curveEaseOut) { l.center.y -= UIAccessibility.isReduceMotionEnabled ? 6 : 46 } completion: { _ in UIView.animate(withDuration: 0.3) { l.alpha = 0 } completion: { _ in l.removeFromSuperview() } }
+        #endif
     }
 
     // ---------------------------------------------------------------- fingers
@@ -258,4 +262,6 @@ struct Cheers { var title: String, text: String }
     func tick() { if hapticsOn { UISelectionFeedbackGenerator().selectionChanged() } }
     func buzz(_ t: UINotificationFeedbackGenerator.FeedbackType) { if hapticsOn { UINotificationFeedbackGenerator().notificationOccurred(t) } }
 }
+#if !os(WASI)
 extension UIFont { var rounded: UIFont { fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: pointSize) } ?? self } }
+#endif
