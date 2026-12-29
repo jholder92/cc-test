@@ -19,6 +19,8 @@ final class World {
     /// What hangs on each roped wall, and the ropes waiting on its empty lanes. Everything that moves is made afresh as it goes.
     private var rigs: [Int: (key: String, node: SCNNode, lanes: [Int: SCNNode])] = [:], loose: [String: (item: String, node: SCNNode)] = [:], lines: [Cord.Kind: SCNNode] = [:]; private let ropeWork = RopeWork()
     private var over = false, full = 17.0
+    /// Foam, airbags and water under the tallest walls.
+    private var landings: [Int: (key: String, work: LandingWork, node: SCNNode, duck: SCNNode?, shown: Int, still: [SCNGeometrySource], order: SCNGeometryElement)] = [:]; private let drops = Models("drops")
 
     /// `orbit`: carry on looking from the same place.
     init(orbit o: Orbit = Orbit()) {
@@ -101,7 +103,30 @@ final class World {
     func wallNode(_ type: String, _ width: Int, _ color: String, lean: Double? = nil) -> SCNNode {
         var w = PlacedWall(id: 0, type: type, x: 0, z: 0, rot: 0, width: width, color: color, bought: 0); w.lean = lean; let n = SCNNode(); n.addChildNode(flooring(type, width))
         for (k, q) in Boards.pieces(w).enumerated() { if k == 0 { dress(n, q.name, color); continue }; let hinge = SCNNode(), inside = SCNNode(); hinge.name = "piece\(k)"; inside.name = k == 1 ? "swing" : nil; inside.position = SCNVector3(Float(q.slide.x), Float(q.slide.y), Float(q.slide.z)); hinge.addChildNode(inside); n.addChildNode(hinge); dress(inside, q.name, color) }
-        World.tip(n, w); return n
+        World.tip(n, w); if let d = w.def.drop {
+            for i in drops.pack.head.items!["drop_\(d.rawValue)_\(width)"] ?? [] { let m = drops.pack.head.meshes[i], q = SCNNode(geometry: drops.shape(i)); q.castsShadow = m.mat != "d_sticker" && m.mat != "d_print"; n.addChildNode(q) }
+            let l = LandingWork(w.frame, d), top = SCNNode(geometry: surface(l.sheet, d)); top.name = "landing"; top.castsShadow = d != .pool; n.addChildNode(top); if let u = l.under { let q = SCNNode(geometry: surface(u, d)); q.castsShadow = false; n.addChildNode(q) }
+            if let at = l.duckAt { let q = SCNNode(); q.name = "duck"; q.position = SCNVector3(at.x, at.y, at.z); for i in drops.pack.head.items!["duck"]! { q.addChildNode(SCNNode(geometry: drops.shape(i))) }; n.addChildNode(q) }
+        }
+        return n
+    }
+    private func surface(_ s: LandingWork.Sheet, _ d: Drop, still: [SCNGeometrySource]? = nil, order: SCNGeometryElement? = nil) -> SCNGeometry {
+        var from = [Models.source(s.p, .vertex), Models.source(s.n, .normal)]; from += still ?? World.colours(s); if d == .pool { from.append(Models.source2(s.uv)) }
+        let g = SCNGeometry(sources: from, elements: [order ?? Models.element(s.i)]); g.materials = [drops.paint(d == .pit ? "d_foam" : d == .bag ? "d_skin" : "d_water")]; return g
+    }
+    /// The parts of a landing that never change: its colours, and where its picture goes, except on water.
+    private static func colours(_ s: LandingWork.Sheet) -> [SCNGeometrySource] { var l = [Models.source(s.c, .color)]; if s.uv.isEmpty { l.append(Models.source2([Float](repeating: 0, count: s.p.count * 2))) } else if s.uv.count == s.p.count * 2 { l.append(Models.source2(s.uv)) }; return l }
+    /// Foam scatters, the airbag folds and springs, and the water never quite settles.
+    private func land(_ sim: Sim, _ dt: Double, _ eye: V3) {
+        for w in sim.gym.walls { guard let d = w.def.drop, let n = walls[w.id] else { continue }; let f = w.frame
+            if landings[w.id]?.key != n.key { let work = LandingWork(f, d), all = World.colours(work.sheet); if let top = n.node.childNode(withName: "landing", recursively: false) { landings[w.id] = (n.key, work, top, n.node.childNode(withName: "duck", recursively: false), work.version, d == .pool ? [all[0]] : all, Models.element(work.sheet.i)) } }
+            guard let l = landings[w.id] else { continue }; var who: [(id: Int, at: V3)] = []; for a in sim.agents { if let c = a.climb, c.drops, c.wall == w.id, let p = people[a.id] { who.append((a.id, f.inside(p.hip))) } }
+            // nothing going on and nobody near enough to see ripples
+            if who.isEmpty && (V3(Double(w.x), 0, Double(w.z)) - eye).length > 45 && tick % 4 != 0 { continue }
+            l.work.step(min(dt, 0.1), who); if l.work.version == l.shown { continue }; l.node.geometry = surface(l.work.sheet, d, still: l.still, order: l.order); landings[w.id]!.shown = l.work.version
+            if let q = l.duck, let at = l.work.duckAt, let k = l.work.duck { q.position = SCNVector3(at.x, at.y, at.z); q.eulerAngles = SCNVector3(Float(k.tip), Float(k.turn), Float(k.roll)) }
+        }
+        for id in landings.keys where walls[id] == nil { landings[id] = nil }
     }
     /// Lean an adjustable board, and push its rams out to meet it.
     private static func tip(_ n: SCNNode, _ w: PlacedWall) { for (k, q) in Boards.pieces(w).enumerated() where k > 0 { guard let h = n.childNode(withName: "piece\(k)", recursively: false) else { continue }; h.position = SCNVector3(Float(q.at.x), Float(q.at.y), Float(q.at.z)); h.eulerAngles = SCNVector3(Float(q.turn), 0, 0) } }
@@ -175,7 +200,7 @@ final class World {
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
-        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); tell(sim, eye)
+        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); tell(sim, eye)
     }
     private var faces: [Want: SCNMaterial] = [:]
     private func bubble(_ a: Agent, _ f: Figure, _ eye: V3) {
@@ -208,7 +233,7 @@ final class World {
         if let b = best { return .person(b) }; guard let (from, dir) = ray(p, v) else { return nil }; var t = max(0, (from.y - Content.shared.arch.height) / max(0.01, -dir.y))
         while t < 160 { let q = from + dir * t; t += 0.12; if q.y < 0 { break }
             for o in sim.gym.objects { let s = o.place.size, h = o.def.walkable == true ? 0.12 : 1.35; if q.y < h && q.x > Double(o.x) && q.x < Double(o.x) + s.w && q.z > Double(o.z) && q.z < Double(o.z) + s.d { return .object(o.id) } }
-            for w in sim.gym.walls { let f = w.frame, s = Placement(x: 0, z: 0, rot: w.rot, w: Double(w.width), d: f.depth).size; guard q.x > f.x && q.x < f.x + s.w && q.z > f.z && q.z < f.z + s.d && q.y < f.shape.height + 0.2 else { continue }; let a = f.floor(0, 0), n = f.floor(0, 1), out = (q.x - a.x) * (n.x - a.x) + (q.z - a.z) * (n.z - a.z); let lean = f.shape.point(Double(w.width) / 2, min(f.shape.length, q.y / max(0.2, f.shape.height) * f.shape.length)).z; if out < f.base + lean + 0.15 || q.y < 0.36 { return .wall(w.id) } } }
+            for w in sim.gym.walls { let f = w.frame, s = Placement(x: 0, z: 0, rot: w.rot, w: Double(w.width), d: f.depth).size; guard q.x > f.x && q.x < f.x + s.w && q.z > f.z && q.z < f.z + s.d && q.y < f.shape.height + 0.2 else { continue }; let a = f.floor(0, 0), n = f.floor(0, 1), out = (q.x - a.x) * (n.x - a.x) + (q.z - a.z) * (n.z - a.z); let lean = f.shape.point(Double(w.width) / 2, min(f.shape.length, q.y / max(0.2, f.shape.height) * f.shape.length)).z; if out < f.base + lean + 0.15 || q.y < max(0.36, w.def.drop?.edge ?? 0) { return .wall(w.id) } } }
         return nil
     }
     func ray(_ p: CGPoint, _ v: SCNView) -> (V3, V3)? { let a = v.unprojectPoint(SCNVector3(Float(p.x), Float(p.y), 0)), b = v.unprojectPoint(SCNVector3(Float(p.x), Float(p.y), 1)), f = V3(Double(a.x), Double(a.y), -Double(a.z)), t = V3(Double(b.x), Double(b.y), -Double(b.z)), d = (t - f).unit; return d.x.isNaN || abs(d.y) < 1e-4 ? nil : (f, d) }

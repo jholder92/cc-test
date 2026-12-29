@@ -34,7 +34,7 @@ public final class Nav {
         }
         return true
     }
-    private func nearest(_ x: Double, _ z: Double) -> Int? {
+    func nearest(_ x: Double, _ z: Double) -> Int? {
         guard let k = at(x, z) else { return nil }; if !solid[k] { return k }; var best: Int?, d = 1e9
         for dz in -3...3 { for dx in -3...3 { let i = k % w + dx, j = k / w + dz; if i < 0 || j < 0 || i >= w || j >= h || solid[j * w + i] { continue }; let q = hypot(Double(i) * 0.5 + 0.25 - x, Double(j) * 0.5 + 0.25 - z); if q < d { d = q; best = j * w + i } } }
         return best
@@ -60,7 +60,7 @@ public final class Nav {
     }
     /// Would going straight cross mats that the longer way round avoided?
     private func dearer(_ a: (Double, Double), _ p: [(Double, Double)], _ i: Int, _ j: Int) -> Bool { var top: Float = 0; for q in p[i...j] { if let k = at(q.0, q.1) { top = max(top, cost[k]) } }; let n = max(1, Int(hypot(p[j].0 - a.0, p[j].1 - a.1) * 2)); for s in 0...n { let t = Double(s) / Double(n); if let k = at(a.0 + (p[j].0 - a.0) * t, a.1 + (p[j].1 - a.1) * t), cost[k] > top + 0.05 { return true } }; return false }
-    private func mid(_ k: Int) -> (Double, Double) { (Double(k % w) * 0.5 + 0.25, Double(k / w) * 0.5 + 0.25) }
+    func mid(_ k: Int) -> (Double, Double) { (Double(k % w) * 0.5 + 0.25, Double(k / w) * 0.5 + 0.25) }
     /// Everywhere you can get to from here.
     func reach(_ x: Double, _ z: Double) -> [Bool] { var out = Array(repeating: false, count: w * h); guard let a = nearest(x, z) else { return out }; var todo = [a]; out[a] = true; while let k = todo.popLast() { for q in [k - 1, k + 1, k - w, k + w] where q >= 0 && q < w * h && !out[q] && abs(q % w - k % w) <= 1 && step(k, q) { out[q] = true; todo.append(q) } }; return out }
 

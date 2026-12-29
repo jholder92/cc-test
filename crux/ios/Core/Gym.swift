@@ -10,7 +10,7 @@ public struct PlacedWall: Codable, Identifiable { public var id: Int, type: Stri
     public var lean: Double? = nil, toward: Double? = nil, locked: Double? = nil
     public var def: WallDef { Content.wall(type) }
     public var frame: WallFrame { WallFrame(def, x: x, z: z, rot: rot, width: width, volumes: volumes ?? [], lean: lean) }
-    public var lanes: Int { max(1, Int((Double(width) / def.laneWidth).rounded(.down))) }
+    public var lanes: Int { max(1, Int(((Double(width) - (def.landing == nil ? 0 : Drop.walk)) / def.laneWidth).rounded(.down))) }
     public var age: Int { routes.first?.day ?? 0 }
 }
 public struct Worker: Codable, Identifiable { public var id: Int, name: String, role: String, female: Bool, skill: Double, mood: Double, wage: Double, look: Int, days = 0
@@ -120,7 +120,7 @@ public struct Gym: Codable {
         let nav = Nav(Content.shared.lot.w, Content.shared.lot.h); g.layOut(nav); let got = nav.reach(door.x, door.z)
         func ok(_ x: Double, _ z: Double) -> Bool { guard let i = nav.at(x, z) else { return false }; return [0, -1, 1, -nav.w, nav.w].contains { k in let q = i + k; return q >= 0 && q < got.count && got[q] } }
         for o in g.objects { for i in o.def.spots.indices { let p = o.spot(i); if !ok(p.x, p.z) && !(o.def.spots[i].kind == "sit" && o.def.spots.count > 1 && o.def.spots.indices.contains { ok(o.spot($0).x, o.spot($0).z) }) { return o.id == -1 ? "Nobody could get to it" : "Nobody could get to the \(o.def.name.lowercased())" } } }
-        for q in g.walls { let f = q.frame; for u in [0.6, Double(q.width) / 2, Double(q.width) - 0.6] { let p = f.stand(u, 1.1); if !ok(p.x, p.z) { return q.id == -1 ? "Nobody could get to it" : "Nobody could get to the \(q.def.name.lowercased())" } } }
+        for q in g.walls { let f = q.frame; for u in [0.6, Double(q.width) / 2, Double(q.width) - 0.6] { let p = f.stand(u, 1.1); if q.def.landing != nil { let e = f.exit(u); if !ok(e.x, e.z) { return q.id == -1 ? "People need floor in front to climb out on to" : "Nobody could climb out of the \(q.def.name.lowercased())" } }; if !ok(p.x, p.z) { return q.id == -1 ? "Nobody could get to it" : "Nobody could get to the \(q.def.name.lowercased())" } } }
         return nil
     }
     public func cost(type: String, wall: Bool, width: Int) -> Double { wall ? Content.wall(type).costPerM * Double(width) : Content.object(type).cost }
@@ -144,7 +144,9 @@ public struct Gym: Codable {
             else { nav.rect(x, z, x + s.w, z + s.d) { nav.solid[$0] = true } } } }
         for w in walls { let f = w.def.tilts == nil ? w.frame : WallFrame(w.def, x: w.x, z: w.z, rot: w.rot, width: w.width), W = Double(w.width); var low = 0.0, y = 0.0; while y < 1.9 { low = max(low, f.shape.point(W / 2, min(f.shape.length, y)).z); y += 0.15 }
             let back = f.base + max(0.05, low), a = f.floor(0, 0), b = f.floor(W, back), c = f.floor(0, back), d = f.floor(W, f.depth)
-            nav.rect(c.x, c.z, d.x, d.z) { nav.cost[$0] = 0.9; nav.raise($0, f.mat) }; nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true } }
+            nav.rect(c.x, c.z, d.x, d.z) { nav.cost[$0] = 0.9; nav.raise($0, f.mat) }; nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true }
+            // only the deck and the walkway beside it are for standing on
+            if w.def.landing != nil { let p = f.floor(0, f.base + Drop.deck), q = f.floor(W - Drop.walk, f.depth); nav.rect(p.x, p.z, q.x, q.z) { nav.solid[$0] = true } } }
         nav.settle()
     }
 }

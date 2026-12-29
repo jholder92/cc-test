@@ -56,7 +56,7 @@ struct Follow { var p = V3(), v = V3(), on = false
 
 /// Puts a climber's hands and feet on the actual holds, and works out what the rest of the body does about it.
 public final class ClimbPose {
-    let body: Body, climb: Climb, f: WallFrame, r: Route, hp: [V3], hn: [V3], hu: [V3], yaw: Double, seed: Double; var root: V3
+    let body: Body, climb: Climb, f: WallFrame, r: Route, hp: [V3], hn: [V3], hu: [V3], seed: Double; var root: V3, yaw: Double
     // on a rope
     var steps = Steps(), dang = [Follow(), Follow()], swinging = false, hangT = 0.0, ceiling = 0.0, fallen = 0.0, speed = V3()
     /// Which hand has the rope in it while it's being clipped: -1 left, 1 right.
@@ -98,6 +98,7 @@ public final class ClimbPose {
     }
     private func move(_ time: Double, _ dt: Double) -> (pose: Pose, root: V3, yaw: Double) {
         let s = body.scale, ph = climb.phase; chalking = 0; body.dt = dt; aims = [nil, nil, nil, nil]
+        if climb.drops, ph == .fall || ph == .jump, let d = f.def.drop { drop(d); return (body.pose, root, yaw) }
         if ph == .fall || ph == .jump { fall(time); var p = body.pose; p.grip = (0.3, 0.3); return (p, root, yaw) }
         if ph == .chalkup || ph == .approach { falling = false; pel.on = false; chalk(time, dt); standing = body.pose; return (body.pose, root, yaw) }
         falling = false; if climb.rungs { campus(time, dt); let p = body.pose; if ph == .mount, let q = standing { var e = p; e.ease(from: q, smoother(climb.t / max(0.3, climb.dur * 0.6))); return (e, root, yaw) }; standing = nil; return (p, root, yaw) }; let from = r.contacts(climb.step), moving = ph == .move && climb.step < r.moves.count ? r.moves[climb.step] : nil, l = moving?.limb ?? -1, mt = clamp(climb.t / max(0.05, climb.dur), 0, 1), dyn = moving?.dyno == true, live = pel.on
@@ -190,6 +191,62 @@ public final class ClimbPose {
             let wind = sin(t * 9 + sd) * 0.12; var hd = c + V3(0, (0.62 + wind) * s, 0) + right * (sd * (0.5 + wind * 0.3) * s) + n * (0.05 - wind); if !air { let rest = c + right * (sd * 0.24 * s) - V3(0, 0.06 * s, 0) + fw * (0.06 * s), soak = c + right * (sd * 0.3 * s) + V3(0, 0.2 * s, 0) + fw * (0.36 * s), cross = c + right * (sd * 0.12 * s) + V3(0, 0.42 * s, 0) + fw * (0.32 * s); hd = mix(hd, mix(mix(rest, soak, crouch), cross, back), touch) }
             body.reach(sd, to: local(hd), pole: turn(right * sd - V3.up), fingers: turn(mix(right * sd + V3(0, 0.5, 0), fw + V3(0, -0.6 + crouch, 0), air ? 0 : touch).unit), palm: turn(right * -sd)) }
         body.look(turn(fw + V3(0, air ? -0.7 : back * 0.5, 0)))
+    }
+    private var letGo: Pose?, turned = 0.0, wrists: [Quat] = []
+    /// Off the top: a proper drop into foam, on to the bag or under the water, then to the side and out over the edge.
+    private func drop(_ kind: Drop) {
+        let s = body.scale, S = kind.surface, E = kind.edge, (tA, tB, tC) = kind.stages, D = f.reach, stand = body.restHips.y, face = f.facing
+        if !falling { falling = true; released = pel.on ? at : root + V3(0, 1.5, 0); letGo = body.pose; wrists = []; turned = seed.truncatingRemainder(dividingBy: 2) < 1 ? 1 : -1; for i in 0..<20 { body.bent[i] = V3() } }
+        let n = V3(-sin(face), 0, -cos(face)), from = f.inside(released), ru = from.x, rz = from.z, to = (u: f.dropTo(r.at, 0).u, z: f.dropTo(ru, rz).z); func P(_ u: Double, _ y: Double, _ z: Double) -> V3 { f.place(u, y, z) }
+        // a little hop outwards, then gravity
+        let hitY = S + (kind == .bag ? 0.34 : 0.8) * s, h = max(0.2, released.y - hitY), away = hypot(to.z - rz, to.u - ru), T = max((2 * h / 9.81).squareRoot(), away / 2.7), v0 = 4.905 * T - h / T, vy = v0 - 9.81 * T, t = climb.t, lt = t - T
+        var c = V3(), F = -n, lean = 0.0, feet = [V3(), V3()], hands = [V3(), V3()], eyes = 0.1, spun = 0.0
+        func spin(_ k: Double) { spun = smooth(k) * .pi * turned; F = V3(sin(face + spun), 0, cos(face + spun)) }
+        func limb(_ l: inout [V3], _ sd: Double, _ x: Double, _ y: Double, _ z: Double) { let R = V3.up.cross(F).unit; l[sd < 0 ? 0 : 1] = c + R * (sd * x * s) + V3(0, y * s, 0) + F * (z * s) }
+        if lt < 0 {
+            let k = t / T, w = climb.phase == .fall ? 1 : 0.55, a = t * 11 + seed; c = P(ru + (to.u - ru) * k, released.y + v0 * t - 4.905 * t * t, rz + (to.z - rz) * k); lean = kind == .bag ? -1.25 * smooth(k * 1.15) : -0.12 * k
+            for sd in [-1.0, 1.0] { let q = sin(a + sd * 1.3) * w, open = smooth(k * 3)
+                if kind == .bag { let e = smooth(k * 1.2); limb(&feet, sd, 0.17, mix(-0.8, 0.12, e), mix(0.05, 0.72, e)); limb(&hands, sd, 0.3 + 0.45 * open, 0.5 + 0.12 * q, 0.1) }
+                else { limb(&feet, sd, 0.13, mix(-0.84, kind == .pool ? -0.88 : -0.74, k), 0.06 + 0.16 * q * (1 - k * 0.5)); limb(&hands, sd, 0.28 + 0.36 * open, 0.55 + 0.4 * open + 0.2 * q * (1 - k), 0.12 * q) } }; eyes = -0.8
+        } else if kind == .bag {
+            // sprung: down into it, up again, and a wobble
+            let rest = S + 0.12 * s, vv = max(-6.5, vy), z = 0.3, w0 = 6.2, wd = w0 * (1 - z * z).squareRoot(), x0 = hitY - rest, e = exp(-z * w0 * lt), swing: Double = x0 * cos(wd * lt) + (vv + z * w0 * x0) / wd * sin(wd * lt), spring = max(-0.62, e * swing)
+            let sit = smooth((lt - tA * 0.62) / (tA * 0.3)), k = clamp((lt - tA) / tB, 0, 1), o = clamp((lt - tA - tB) / tC, 0, 1); spin((lt - tA * 0.55) / (tA * 0.42))
+            // bottom-shuffling to the edge, and off it
+            let g = (k * 5).rounded(.down), shuffle = k * 5 - g, zz = mix(to.z, D - 0.34, (g + smooth(shuffle)) / 5); c = P(to.u, rest + spring + (k > 0 && k < 1 ? sin(shuffle * .pi) * 0.06 : 0), zz)
+            if o > 0 { let q = smooth(o * 1.15); c = P(to.u, mix(rest, stand, q) + sin(q * .pi) * 0.12, mix(D - 0.34, D + 0.45, smooth(o * 1.5))) }; lean = mix(-1.3, 0.1, sit) * (1 - o)
+            for sd in [-1.0, 1.0] { let flop = e * sin(lt * 9 + sd) * 0.18, i = sd < 0 ? 0 : 1
+                limb(&feet, sd, 0.18, mix(0.05 + flop, mix(-0.02, -0.88, o), sit), mix(0.76, mix(0.7 - 0.12 * sin(shuffle * .pi), 0.04, smooth(o * 1.3)), sit))
+                limb(&hands, sd, mix(0.72, 0.3, sit), mix(0.42 + flop, mix(0.02, -0.05, o), sit), mix(0.05, mix(-0.1, 0.03, o), sit)); if o > 0 { feet[i].y = max(0.085 * s, feet[i].y) } }
+        } else {
+            let pool = kind == .pool, deep = pool ? S - 1.55 * s : S - 0.52 * s, level = pool ? S - 0.42 * s : S - 0.12 * s, kk = max(3, -vy / (hitY - deep)), sink = deep + (hitY - deep) * exp(-kk * lt), up = smooth((lt - tA * 0.36) / (tA * 0.5)), k = clamp((lt - tA) / tB, 0, 1), o = clamp((lt - tA - tB) / tC, 0, 1)
+            let cyc = k * (pool ? 3 : 6), stroke = cyc - cyc.rounded(.down), going = pool ? (cyc.rounded(.down) + smooth(stroke * 1.3)) / 3 : k; spin((lt - tA * 0.6) / (tA * 0.4))
+            let bob = sin(lt * 3.1) * 0.025 * up, inner = D - Drop.rim - 0.34, wade = k > 0 && k < 1 && !pool ? sin(cyc * .pi * 2) * 0.05 : 0; c = P(to.u, mix(sink, level, up) + bob + wade, mix(to.z, inner, min(1, going)))
+            let go = smooth(k * 6) * (1 - smooth((k - 0.86) / 0.14)); lean = pool ? 0.15 + go * 0.85 : 0.1 + go * 0.36; eyes = pool ? 0.35 * go : 0
+            for sd in [-1.0, 1.0] { let i = sd < 0 ? 0 : 1
+                if pool { // breaststroke, or treading water
+                    let r = smooth(stroke * 2.2), pull = smooth((stroke - 0.4) / 0.6); limb(&feet, sd, 0.2 + 0.1 * sin(stroke * 6), mix(-0.72, -0.35, go), mix(0.05, -0.55, go))
+                    limb(&hands, sd, mix(0.5, mix(0.12, 0.5, pull), go), mix(0.42 + 0.06 * sin(lt * 5 + sd), 0.42, go), mix(0.2, mix(0.4 + 0.42 * r, 0.28, pull), go)); hands[i].y = mix(hands[i].y, S - 0.02, go)
+                } else { let a = sin(cyc * .pi + (sd > 0 ? 0 : .pi)), high = exp(-lt * 2.5); limb(&feet, sd, 0.14, -0.78, 0.22 * a * go); limb(&hands, sd, 0.42 - 0.1 * go, 0.3 + 0.7 * high + 0.14 * max(0, a) * go, 0.16 + 0.34 * a * go); hands[i].y = max(S + 0.05, hands[i].y) } }
+            if o > 0 {
+                // hands on the edge, knee up, over and down the other side
+                let lift = smooth(o / 0.42), over = smooth((o - 0.5) / 0.42), rim = D - Drop.rim * 0.5; c = P(to.u, mix(mix(level, E + 0.42 * s, lift), stand, over) + sin(over * .pi) * 0.05, mix(mix(inner, rim - 0.06, lift), D + 0.45, over)); lean = 0.75 * sin(min(1, o * 1.25) * .pi) + 0.05; eyes = -0.35 * (1 - over)
+                let R = V3.up.cross(F).unit
+                for sd in [-1.0, 1.0] { let i = sd < 0 ? 0 : 1, on = smooth((o - (sd > 0 ? 0.12 : 0.34)) / 0.24), off = smooth((o - (sd > 0 ? 0.68 : 0.52)) / 0.26), below = c + V3(0, -0.72 * s, 0) + R * (sd * 0.13 * s), top = P(to.u, E + 0.085 * s, rim) + R * (sd * 0.13 * s), out = P(to.u, 0.085 * s, D + 0.47) + R * (sd * 0.11 * s)
+                    feet[i] = mix(mix(below, top, on), out, off); feet[i].y += sin(on * .pi) * 0.1 + sin(off * .pi) * 0.12
+                    let grip = P(to.u, E + 0.03, rim) + R * (sd * 0.3 * s), side = c + R * (sd * 0.25 * s) - V3(0, 0.04 * s, 0) + F * 0.05; hands[i] = mix(mix(hands[i], grip, smooth(o / 0.1)), side, smooth((o - 0.55) / 0.3)) }
+            }
+        }
+        at = c; pel.on = false; aims = [nil, nil, nil, nil]; root = V3(c.x, 0, c.z); yaw = face + spun
+        let R = V3.up.cross(F).unit, hip = lean * 0.8; body.torso(local(c), up: turn(V3.up * cos(hip) + F * sin(hip)), front: turn(F * cos(hip) - V3.up * sin(hip)), chestUp: turn(V3.up * cos(lean) + F * sin(lean)), chestFront: turn(F * cos(lean) - V3.up * sin(lean)))
+        for sd in [-1.0, 1.0] { let i = sd < 0 ? 0 : 1; body.stand(sd, on: local(feet[i]), pole: turn((F + R * (sd * 0.4) + V3(0, 0.35, 0)).unit), toe: turn((F + V3(0, -0.25, 0)).unit), up: .up)
+            body.reach(sd, to: local(hands[i]), pole: turn((V3(0, -1, 0) + R * (sd * 0.8)).unit), fingers: turn((F + R * (sd * 0.4) + V3(0, 0.2, 0)).unit), palm: turn((R * -sd + V3(0, -0.4, 0)).unit)) }
+        body.look(turn(F + V3(0, eyes, 0)))
+        // the body leaves the wall in the shape it was holding it in
+        if let l = letGo, t < 0.32 { let hips = body.pose.pelvis; var p = body.pose; p.ease(from: l, smoother(t / 0.32)); p.pelvis = hips; for b in 0..<20 { let q = p.q[b]; body.local[b] = Quat(-q.x, -q.y, q.z, q.w) } }
+        // head and arms turn over in their own time, however suddenly there's somewhere else for them to be
+        if wrists.isEmpty { wrists = letGo.map { l in (0..<20).map { let q = l.q[$0]; return Quat(-q.x, -q.y, q.z, q.w) } } ?? body.local }
+        for b in 4..<14 { let q = body.local[b], w = wrists[b], a = 2 * acos(min(1, abs(w.x * q.x + w.y * q.y + w.z * q.z + w.w * q.w))), most = (b < 6 ? 7.0 : 13) * max(0.001, body.dt); wrists[b] = a > most ? w.eased(to: q, most / a) : q; body.local[b] = wrists[b] }; body.fk()
     }
     /// How far the middles of the head, chest, elbows, forearms, knees and shins are from the wall, for checking nobody goes through it.
     var clearances: [Double] { let w = body.wp.map(world); return [mix(w[5], w[4], -1), w[3], w[8], w[12], mix(w[8], w[9], 0.5), mix(w[12], w[13], 0.5), w[15], w[18], mix(w[15], w[16], 0.5), mix(w[18], w[19], 0.5)].map { p in var q = along(p); return gap(p, &q).d } }

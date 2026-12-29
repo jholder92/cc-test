@@ -62,5 +62,9 @@ public enum Flooring {
         o.n = n.map { (v: F3) -> F3 in v / max(1e-12, (v * v).sum().squareRoot()) }; return o
     }
     /// For one wall. Its face can start further out than its back, so the mat is tucked under it.
-    public static func under(_ type: String, _ width: Int, seed: Int = 0) -> Sheet { let f = WallFrame(Content.wall(type), x: 0, z: 0, rot: 0, width: width); return sheet(width: Double(width), from: f.base - 0.02, to: f.depth, height: f.mat, seed: seed % 17) }
+    public static func under(_ type: String, _ width: Int, seed: Int = 0) -> Sheet {
+        let f = WallFrame(Content.wall(type), x: 0, z: 0, rot: 0, width: width)
+        // only a deck along the foot of the wall and a walkway to it, where there's a landing
+        if f.def.landing != nil { var a = sheet(width: Double(width), from: f.base - 0.02, to: f.base + Drop.deck + 0.02, height: f.mat, seed: seed % 17); let b = sheet(width: Drop.walk, from: f.base + Drop.deck + 0.01, to: f.depth, height: f.mat, seed: seed % 13 + 2), k = UInt32(a.p.count), dx = Float(Double(width) - Drop.walk); a.p += b.p.map { F3($0.x + dx, $0.y, $0.z) }; a.n += b.n; a.c += b.c; for i in 0..<3 { a.t[i] += b.t[i] }; a.i += b.i.map { $0 + k }; return a }
+        return sheet(width: Double(width), from: f.base - 0.02, to: f.depth, height: f.mat, seed: seed % 17) }
 }

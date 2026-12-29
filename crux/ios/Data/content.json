@@ -1809,6 +1809,138 @@
    ]
   },
   {
+   "id": "b_pit",
+   "name": "Foam Pit Highball",
+   "discipline": "boulder",
+   "group": "The big drop",
+   "landing": "pit",
+   "profile": [
+    {
+     "len": 2.3,
+     "angle": 0
+    },
+    {
+     "len": 3.9,
+     "angle": 8
+    }
+   ],
+   "minW": 5,
+   "maxW": 14,
+   "defW": 7,
+   "fallZone": 4.5,
+   "costPerM": 4300,
+   "upkeepPerM": 5,
+   "laneWidth": 1.9,
+   "appeal": 1.6,
+   "gradeRange": [
+    0,
+    12
+   ],
+   "unlock": "r_pit",
+   "style": "free",
+   "desc": "Six metres with no rope and a pit full of foam cubes at the bottom. Getting to the top is half of it. Getting out of the foam is the other half.",
+   "widths": [
+    5,
+    7,
+    9
+   ],
+   "foot": [
+    6,
+    6,
+    6
+   ]
+  },
+  {
+   "id": "b_bag",
+   "name": "Airbag Highball",
+   "discipline": "boulder",
+   "group": "The big drop",
+   "landing": "bag",
+   "profile": [
+    {
+     "len": 2.4,
+     "angle": 0
+    },
+    {
+     "len": 6,
+     "angle": 10
+    }
+   ],
+   "minW": 6,
+   "maxW": 14,
+   "defW": 8,
+   "fallZone": 5,
+   "costPerM": 5900,
+   "upkeepPerM": 7,
+   "laneWidth": 2.1,
+   "appeal": 1.85,
+   "gradeRange": [
+    1,
+    14
+   ],
+   "unlock": "r_bag",
+   "stars": 2,
+   "style": "free",
+   "desc": "Eight metres up, then a very large cushion. Everybody lands on their back looking delighted. Sponsors like the size of it.",
+   "widths": [
+    6,
+    8,
+    10
+   ],
+   "foot": [
+    7,
+    7,
+    7
+   ]
+  },
+  {
+   "id": "b_pool",
+   "name": "Deep-Water Wall",
+   "discipline": "boulder",
+   "group": "The big drop",
+   "landing": "pool",
+   "profile": [
+    {
+     "len": 2.2,
+     "angle": 0
+    },
+    {
+     "len": 3,
+     "angle": 12
+    },
+    {
+     "len": 3.3,
+     "angle": 22
+    }
+   ],
+   "minW": 6,
+   "maxW": 14,
+   "defW": 8,
+   "fallZone": 5,
+   "costPerM": 8800,
+   "upkeepPerM": 12,
+   "laneWidth": 2.2,
+   "appeal": 2,
+   "gradeRange": [
+    2,
+    16
+   ],
+   "unlock": "r_pool",
+   "stars": 3,
+   "style": "free",
+   "desc": "An overhanging wall over a heated pool, like the sea cliffs without the jellyfish. Comes with a rubber duck.",
+   "widths": [
+    6,
+    8,
+    10
+   ],
+   "foot": [
+    8,
+    8,
+    8
+   ]
+  },
+  {
    "id": "k_kids",
    "name": "Kids Wall",
    "discipline": "kids",

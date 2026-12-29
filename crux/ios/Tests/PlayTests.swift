@@ -114,6 +114,36 @@ final class PlayTests: XCTestCase {
         XCTAssertEqual(floating, 0); XCTAssertEqual(jumps, 0); for t in kit where t != "office_desk" && t != "hold_rack" { XCTAssertGreaterThan(goes[t] ?? 0, t == "resole" || t == "send_bell" ? 1 : days * 2, t) }
     }
 
+    /// The walls with something soft underneath, in a working gym: people climb them, come out on the floor in front and carry on with their visit.
+    func testDropWallsGetUsed() throws {
+        defer { Content.enter("arch") }; Content.enter("local", raised: 1); var g = Gym.start("local", seed: 5, name: "Test"); g.raised = 1; g.unlimited = true; g.grade = 5; g.unlocks += Content.shared.courses.flatMap(\.gives); g.walls = []; let s = Sim(g); let kinds = ["b_pit", "b_bag", "b_pool", "b_slab"]
+        for t in kinds { let W = Content.wall(t).widths[0], b = Gym.bounds; var id: Int?; search: for rot in 0..<4 { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: true, width: W, x: x, z: z, rot: rot) == nil { id = s.build(type: t, wall: true, width: W, color: "", x: x, z: z, rot: rot); break search } } }; XCTAssertNotNil(id, "no room for \(t)") }
+        var goes: [String: Int] = [:], drops: [String: Int] = [:], on: [Int: ObjectIdentifier] = [:], dropped = Set<Int>(), inside = 0, still: [Int: Double] = [:], stuck = 0, young = 0
+        while s.gym.day < 4 { s.tick(0.1); for a in s.agents {
+            if let c = a.climb { if on[a.id] != ObjectIdentifier(c) { on[a.id] = ObjectIdentifier(c); dropped.remove(a.id); goes[c.frame.def.id, default: 0] += 1; if c.frame.def.landing != nil, let i = a.person, let p = s.gym.people.first(where: { $0.id == i }), p.age < 11 { young += 1 } }; if c.drops, !dropped.contains(a.id) { dropped.insert(a.id); drops["\(c.frame.def.id) \(c.topped ? "from the top" : "fell")", default: 0] += 1 }; still[a.id] = 0; continue }
+            for w in s.gym.walls where w.def.landing != nil { let q = w.frame.inside(V3(a.x, 0, a.z)); if q.x > Drop.walk + 0.3, q.x < Double(w.width) - 0.3, q.z > Drop.deck + 0.3, q.z < w.frame.reach - 0.3 { inside += 1; if inside < 6 { print("in the landing of", w.type, a.name, a.task, a.clip, q) } } }
+            if case .walk = a.todo.first, a.speed < 0.02 { still[a.id, default: 0] += 0.1; if still[a.id]! > 20 { stuck += 1; still[a.id] = 0; print("stuck", a.name, a.task, a.x, a.z) } } else { still[a.id] = 0 } } }
+        print("visitors", s.gym.totalVisitors, "goes", goes.sorted { $0.key < $1.key }, "drops", drops.sorted { $0.key < $1.key }, "routes", s.gym.walls.map { $0.routes.count }, "in a landing", inside, "stuck", stuck, "young", young)
+        for t in kinds { XCTAssertGreaterThan(goes[t] ?? 0, 10, t) }; XCTAssertEqual(inside, 0); XCTAssertEqual(stuck, 0); XCTAssertEqual(young, 0)
+    }
+
+    /// Everybody who lets go over foam, an airbag or a pool goes in, comes up and climbs out on to the floor, without a jump, a twist or a foot through it.
+    func testDrops() {
+        let folk = PlayTests.pack("people").head.people!; var d = Dice(3)
+        for type in ["b_pit", "b_bag", "b_pool"] { let def = Content.wall(type)
+            for W in def.widths { var w = PlacedWall(id: 1, type: type, x: 10, z: 9, rot: W % 4, width: W, color: "", bought: 0), n = 0; w.volumes = Volume.arrange(def, width: W, dice: &d); w.routes = RouteSetter.setWall(def, width: W, volumes: w.volumes ?? [], setter: "", skill: 1, day: 0, palette: 11, mix: [2, 3, 2, 1, 1], dice: &d, id: { n += 1; return n })
+                XCTAssertGreaterThan(w.routes.count, 1, "\(type) \(W)"); XCTAssertTrue(w.routes.allSatisfy { $0.left >= Drop.walk - 0.01 }); let f = w.frame, land = LandingWork(f, def.drop!)
+                for (k, r) in w.routes.prefix(4).enumerated() { for strong in [true, false] {
+                    let c = Climb(wall: w, route: r, ability: strong ? 30 : r.grade - 1.5), h = folk[(k * 5 + W + (strong ? 0 : 3)) % folk.count], b = Body(h), p = ClimbPose(b, c, seed: k); c.go(.chalkup, 1); var t = 0.0, last: V3?, worst = 0.0, at = 0.0, low = 9.0, foot = 9.0, seen = false, o = p.pose(0, 0.02), spin = 0.0, was: Pose?, note = "", when = 0.0, where_ = 0.0
+                    while t < 400 && !c.over { t += 1.0 / 60; c.tick(1.0 / 60, chalk: false, &d); if c.over { break }; o = p.pose(t, 1.0 / 60)
+                        let A = Posed(h, o.pose, at: o.root, yaw: o.yaw, front: 0), hip = A.p[1]; if c.drops { seen = true; land.step(1.0 / 60, [(1, f.inside(hip))]); low = min(low, hip.y); let z = f.inside(hip).z; if z > f.reach || c.t > 3 && z < Drop.deck { let m = min(A.p[16].y, A.p[19].y); if m < foot { foot = m; when = c.t; where_ = z } } } else { land.step(1.0 / 60, []) }
+                        if c.drops, let l = last { let g = (hip - l).length; if g > worst { worst = g; at = c.t }; if let q = was { for i in 1..<20 { let e = q.q[i], z = o.pose.q[i], a = 2 * acos(min(1, abs(e.x * z.x + e.y * z.y + e.z * z.z + e.w * z.w))); if a > spin { spin = a; note = "\(i) at \(String(format: "%.2f", c.t))" } } } }; last = hip; was = o.pose; XCTAssertFalse(hip.x.isNaN || hip.y.isNaN) }
+                    let e = f.exit(r.at), gap = hypot(o.root.x - e.x, o.root.z - e.z)
+                    print(type, W, strong ? "jump" : "fall", seen ? "" : "never dropped", String(format: "worst step %.3f at %.2f, lowest hip %.2f foot %.2f, turn %.2f of %@, ends %.2f away facing %.2f, foot at %.2f z %.2f of %.2f", worst, at, low, foot, spin, note, gap, cos(o.yaw - f.facing - .pi), when, where_, f.reach))
+                    if seen { XCTAssertLessThan(worst, 0.27); XCTAssertLessThan(gap, 0.05); XCTAssertGreaterThan(cos(o.yaw - f.facing - .pi), 0.95); XCTAssertGreaterThan(foot, -0.02) } } }
+                XCTAssertFalse(land.sheet.p.contains { $0.x.isNaN || $0.y.isNaN || $0.y < -0.05 || $0.y > 3 })
+            } }
+    }
     /// Ropes from clipping in to walking away: nothing jumps, nobody ends up in the wall or the floor, and hands reach what they should.
     func testRopeMoves() throws {
         guard ProcessInfo.processInfo.environment["GYM_RAW"] != nil else { return }; let pack = PlayTests.pack("people"); var d = Dice(2)
