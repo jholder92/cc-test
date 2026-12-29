@@ -41,7 +41,7 @@ extension Sim {
     private func startShow(_ d: NightDef, _ i: Int) {
         let P = Planner(gym, nav), want = min(Sim.most - 4, turnout(d)), l = d.big ? P.pitches(d, want: want) : [], pick = l.first { $0.id == gym.bookings[i].wall && $0.fits } ?? l.first
         if d.big && (!(pick?.fits ?? false)) { gym.bookings[i].done = true; gym.money += d.cost; gym.today.income["Nights", default: 0] += d.cost; tell(.warn, "\(d.name) is off", "There’s nowhere to hold it: it needs a wall with clear floor in front. You’ve got your money back."); return }
-        let v = pick?.venue, S = Show(d, booking: gym.bookings[i].id, venue: v, sides: v.map { P.sides($0) } ?? []); show = S; changed.insert("show")
+        let v = pick?.venue, S = Show(d, booking: gym.bookings[i].id, venue: v, sides: v.map { P.sides($0) } ?? []); show = S; kept.append(S); changed.insert("show")
         S.tickets = max(6, Int((Double(turnout(d)) * dice.range(0.88, 1.1)).rounded())); if !gym.bookings[i].paid { gym.bookings[i].paid = true; earn("Nights", Double(S.tickets) * d.ticket + (d.id == "corporate" ? 2800 : 0)) }
         S.coming = min(Sim.most - 2, S.tickets); if d.id == "corporate" { S.coming = min(16, S.coming) }; var tight = ""
         if let v { S.seats = P.crowd(v, S.coming); if Double(S.seats.count) < Double(S.coming) * 0.65 { tight = " There’s only room for \(S.seats.count) to watch, so a bit more clear floor there would help next time." }; if d.format == "guest" || d.format == "pop", dice.chance(0.75) { S.shoot = cameras(S) }; S.coming = min(S.coming, max(8, S.seats.count)) }

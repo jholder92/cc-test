@@ -136,6 +136,8 @@ public final class Sim {
     /// The disaster that's happening, and the choice it has put to you.
     public internal(set) var trouble: Trouble?, crisis: Crisis?
     /// Whatever is on tonight, and anybody filming.
+    /// People can still be finishing something they were asked to do when an event ends, so it stays until the gym is closed.
+    var kept: [AnyObject] = []
     public internal(set) var show: Show?; var shoot: Shoot?
     /// Ask for a certain act next time.
     public var nextAct: String?

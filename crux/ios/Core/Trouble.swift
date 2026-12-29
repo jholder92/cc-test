@@ -166,7 +166,7 @@ extension Sim {
     func gone(_ T: Trouble) -> Bool { !agents.contains { T.crew.contains($0.id) } }
     /// In a line down the pavement.
     func queueUp(_ i: Int) -> (Double, Double) { let d = Gym.door.outside; return (d.x + 4 + Double(i) * 0.75, d.z + (i % 2 == 0 ? 0.55 : -0.25)) }
-    func begin(_ k: Disaster, _ note: String, _ x: Double, _ z: Double) -> Trouble { let T = Trouble(k, note, x, z); trouble = T; return T }
+    func begin(_ k: Disaster, _ note: String, _ x: Double, _ z: Double) -> Trouble { let T = Trouble(k, note, x, z); trouble = T; kept.append(T); return T }
 
     // ---------------------------------------------------------------- Just Halt Oil
     var plantCost: Double { round50(900 + Double(gym.walls.reduce(0) { $0 + $1.lanes }) * 42) }

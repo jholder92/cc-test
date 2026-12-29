@@ -3,7 +3,7 @@ import Foundation
 @testable import GymCore
 
 final class PlayTests: XCTestCase {
-    override class func setUp() { let u = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Data/content.json"); try! Content.load(Data(contentsOf: u)) }
+    override class func setUp() { let u = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Data/content.json"); try! Content.load(Data(contentsOf: u)); Life.opening = .rain }
 
     func testRoutesCanBeClimbed() {
         var d = Dice(5), bad = 0, moves = 0, n = 0

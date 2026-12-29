@@ -62,6 +62,8 @@ public struct Life: Codable {
     /// A nature programme that has asked to film here.
     public var tv: Programme? = nil
     public var now: Weather { weather.first ?? .fair }
+    /// The weather on the day you open: dry, so that there's sun through the windows.
+    public static var opening = Weather.fair
     public func rule(_ id: String) -> Bool { rules.contains { $0.id == id } }
 }
 
@@ -151,7 +153,7 @@ public extension Gym {
 extension Sim {
     // ---------------------------------------------------------------- setting out
     func beginLife() {
-        guard !gym.life.begun else { return }; var l = Life(); l.begun = true; for i in 0..<4 { l.weather.append(Weather.roll(gym.day + i, after: l.weather.last, &dice)) }; if gym.day == 0 { l.weather[0] = .rain; if l.weather[1] == .snow { l.weather[1] = .fair } }
+        guard !gym.life.begun else { return }; var l = Life(); l.begun = true; for i in 0..<4 { l.weather.append(Weather.roll(gym.day + i, after: l.weather.last, &dice)) }; if gym.day == 0 { l.weather[0] = Life.opening; if l.weather[1] == .snow { l.weather[1] = .fair } }
         l.nextChallenge = gym.day + 2; l.nextOffer = max(2, gym.day + 1); l.visit = gym.day + 5 + dice.int(0, 3); l.mag = dice.pick(Papers.mags)
         for (i, (name, style)) in Array(Papers.rivals.shuffled(using: &dice).prefix(4)).enumerated() { let step: Double = [-0.5, 0.25, 0.8, 1.4][i], rep = clamp(gym.rep + step + dice.range(-0.2, 0.2), 0.7, 4.5), crowd: Double = 40 + rep * rep * 42 + dice.range(-15, 15), price: Double = 10 + (rep * 1.6 + dice.range(-1, 1)).rounded(); l.rivals.append(Rival(id: i + 1, name: name, style: style, rep: rep, aim: clamp(rep + dice.range(-0.1, 0.5), 0.8, 4.6), price: price, members: Int(crowd))) }
         gym.life = l

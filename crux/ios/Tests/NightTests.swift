@@ -29,6 +29,7 @@ extension PlayTests {
     func testNightComp() { let s = gym("arch", 5); XCTAssertTrue(night(s, "bloc_local")); XCTAssertTrue(night(s, "comp")) }
     func testNightPop() { let s = gym("arch", 7); for a in ["woodworker", "squirrels", "gallaghim", "freeze"] { XCTAssertTrue(night(s, "pop_act", act: a)) } }
     func testNightRopes() { defer { Content.enter("arch") }; let s = gym("local", 5); XCTAssertTrue(night(s, "guest_honnyoung")); XCTAssertTrue(night(s, "guest_caldbad")); XCTAssertTrue(night(s, "lead_open")) }
+    func testNightRaceDry() { Life.opening = .fair; testNightRace() }
     func testNightRace() { defer { Content.enter("arch") }; let s = gym("local", 6); XCTAssertTrue(night(s, "speed_night")); XCTAssertTrue(night(s, "drop_night")); XCTAssertTrue(night(s, "pop_act", act: "wontiams")) }
     /// Closing the game in the middle of a show and opening it again: it starts again, without selling the tickets twice.
     func testNightSaved() {
