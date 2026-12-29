@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   phone:

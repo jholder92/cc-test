@@ -96,6 +96,23 @@ final class Models {
         let n = v.count, tight = [Float](unsafeUninitializedCapacity: n * 3) { b, c in for i in 0..<n { let q = v[i]; b[3 * i] = q.x; b[3 * i + 1] = q.y; b[3 * i + 2] = q.z }; c = n * 3 }
         return tight.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: s, vectorCount: n, usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12) }
     }
+    /// Something that never changes, kept in one piece of memory that the graphics chip reads directly. SceneKit otherwise keeps a copy for itself and gives the chip another.
+    static func settled(_ from: [SCNGeometrySource], _ e: SCNGeometryElement) -> SCNGeometry {
+        guard let d = Look.device, let first = from.first(where: { $0.semantic == .vertex }), first.vectorCount > 0, e.primitiveCount > 0, e.bytesPerIndex == 4 else { return SCNGeometry(sources: from, elements: [e]) }
+        var shared: [SCNGeometrySource] = []
+        for s in from {
+            let form: MTLVertexFormat = s.componentsPerVector == 2 ? .float2 : s.componentsPerVector == 3 ? .float3 : .float4
+            guard s.usesFloatComponents, s.bytesPerComponent == 4, s.dataOffset == 0, let b = buffer(d, s.data) else { return SCNGeometry(sources: from, elements: [e]) }
+            shared.append(SCNGeometrySource(buffer: b, vertexFormat: form, semantic: s.semantic, vertexCount: s.vectorCount, dataOffset: 0, dataStride: s.dataStride))
+        }
+        guard let i = buffer(d, e.data) else { return SCNGeometry(sources: from, elements: [e]) }
+        let g = SCNGeometry(sources: shared, elements: [SCNGeometryElement(buffer: i, primitiveType: .triangles, primitiveCount: e.primitiveCount, bytesPerIndex: 4)])
+        // SceneKit doesn't look inside, so it has to be told how big the thing is
+        var lo = F3(repeating: .infinity), hi = F3(repeating: -.infinity); let step = first.dataStride, count = first.vectorCount
+        first.data.withUnsafeBytes { r in for k in 0..<count { let q = F3(r.loadUnaligned(fromByteOffset: k * step, as: Float.self), r.loadUnaligned(fromByteOffset: k * step + 4, as: Float.self), r.loadUnaligned(fromByteOffset: k * step + 8, as: Float.self)); lo = simd_min(lo, q); hi = simd_max(hi, q) } }
+        g.boundingBox = (min: SCNVector3(lo.x, lo.y, lo.z), max: SCNVector3(hi.x, hi.y, hi.z)); return g
+    }
+    private static func buffer(_ d: MTLDevice, _ v: Data) -> MTLBuffer? { v.withUnsafeBytes { r in r.count == 0 ? nil : d.makeBuffer(bytes: r.baseAddress!, length: r.count, options: .storageModeShared) } }
     /// Only the points these triangles use. The plainer copy of something for across the room would otherwise carry every point of the fine one.
     static func thin(_ from: [SCNGeometrySource], _ t: [UInt32]) -> (sources: [SCNGeometrySource], triangles: [UInt32]) {
         guard let all = from.first?.vectorCount, !t.isEmpty, !from.contains(where: { $0.vectorCount != all || $0.dataOffset != 0 }) else { return (from, t) }
@@ -117,12 +134,12 @@ final class Models {
     /// The same with holes through it. Leaves and such are only thinned out; anything solid is cut cleanly.
     func cut(_ i: Int, _ holes: [LightField.Box]) -> SCNGeometry {
         let m = pack.head.meshes[i]; if m.k2 != nil || m.k3 != nil { return shape(i, keep: { v in let x = Double(v.x), y = Double(v.y), z = Double(-v.z); return !holes.contains { b in x > b.lo.x && x < b.hi.x && y > b.lo.y && y < b.hi.y && z > b.lo.z && z < b.hi.z } }) }
-        let c = Cut(pack, m, holes); var s = [Models.source(c.p, .vertex), Models.source(c.n, .normal)]; if let q = c.c { s.append(Models.source4(q, .color)) }; s.append(Models.source2(c.uv ?? [Float](repeating: 0, count: c.p.count * 2))); let g = SCNGeometry(sources: s, elements: [Models.element(c.i)]); g.materials = [paint(m.mat)]; return g
+        let c = Cut(pack, m, holes); var s = [Models.source(c.p, .vertex), Models.source(c.n, .normal)]; if let q = c.c { s.append(Models.source4(q, .color)) }; s.append(Models.source2(c.uv ?? [Float](repeating: 0, count: c.p.count * 2))); let g = Models.settled(s, Models.element(c.i)); g.materials = [paint(m.mat)]; return g
     }
     func shape(_ i: Int, keep: ((F3) -> Bool)? = nil) -> SCNGeometry {
         if let g = made[i] { return g }; let m = pack.head.meshes[i], from = sources(m); func lay(full: Bool, second: Bool = false) -> SCNGeometry {
         var t = pack.triangles(m, second: second, full: full); if let keep { let p = pack.points(m); var o: [UInt32] = []; o.reserveCapacity(t.count); for f in stride(from: 0, to: t.count, by: 3) where keep(p[Int(t[f])]) { o += t[f..<f + 3] }; t = o }
-        let q = Models.thin(from, t), g = SCNGeometry(sources: q.sources, elements: [Models.element(q.triangles)]); g.materials = [paint(m.mat)]; return g }
+        let q = Models.thin(from, t), g = Models.settled(q.sources, Models.element(q.triangles)); g.materials = [paint(m.mat)]; return g }
         // finely made things have a lighter copy for across the room
         let g = lay(full: true); if m.k2 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false, second: true), worldSpaceDistance: CGFloat(Town.leaves.0)), SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: CGFloat(Town.leaves.1))] } else if m.k3 != nil { g.levelsOfDetail = [SCNLevelOfDetail(geometry: lay(full: false), worldSpaceDistance: 11)] }; made[i] = g; return g
     }
@@ -149,7 +166,7 @@ struct HoldMaker {
     }
     private func made(_ w: PlacedWall, _ only: Int?, _ small: Bool, _ today: Int) -> SCNGeometry? {
         guard let s = moulds.shape(w, tints: Content.shared.holdColors.map { UIColor(hex: $0.value).light }, only: only, small: small, today: today) else { return nil }
-        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [paint]; return g
+        let g = Models.settled([Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], Models.element(s.i)); g.materials = [paint]; return g
     }
 }
 
@@ -158,7 +175,7 @@ extension Models {
     static let cords: [Cord.Kind: String] = [.red: "f_cordred", .blue: "f_cordblue", .tape: "f_cordtape"]
     func made(_ s: Shape, _ mat: String) -> SCNGeometry? {
         if s.i.isEmpty { return nil }
-        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [paint(mat)]; return g
+        let g = Models.settled([Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], Models.element(s.i)); g.materials = [paint(mat)]; return g
     }
     /// Many pieces of metalwork as one node, with a plainer copy for across the room. `mid` is where the node stands.
     func rigging(_ all: [Hung], mid: F3) -> SCNNode {

@@ -12,7 +12,7 @@ final class Street {
     init(_ head: Pack.Head, _ more: Annex, hide: (SCNNode, Int) -> Void) {
         let all = (head.town ?? []).filter { !more.clears($0.at[0], $0.at[2]) }; traffic = Traffic(head.traffic ?? []); down = Float(head.down ?? 0)
         for j in Town.joined(all.filter { $0.still == true }, models.pack) {
-            let g = SCNGeometry(sources: [Models.source(j.p, .vertex), Models.source(j.n, .normal), Models.source4(j.c, .color), Models.source2(j.uv)], elements: [Models.element(j.i)]); g.materials = [models.paint(j.mat)]
+            let g = Models.settled([Models.source(j.p, .vertex), Models.source(j.n, .normal), Models.source4(j.c, .color), Models.source2(j.uv)], Models.element(j.i)); g.materials = [models.paint(j.mat)]
             let n = SCNNode(); if j.mat == "t_lit" { let q = SCNNode(geometry: g); q.castsShadow = false; n.addChildNode(q); lit.append(q) } else { n.geometry = g }; n.castsShadow = false; root.addChildNode(n); if j.mask & 0xffff != 0xffff { hide(n, j.mask) }
         }
         let l = Town.pools(all), g = SCNGeometry(sources: [Models.source(l.p, .vertex), Models.source(l.n, .normal), Models.source4(l.c.map { SIMD4<Float>($0.x * $0.w, $0.y * $0.w, $0.z * $0.w, 1) }, .color)], elements: [Models.element(l.i)])
@@ -30,7 +30,7 @@ final class Street {
     }
     private func shape(_ i: Int, _ mat: String, _ tint: String?) -> SCNGeometry {
         guard let t = tint, mat.hasPrefix("t_carbody") else { return models.shape(i) }; let key = "\(i)/\(t)"; if let g = painted[key] { return g }
-        let g = models.shape(i).copy() as! SCNGeometry; let pk = mat + t; let p = paints[pk] ?? { let p = models.paint(mat).copy() as! SCNMaterial, l = Town.light(t); p.multiply.contents = UIColor(light: Double(l.x), Double(l.y), Double(l.z)); Look.dress(p, Finish.all[mat] ?? Finish(), tint: true); paints[pk] = p; return p }(); g.materials = [p]; painted[key] = g; return g
+        let whole = models.shape(i), g = whole.copy() as! SCNGeometry; g.boundingBox = whole.boundingBox; let pk = mat + t; let p = paints[pk] ?? { let p = models.paint(mat).copy() as! SCNMaterial, l = Town.light(t); p.multiply.contents = UIColor(light: Double(l.x), Double(l.y), Double(l.z)); Look.dress(p, Finish.all[mat] ?? Finish(), tint: true); paints[pk] = p; return p }(); g.materials = [p]; painted[key] = g; return g
     }
     /// A bit of road that's shut, and what's in the way on it.
     func road(_ q: (shut: (line: ClosedRange<Double>, x: ClosedRange<Double>), dangers: [(x: Double, z: Double)])?) { traffic.shut = q?.shut; traffic.dangers = q?.dangers ?? [] }

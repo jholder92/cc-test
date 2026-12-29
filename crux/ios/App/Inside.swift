@@ -29,7 +29,7 @@ final class Inside {
 
     private static func shape(_ s: Shape, _ m: SCNMaterial) -> SCNNode { let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [m]; let n = SCNNode(geometry: g); n.castsShadow = false; return n }
     private func pieces(_ l: [RoomWork.Piece], shadows: Bool) -> SCNNode {
-        let n = SCNNode(); for j in Joint.up(l, goods.pack) { let g = SCNGeometry(sources: [Models.source(j.p, .vertex), Models.source(j.n, .normal), Models.source4(j.c, .color), Models.source2(j.uv)], elements: [Models.element(j.i)]); g.materials = [goods.paint(j.mat)]; let q = SCNNode(geometry: g); q.castsShadow = shadows && j.mat != "glass"; n.addChildNode(q) }; return n
+        let n = SCNNode(); for j in Joint.up(l, goods.pack) { let g = Models.settled([Models.source(j.p, .vertex), Models.source(j.n, .normal), Models.source4(j.c, .color), Models.source2(j.uv)], Models.element(j.i)); g.materials = [goods.paint(j.mat)]; let q = SCNNode(geometry: g); q.castsShadow = shadows && j.mat != "glass"; n.addChildNode(q) }; return n
     }
     func sync(_ g: Gym) {
         root.childNodes.forEach { $0.removeFromParentNode() }; root.addChildNode(pieces(RoomWork.pieces(g.parts), shadows: true)); let f = RoomWork.floors(g)

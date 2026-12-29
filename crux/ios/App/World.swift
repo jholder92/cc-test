@@ -144,7 +144,7 @@ final class World {
 
     // ---------------------------------------------------------------- walls and furniture
     /// Parts of the building you're looking through still keep the sun out: this stands in for them, drawing nothing but a shadow.
-    private static func twin(_ n: SCNNode) -> SCNNode? { guard n.castsShadow, let g = n.geometry?.copy() as? SCNGeometry else { return nil }; let m = SCNMaterial(); m.lightingModel = .constant; m.colorBufferWriteMask = []; m.writesToDepthBuffer = false; m.isDoubleSided = true; g.materials = [m]; g.levelsOfDetail = g.levelsOfDetail?.compactMap { l in guard let q = l.geometry?.copy() as? SCNGeometry else { return nil }; q.materials = [m]; return SCNLevelOfDetail(geometry: q, worldSpaceDistance: l.worldSpaceDistance) }; let t = SCNNode(geometry: g); t.simdTransform = n.simdTransform; t.isHidden = true; n.parent?.addChildNode(t); return t }
+    private static func twin(_ n: SCNNode) -> SCNNode? { guard n.castsShadow, let whole = n.geometry, let g = whole.copy() as? SCNGeometry else { return nil }; g.boundingBox = whole.boundingBox; let m = SCNMaterial(); m.lightingModel = .constant; m.colorBufferWriteMask = []; m.writesToDepthBuffer = false; m.isDoubleSided = true; g.materials = [m]; g.levelsOfDetail = g.levelsOfDetail?.compactMap { l in guard let h = l.geometry, let q = h.copy() as? SCNGeometry else { return nil }; q.boundingBox = h.boundingBox; q.materials = [m]; return SCNLevelOfDetail(geometry: q, worldSpaceDistance: l.worldSpaceDistance) }; let t = SCNNode(geometry: g); t.simdTransform = n.simdTransform; t.isHidden = true; n.parent?.addChildNode(t); return t }
     /// Stands something with its own floor plan in the room.
     static func stand(_ n: SCNNode, _ p: Placement) { let o = p.world(0, 0), a = p.world(1, 0); n.position = SCNVector3(Float(o.x), 0, Float(-o.z)); n.eulerAngles = SCNVector3(0, Float(atan2(a.z - o.z, a.x - o.x)), 0) }
     private func ply(_ c: String) -> SCNMaterial { if let p = plys[c] { return p }; let p = shapes.paint("panel").copy() as! SCNMaterial, l = UIColor(hex: c.isEmpty ? "#c8a57a" : c).light; let k = F3(0.97, 0.96, 0.95) * l * 1.25, top = max(1, k.max()); p.multiply.contents = UIColor(light: Double(k.x / top), Double(k.y / top), Double(k.z / top)); p.diffuse.intensity = CGFloat(top); Look.dress(p, Finish.all["panel"]!, tint: true); plys[c] = p; return p }
@@ -152,7 +152,7 @@ final class World {
     private var floors: [String: SCNGeometry] = [:], curtains: [Int: (key: String, nodes: [SCNNode], work: Curtain)] = [:]
     private func flooring(_ type: String, _ width: Int) -> SCNNode {
         let key = "\(type)/\(width)"; if let g = floors[key] { return SCNNode(geometry: g) }; let s = Flooring.under(type, width, seed: width * 5 + type.count); var from = [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color)]; for t in s.t { from.append(Models.source2(t)) }
-        let g = SCNGeometry(sources: from, elements: [Models.element(s.i)]); g.materials = [pad]; floors[key] = g; return SCNNode(geometry: g)
+        let g = Models.settled(from, Models.element(s.i)); g.materials = [pad]; floors[key] = g; return SCNNode(geometry: g)
     }
     /// An adjustable board comes in pieces, each hung from a node that can turn. What's bolted to the panel goes in the one called "swing".
     func wallNode(_ type: String, _ width: Int, _ color: String, lean: Double? = nil) -> SCNNode {
@@ -215,7 +215,7 @@ final class World {
     }
     /// Lean an adjustable board, and push its rams out to meet it.
     private static func tip(_ n: SCNNode, _ w: PlacedWall) { for (k, q) in Boards.pieces(w).enumerated() where k > 0 { guard let h = n.childNode(withName: "piece\(k)", recursively: false) else { continue }; h.position = SCNVector3(Float(q.at.x), Float(q.at.y), Float(q.at.z)); h.eulerAngles = SCNVector3(Float(q.turn), 0, 0) } }
-    private func dress(_ n: SCNNode, _ name: String, _ color: String) { for i in shapes.pack.head.walls![name] ?? [] { let m = shapes.pack.head.meshes[i]; if m.mat == "mat" || m.mat == "webbing" { continue }; let q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { q.geometry = shapes.shape(i).copy() as? SCNGeometry; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) } }
+    private func dress(_ n: SCNNode, _ name: String, _ color: String) { for i in shapes.pack.head.walls![name] ?? [] { let m = shapes.pack.head.meshes[i]; if m.mat == "mat" || m.mat == "webbing" { continue }; let q = SCNNode(geometry: shapes.shape(i)); if m.mat == "panel" { let whole = shapes.shape(i); q.geometry = whole.copy() as? SCNGeometry; q.geometry!.boundingBox = whole.boundingBox; q.geometry!.materials = [ply(color)] }; q.castsShadow = m.mat != "contact"; if m.mat == "contact" { q.renderingOrder = 2 }; n.addChildNode(q) } }
     /// Boards: how far over each is drawn, and whose problem is lit up on it.
     private var boards: [Int: (lean: Double, lit: String, lights: SCNNode)] = [:]
     private lazy var bulbs: SCNMaterial = { let m = SCNMaterial(); m.name = "board light"; m.lightingModel = .constant; m.diffuse.contents = UIColor.white; return m }()
