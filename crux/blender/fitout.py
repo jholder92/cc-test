@@ -802,7 +802,7 @@ def weights(b):
     for x in (X0, X1): b.bar('paint', (x, .0, .52), (x, .9, .16), .05, .06, F); b.box('paint', x - .025, 0, .12, x + .025, .05, .72, F, r=.004)
     for y, z, n, k0 in ((.36, .42, 7, 3), (.74, .25, 8, 0)):
         [b.bar('paint', (X0, y + dy, z + dz), (X1, y + dy, z + dz), .035, .012, F) for dz, dy in ((-.075, .018), (.075, -.004))]; [dumbbell(b, X0 + .1 + i * (X1 - X0 - .2) / (n - 1), y + .055, z, min(5, k0 + i // 2)) for i in range(n)]
-    b.box('rubber', .05, 0, .8, 1.55, .02, 1.92, '#2a2c2f', r=.004); [kettle(b, .3 + .24 * k, .02, 1.0, .8 + .09 * k, [GOLD, SKY, RUST][k]) for k in range(3)]
+    b.box('rubber', .05, 0, .8, 1.55, .02, 1.92, '#2a2c2f', r=.004); [kettle(b, x, .02, z, .8 + .09 * k, [GOLD, SKY, RUST][k]) for k, (x, z) in enumerate(((.2, 1.16), (.22, .93), (1.4, .95)))]
     for k, (r, c) in enumerate(((.17, RUST), (.15, SKY), (.12, GOLD))): b.lathe if False else plate2(b, 1.72 + .05 * k, r, .62 - .0 * k, r, c)
 def plate2(b, x, y, z, r, c): b.rod('rubber', (x, y, z), (x + .035, y, z), r, c, n=34, bev=.008); b.rod('metal', (x - .001, y, z), (x + .036, y, z), r * .28, STEEL, n=20); b.rod('rubber', (x - .002, y, z), (x + .037, y, z), .02, '#101112', n=14)
 def kettle(b, x, y, z, k, c):

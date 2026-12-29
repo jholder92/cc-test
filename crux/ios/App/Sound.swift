@@ -21,6 +21,9 @@ final class Sound {
         make("build", 0.5, [note(150, 0, 0.05, 0.4, soft: 0.002), hiss(0, 0.03, 0.5, 0.3), note(190, 0.12, 0.05, 0.3, soft: 0.002), hiss(0.12, 0.025, 0.4, 0.3)])
         make("thud", 0.5, [note(72, 0, 0.09, 0.5, soft: 0.004, ring: [(1, 1), (1.6, 0.3)]), hiss(0, 0.05, 0.6, 0.06)])
         make("grip", 0.12, [hiss(0, 0.02, 0.16, 0.25)])
+        make("bell", 3.2, [note(1046, 0, 0.62, 0.17, soft: 0.002, ring: [(1, 1), (2.41, 0.5), (3.9, 0.22), (5.3, 0.1)]), note(1046, 0.84, 0.62, 0.13, soft: 0.002, ring: [(1, 1), (2.41, 0.5), (3.9, 0.22)])])
+        make("flop", 0.6, [note(58, 0, 0.1, 0.4, soft: 0.01, ring: [(1, 1), (1.5, 0.25)]), hiss(0, 0.11, 0.7, 0.05)])
+        make("splash", 1.6, [hiss(0, 0.1, 0.9, 0.35), hiss(0.09, 0.32, 0.5, 0.16), hiss(0.3, 0.42, 0.2, 0.4)])
         // the motor in an adjustable board
         make("motor", 3.4, [{ (t: Double) -> Double in let on: Double = min(1, t / 0.25) * min(1, max(0, 3.2 - t) / 0.4), a: Double = sin(2 * Double.pi * 96 * t), b: Double = sin(2 * Double.pi * 193 * t + 0.4 * sin(2 * Double.pi * 11 * t)), c: Double = sin(2 * Double.pi * 388 * t); return on * (0.05 * a + 0.03 * b + 0.008 * c) }])
         // a few friendly claps rather than a crowd

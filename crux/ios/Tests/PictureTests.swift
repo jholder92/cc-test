@@ -42,6 +42,18 @@ final class PictureTests: XCTestCase {
         var d = Data(); d.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); d.append(out); try d.write(to: URL(fileURLWithPath: to + "/scene.bin"))
     }
 
+    /// People in the middle of using things: GYM_USE=object:who:clip:local x:local z:height:facing[:seconds in], one after another, "+" first to share the last object.
+    func testUse() throws {
+        let env = ProcessInfo.processInfo.environment; guard let to = env["GYM_KIT"] else { return }; let folk = PlayTests.pack("people"), kit = PlayTests.pack("fitout"), pack = PlayTests.pack("clips"), moves = Moves(pack); var x = 8, last = Placement(x: 0, z: 0, rot: 0, w: 1, d: 1)
+        write("floor_concrete", [F3(2, 0, -2), F3(40, 0, -2), F3(40, 0, -30), F3(2, 0, -30)], [F3](repeating: F3(0, 1, 0), count: 4), nil, [0, 0, 12, 0, 12, 9, 0, 9], nil, [0, 1, 2, 0, 2, 3])
+        for q in env["GYM_USE"]!.split(separator: ",") { var a = q.split(separator: ":").map(String.init); if a[0] != "+" { let o = PlacedObject(id: x, type: a[0], x: x, z: 9, rot: 0, bought: 0); last = o.place; let (at, turn) = stand(last); for i in kit.head.items![a[0]] ?? kit.head.items![a[0] + "0"] ?? [] { write(kit, i, at, turn) }; print(a[0], "at", x); x += Int(o.place.w) + 1 }; a += ["1.5"]
+            let h = folk.head.people![Int(a[1])!]; var pose = Pose(); let c = moves.clips[a[2]]!, f = Double(a[7])! * c.fps; moves.pose(a[2], at: f, into: &pose); pose.pelvis = pose.pelvis * h.scale; let high = Double(a[5])!, sits = a[2].hasPrefix("sit") || a[2] == "strength2" || a[2] == "desk0"; if sits { pose.pelvis.y += high - 0.45 * h.scale }
+            let w = last.world(Double(a[3])!, Double(a[4])!), me = V3(w.x, sits ? 0 : high, w.z), yaw = Double(a[6])!; person(folk, h, pose, me, yaw, climbing: true, full: true); let base = Quat(axis: V3.up, angle: -yaw)
+            for g in c.held { let i = pack.head.props![g.src]!, o = Int(f) % c.frames * 7, t = g.track.map(Double.init), r = base * Quat(t[o + 3], t[o + 4], t[o + 5], t[o + 6]), at = V3(me.x, me.y, -me.z) + base * (V3(t[o], t[o + 1], t[o + 2]) * h.scale); func v(_ k: V3) -> F3 { F3(Float(k.x), Float(k.y), Float(k.z)) }
+                write(pack, i, { p in v(at + r * V3(Double(p.x * g.size[0]), Double(p.y * g.size[1]), Double(p.z * g.size[2]))) }, { n in v(r * V3(Double(n.x), Double(n.y), Double(n.z))) }) } }
+        var d = Data(); d.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); d.append(out); try d.write(to: URL(fileURLWithPath: to + "/scene.bin"))
+    }
+
     /// Everything there's a picture of in the menus, each on its own high up where the shading knows it's a studio. tools/look/shelf.py does the rest.
     func testShelf() throws {
         guard let to = ProcessInfo.processInfo.environment["GYM_SHELF"] else { return }; let up = 500.0, walls = PlayTests.pack("walls"), moulds = Moulds(PlayTests.pack("moulds")), fitout = PlayTests.pack("fitout"), scans = PlayTests.pack("scans"), folk = PlayTests.pack("people"), moves = Moves(PlayTests.pack("clips")); defer { Content.enter("arch") }; var list: [String] = []

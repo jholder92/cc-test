@@ -100,6 +100,20 @@ final class PlayTests: XCTestCase {
         let back = try JSONDecoder().decode(Gym.self, from: JSONEncoder().encode(s.gym)); XCTAssertEqual(back.walls.first { $0.id == ids[0] }!.locked, 25); _ = Gym.arch(seed: 1, name: "")
     }
 
+    /// Everything you can buy for people to train or play on gets used, and nobody is left hanging in the air afterwards.
+    func testKitGetsUsed() throws {
+        let s = Sim(Gym.start("local", seed: 5, name: "Test")); s.gym.unlimited = true; s.gym.unlocks += Content.shared.improvements.map { $0.id }
+        let kit = ["weights", "pullup", "fingerboard", "slackline", "treadwall", "send_bell", "resole", "hold_rack", "office_desk"]
+        func put(_ t: String) -> Bool { let b = Gym.bounds; for rot in 0..<4 { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: false, width: 0, x: x, z: z, rot: rot) == nil { return s.build(type: t, wall: false, width: 0, color: "", x: x, z: z, rot: rot) != nil } } }; return false }
+        for t in kit where !s.gym.objects.contains(where: { $0.type == t }) { XCTAssertTrue(put(t), "no room for \(t)") }
+        for r in ["setter", "manager"] where !s.gym.team.contains(where: { $0.role == r }) { if let c = s.gym.applicants.first(where: { $0.role == r }) { s.hire(c) } }
+        var goes: [String: Int] = [:], clips: [String: Int] = [:], on: [Int: String] = [:], floating = 0, jumps = 0, was: [Int: (Double, Double)] = [:], first = s.gym.day; let days = 6
+        while s.gym.day < first + days { s.tick(0.1); for a in s.agents { var now = ""; if let h = a.hold, a.speed < 0.6, let o = s.gym.objects.first(where: { h.hasPrefix("\($0.id)/") }), kit.contains(o.type) { if case .pose = a.todo.first { now = o.type } else if a.lift != nil { now = o.type } }
+            if !now.isEmpty && on[a.id] != now { goes[now, default: 0] += 1 }; if now.isEmpty { if a.hold == nil { on[a.id] = nil } } else { on[a.id] = now; clips[a.clip, default: 0] += 1 }; if a.lift != nil && a.hold == nil { floating += 1 }; if a.climb == nil, let w = was[a.id], hypot(w.0 - a.x, w.1 - a.z) > 0.35, a.lift != nil || now == "slackline" || now == "treadwall" { jumps += 1 }; was[a.id] = a.climb == nil ? (a.x, a.z) : nil } }
+        print("team", s.gym.team.map(\.role), "visitors", s.gym.totalVisitors); print("goes in \(days) days", goes.sorted { $0.key < $1.key }); print("clips", clips.filter { $0.value > 5 }.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value / 10)s" }, "jumps", jumps); first = 0
+        XCTAssertEqual(floating, 0); XCTAssertEqual(jumps, 0); for t in kit where t != "office_desk" && t != "hold_rack" { XCTAssertGreaterThan(goes[t] ?? 0, t == "resole" || t == "send_bell" ? 1 : days * 2, t) }
+    }
+
     /// Ropes from clipping in to walking away: nothing jumps, nobody ends up in the wall or the floor, and hands reach what they should.
     func testRopeMoves() throws {
         guard ProcessInfo.processInfo.environment["GYM_RAW"] != nil else { return }; let pack = PlayTests.pack("people"); var d = Dice(2)

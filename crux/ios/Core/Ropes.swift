@@ -78,9 +78,11 @@ extension Sim {
         return candidates(c).isEmpty ? "Hire \(c.role[0] == "instructor" ? "an instructor" : "a \(c.role[0])") first" : nil
     }
     public func candidates(_ c: Course) -> [Worker] { gym.team.filter { c.role.contains($0.role) && $0.away < 0 } }
+    /// Somewhere quiet to do the reading takes a day off.
+    public func days(_ c: Course) -> Int { max(1, c.days - (gym.providing("admin").isEmpty ? 0 : 1)) }
     @discardableResult public func send(_ id: Int, on c: Course) -> Bool {
         guard objection(c) == nil, let i = gym.team.firstIndex(where: { $0.id == id }), candidates(c).contains(where: { $0.id == id }), can(courseCost(c)) else { return false }
-        spend("Training", courseCost(c)); gym.team[i].course = c.id; gym.team[i].away = gym.day + c.days; if let a = agents.first(where: { $0.worker == id }) { goHome(a) }; changed.insert("team"); return true
+        spend("Training", courseCost(c)); gym.team[i].course = c.id; gym.team[i].away = gym.day + days(c); if let a = agents.first(where: { $0.worker == id }) { goHome(a) }; changed.insert("team"); return true
     }
     /// Anybody due back this morning has passed.
     func back() {

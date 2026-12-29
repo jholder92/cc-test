@@ -79,7 +79,7 @@ struct GrowPanel: View { @Environment(Game.self) private var game; @State privat
         ForEach(Content.shared.courses) { c in let no = game.sim.objection(c), cost = game.sim.courseCost(c)
             VStack(alignment: .leading, spacing: 8) { HStack(alignment: .firstTextBaseline) { Text(c.name).font(.headline); Spacer(); if no == "Done" { Image(systemName: "checkmark.seal.fill").foregroundStyle(Ink.good) } else { Text(pounds(cost)).font(.headline).monospacedDigit() } }
                 Text(c.desc).small(); Text("Opens up: " + c.list.joined(separator: ", ")).font(.caption).foregroundStyle(Ink.sky)
-                if let no { Text(no).font(.footnote.bold()).foregroundStyle(no == "Done" ? Ink.good : Ink.warn) } else { Text("\(c.days) days away. Who’s going?").font(.footnote.bold()); Wrap { ForEach(game.sim.candidates(c)) { w in Button(w.name) { if game.sim.send(w.id, on: c) { game.buzz(.success); game.sound.play("join") } else { game.buzz(.error) }; game.beat += 1 }.buttonStyle(.go).disabled(!game.sim.can(cost)) } } } }.padding(12).card(Ink.panel2) }
+                if let no { Text(no).font(.footnote.bold()).foregroundStyle(no == "Done" ? Ink.good : Ink.warn) } else { Text("\(game.sim.days(c)) day\(game.sim.days(c) == 1 ? "" : "s") away. Who’s going?").font(.footnote.bold()); Wrap { ForEach(game.sim.candidates(c)) { w in Button(w.name) { if game.sim.send(w.id, on: c) { game.buzz(.success); game.sound.play("join") } else { game.buzz(.error) }; game.beat += 1 }.buttonStyle(.go).disabled(!game.sim.can(cost)) } } } }.padding(12).card(Ink.panel2) }
     }
     @ViewBuilder private func better(_ g: Gym) -> some View { let l = Content.shared.improvements.filter { Content.useful.contains($0.id) }
         ForEach(l) { m in let no = game.sim.objection(m)
