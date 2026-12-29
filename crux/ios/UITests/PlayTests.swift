@@ -5,7 +5,7 @@ final class PlayTests: XCTestCase {
     override func setUp() { continueAfterFailure = true; app = XCUIApplication() }
     func shot(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
     func press(_ id: String, _ wait: Double = 1.2) { let b = app.buttons[id].firstMatch; if b.waitForExistence(timeout: 12) { b.tap() } else { XCTFail("no button: \(id)"); shot("missing-\(id)") }; Thread.sleep(forTimeInterval: wait) }
-    func start() { app.launch(); XCTAssertTrue(app.buttons["new"].waitForExistence(timeout: 90)); Thread.sleep(forTimeInterval: 4); shot("01-front"); press("new"); press("open", 3) }
+    func start() { app.launch(); XCTAssertTrue(app.buttons["new"].waitForExistence(timeout: 90)); Thread.sleep(forTimeInterval: 4); shot("01-front"); press("new"); press("site-arch"); press("open", 3) }
 
     func testPlay() {
         start(); shot("02-gym"); press("speed"); press("speed"); Thread.sleep(forTimeInterval: 45); shot("03-busy")

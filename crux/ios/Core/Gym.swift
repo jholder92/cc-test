@@ -52,6 +52,8 @@ public struct Gym: Codable {
     /// Which building, how many times its roof has gone up, and what courses and improvements have opened.
     /// Inside walls, if they've been changed; land bought; and floors laid, a metre at a time.
     public internal(set) var ownParts: [Edge]?, land: [Int] = [], floors: [Int: String] = [:]
+    /// Things counted since the day it opened: café orders, famous visitors, local groups, and each kind of night.
+    public var tally: [String: Int] = [:]
     public var site = "arch", raised = 0, unlocks: [String] = [], goodWeeks = 0
     /// Golden carabiners in hand, and whether there's yoga in the mornings.
     public var biners = 0, yoga = false
@@ -69,7 +71,7 @@ public struct Gym: Codable {
         switch c.kind { case "walls_disc": Double(walls.filter { $0.def.discipline == c.param }.count); case "members": Double(members); case "objects": Double(objects.filter { $0.type == c.param }.count); case "cleanliness": clean; case "grade": Double(grade); case "bigEvents": Double(bigNights)
         case "walls_roped": Double(walls.filter { $0.def.roped }.count); case "profitWeeks": Double(goodWeeks); case "staff": Double(team.count); case "stars": rep; case "disciplines": Double(Set(walls.map(\.def.discipline)).count)
         case "satisfaction": { let l = books.suffix(7).filter { $0.visitors > 0 }; return l.isEmpty ? 0 : l.reduce(0) { $0 + $1.happy } / Double(l.count) }()
-        case "routes_band": Double(walls.flatMap(\.routes).filter { $0.grade >= 11.5 }.count); case "staff_role": Double(team.filter { $0.role == c.param }.count); default: 0 }
+        case "routes_band": Double(walls.flatMap(\.routes).filter { c.param == "beginner" ? $0.grade < 1.5 : $0.grade >= 11.5 }.count); case "cafe_total": Double(life.orders); case "proVisits": Double(tally["pro"] ?? 0); case "groups": Double(tally["groups"] ?? 0); case "event": Double(tally["night:" + (c.param ?? "")] ?? 0); case "classesRun": Double(classesRun); case "staff_role": Double(team.filter { $0.role == c.param }.count); default: 0 }
     }
     public func met(_ c: Check) -> Bool { progress(c) >= c.target }
     public var nextGrade: GymGrade? { Content.shared.grades.first { $0.n == grade + 1 } }
@@ -95,7 +97,7 @@ public struct Gym: Codable {
     }
     public var nextRoof: Site.Roof? { let r = Content.site(site).roof; return raised < r.count ? r[raised] : nil }
     /// Where to go next, and the deposit your stars here are worth.
-    public var nextSite: (site: Site, deposit: Double)? { let l = Content.shared.gyms; guard let i = l.firstIndex(where: { $0.id == site }), i + 1 < l.count else { return nil }; return (l[i + 1], Double(stars.count) * 5000) }
+    public var nextSite: (site: Site, deposit: Double)? { let l = Content.shared.gyms.filter { !$0.side }; guard let i = l.firstIndex(where: { $0.id == site }), i + 1 < l.count else { return nil }; return (l[i + 1], Double(stars.count) * 5000) }
 
     static func worker(_ g: inout Gym, _ dice: inout Dice, role: String, skill: Double? = nil) -> Worker {
         let c = Content.shared!, woman = dice.chance(0.5), s = skill ?? clamp(dice.bell(0.48, 0.16), 0.15, 0.95)
@@ -106,6 +108,7 @@ public struct Gym: Codable {
     /// A building on its first morning. `extra` is what you brought from the last one.
     public static func start(_ site: String, seed: Int, name: String, extra: Double = 0) -> Gym {
         Content.enter(site); let c = Content.shared!, here = Content.site(site); var d = Dice(seed), g = Gym(); g.seed = seed; g.name = name; g.site = site; g.grade = here.grade; g.unlocks = here.unlocks; g.money = c.arch.money + extra; g.rep = c.arch.rep; g.prices = c.prices; g.steps = FirstStep.all.filter { site == "arch" ? !["course", "roof", "rope"].contains($0.id) : $0.late }.map(\.id)
+        if here.free { g.unlocks = c.grades.flatMap(\.gives) + c.courses.flatMap(\.gives) + c.improvements.map(\.id); g.grade = c.grades.count; g.steps = [] }
         for w in c.startWalls { g.walls.append(PlacedWall(id: g.id(), type: w.type, x: w.x, z: w.z, rot: w.rot, width: w.width, color: w.color, bought: -1)) }
         for o in c.startObjects { g.objects.append(PlacedObject(id: g.id(), type: o.type, x: o.x, z: o.z, rot: o.rot, bought: -1)) }
         g.team = site == "arch" ? [worker(&g, &d, role: "reception", skill: 0.5), worker(&g, &d, role: "setter", skill: 0.45)] : here.team.map { worker(&g, &d, role: $0.role, skill: $0.skill) }; let setter = g.team.first { $0.role == "setter" }?.name ?? "Nobody"
@@ -115,7 +118,7 @@ public struct Gym: Codable {
         for i in g.walls.indices { let w = g.walls[i], v = Volume.arrange(w.def, width: w.width, dice: &d); var n = g.next; g.walls[i].volumes = v; g.walls[i].routes = RouteSetter.setWall(w.def, width: w.width, volumes: v, setter: setter, skill: 0.45, day: -d.int(4, 16), palette: c.holdColors.count, mix: [3, 3, 2, 0.8, 0.1], dice: &d) { n += 1; return n }; g.next = n }
         g.startMembers = g.members; g.startWalls = g.walls.count; g.dice = d; g.refreshApplicants(); return g
     }
-    public var roles: [RoleDef] { Content.shared.roles.filter { r in switch r.id { case "reception", "setter", "cleaner", "instructor", "maintenance": true; case "cafe": objects.contains { $0.type == "cafe_counter" }; case "chef": objects.contains { $0.type == "pizza_counter" }; case "retail": objects.contains { $0.type == "shop_counter" }; case "manager": team.count >= 3; default: false } } }
+    public var roles: [RoleDef] { Content.shared.roles.filter { r in switch r.id { case "reception", "setter", "cleaner", "instructor", "maintenance": true; case "cafe": objects.contains { $0.type == "cafe_counter" }; case "chef": objects.contains { $0.type == "pizza_counter" }; case "retail": objects.contains { $0.type == "shop_counter" }; case "manager": team.count >= 3; case "coach": unlocks.contains("r_coaching"); default: false } } }
     public mutating func refreshApplicants() { var d = dice; applicants = roles.flatMap { r in (0..<2).map { _ in Gym.worker(&self, &d, role: r.id) } }; dice = d }
 
     // ---------------------------------------------------------------- the building

@@ -131,7 +131,7 @@ def side(H):
         for z in () if b.far else (-.6,):
             for u in (-.1, .1): b.rod('chrome', (u, .02, z), (u, .036, z), .012, '#b9bcbc', 6)
     return f
-HEIGHTS = [5.6, 6.8, 10]
+HEIGHTS = [5.6, 6.6, 6.8, 10, 10.5, 13.6, 14, 16, 18]
 def patch(k):
     def f(b): b.box('paint', -.5, -.02, -.5, .5, -.001, .5, '#8a8d8e', r=0); p = np.array([(-.5, 0, .5), (.5, 0, .5), (.5, 0, -.5), (-.5, 0, -.5)]); b.add(f'r_{k}', p, np.tile([0, 1., 0], (4, 1)), [(0, 1, 2), (0, 2, 3)], np.stack([p[:, 0] / 2, p[:, 2] / 2], 1))
     return f

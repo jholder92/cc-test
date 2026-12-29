@@ -85,7 +85,7 @@ public final class Agent: Identifiable {
     public internal(set) var harness = false, belays: Climb?
     var party = 0, ropes = 0
     /// Here with a group you agreed to host, and whether they've been counted yet.
-    public internal(set) var guest = false; var counted = false, nudge: Int?
+    public internal(set) var guest = false; var counted = false, coached = false, nudge: Int?
     /// Between somebody's finger and thumb: where they were picked up from.
     public internal(set) var held: (Double, Double)?
     /// Here with a school, in a yellow vest.
@@ -222,7 +222,7 @@ public final class Sim {
             let kind = dice.pick([0, 1, 2], weights: [3, 3.4, gym.day % 7 >= 5 ? 2.2 : 0.8]), size = kind == 0 ? 1 : dice.int(2, 3); var party: [Person] = []
             for i in 0..<size { if kind != 2, !back.isEmpty, dice.chance(clamp(Double(back.count) / 200, 0, 0.55)) { party.append(back.remove(at: dice.int(0, back.count - 1))) } else { let p = Gym.person(&gym, &dice, age: kind == 2 && i > 0 ? dice.int(6, 13) : nil, able: kind == 2 && i == 0 ? dice.range(0.5, 3) : nil); gym.people.append(p); party.append(p) }; n -= 1 }
             arrivals.append((m, party, false, false, false)) }
-        if gym.classes, gym.team.contains(where: { $0.role == "instructor" }), gym.day % 7 != 6, from < 1080 { let k = Int((clamp(0.3 + gym.rep * 0.14, 0.2, 1) * 6 * dice.range(0.8, 1.1)).rounded()); for _ in 0..<max(2, k) { let p = Gym.person(&gym, &dice, able: dice.range(0, 1.6)); gym.people.append(p); arrivals.append((1080 - dice.range(4, 18), [p], false, true, false)) } }
+        if gym.classes, gym.team.contains(where: { $0.role == "instructor" }), gym.day % 7 != 6, from < 1080 { let k = Int((clamp(0.3 + gym.rep * 0.14, 0.2, 1) * 6 * dice.range(0.8, 1.1)).rounded()); for i in 0..<max(2, k) + (gym.unlocks.contains("r_youth") ? 3 : 0) + (gym.unlocks.contains("r_access") ? 1 : 0) { let young = gym.unlocks.contains("r_youth") && i < 3, p = Gym.person(&gym, &dice, age: young ? dice.int(9, 13) : nil, able: dice.range(0, 1.6)); gym.people.append(p); arrivals.append((1080 - dice.range(4, 18), [p], false, true, false)) }; if gym.unlocks.contains("r_access") { fame(0.004) } }
         if teachesYoga, from < Sim.yogaStarts - 30 { let k = Int((clamp(0.3 + gym.rep * 0.14, 0.2, 1) * 5 * dice.range(0.8, 1.1)).rounded()); for _ in 0..<max(2, min(5, k)) { let p = Gym.person(&gym, &dice, able: dice.range(1, 5)); gym.people.append(p); arrivals.append((Sim.yogaStarts - dice.range(6, 24), [p], false, false, true)) } }
         quieten()
         arrivals.sort { $0.minute < $1.minute }
@@ -523,6 +523,8 @@ public final class Sim {
             if teachesYoga, gym.minute > Sim.yogaStarts - 12, gym.minute < Sim.yogaEnds - 6, let o = gym.providing("yoga").first, taken["\(o.id)/0"] == nil { use(a, o, 0, clip: "yoga0", secs: Sim.yogaEnds - gym.minute, task: "Teaching yoga") { s, _ in s.gym.classesRun += 1 }; return }
             if gym.classes, gym.minute > 1060, gym.minute < 1115, gym.day % 7 != 6, let wall = gym.walls.filter({ $0.def.landing == nil && $0.routes.contains { $0.grade < 3 } }).min(by: { ($0.routes.map(\.grade).min() ?? 9) < ($1.routes.map(\.grade).min() ?? 9) }) { let f = wall.frame, q = f.stand(Double(wall.width) / 2, 1.05); a.task = "Teaching the beginners’ class"; a.todo = [.walk(q.x, q.z, 0.15), .slip(q.x, q.z, f.facing + .pi, 0.3), .pose("instruct0", max(4, 1115 - gym.minute)), .run { s, _ in s.gym.classesRun += 1 }] }
             else if let b = agents.filter({ $0.person != nil && $0.climb == nil && $0.speed == 0 && $0.hold == nil }).randomElement(using: &dice), nav.open(b.x + 0.8, b.z) { a.task = "Giving tips"; a.todo = [.walk(b.x + 0.8, b.z, 0.3), .run { _, a in a.face(b.x, b.z); b.happy += 0.01 }, .pose("talk1", 6)] } else { stroll(a, "Looking out for people", "spectate0") }
+        case "coach": // an hour with one climber: they pay, they enjoy it, and they get a little stronger
+            if let b = agents.filter({ $0.person != nil && !$0.coached && $0.climb == nil && $0.speed == 0 && $0.hold == nil && $0.left > 25 }).randomElement(using: &dice), nav.open(b.x + 0.8, b.z) { b.coached = true; a.task = "Coaching"; a.todo = [.walk(b.x + 0.8, b.z, 0.3), .run { s, a in a.face(b.x, b.z); b.happy += 0.05 * (0.6 + w.skill); if let q = b.person { s.edit(q) { $0.ability = min(12, $0.ability + 0.04 * (0.6 + w.skill)) } }; if s.dice.chance(0.5) { s.earn("Coaching", 18, at: b) } }, .pose("instruct0", 9), .pose("talk1", 5)] } else { stroll(a, "Watching how people move", "spectate0") }
         case "manager": if dice.chance(0.45), let (o, i) = spot("admin", near: a) { use(a, o, i, clip: "sit10", secs: 25, task: "Doing the paperwork") } else { stroll(a, "Walking the floor", "inspect0") }
         default: stroll(a, "Working", "idle0")
         }

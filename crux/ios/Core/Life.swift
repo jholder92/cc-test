@@ -210,7 +210,7 @@ extension Sim {
     }
     private func finish(_ was: Challenge, _ d: ChallengeDef, _ won: Bool) {
         var c = was; c.state = won ? "won" : "lost"; gym.life.past.append(c); if gym.life.past.count > 12 { gym.life.past.removeFirst() }; gym.life.challenge = nil
-        if won { earn("Challenges", c.money); give(1); fame(0.03); if c.kind == "crew" { boost("tv", "Seen on television", 8, 1.15) }; tell(.goal, "\(d.title): you did it!", "\(money(c.money)) and a golden carabiner.\(c.kind == "crew" ? " The piece goes out tonight." : "")"); post(d.who, d.thanks, likes: 40 + Int(gym.rep * 20)) }
+        if won { if ["coach", "school", "club"].contains(c.kind) { gym.tally["groups", default: 0] += 1 }; earn("Challenges", c.money); give(1); fame(0.03); if c.kind == "crew" { boost("tv", "Seen on television", 8, 1.15) }; tell(.goal, "\(d.title): you did it!", "\(money(c.money)) and a golden carabiner.\(c.kind == "crew" ? " The piece goes out tonight." : "")"); post(d.who, d.thanks, likes: 40 + Int(gym.rep * 20)) }
         else { fame(-0.01); tell(.warn, "\(d.title): not this time", c.kind == "crew" ? "It was too untidy to film. A cleaner or two on shift would help next time." : "\(min(c.done, c.need)) of \(c.need). They still had a good day out.") }
     }
     /// One of the group has done what their challenge asked for.

@@ -2370,9 +2370,11 @@
    "widths": [
     6,
     8,
-    10
+    10,
+    12
    ],
    "foot": [
+    6,
     6,
     6,
     6
@@ -2744,9 +2746,11 @@
    "widths": [
     3,
     4,
-    5
+    5,
+    6
    ],
    "foot": [
+    3,
     3,
     3,
     3
@@ -2916,10 +2920,14 @@
    "widths": [
     4,
     5,
+    6,
     7,
+    8,
     9
    ],
    "foot": [
+    4,
+    4,
     4,
     4,
     4,
@@ -3950,6 +3958,8 @@
  "grade": 1,
  "unlocks": [],
  "roof": [],
+ "side": false,
+ "free": false,
  "arch": {
   "money": 30000,
   "rep": 1,
@@ -4195,6 +4205,8 @@
    "grade": 1,
    "unlocks": [],
    "roof": [],
+   "side": false,
+   "free": false,
    "arch": {
     "money": 30000,
     "rep": 1,
@@ -4445,6 +4457,8 @@
      "cost": 15000
     }
    ],
+   "side": false,
+   "free": false,
    "arch": {
     "money": 56000,
     "rep": 1.4,
@@ -4769,6 +4783,2501 @@
     }
    ],
    "landCost": 11000
+  },
+  {
+   "id": "hackney",
+   "sub": "Level 3",
+   "grade": 3,
+   "unlocks": [
+    "r_ropes",
+    "r_autobelay",
+    "r_lead"
+   ],
+   "roof": [
+    {
+     "to": 13.6,
+     "cost": 38000
+    }
+   ],
+   "side": false,
+   "free": false,
+   "arch": {
+    "money": 42150,
+    "rep": 2.4,
+    "members": 85,
+    "difficulty": 1,
+    "objectives": [
+     {
+      "label": "Fit 2 customer toilets",
+      "kind": "objects",
+      "target": 2,
+      "param": "toilet",
+      "star": 1
+     },
+     {
+      "label": "Reach 130 active members",
+      "kind": "members",
+      "target": 130,
+      "star": 2
+     },
+     {
+      "label": "Host 3 guest nights or comps",
+      "kind": "bigEvents",
+      "target": 3,
+      "star": 3
+     },
+     {
+      "label": "Pay your way for 5 weeks",
+      "kind": "profitWeeks",
+      "target": 5,
+      "star": 4
+     },
+     {
+      "label": "Reach a 4-star reputation",
+      "kind": "stars",
+      "target": 4,
+      "star": 5
+     }
+    ],
+    "catchment": 520,
+    "demand": 1.3,
+    "abilityMix": 1.1,
+    "name": "Hackney, East London",
+    "desc": "A tall brick warehouse off the high street, freshly fitted out with auto-belays, top ropes, a lead wall, a big bouldering wall, a pizza oven and a gear shop. The crowd loves it. Now make it pay.",
+    "height": 10.5,
+    "rent": 0.55
+   },
+   "lot": {
+    "w": 40,
+    "h": 32,
+    "plot": 4,
+    "owned": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "entrance": {
+     "x": 23,
+     "z": 23,
+     "side": 2
+    }
+   },
+   "partitions": [],
+   "team": [
+    {
+     "role": "reception",
+     "skill": 0.65
+    },
+    {
+     "role": "setter",
+     "skill": 0.55
+    },
+    {
+     "role": "cleaner",
+     "skill": 0.27
+    },
+    {
+     "role": "cafe",
+     "skill": 0.46
+    },
+    {
+     "role": "chef",
+     "skill": 0.85
+    },
+    {
+     "role": "retail",
+     "skill": 0.56
+    },
+    {
+     "role": "instructor",
+     "skill": 0.71
+    }
+   ],
+   "startWalls": [
+    {
+     "type": "r_auto8",
+     "x": 24,
+     "z": 16,
+     "rot": 1,
+     "width": 7,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "r_feature",
+     "x": 24,
+     "z": 10,
+     "rot": 1,
+     "width": 6,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "l_feature",
+     "x": 22,
+     "z": 4,
+     "rot": 1,
+     "width": 6,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "b_feature",
+     "x": 10,
+     "z": 4,
+     "rot": 0,
+     "width": 12,
+     "color": "#c8a57a"
+    }
+   ],
+   "startObjects": [
+    {
+     "type": "shop_harness",
+     "x": 4,
+     "z": 4,
+     "rot": 0
+    },
+    {
+     "type": "shop_shelf",
+     "x": 6,
+     "z": 4,
+     "rot": 0
+    },
+    {
+     "type": "shop_chalk",
+     "x": 8,
+     "z": 4,
+     "rot": 0
+    },
+    {
+     "type": "shop_counter",
+     "x": 5,
+     "z": 7,
+     "rot": 0
+    },
+    {
+     "type": "fingerboard",
+     "x": 4,
+     "z": 10,
+     "rot": 3
+    },
+    {
+     "type": "weights",
+     "x": 4,
+     "z": 12,
+     "rot": 3
+    },
+    {
+     "type": "pullup",
+     "x": 7,
+     "z": 12,
+     "rot": 0
+    },
+    {
+     "type": "desk",
+     "x": 17,
+     "z": 19,
+     "rot": 0
+    },
+    {
+     "type": "shoe_rack",
+     "x": 20,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "rope_store",
+     "x": 18,
+     "z": 16,
+     "rot": 0
+    },
+    {
+     "type": "noticeboard",
+     "x": 22,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "lockers",
+     "x": 15,
+     "z": 22,
+     "rot": 0
+    },
+    {
+     "type": "bench",
+     "x": 18,
+     "z": 22,
+     "rot": 0
+    },
+    {
+     "type": "cafe_counter",
+     "x": 4,
+     "z": 16,
+     "rot": 0
+    },
+    {
+     "type": "pizza_counter",
+     "x": 12,
+     "z": 18,
+     "rot": 1
+    },
+    {
+     "type": "table",
+     "x": 9,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "table",
+     "x": 5,
+     "z": 21,
+     "rot": 0
+    },
+    {
+     "type": "table",
+     "x": 8,
+     "z": 21,
+     "rot": 1
+    },
+    {
+     "type": "plant",
+     "x": 27,
+     "z": 23,
+     "rot": 0
+    },
+    {
+     "type": "plant",
+     "x": 4,
+     "z": 20,
+     "rot": 0
+    },
+    {
+     "type": "plant",
+     "x": 13,
+     "z": 23,
+     "rot": 0
+    },
+    {
+     "type": "plant",
+     "x": 9,
+     "z": 9,
+     "rot": 0
+    },
+    {
+     "type": "fountain",
+     "x": 14,
+     "z": 16,
+     "rot": 0
+    },
+    {
+     "type": "first_aid",
+     "x": 16,
+     "z": 17,
+     "rot": 0
+    }
+   ],
+   "landCost": 9000
+  },
+  {
+   "id": "urban",
+   "sub": "Level 4",
+   "grade": 3,
+   "unlocks": [
+    "r_ropes",
+    "r_autobelay",
+    "r_lead"
+   ],
+   "roof": [],
+   "side": false,
+   "free": false,
+   "arch": {
+    "money": 110000,
+    "rep": 1.8,
+    "members": 40,
+    "difficulty": 1.1,
+    "objectives": [
+     {
+      "label": "Open a lead wall",
+      "kind": "walls_disc",
+      "target": 1,
+      "param": "lead",
+      "star": 1
+     },
+     {
+      "label": "Reach 250 active members",
+      "kind": "members",
+      "target": 250,
+      "star": 2
+     },
+     {
+      "label": "Sell 3,000 café orders",
+      "kind": "cafe_total",
+      "target": 3000,
+      "star": 3
+     },
+     {
+      "label": "Pass your inspection: Regional Centre",
+      "kind": "grade",
+      "target": 4,
+      "star": 4
+     },
+     {
+      "label": "Reach 450 active members",
+      "kind": "members",
+      "target": 450,
+      "star": 5
+     }
+    ],
+    "catchment": 800,
+    "demand": 1.6,
+    "abilityMix": 1.1,
+    "name": "The Old Church",
+    "desc": "A Victorian church in the city centre with fourteen metres of nave: finally room for full-height lead. The rent is steep and the floor is tight, but people will pay to climb here.",
+    "height": 14,
+    "rent": 0.95
+   },
+   "lot": {
+    "w": 40,
+    "h": 40,
+    "plot": 8,
+    "owned": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "entrance": {
+     "x": 10,
+     "z": 31,
+     "side": 2
+    }
+   },
+   "partitions": [
+    {
+     "x": 12,
+     "z": 14,
+     "dir": 1
+    },
+    {
+     "x": 12,
+     "z": 15,
+     "dir": 1
+    },
+    {
+     "x": 12,
+     "z": 16,
+     "dir": 1,
+     "door": true
+    },
+    {
+     "x": 12,
+     "z": 17,
+     "dir": 1
+    },
+    {
+     "x": 12,
+     "z": 18,
+     "dir": 1
+    },
+    {
+     "x": 8,
+     "z": 14,
+     "dir": 0
+    },
+    {
+     "x": 9,
+     "z": 14,
+     "dir": 0
+    },
+    {
+     "x": 10,
+     "z": 14,
+     "dir": 0
+    },
+    {
+     "x": 11,
+     "z": 14,
+     "dir": 0
+    },
+    {
+     "x": 21,
+     "z": 14,
+     "dir": 1
+    },
+    {
+     "x": 21,
+     "z": 15,
+     "dir": 1
+    },
+    {
+     "x": 21,
+     "z": 16,
+     "dir": 1
+    },
+    {
+     "x": 21,
+     "z": 17,
+     "dir": 1,
+     "door": true
+    },
+    {
+     "x": 21,
+     "z": 18,
+     "dir": 1
+    },
+    {
+     "x": 21,
+     "z": 14,
+     "dir": 0
+    },
+    {
+     "x": 22,
+     "z": 14,
+     "dir": 0
+    },
+    {
+     "x": 23,
+     "z": 14,
+     "dir": 0
+    },
+    {
+     "x": 24,
+     "z": 14,
+     "dir": 1
+    },
+    {
+     "x": 24,
+     "z": 15,
+     "dir": 1
+    },
+    {
+     "x": 24,
+     "z": 16,
+     "dir": 1
+    },
+    {
+     "x": 24,
+     "z": 17,
+     "dir": 1
+    },
+    {
+     "x": 24,
+     "z": 18,
+     "dir": 1
+    },
+    {
+     "x": 8,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 9,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 10,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 11,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 21,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 22,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 23,
+     "z": 19,
+     "dir": 0
+    }
+   ],
+   "team": [
+    {
+     "role": "reception",
+     "skill": 0.6
+    },
+    {
+     "role": "setter",
+     "skill": 0.5
+    },
+    {
+     "role": "cleaner",
+     "skill": 0.22
+    },
+    {
+     "role": "cafe",
+     "skill": 0.41
+    }
+   ],
+   "startWalls": [
+    {
+     "type": "b_overhang",
+     "x": 8,
+     "z": 8,
+     "rot": 0,
+     "width": 6,
+     "color": "#2b3a55"
+    },
+    {
+     "type": "b_vertical",
+     "x": 14,
+     "z": 8,
+     "rot": 0,
+     "width": 5,
+     "color": "#e4e2dc"
+    },
+    {
+     "type": "b_slab",
+     "x": 19,
+     "z": 8,
+     "rot": 0,
+     "width": 5,
+     "color": "#2f6f73"
+    }
+   ],
+   "startObjects": [
+    {
+     "type": "desk",
+     "x": 9,
+     "z": 28,
+     "rot": 0
+    },
+    {
+     "type": "shoe_rack",
+     "x": 12,
+     "z": 28,
+     "rot": 0
+    },
+    {
+     "type": "cafe_counter",
+     "x": 18,
+     "z": 19,
+     "rot": 0
+    },
+    {
+     "type": "table",
+     "x": 16,
+     "z": 22,
+     "rot": 0
+    },
+    {
+     "type": "table",
+     "x": 21,
+     "z": 22,
+     "rot": 0
+    },
+    {
+     "type": "bench",
+     "x": 8,
+     "z": 17,
+     "rot": 2
+    },
+    {
+     "type": "lockers",
+     "x": 8,
+     "z": 15,
+     "rot": 3
+    },
+    {
+     "type": "toilet",
+     "x": 22,
+     "z": 14,
+     "rot": 2
+    },
+    {
+     "type": "toilet",
+     "x": 23,
+     "z": 14,
+     "rot": 2
+    },
+    {
+     "type": "sink",
+     "x": 22,
+     "z": 18,
+     "rot": 2
+    },
+    {
+     "type": "plant",
+     "x": 14,
+     "z": 31,
+     "rot": 0
+    },
+    {
+     "type": "fountain",
+     "x": 19,
+     "z": 17,
+     "rot": 2
+    }
+   ],
+   "landCost": 38000
+  },
+  {
+   "id": "mega",
+   "sub": "Level 5",
+   "grade": 2,
+   "unlocks": [
+    "r_ropes",
+    "r_autobelay"
+   ],
+   "roof": [
+    {
+     "to": 18,
+     "cost": 60000
+    }
+   ],
+   "side": false,
+   "free": false,
+   "arch": {
+    "money": 240000,
+    "rep": 1,
+    "members": 0,
+    "difficulty": 1.15,
+    "objectives": [
+     {
+      "label": "Build 3 different wall disciplines",
+      "kind": "disciplines",
+      "target": 3,
+      "star": 1
+     },
+     {
+      "label": "Reach 250 active members",
+      "kind": "members",
+      "target": 250,
+      "star": 2
+     },
+     {
+      "label": "Pass your inspection: Regional Centre",
+      "kind": "grade",
+      "target": 4,
+      "star": 3
+     },
+     {
+      "label": "Reach a 3.8-star reputation",
+      "kind": "stars",
+      "target": 3.8,
+      "star": 4
+     },
+     {
+      "label": "Reach 500 active members",
+      "kind": "members",
+      "target": 500,
+      "star": 5
+     }
+    ],
+    "catchment": 1300,
+    "demand": 1.75,
+    "abilityMix": 1,
+    "name": "The Mega Gym",
+    "desc": "A brand new shed on the ring road: tall, huge and completely empty. Room for everything, if you can keep on top of it.",
+    "height": 14,
+    "rent": 0.2
+   },
+   "lot": {
+    "w": 84,
+    "h": 60,
+    "plot": 12,
+    "owned": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "entrance": {
+     "x": 22,
+     "z": 47,
+     "side": 2
+    }
+   },
+   "partitions": [],
+   "team": [
+    {
+     "role": "reception",
+     "skill": 0.55
+    }
+   ],
+   "startWalls": [],
+   "startObjects": [
+    {
+     "type": "desk",
+     "x": 21,
+     "z": 44,
+     "rot": 0
+    }
+   ],
+   "landCost": 30000
+  },
+  {
+   "id": "comp",
+   "sub": "Level 6",
+   "grade": 4,
+   "unlocks": [
+    "r_ropes",
+    "r_autobelay",
+    "r_lead",
+    "r_coaching"
+   ],
+   "roof": [],
+   "side": false,
+   "free": false,
+   "arch": {
+    "money": 210000,
+    "rep": 2,
+    "members": 60,
+    "difficulty": 1.2,
+    "objectives": [
+     {
+      "label": "Have 16 elite-grade routes",
+      "kind": "routes_band",
+      "target": 16,
+      "param": "elite",
+      "star": 1
+     },
+     {
+      "label": "Host a Regional Bouldering Championship",
+      "kind": "event",
+      "target": 1,
+      "param": "bloc_regional",
+      "star": 2
+     },
+     {
+      "label": "Pass your inspection: Elite Centre",
+      "kind": "grade",
+      "target": 5,
+      "star": 3
+     },
+     {
+      "label": "Two professional athlete visits",
+      "kind": "proVisits",
+      "target": 2,
+      "star": 4
+     },
+     {
+      "label": "Host the National Lead Championship",
+      "kind": "event",
+      "target": 1,
+      "param": "lead_national",
+      "star": 5
+     }
+    ],
+    "catchment": 700,
+    "demand": 1,
+    "abilityMix": 1.8,
+    "name": "Competition Centre",
+    "desc": "Backed by the federation, with sixteen metres of headroom. Attract elite athletes, employ specialist coaches and bring the National Championship home.",
+    "height": 16,
+    "rent": 0.24
+   },
+   "lot": {
+    "w": 72,
+    "h": 48,
+    "plot": 8,
+    "owned": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "entrance": {
+     "x": 18,
+     "z": 31,
+     "side": 2
+    }
+   },
+   "partitions": [
+    {
+     "x": 14,
+     "z": 19,
+     "dir": 1
+    },
+    {
+     "x": 14,
+     "z": 20,
+     "dir": 1
+    },
+    {
+     "x": 14,
+     "z": 21,
+     "dir": 1,
+     "door": true
+    },
+    {
+     "x": 14,
+     "z": 22,
+     "dir": 1
+    },
+    {
+     "x": 14,
+     "z": 23,
+     "dir": 1
+    },
+    {
+     "x": 8,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 9,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 10,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 11,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 12,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 13,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 23,
+     "z": 20,
+     "dir": 1
+    },
+    {
+     "x": 23,
+     "z": 21,
+     "dir": 1
+    },
+    {
+     "x": 23,
+     "z": 22,
+     "dir": 1,
+     "door": true
+    },
+    {
+     "x": 23,
+     "z": 23,
+     "dir": 1
+    },
+    {
+     "x": 23,
+     "z": 20,
+     "dir": 0
+    },
+    {
+     "x": 24,
+     "z": 20,
+     "dir": 0
+    },
+    {
+     "x": 25,
+     "z": 20,
+     "dir": 0
+    },
+    {
+     "x": 26,
+     "z": 20,
+     "dir": 0
+    },
+    {
+     "x": 27,
+     "z": 20,
+     "dir": 1
+    },
+    {
+     "x": 27,
+     "z": 21,
+     "dir": 1
+    },
+    {
+     "x": 27,
+     "z": 22,
+     "dir": 1
+    },
+    {
+     "x": 27,
+     "z": 23,
+     "dir": 1
+    },
+    {
+     "x": 8,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 9,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 10,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 11,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 12,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 13,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 23,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 24,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 25,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 26,
+     "z": 24,
+     "dir": 0
+    }
+   ],
+   "team": [
+    {
+     "role": "reception",
+     "skill": 0.65
+    },
+    {
+     "role": "setter",
+     "skill": 0.6
+    },
+    {
+     "role": "setter",
+     "skill": 0.27
+    },
+    {
+     "role": "instructor",
+     "skill": 0.46
+    },
+    {
+     "role": "cleaner",
+     "skill": 0.75
+    }
+   ],
+   "startWalls": [
+    {
+     "type": "r_vertical",
+     "x": 8,
+     "z": 8,
+     "rot": 0,
+     "width": 6,
+     "color": "#3b3f46"
+    },
+    {
+     "type": "b_overhang",
+     "x": 14,
+     "z": 8,
+     "rot": 0,
+     "width": 7,
+     "color": "#2b3a55"
+    },
+    {
+     "type": "b_vertical",
+     "x": 21,
+     "z": 8,
+     "rot": 0,
+     "width": 5,
+     "color": "#8b9096"
+    },
+    {
+     "type": "b_slab",
+     "x": 26,
+     "z": 8,
+     "rot": 0,
+     "width": 6,
+     "color": "#e4e2dc"
+    }
+   ],
+   "startObjects": [
+    {
+     "type": "desk",
+     "x": 16,
+     "z": 28,
+     "rot": 0
+    },
+    {
+     "type": "shoe_rack",
+     "x": 20,
+     "z": 28,
+     "rot": 0
+    },
+    {
+     "type": "bench",
+     "x": 8,
+     "z": 23,
+     "rot": 2
+    },
+    {
+     "type": "bench",
+     "x": 11,
+     "z": 23,
+     "rot": 2
+    },
+    {
+     "type": "lockers",
+     "x": 8,
+     "z": 20,
+     "rot": 3
+    },
+    {
+     "type": "toilet",
+     "x": 24,
+     "z": 22,
+     "rot": 2
+    },
+    {
+     "type": "toilet",
+     "x": 25,
+     "z": 22,
+     "rot": 2
+    },
+    {
+     "type": "sink",
+     "x": 25,
+     "z": 20,
+     "rot": 0
+    },
+    {
+     "type": "fingerboard",
+     "x": 28,
+     "z": 21,
+     "rot": 2
+    },
+    {
+     "type": "fingerboard",
+     "x": 30,
+     "z": 21,
+     "rot": 2
+    },
+    {
+     "type": "rope_store",
+     "x": 14,
+     "z": 17,
+     "rot": 0
+    },
+    {
+     "type": "sofa",
+     "x": 18,
+     "z": 17,
+     "rot": 2
+    }
+   ],
+   "landCost": 20000
+  },
+  {
+   "id": "community",
+   "sub": "Side project",
+   "grade": 1,
+   "unlocks": [],
+   "roof": [
+    {
+     "to": 10,
+     "cost": 15000
+    }
+   ],
+   "side": true,
+   "free": false,
+   "arch": {
+    "money": 34000,
+    "rep": 1,
+    "members": 10,
+    "difficulty": 0.95,
+    "objectives": [
+     {
+      "label": "Run 10 classes",
+      "kind": "classesRun",
+      "target": 10,
+      "star": 1
+     },
+     {
+      "label": "Have 16 beginner routes",
+      "kind": "routes_band",
+      "target": 16,
+      "param": "beginner",
+      "star": 2
+     },
+     {
+      "label": "Average satisfaction 70%",
+      "kind": "satisfaction",
+      "target": 0.7,
+      "star": 3
+     },
+     {
+      "label": "Reach 150 active members",
+      "kind": "members",
+      "target": 150,
+      "star": 4
+     },
+     {
+      "label": "Help 3 local groups: schools, clubs and beginners",
+      "kind": "groups",
+      "target": 3,
+      "param": "Community",
+      "star": 5
+     }
+    ],
+    "catchment": 360,
+    "demand": 1.25,
+    "abilityMix": 0.55,
+    "name": "Community Project",
+    "desc": "A charity-backed centre in a town without a climbing wall. Tight budget, but grants reward inclusive programmes for beginners, schools and families.",
+    "height": 6.6,
+    "rent": 0.2
+   },
+   "lot": {
+    "w": 56,
+    "h": 40,
+    "plot": 8,
+    "owned": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "entrance": {
+     "x": 14,
+     "z": 23,
+     "side": 2
+    }
+   },
+   "partitions": [
+    {
+     "x": 11,
+     "z": 19,
+     "dir": 1
+    },
+    {
+     "x": 11,
+     "z": 20,
+     "dir": 1
+    },
+    {
+     "x": 11,
+     "z": 21,
+     "dir": 1,
+     "door": true
+    },
+    {
+     "x": 11,
+     "z": 22,
+     "dir": 1
+    },
+    {
+     "x": 11,
+     "z": 23,
+     "dir": 1
+    },
+    {
+     "x": 8,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 9,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 10,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 19,
+     "z": 19,
+     "dir": 1
+    },
+    {
+     "x": 19,
+     "z": 20,
+     "dir": 1
+    },
+    {
+     "x": 19,
+     "z": 21,
+     "dir": 1,
+     "door": true
+    },
+    {
+     "x": 19,
+     "z": 22,
+     "dir": 1
+    },
+    {
+     "x": 19,
+     "z": 23,
+     "dir": 1
+    },
+    {
+     "x": 19,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 20,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 21,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 22,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 23,
+     "z": 19,
+     "dir": 0
+    },
+    {
+     "x": 24,
+     "z": 19,
+     "dir": 1
+    },
+    {
+     "x": 24,
+     "z": 20,
+     "dir": 1
+    },
+    {
+     "x": 24,
+     "z": 21,
+     "dir": 1
+    },
+    {
+     "x": 24,
+     "z": 22,
+     "dir": 1
+    },
+    {
+     "x": 24,
+     "z": 23,
+     "dir": 1
+    }
+   ],
+   "team": [
+    {
+     "role": "reception",
+     "skill": 0.5
+    },
+    {
+     "role": "instructor",
+     "skill": 0.45
+    }
+   ],
+   "startWalls": [
+    {
+     "type": "k_kids",
+     "x": 8,
+     "z": 8,
+     "rot": 0,
+     "width": 4,
+     "color": "#f2c94c"
+    },
+    {
+     "type": "b_vertical",
+     "x": 12,
+     "z": 8,
+     "rot": 0,
+     "width": 6,
+     "color": "#e4e2dc"
+    },
+    {
+     "type": "b_slab",
+     "x": 18,
+     "z": 8,
+     "rot": 0,
+     "width": 6,
+     "color": "#c8a57a"
+    }
+   ],
+   "startObjects": [
+    {
+     "type": "desk",
+     "x": 13,
+     "z": 20,
+     "rot": 0
+    },
+    {
+     "type": "shoe_rack",
+     "x": 16,
+     "z": 20,
+     "rot": 0
+    },
+    {
+     "type": "bench",
+     "x": 8,
+     "z": 22,
+     "rot": 1
+    },
+    {
+     "type": "toilet",
+     "x": 22,
+     "z": 22,
+     "rot": 2
+    },
+    {
+     "type": "toilet",
+     "x": 23,
+     "z": 22,
+     "rot": 2
+    },
+    {
+     "type": "sofa",
+     "x": 9,
+     "z": 15,
+     "rot": 2
+    },
+    {
+     "type": "fountain",
+     "x": 18,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "plant",
+     "x": 11,
+     "z": 23,
+     "rot": 0
+    }
+   ],
+   "landCost": 9000
+  },
+  {
+   "id": "sandbox",
+   "sub": "Free build",
+   "grade": 1,
+   "unlocks": [],
+   "roof": [],
+   "side": true,
+   "free": true,
+   "arch": {
+    "money": 500000,
+    "rep": 2,
+    "members": 40,
+    "difficulty": 1,
+    "objectives": [],
+    "catchment": 1000,
+    "demand": 1.2,
+    "abilityMix": 1,
+    "name": "Full Sandbox",
+    "desc": "A finished gym with one of everything, up and running. Rearrange it, add to it or just watch.",
+    "height": 16,
+    "rent": 0.27
+   },
+   "lot": {
+    "w": 80,
+    "h": 56,
+    "plot": 8,
+    "owned": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "entrance": {
+     "x": 32,
+     "z": 31,
+     "side": 2
+    }
+   },
+   "partitions": [
+    {
+     "x": 12,
+     "z": 22,
+     "dir": 1
+    },
+    {
+     "x": 12,
+     "z": 21,
+     "dir": 1
+    },
+    {
+     "x": 12,
+     "z": 20,
+     "dir": 1
+    },
+    {
+     "x": 12,
+     "z": 19,
+     "dir": 1,
+     "door": true
+    },
+    {
+     "x": 12,
+     "z": 18,
+     "dir": 1,
+     "door": true
+    },
+    {
+     "x": 12,
+     "z": 17,
+     "dir": 1
+    },
+    {
+     "x": 8,
+     "z": 17,
+     "dir": 0
+    },
+    {
+     "x": 9,
+     "z": 17,
+     "dir": 0
+    },
+    {
+     "x": 10,
+     "z": 17,
+     "dir": 0
+    },
+    {
+     "x": 11,
+     "z": 17,
+     "dir": 0
+    },
+    {
+     "x": 8,
+     "z": 23,
+     "dir": 0
+    },
+    {
+     "x": 9,
+     "z": 23,
+     "dir": 0
+    },
+    {
+     "x": 10,
+     "z": 23,
+     "dir": 0
+    },
+    {
+     "x": 11,
+     "z": 23,
+     "dir": 0
+    },
+    {
+     "x": 13,
+     "z": 30,
+     "dir": 1
+    },
+    {
+     "x": 13,
+     "z": 29,
+     "dir": 1
+    },
+    {
+     "x": 13,
+     "z": 28,
+     "dir": 1
+    },
+    {
+     "x": 13,
+     "z": 27,
+     "dir": 1
+    },
+    {
+     "x": 13,
+     "z": 26,
+     "dir": 1
+    },
+    {
+     "x": 13,
+     "z": 25,
+     "dir": 1,
+     "door": true
+    },
+    {
+     "x": 13,
+     "z": 24,
+     "dir": 1,
+     "door": true
+    },
+    {
+     "x": 8,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 9,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 10,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 11,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 12,
+     "z": 24,
+     "dir": 0
+    },
+    {
+     "x": 8,
+     "z": 31,
+     "dir": 0
+    },
+    {
+     "x": 9,
+     "z": 31,
+     "dir": 0
+    },
+    {
+     "x": 10,
+     "z": 31,
+     "dir": 0
+    },
+    {
+     "x": 11,
+     "z": 31,
+     "dir": 0
+    },
+    {
+     "x": 12,
+     "z": 31,
+     "dir": 0
+    }
+   ],
+   "team": [
+    {
+     "role": "reception",
+     "skill": 0.65
+    },
+    {
+     "role": "setter",
+     "skill": 0.55
+    },
+    {
+     "role": "cleaner",
+     "skill": 0.32
+    },
+    {
+     "role": "cleaner",
+     "skill": 0.41
+    },
+    {
+     "role": "chef",
+     "skill": 0.85
+    },
+    {
+     "role": "retail",
+     "skill": 0.56
+    },
+    {
+     "role": "instructor",
+     "skill": 0.76
+    }
+   ],
+   "startWalls": [
+    {
+     "type": "t_spray",
+     "x": 60,
+     "z": 8,
+     "rot": 0,
+     "width": 4,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "t_kilter",
+     "x": 56,
+     "z": 8,
+     "rot": 0,
+     "width": 4,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "t_board",
+     "x": 58,
+     "z": 16,
+     "rot": 1,
+     "width": 3,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "t_campus",
+     "x": 60,
+     "z": 20,
+     "rot": 1,
+     "width": 3,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "l_feature",
+     "x": 8,
+     "z": 8,
+     "rot": 0,
+     "width": 6,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "r_feature",
+     "x": 14,
+     "z": 8,
+     "rot": 0,
+     "width": 8,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "r_auto8",
+     "x": 22,
+     "z": 8,
+     "rot": 0,
+     "width": 7,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "b_feature",
+     "x": 30,
+     "z": 8,
+     "rot": 0,
+     "width": 12,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "b_steep",
+     "x": 43,
+     "z": 8,
+     "rot": 0,
+     "width": 5,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "b_overhang",
+     "x": 48,
+     "z": 8,
+     "rot": 0,
+     "width": 6,
+     "color": "#c8a57a"
+    },
+    {
+     "type": "k_kids",
+     "x": 53,
+     "z": 16,
+     "rot": 1,
+     "width": 6,
+     "color": "#c8a57a"
+    }
+   ],
+   "startObjects": [
+    {
+     "type": "rope_store",
+     "x": 14,
+     "z": 15,
+     "rot": 2
+    },
+    {
+     "type": "bench",
+     "x": 18,
+     "z": 15,
+     "rot": 2
+    },
+    {
+     "type": "bench",
+     "x": 10,
+     "z": 15,
+     "rot": 2
+    },
+    {
+     "type": "bench",
+     "x": 24,
+     "z": 13,
+     "rot": 2
+    },
+    {
+     "type": "fountain",
+     "x": 29,
+     "z": 13,
+     "rot": 2
+    },
+    {
+     "type": "bench",
+     "x": 31,
+     "z": 15,
+     "rot": 2
+    },
+    {
+     "type": "bench",
+     "x": 35,
+     "z": 15,
+     "rot": 2
+    },
+    {
+     "type": "plant",
+     "x": 41,
+     "z": 15,
+     "rot": 0
+    },
+    {
+     "type": "bench",
+     "x": 38,
+     "z": 15,
+     "rot": 2
+    },
+    {
+     "type": "bench",
+     "x": 44,
+     "z": 15,
+     "rot": 2
+    },
+    {
+     "type": "toilet",
+     "x": 8,
+     "z": 22,
+     "rot": 3
+    },
+    {
+     "type": "toilet",
+     "x": 8,
+     "z": 21,
+     "rot": 3
+    },
+    {
+     "type": "toilet",
+     "x": 8,
+     "z": 20,
+     "rot": 3
+    },
+    {
+     "type": "sink",
+     "x": 8,
+     "z": 17,
+     "rot": 3
+    },
+    {
+     "type": "lockers",
+     "x": 8,
+     "z": 29,
+     "rot": 3
+    },
+    {
+     "type": "lockers",
+     "x": 8,
+     "z": 27,
+     "rot": 3
+    },
+    {
+     "type": "shower",
+     "x": 8,
+     "z": 25,
+     "rot": 3
+    },
+    {
+     "type": "shower",
+     "x": 8,
+     "z": 24,
+     "rot": 3
+    },
+    {
+     "type": "bench",
+     "x": 11,
+     "z": 28,
+     "rot": 3
+    },
+    {
+     "type": "bench",
+     "x": 11,
+     "z": 26,
+     "rot": 3
+    },
+    {
+     "type": "shop_harness",
+     "x": 16,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "shop_shelf",
+     "x": 18,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "shop_chalk",
+     "x": 20,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "plant",
+     "x": 22,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "shop_clothes",
+     "x": 17,
+     "z": 22,
+     "rot": 0
+    },
+    {
+     "type": "shop_counter",
+     "x": 21,
+     "z": 21,
+     "rot": 1
+    },
+    {
+     "type": "bookshelf",
+     "x": 17,
+     "z": 27,
+     "rot": 0
+    },
+    {
+     "type": "sofa",
+     "x": 19,
+     "z": 27,
+     "rot": 0
+    },
+    {
+     "type": "lamp",
+     "x": 22,
+     "z": 27,
+     "rot": 0
+    },
+    {
+     "type": "tree",
+     "x": 23,
+     "z": 27,
+     "rot": 0
+    },
+    {
+     "type": "beanbags",
+     "x": 17,
+     "z": 30,
+     "rot": 0
+    },
+    {
+     "type": "table",
+     "x": 21,
+     "z": 29,
+     "rot": 0
+    },
+    {
+     "type": "desk",
+     "x": 28,
+     "z": 22,
+     "rot": 0
+    },
+    {
+     "type": "shoe_rack",
+     "x": 32,
+     "z": 22,
+     "rot": 0
+    },
+    {
+     "type": "lockers",
+     "x": 34,
+     "z": 22,
+     "rot": 0
+    },
+    {
+     "type": "plant",
+     "x": 36,
+     "z": 22,
+     "rot": 0
+    },
+    {
+     "type": "noticeboard",
+     "x": 35,
+     "z": 25,
+     "rot": 0
+    },
+    {
+     "type": "fingerboard",
+     "x": 39,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "pullup",
+     "x": 41,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "weights",
+     "x": 44,
+     "z": 18,
+     "rot": 0
+    },
+    {
+     "type": "stretch_mat",
+     "x": 40,
+     "z": 21,
+     "rot": 0
+    },
+    {
+     "type": "stretch_mat",
+     "x": 43,
+     "z": 21,
+     "rot": 0
+    },
+    {
+     "type": "arcade",
+     "x": 40,
+     "z": 27,
+     "rot": 0
+    },
+    {
+     "type": "arcade",
+     "x": 41,
+     "z": 27,
+     "rot": 0
+    },
+    {
+     "type": "tree",
+     "x": 46,
+     "z": 27,
+     "rot": 0
+    },
+    {
+     "type": "foosball",
+     "x": 44,
+     "z": 28,
+     "rot": 0
+    },
+    {
+     "type": "beanbags",
+     "x": 40,
+     "z": 30,
+     "rot": 0
+    },
+    {
+     "type": "pizza_counter",
+     "x": 54,
+     "z": 23,
+     "rot": 1
+    },
+    {
+     "type": "table",
+     "x": 54,
+     "z": 28,
+     "rot": 1
+    },
+    {
+     "type": "table",
+     "x": 50,
+     "z": 24,
+     "rot": 1
+    },
+    {
+     "type": "table",
+     "x": 50,
+     "z": 27,
+     "rot": 1
+    },
+    {
+     "type": "table",
+     "x": 50,
+     "z": 30,
+     "rot": 1
+    },
+    {
+     "type": "plant",
+     "x": 55,
+     "z": 31,
+     "rot": 1
+    },
+    {
+     "type": "softplay",
+     "x": 49,
+     "z": 16,
+     "rot": 1
+    },
+    {
+     "type": "sofa",
+     "x": 49,
+     "z": 20,
+     "rot": 3
+    },
+    {
+     "type": "bench",
+     "x": 58,
+     "z": 25,
+     "rot": 0
+    },
+    {
+     "type": "plant",
+     "x": 63,
+     "z": 25,
+     "rot": 0
+    },
+    {
+     "type": "fountain",
+     "x": 63,
+     "z": 27,
+     "rot": 1
+    },
+    {
+     "type": "sofa",
+     "x": 59,
+     "z": 29,
+     "rot": 0
+    },
+    {
+     "type": "tree",
+     "x": 55,
+     "z": 8,
+     "rot": 0
+    },
+    {
+     "type": "planter",
+     "x": 24,
+     "z": 25,
+     "rot": 0
+    },
+    {
+     "type": "planter",
+     "x": 38,
+     "z": 25,
+     "rot": 0
+    },
+    {
+     "type": "tree",
+     "x": 27,
+     "z": 31,
+     "rot": 0
+    },
+    {
+     "type": "tree",
+     "x": 37,
+     "z": 31,
+     "rot": 0
+    },
+    {
+     "type": "kiosk",
+     "x": 32,
+     "z": 25,
+     "rot": 0
+    },
+    {
+     "type": "kiosk",
+     "x": 34,
+     "z": 25,
+     "rot": 0
+    }
+   ],
+   "landCost": 10000
+  },
+  {
+   "id": "sandbox_empty",
+   "sub": "Free build",
+   "grade": 1,
+   "unlocks": [],
+   "roof": [],
+   "side": true,
+   "free": true,
+   "arch": {
+    "money": 500000,
+    "rep": 2,
+    "members": 0,
+    "difficulty": 1,
+    "objectives": [],
+    "catchment": 1000,
+    "demand": 1.2,
+    "abilityMix": 1,
+    "name": "Empty Sandbox",
+    "desc": "A bare hall with a front door, and the roof goes up with whatever you build. Start from nothing and go as big as you like.",
+    "height": 16,
+    "rent": 0.27
+   },
+   "lot": {
+    "w": 80,
+    "h": 56,
+    "plot": 8,
+    "owned": [
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "entrance": {
+     "x": 32,
+     "z": 31,
+     "side": 2
+    }
+   },
+   "partitions": [],
+   "team": [],
+   "startWalls": [],
+   "startObjects": [],
+   "landCost": 10000
   }
  ],
  "courses": [
@@ -4813,6 +7322,65 @@
    ]
   },
   {
+   "id": "c_adaptive",
+   "name": "Adaptive Climbing",
+   "role": [
+    "instructor",
+    "coach"
+   ],
+   "days": 2,
+   "cost": 1400,
+   "grade": 1,
+   "gives": [
+    "r_access"
+   ],
+   "desc": "Coaching and rigging for disabled climbers, taught alongside them.",
+   "list": [
+    "Adaptive climbing sessions",
+    "Community reputation"
+   ]
+  },
+  {
+   "id": "c_coach",
+   "name": "Performance Coach",
+   "role": [
+    "instructor",
+    "manager"
+   ],
+   "days": 4,
+   "cost": 3200,
+   "grade": 2,
+   "gives": [
+    "r_coaching"
+   ],
+   "desc": "Movement, training load and how to watch a climber properly. Once one person has done it, you can hire coaches.",
+   "list": [
+    "Coaches can be hired",
+    "Adult coaching",
+    "Technique masterclass"
+   ]
+  },
+  {
+   "id": "c_youth",
+   "name": "Youth Squad Coach",
+   "role": [
+    "coach",
+    "instructor"
+   ],
+   "days": 3,
+   "cost": 2600,
+   "grade": 2,
+   "after": "c_coach",
+   "gives": [
+    "r_youth"
+   ],
+   "desc": "Safeguarding, growth plates and keeping it fun.",
+   "list": [
+    "Youth squad sessions",
+    "Youth membership"
+   ]
+  },
+  {
    "id": "c_grade",
    "name": "Advanced Route Setting",
    "role": [
@@ -4827,6 +7395,25 @@
    "desc": "A week with setters who do it for a living at the top grades.",
    "list": [
     "Routes above V10 and 8a"
+   ]
+  },
+  {
+   "id": "c_compset",
+   "name": "Competition Setting",
+   "role": [
+    "setter"
+   ],
+   "days": 5,
+   "cost": 7500,
+   "grade": 4,
+   "after": "c_grade",
+   "gives": [
+    "r_compsetting"
+   ],
+   "desc": "Setting for a crowd and a clock, with the hold sets to match.",
+   "list": [
+    "Competition hold collection",
+    "Better event ratings"
    ]
   }
  ],
@@ -6327,6 +8914,51 @@
  ],
  "rooms": [
   {
+   "id": "bp_boulder",
+   "name": "Bouldering Bay",
+   "desc": "A faceted feature wall with deep mats, and benches facing it.",
+   "w": 12,
+   "d": 8,
+   "objs": [
+    {
+     "t": "bench",
+     "x": 1,
+     "z": 7,
+     "r": 2
+    },
+    {
+     "t": "bench",
+     "x": 5,
+     "z": 7,
+     "r": 2
+    },
+    {
+     "t": "plant",
+     "x": 11,
+     "z": 7,
+     "r": 0
+    },
+    {
+     "t": "bench",
+     "x": 8,
+     "z": 7,
+     "r": 2
+    }
+   ],
+   "walls": [
+    {
+     "t": "b_feature",
+     "x": 0,
+     "z": 0,
+     "r": 0,
+     "w": 12,
+     "c": "#c8a57a"
+    }
+   ],
+   "floors": [],
+   "parts": []
+  },
+  {
    "id": "bp_cave",
    "name": "The Cave",
    "desc": "Steep 45° cave next to an overhang. Strong climbers will live here.",
@@ -6383,6 +9015,39 @@
      "z": 1,
      "r": 3,
      "w": 5,
+     "c": "#c8a57a"
+    }
+   ],
+   "floors": [],
+   "parts": []
+  },
+  {
+   "id": "bp_toprope",
+   "name": "Top-Rope Bay",
+   "desc": "Feature top-rope wall, harness rail and somewhere to wait for your turn.",
+   "w": 9,
+   "d": 7,
+   "objs": [
+    {
+     "t": "rope_store",
+     "x": 2,
+     "z": 6,
+     "r": 2
+    },
+    {
+     "t": "bench",
+     "x": 5,
+     "z": 6,
+     "r": 2
+    }
+   ],
+   "walls": [
+    {
+     "t": "r_feature",
+     "x": 0,
+     "z": 0,
+     "r": 0,
+     "w": 8,
      "c": "#c8a57a"
     }
    ],
@@ -6453,6 +9118,94 @@
     }
    ],
    "floors": [],
+   "parts": []
+  },
+  {
+   "id": "bp_ropes",
+   "name": "Rope Hall",
+   "desc": "Lead and top-rope side by side with a shared belay floor.",
+   "w": 14,
+   "d": 8,
+   "objs": [
+    {
+     "t": "rope_store",
+     "x": 6,
+     "z": 7,
+     "r": 2
+    },
+    {
+     "t": "bench",
+     "x": 10,
+     "z": 7,
+     "r": 2
+    },
+    {
+     "t": "bench",
+     "x": 2,
+     "z": 7,
+     "r": 2
+    }
+   ],
+   "walls": [
+    {
+     "t": "l_feature",
+     "x": 0,
+     "z": 0,
+     "r": 0,
+     "w": 6,
+     "c": "#c8a57a"
+    },
+    {
+     "t": "r_feature",
+     "x": 6,
+     "z": 0,
+     "r": 0,
+     "w": 8,
+     "c": "#c8a57a"
+    }
+   ],
+   "floors": [],
+   "parts": []
+  },
+  {
+   "id": "bp_kids",
+   "name": "Kids’ Corner",
+   "desc": "Low wall, soft play and a sofa for grown-ups.",
+   "w": 7,
+   "d": 7,
+   "objs": [
+    {
+     "t": "softplay",
+     "x": 0,
+     "z": 4,
+     "r": 0
+    },
+    {
+     "t": "sofa",
+     "x": 4,
+     "z": 6,
+     "r": 2
+    }
+   ],
+   "walls": [
+    {
+     "t": "k_kids",
+     "x": 0,
+     "z": 0,
+     "r": 0,
+     "w": 6,
+     "c": "#c8a57a"
+    }
+   ],
+   "floors": [
+    {
+     "k": "rubber",
+     "x0": 0,
+     "z0": 3,
+     "x1": 3,
+     "z1": 7
+    }
+   ],
    "parts": []
   },
   {

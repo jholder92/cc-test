@@ -12,11 +12,14 @@ jobs:
   phone:
     # Macs are sometimes all busy, so ask for two kinds and use whichever answers
     name: Installable file (${{ matrix.mac }})
-    strategy: { fail-fast: false, matrix: { mac: [macos-26, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { mac: [macos-15, macos-15-intel] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Use the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app; X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1); [ -z "$X" ] || sudo xcode-select -s "$X"; xcodebuild -version
       - name: Build for a real iPhone
         working-directory: crux/ios
         run: |
@@ -33,11 +36,14 @@ jobs:
   simulator:
     # one gym each, side by side, so that neither runs out of time
     name: Pictures of the ${{ matrix.gym }} (${{ matrix.mac }})
-    strategy: { fail-fast: false, matrix: { include: [{ mac: macos-26, gym: rooms }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ mac: macos-15, gym: rooms }, { mac: macos-15, gym: sites }] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - name: Use the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app; X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1); [ -z "$X" ] || sudo xcode-select -s "$X"; xcodebuild -version
       - name: Build for the simulator
         working-directory: crux/ios
         run: |

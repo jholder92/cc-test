@@ -8,7 +8,7 @@ public enum Keep {
         return a
     }
     /// Lists that are looked up by name, where filling in gaps would invent things that never happened.
-    private static let books: Set<String> = ["prices", "wants", "floors"]
+    private static let books: Set<String> = ["prices", "wants", "floors", "tally"]
     public static func open(_ d: Data) -> Gym? {
         if let g = try? JSONDecoder().decode(Gym.self, from: d) { return g }
         guard let was = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let plain = whole(Gym()) else { return nil }

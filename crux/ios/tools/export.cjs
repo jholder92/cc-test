@@ -190,6 +190,7 @@ const inPage = async () => {
 
   // ---------------------------------------------------------------- furniture and holds
   const O = await imp('content/objects'), W = await imp('content/walls');
+  const LATER = ['local', 'hackney', 'urban', 'mega', 'comp', 'community', 'sandbox', 'sandbox_empty'];
   const DROP = ['lead', 'toprope', 'autobelay'], arch = (d) => !d.unlock || ['r_holds2', 'r_fingerboard', 'r_campus', 'r_strength', 'r_cafe', 'r_retail', 'r_showers', 'r_ropes', 'r_kids', 'r_events', 'r_taps', 'r_wellness', 'r_recovery', 'r_booking', 'r_brand', 'r_holdwash', 'g_cat', 'g_neon', 'g_ball', 'g_tank', 'g_rock', 'g_biner'].includes(d.unlock);
   const objs = O.OBJECTS.filter((d) => arch(d));
   const parts = async (pack, meshes, origin) => { const by = new Map(); for (const m of meshes) { const mat = m.material, key = await material(pack, mat); if (!by.has(key)) by.set(key, []); by.get(key).push(shape(m, origin ? m.computeWorldMatrix(true).multiply(origin) : m.computeWorldMatrix(true), mat)); } return [...by].map(([key, l]) => ({ key, g: join(l) })); };
@@ -212,8 +213,8 @@ const inPage = async () => {
   }
 
   // ---------------------------------------------------------------- climbing walls, one for each width you can build
-  const WALLS = { b_vertical: [3, 4, 5, 6, 7, 8], b_slab: [3, 4, 5, 6, 7], b_overhang: [3, 4, 5, 6, 7, 8], b_steep: [3, 4, 5, 6], b_arete: [3, 4, 5], b_dihedral: [3, 4, 5], b_wave: [5, 6, 8], k_kids: [3, 4, 5],
-    b_feature: [6, 8, 10], r_vertical: [4, 5, 6, 7, 8], r_slab: [4, 5, 6, 7, 8], r_feature: [4, 5, 7, 9], r_auto8: [3, 5, 7], r_auto: [3, 5, 7], l_lead: [5, 8, 10], l_feature: [4, 6, 8], l_comp: [8, 10], a_speed: [6],
+  const WALLS = { b_vertical: [3, 4, 5, 6, 7, 8], b_slab: [3, 4, 5, 6, 7], b_overhang: [3, 4, 5, 6, 7, 8], b_steep: [3, 4, 5, 6], b_arete: [3, 4, 5], b_dihedral: [3, 4, 5], b_wave: [5, 6, 8], k_kids: [3, 4, 5, 6],
+    b_feature: [6, 8, 10, 12], r_vertical: [4, 5, 6, 7, 8], r_slab: [4, 5, 6, 7, 8], r_feature: [4, 5, 6, 7, 8, 9], r_auto8: [3, 5, 7], r_auto: [3, 5, 7], l_lead: [5, 8, 10], l_feature: [4, 6, 8], l_comp: [8, 10], a_speed: [6],
     b_pit: [5, 7, 9], b_bag: [6, 8, 10], b_pool: [6, 8, 10], b_game: [4, 5, 6, 8], r_crack: [4, 6, 8, 10], r_ice: [5, 6, 8], b_roof: [3, 4, 5, 6], b_comp: [8, 10, 12], t_spray: [3, 4, 5, 6], t_board: [3, 4], t_kilter: [3, 4], t_campus: [2, 3, 4] };
   if (wanted.includes('walls')) {
     const pack = new Pack(), walls = {}, st = __sim.st, keep = [st.objects, st.walls], create = await imp('sim/create'); st.objects = []; __sim.agents.length = 0; __sim.byId.clear();
@@ -276,9 +277,9 @@ const inPage = async () => {
   };
 
   // ---------------------------------------------------------------- the arch and its street
-  if (wanted.includes('arch') || wanted.includes('local')) {
+  for (const place of ['arch', ...LATER].filter((x) => wanted.includes(x))) {
     // the arch's own shell comes along with its street; later buildings are modelled in Blender (blender/shed.py) and only need the ground they stand on
-    const place = wanted.includes('local') ? 'local' : 'arch'; const pack = new Pack(), st = __sim.st; st.objects = []; st.walls = []; __sim.agents.length = 0; __sim.byId.clear(); st.events = []; V.building.fullStreet = true; __sim.rebuildLayout(); for (let i = 0; i < 6; i++) V.frame(0.05);
+    const pack = new Pack(), st = __sim.st; st.objects = []; st.walls = []; __sim.agents.length = 0; __sim.byId.clear(); st.events = []; V.building.fullStreet = true; __sim.rebuildLayout(); for (let i = 0; i < 6; i++) V.frame(0.05);
     const skip = /^(sky|partitions|partGlass|room trim|dado|partition|route card|hold_|bolt|hooks|quickdraw|prop_|occlusion$|light pools|lit windows|clutter|glow|house |shop signs|blinds|street round|street iron|street bulbs|beacon|bulb$)/, places = [];
     const DIR = 16, masks = new Map(); for (let k = 0; k < DIR; k++) { const a = (k / DIR) * Math.PI * 2; V.building.applyCutaway(Math.cos(a), Math.sin(a)); for (const m of sc.meshes) if (m.isEnabled()) masks.set(m, (masks.get(m) || 0) | (1 << k)); }
     const list = sc.meshes.filter((m) => { if (!masks.get(m) || skip.test(m.name) || m.isVisible === false || !m.material || !(m.sourceMesh || m).getTotalVertices()) return false; let p = m; while (p.parent) p = p.parent; return ['neighbourhood', 'building', 'dressing'].includes(p.name) && !/doubleDecker|bus/i.test(m.name) && !(m.parent && /bus/i.test(m.parent.name)); });
@@ -301,7 +302,7 @@ const inPage = async () => {
   if (wanted.includes('content')) {
     const GR = await imp('content/growth'), C = await imp('sim/create'), L = await imp('sim/layout'), F = await imp('climbing/wallFrame'), T = await imp('content/town'), ACT = await imp('content/acts'), SO = await imp('content/songs'), hex6 = (n) => '#' + n.toString(16).padStart(6, '0'), { st } = C.newGame('arch', { seed: 7 }), clean = (o) => JSON.parse(JSON.stringify(o));
     const site = (id) => { const { st } = C.newGame(id, { seed: 7 }), s = G.SCENARIO_BY_ID[id], has = new Set(objs.map((o) => o.id)); return {
-      id, sub: s.subtitle, grade: s.grade, unlocks: s.unlocks, roof: s.roof ?? [], arch: { money: s.money, rep: s.rep, members: s.members, difficulty: s.difficulty, objectives: s.objectives, catchment: s.catchment, demand: s.marketDemand, abilityMix: s.abilityMix, name: s.name, desc: s.desc, height: st.lot.height, rent: st.lot.rentPerM2 },
+      id, sub: s.subtitle, grade: s.grade, unlocks: s.unlocks, roof: s.roof ?? [], side: !!s.side || !!s.sandbox, free: !!s.sandbox, arch: { money: s.money, rep: s.rep, members: s.members, difficulty: s.difficulty, objectives: s.objectives.map((o) => o.kind === 'contracts_tag' ? { ...o, label: 'Help 3 local groups: schools, clubs and beginners', kind: 'groups' } : o), catchment: s.catchment, demand: s.marketDemand, abilityMix: s.abilityMix, name: s.name, desc: s.desc, height: st.lot.height ?? 16, rent: st.lot.rentPerM2 },
       lot: { w: st.lot.w, h: st.lot.h, plot: st.lot.plotSize, owned: st.lot.owned, entrance: st.lot.entrance }, partitions: st.partitions, team: st.staff.map((p) => ({ role: p.role, skill: +p.skill.toFixed(2) })),
       startWalls: st.walls.map(({ type, x, z, rot, width, color }) => ({ type, x, z, rot, width, color })), startObjects: st.objects.filter((o) => has.has(o.type)).map(({ type, x, z, rot }) => ({ type, x, z, rot })), landCost: s.lot.plotCost }; };
     // ready-made rooms, with a floor in place of each kind of zone
@@ -314,22 +315,22 @@ const inPage = async () => {
       objects: objs.map(({ sells, ...d }) => ({ ...d, sells: sells && { item: sells.item.id ?? sells.item.name ?? 'thing', name: sells.item.name, price: sells.item.price, slots: sells.slots } })),
       walls: W.WALL_TYPES.filter((d) => WALLS[d.id]).map((d) => ({ ...d, widths: WALLS[d.id], foot: WALLS[d.id].map((w) => F.wallFootprint(d.id, w).d) })),
       roles: G.ROLES, grades: GR.GYM_GRADES, women: G.FIRST_NAMES_F, men: G.FIRST_NAMES_M, surnames: G.LAST_NAMES, traits: G.STAFF_TRAITS,
-      ...site('arch'), gyms: ['arch', 'local'].map(site), courses: GR.COURSES.filter((c) => ['c_rope', 'c_lead', 'c_grade'].includes(c.id)), improvements: GR.IMPROVEMENTS, prizes: T.PRIZES.map(({ id, cost, object }) => ({ id, cost, object })), nights: G.EVENT_TYPES.map(({ duration, format, ...d }) => ({ ...d, format: format ?? 'party' })), guests: Object.values(G.GUESTS), acts: ACT.POP_ACTS.map(({ players, color, ...a }) => ({ ...a, color: hex6(color), players: players.map(({ axe, ...q }) => ({ ...q, axe: axe && ACT.AXES.findIndex((x) => ACT.axeKey(x) === ACT.axeKey(axe)) })), set: SO.SONGS[a.id] })), rooms, prices: st.prices, palettes: W.WALL_PALETTES, holdColors: W.HOLD_COLORS, start: C.STEPS,
+      ...site('arch'), gyms: ['arch', ...LATER].map(site), courses: GR.COURSES, improvements: GR.IMPROVEMENTS, prizes: T.PRIZES.map(({ id, cost, object }) => ({ id, cost, object })), nights: G.EVENT_TYPES.map(({ duration, format, ...d }) => ({ ...d, format: format ?? 'party' })), guests: Object.values(G.GUESTS), acts: ACT.POP_ACTS.map(({ players, color, ...a }) => ({ ...a, color: hex6(color), players: players.map(({ axe, ...q }) => ({ ...q, axe: axe && ACT.AXES.findIndex((x) => ACT.axeKey(x) === ACT.axeKey(axe)) })), set: SO.SONGS[a.id] })), rooms, prices: st.prices, palettes: W.WALL_PALETTES, holdColors: W.HOLD_COLORS, start: C.STEPS,
     });
     void L;
   }
   out.pictures = pictures; return out;
 };
 (async () => {
-  const b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'stars', 'swim', 'clips', 'props', 'walls', 'arch', 'local'].filter(want);
+  const LATER = ['local', 'hackney', 'urban', 'mega', 'comp', 'community', 'sandbox', 'sandbox_empty'], NAMES = { local: 'Local Wall', hackney: 'Hackney', urban: 'Old Church', mega: 'Mega Gym', comp: 'Competition', community: 'Community', sandbox: 'Full Sandbox', sandbox_empty: 'Empty Sandbox' }, b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'stars', 'swim', 'clips', 'props', 'walls', 'arch', ...LATER].filter(want);
   p.on('pageerror', (e) => console.log('page:', e.message.slice(0, 200)));
   await p.addInitScript(() => { window.__fine = 2; }); await p.addInitScript(() => localStorage.setItem('crux.settings', JSON.stringify({ look: '3d', quality: 'low', picked: true })));
   await p.goto((process.env.GYM_SITE || 'http://localhost:5173') + '/?unlock'); const alone = all.every((x) => x === 'people' || x === 'stars' || x === 'swim'); // people are built without a gym round them
-  if (alone) await p.locator('.scard h3').first().waitFor(); else { await p.locator('.scard h3', { hasText: all.includes('local') ? 'Local Wall' : 'Railway' }).first().click(); await p.click('text=Open the doors'); }
+  if (alone) await p.locator('.scard h3').first().waitFor(); else { await p.locator('.scard h3', { hasText: NAMES[LATER.find((x) => all.includes(x))] ?? 'Railway' }).first().click(); await p.click('text=Open the doors'); }
   if (!alone) await p.waitForFunction(() => window.__sim && window.__view && !document.querySelector('.loading'), null, { timeout: 100000 });
   if (process.env.GYM_FOLIAGE) await p.evaluate((t) => { window.__leaves = JSON.parse(t); }, fs.readFileSync(process.env.GYM_FOLIAGE, 'utf8'));
   const r = await p.evaluate(`(${inPage.toString().replace('WANT', JSON.stringify(all))})()`); await b.close(); fs.mkdirSync(path.join(OUT, 'pics'), { recursive: true });
-  for (const k of ['people', 'stars', 'swim', 'clips', 'props', 'walls', 'arch', 'local']) if (r[k]) {
+  for (const k of ['people', 'stars', 'swim', 'clips', 'props', 'walls', 'arch', ...LATER]) if (r[k]) {
     const head = Buffer.from(JSON.stringify(r[k].head)), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), size = Buffer.alloc(4); size.writeUInt32LE(head.length + pad.length); const raw = Buffer.concat([size, head, pad, Buffer.from(r[k].blob, 'base64')]), z = zlib.deflateRawSync(raw, { level: 9 });
     fs.writeFileSync(path.join(OUT, k + '.gym'), z); console.log(k, r[k].head.meshes.length, 'meshes', (raw.length / 1e6).toFixed(1) + ' MB ->', (z.length / 1e6).toFixed(1) + ' MB;', r[k].head.meshes.reduce((s, m) => s + m.k / 3, 0), 'triangles');
   }

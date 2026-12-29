@@ -42,7 +42,23 @@ public struct Improvement: Codable, Identifiable { public var id: String, name: 
 public struct Site: Codable, Identifiable {
     public struct Roof: Codable { public var to: Double, cost: Double }
     public struct Start: Codable { public var role: String, skill: Double }
-    public var id: String, sub: String, grade: Int, unlocks: [String], roof: [Roof], arch: Content.Arch, lot: Content.Lot, partitions: [Edge], team: [Start], startWalls: [Content.StartWall], startObjects: [Content.StartObject], landCost: Double
+    public var id: String, sub: String, side = false, free = false, grade: Int, unlocks: [String], roof: [Roof], arch: Content.Arch, lot: Content.Lot, partitions: [Edge], team: [Start], startWalls: [Content.StartWall], startObjects: [Content.StartObject], landCost: Double
+}
+
+extension Site {
+    /// What you're told on the first morning.
+    public var hello: String { switch id {
+        case "arch": "Two walls, a desk and a few regulars. Doors open at seven."
+        case "local": "It’s tired and it’s low, but the frame will take a taller roof. Open Gym, then Headroom, for how to get your first ropes."
+        case "hackney": "Ropes, a lead wall, a pizza oven and a full diary. The rent matches the postcode, so watch the money."
+        case "urban": "Fourteen metres of nave and not much floor. Build upwards."
+        case "mega": "It’s enormous and there’s nothing in it. Hire a route setter, then build a first wall, somewhere to hire shoes and a toilet."
+        case "comp": "The federation is watching. Hard routes, a coach and a big crowd are what they’re after."
+        case "community": "The town has never had a climbing wall. Easy routes and classes will go a long way."
+        case "sandbox": "One of everything, and nothing to prove. Move it all about."
+        default: "An empty hall and plenty of money. A desk, somebody to run it and a route setter will get people climbing. After that, build whatever you like." } }
+    /// Can you start here yet? `reached` counts how many of the main gyms you've earned.
+    public func open(_ reached: Int) -> Bool { free || (side ? reached > 0 : (Content.shared.gyms.filter { !$0.side }.firstIndex { $0.id == id } ?? 0) <= reached) }
 }
 
 public struct Content: Codable {
@@ -70,6 +86,8 @@ public struct Content: Codable {
     /// The inside walls and extra land of one particular gym.
     static func fit(_ g: Gym) { shared.partitions = g.parts; let l = site(g.site).lot; shared.lot.owned = l.owned; for i in g.land where shared.lot.owned.indices.contains(i) { shared.lot.owned[i] = true } }
     static func fit(_ l: Lot, _ p: [Edge]) { shared.lot = l; shared.partitions = p }
+    /// The file with this building's walls in it. The arch is all one piece.
+    public static func shell(_ id: String) -> String? { id == "arch" ? nil : id == "local" ? "shed" : "shell_" + id }
     /// Improvements that do something here so far.
     public static let useful: Set<String> = ["r_settools", "r_padding", "r_membership", "r_booking", "r_marketing", "r_hr", "r_safety", "r_brand", "r_holdwash"]
     public static func object(_ id: String) -> ObjectDef { object[id]! }

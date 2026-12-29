@@ -111,7 +111,7 @@ struct Cheers { var title: String, text: String }
         let n = name.trimmingCharacters(in: .whitespaces), here = Content.site(site)
         travel(World.address(site, 0, 0), "Getting the keys to \(here.arch.name)") { [self] in
             let g = Gym.start(site, seed: Int.random(in: 1...999_999), name: n.isEmpty ? here.arch.name : n, extra: extra); open(g, id: UUID().uuidString); keep()
-            sim.tell(.goal, "Welcome to \(sim.gym.name)", site == "arch" ? "Two walls, a desk and a few regulars. Doors open at seven." : "It’s tired and it’s low, but the frame will take a taller roof. Look in Grow for how to open your first ropes.")
+            sim.tell(.goal, "Welcome to \(sim.gym.name)", here.hello)
         }
     }
     func resume(_ e: Shelf.Entry) { guard let g = Shelf.open(e.id) else { return }; travel(World.address(g.site, g.raised, g.land.count), "Opening \(g.name)") { [self] in open(g, id: e.id) } }
@@ -123,7 +123,7 @@ struct Cheers { var title: String, text: String }
     }
     /// On to the next building. This one stays saved.
     func moveOn() { guard let n = sim.gym.nextSite, n.deposit > 0 else { return }; keep(wait: true); start(name: "", site: n.site.id, extra: n.deposit) }
-    private func reach(_ site: String, _ stars: Int) { guard stars > 0, let i = Content.shared.gyms.firstIndex(where: { $0.id == site }) else { return }; let n = min(i + 1, Content.shared.gyms.count - 1); if n > reached { reached = n } }
+    private func reach(_ site: String, _ stars: Int) { guard stars > 0, case let l = Content.shared.gyms.filter({ !$0.side }), let i = l.firstIndex(where: { $0.id == site }) else { return }; let n = min(i + 1, l.count - 1); if n > reached { reached = n } }
     func keep(wait: Bool = false) { guard playing, let id else { return }; sinceSave = 0; Shelf.save(sim.saved, id, wait: wait) }
     func quit() { drop(); sound.band(-1, going: false, away: 0, at: 0); keep(wait: true); playing = false; panel = nil; pick = nil; plan = nil; sketch = nil; gyms = Shelf.all(); world.orbit.home(view?.bounds.size ?? CGSize(width: 390, height: 844)); world.orbit.drift = 0.035 }
     func delete(_ e: Shelf.Entry) { Shelf.delete(e.id); Album.forget(e.id); gyms = Shelf.all() }

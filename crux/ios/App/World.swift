@@ -29,11 +29,11 @@ final class World {
 
     /// `orbit`: carry on looking from the same place.
     init(orbit o: Orbit = Orbit()) {
-        Look.measure(); orbit = o; shell = Content.here == "arch" ? nil : Models("shed"); holds = HoldMaker(); let rise = Content.risen, room = Gym.bounds; full = max(17, hypot(room.x1 - room.x0, room.z1 - room.z0) / 2 + 2.5)
+        Look.measure(); orbit = o; shell = Content.shell(Content.here).map { Models($0) }; holds = HoldMaker(); let rise = Content.risen, room = Gym.bounds; full = max(17, hypot(room.x1 - room.x0, room.z1 - room.z0) / 2 + 2.5)
         func panesOf(_ m: Models) -> [LightField.Box] { var l: [LightField.Box] = []; for f in m.pack.head.fixed! where (f.tall ?? rise) == rise { let q = m.pack.head.meshes[f.mesh]; if q.mat == "glass" { l += m.pack.panes(q) } }; return l }
         dust = World.smudge(); chalk = World.chalkPuff(); scene.background.contents = UIColor.black; let pack = arch.pack, d = pack.head.sun!.dir; toFloor = V3(d[0], d[1], d[2]); panes = panesOf(arch) + (shell.map(panesOf) ?? [])
         let still = SCNNode(); scene.rootNode.addChildNode(still); let skip: Set<String> = ["hull", "sunbeams", "wash"]
-        let flat: Set<String> = ["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "flags", "soil", "roadPaint", "floor_concrete", "floor_tile", "h_lamp", "h_print"], more = Annex()
+        let flat: Set<String> = ["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "flags", "soil", "roadPaint", "floor_concrete", "floor_tile", "h_lamp", "h_print", "h_sticker", "h_stain", "h_screen"], more = Annex()
         for m in [arch, shell].compactMap({ $0 }) { for f in m.pack.head.fixed! where (f.tall ?? rise) == rise { let mat = m.pack.head.meshes[f.mesh].mat; if skip.contains(mat) { continue }
             let through = more.through(m.pack.head.meshes[f.mesh]), n = SCNNode(geometry: through.isEmpty ? m.shape(f.mesh) : m.cut(f.mesh, through)); n.castsShadow = !flat.contains(mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } } }
         for p in arch.pack.head.places! where !skip.contains(arch.pack.head.meshes[p.mesh].mat) && !more.clears(Double(p.at[12]), Double(p.at[14])) {
