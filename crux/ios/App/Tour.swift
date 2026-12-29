@@ -129,7 +129,7 @@ enum Tour {
     /// The T. rex from the road to the back of a lorry.
     @MainActor private static func rex(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
         g.start(name: "The Railway Arch"); await wait(4); let o = g.world.orbit, s = g.sim; s.gym.unlimited = true; func tidy() { g.day = nil; s.finishedDay = nil; g.celebrate = nil; s.gym.life.choice = nil; g.asking = false; g.facing = false }
-        func until(_ most: Double, _ ok: () -> Bool) async { g.paused = true; var t = 0.0; while t < most, !ok() { for _ in 0..<12 where !ok() { s.tick(0.034); t += 0.034 }; await wait(0.004) }; tidy() }
+        func until(_ most: Double, _ ok: () -> Bool) async { g.paused = true; var t = 0.0; while t < most, !ok() { for _ in 0..<300 where !ok() { s.tick(0.034); t += 0.034 }; await wait(0.004) }; tidy() }
         func see(_ x: Double, _ z: Double, _ y: Double, _ r: Double, _ b: Double, _ a: Double, _ name: String, _ secs: Double = 0.9) async { o.follow = nil; o.x = x; o.z = z; o.radius = r; o.beta = b; o.alpha = a; _ = y; g.paused = true; await wait(1.4); g.paused = false; await wait(secs); tidy(); await shot(name) }
         for _ in 0..<30 { if s.notNow(.rex) == nil, s.visitorsNow > 7 { break }; await until(60) { false } }; print("SHOT trouble", s.setOff(.rex) ?? "started"); guard let r = s.trouble?.rex else { return }; await wait(2)
         await until(9) { r.speed > 4 }; await see(r.x - 3, r.z, 1, 9, 1.2, -0.9, "120-road"); await until(30) { r.act == .roar }; await see(r.x, r.z - 2, 1, 7, 1.25, -1.1, "121-roar"); await until(30) { r.duck > 0.6 }; await see(r.x, r.z - 1, 1, 7, 1.15, -1.2, "122-door", 0.4)
@@ -143,7 +143,7 @@ enum Tour {
     @MainActor private static func gigs(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
         g.start(name: "The Railway Arch"); await wait(4); let o = g.world.orbit, s = g.sim; s.gym.unlimited = true; for c in Content.shared.courses { s.gym.unlocks += c.gives }; for q in Content.shared.grades { s.gym.unlocks += q.gives }; s.gym.grade = 5
         func tidy() { g.day = nil; s.finishedDay = nil; g.celebrate = nil; s.gym.life.choice = nil; g.asking = false; g.facing = false; s.gym.life.show = false }
-        func until(_ most: Double, _ ok: () -> Bool) async { g.paused = true; var t = 0.0; while t < most, !ok() { for _ in 0..<60 where !ok() { s.tick(0.034); t += 0.034 }; await wait(0.004) }; tidy() }
+        func until(_ most: Double, _ ok: () -> Bool) async { g.paused = true; var t = 0.0; while t < most, !ok() { for _ in 0..<400 where !ok() { s.tick(0.034); t += 0.034 }; await wait(0.004) }; tidy() }
         await wait(3); await shot("132-opening-day"); o.follow = nil; o.x = Gym.door.outside.x; o.z = Gym.door.outside.z; o.radius = 9; o.beta = 1.3; await wait(2); await shot("133-balloons")
         g.panel = .nights; await wait(2); await shot("134-menu"); g.panel = nil
         let nights: [(String, String, String?, Double)] = [("pop_act", "songs", "squirrels", 9), ("guest_topbo", "photos", nil, 8), ("bloc_local", "podium", nil, 12), ("speed_night", "race", nil, 4)]

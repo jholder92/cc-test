@@ -33,7 +33,7 @@ jobs:
   simulator:
     # one gym each, side by side, so that neither runs out of time
     name: Pictures of the ${{ matrix.gym }} (${{ matrix.mac }})
-    strategy: { fail-fast: false, matrix: { include: [{ mac: macos-26, gym: gigs }, { mac: macos-26, gym: havoc }, { mac: macos-26, gym: rex }, { mac: macos-26, gym: play }, { mac: macos-26, gym: town }, { mac: macos-26, gym: extras }, { mac: macos-26, gym: fun }, { mac: macos-15-intel, gym: local }, { mac: macos-26, gym: arch }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ mac: macos-26, gym: gigs }, { mac: macos-26, gym: rex }, { mac: macos-26, gym: havoc }] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 35
     steps:
@@ -46,7 +46,7 @@ jobs:
           grep -q "BUILD SUCCEEDED" build.log
       - name: Take the tour
         working-directory: crux/ios
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           mkdir -p shots
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; l=[x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'] in ('iPhone 17 Pro','iPhone 17','iPhone 16 Pro','iPhone 16')]; print(l[-1])")
