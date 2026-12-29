@@ -2,6 +2,9 @@
 """Finds a property named twice in one Swift type, which only a Mac would otherwise notice (App/ needs Apple's libraries). Exits 1 if there is one."""
 import collections, glob, os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); bad = 0
+# a Mac won't build two files of the same name, even in different folders
+for n, k in collections.Counter(os.path.basename(f) for f in glob.glob('App/*.swift') + glob.glob('Core/*.swift')).items():
+    if k > 1: print(f'{n} is the name of {k} files'); bad = 1
 def clean(s): return re.sub(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/', lambda m: '""' + '\n' * m.group().count('\n'), s)
 def close(s, i):
     d = 0
