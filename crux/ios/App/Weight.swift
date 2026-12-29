@@ -1,5 +1,6 @@
 import Foundation
 import os
+import Metal
 
 /// How much memory the game is using. iOS closes anything that uses too much, without a word.
 enum Weight {
@@ -11,5 +12,7 @@ enum Weight {
     }
     /// What's left before iOS steps in, or nothing in the simulator, which has no limit.
     static var left: Int { Int(os_proc_available_memory() / 1_048_576) }
-    static func line(_ g: Game) -> String { "\(now) MB used, \(left) MB left, \(g.world.address), day \(g.sim.gym.day + 1), \(g.world.crowd) people, \(g.world.nearby) in detail" }
+    /// How much of it belongs to the graphics chip: pictures, shapes and whatever is being drawn into.
+    static var chip: Int { Int((Look.device?.currentAllocatedSize ?? 0) / 1_048_576) }
+    static func line(_ g: Game) -> String { "\(now) MB used (\(chip) for graphics), \(left) MB left, \(g.world.address), day \(g.sim.gym.day + 1), \(g.world.crowd) people, \(g.world.nearby) in detail" }
 }

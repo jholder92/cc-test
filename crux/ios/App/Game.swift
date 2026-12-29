@@ -76,9 +76,9 @@ struct Cheers { var title: String, text: String }
     var soundOn = UserDefaults.standard.object(forKey: "sound") as? Bool ?? true { didSet { UserDefaults.standard.set(soundOn, forKey: "sound"); sound.on = soundOn } }
     var hapticsOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true { didSet { UserDefaults.standard.set(hapticsOn, forKey: "haptics") } }
 
-    /// The gym and its menus as pixel art, or in 3D.
-    var pixel = UserDefaults.standard.bool(forKey: "pixel") { didSet { UserDefaults.standard.set(pixel, forKey: "pixel"); Skin.pixel = pixel; world.pixel = pixel; if let v = view { PixelArt.dress(v, pixel) } } }
-    init() { Skin.ready(); Skin.pixel = UserDefaults.standard.bool(forKey: "pixel"); try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); Keep.warm(); world = World(); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035; for e in gyms { reach(e.site, e.stars) } }
+    /// The gym and its menus as pixel art, or in 3D. Put away for now: nothing in the game switches it on.
+    var pixel = false { didSet { Skin.pixel = pixel; world.pixel = pixel; if let v = view { PixelArt.dress(v, pixel) } } }
+    init() { Skin.ready(); Skin.pixel = false; try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); Keep.warm(); world = World(); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035; for e in gyms { reach(e.site, e.stars) } }
     var gym: Gym { _ = beat; return sim.gym }
     var crisis: Crisis? { _ = beat; return sim.crisis }
     var trouble: Trouble? { _ = beat; return sim.trouble }

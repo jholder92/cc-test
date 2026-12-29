@@ -9,17 +9,27 @@ enum Tour {
     @MainActor private static func sites(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
         for (i, s) in Content.shared.gyms.enumerated() where s.id != "arch" { g.start(name: "", site: s.id); for _ in 0..<60 where g.busy != nil { await wait(0.5) }; await wait(3); for _ in 0..<8 { for _ in 0..<600 { g.sim.tick(0.034) }; await wait(0.02) }; g.news = []; let o = g.world.orbit; await wait(3); await shot("18\(i)-\(s.id)"); o.radius = 20; o.beta = 1.15; o.alpha += 0.7; await wait(3); await shot("18\(i)-\(s.id)-close") }
     }
-    /// The things that used to use up all the phone's memory, with how much is in use after each: lots of people, looking all round them, a pop act, and one building after another.
+    /// What makes memory climb: the same few seconds over and over, with one thing left out each time.
     @MainActor private static func memory(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
         func say(_ n: String) { print("WEIGHT \(n): \(Weight.line(g)), \(World.standing) worlds"); fflush(stdout) }
         func tidy() { g.day = nil; g.sim.finishedDay = nil; g.celebrate = nil; g.sim.gym.life.choice = nil; g.asking = false; g.facing = false; g.sim.gym.life.show = false; g.panel = nil }
         func on(_ most: Int, _ ok: () -> Bool = { false }) async { for _ in 0..<most where !ok() { for _ in 0..<600 where !ok() { g.sim.tick(0.034) }; await wait(0.01) }; tidy() }
-        func round(_ o: Orbit) async { let was = (o.x, o.z); for k in 0..<8 { o.radius = k % 2 == 0 ? 9 : 14; o.beta = 1.2; o.alpha += 0.8; if let a = g.sim.agents.filter({ !$0.hidden }).randomElement() { o.x = a.x; o.z = a.z }; await wait(1.2) }; o.x = was.0; o.z = was.1 }
+        // lists everything in memory, from outside
+        func count(_ n: String) async { print("HEAP \(n)"); fflush(stdout); guard let into = ProcessInfo.processInfo.environment["SHOTS"] else { return }; for _ in 0..<180 where !FileManager.default.fileExists(atPath: "\(into)/heap-\(n).txt") { try? await Task.sleep(for: .seconds(0.5)) } }
+        func trial(_ n: String, _ how: String, without: Set<String> = [], still: Bool = false, secs: Double = 14) async {
+            tidy(); World.skip = without; g.paused = still; let o = g.world.orbit, was = (o.x, o.z, o.radius, o.alpha); await wait(1.5); let a = Weight.now, c = Weight.chip, t = g.world.tick, from = Date(); var k = 0.0
+            while Date().timeIntervalSince(from) < secs { k += 0.05; tidy(); if how == "pan" { o.x = was.0 + 7 * sin(k * 2.1); o.z = was.1 + 6 * cos(k * 1.7) } else if how == "zoom" { o.radius = 15 + 10 * sin(k * 2.4) } else if how == "turn" { o.alpha = was.3 + k }; try? await Task.sleep(for: .seconds(0.05)) }
+            let frames = max(1, g.world.tick - t), b = Weight.now, d = Weight.chip; print("TRIAL \(n) \(how)\(still ? " paused" : "")\(without.isEmpty ? "" : " without \(without.sorted().joined(separator: "+"))"): \(a) to \(b) MB, graphics \(c) to \(d) MB, \(frames) frames, \((b - a) * 1000 / frames) KB a frame, \(g.world.crowd) people, \(g.world.nearby) in detail"); fflush(stdout)
+            o.x = was.0; o.z = was.1; o.radius = was.2; o.alpha = was.3; World.skip = []; g.paused = false
+        }
         say("front menu"); g.start(name: "The Railway Arch"); for _ in 0..<60 where g.busy != nil { await wait(0.5) }; await wait(3); say("empty gym"); let s = g.sim; s.gym.unlimited = true; for c in Content.shared.courses { s.gym.unlocks += c.gives }; for q in Content.shared.grades { s.gym.unlocks += q.gives }; s.gym.grade = 5
-        await on(16); await wait(3); say("busy"); await shot("190-busy"); for k in 1...4 { await round(g.world.orbit); say("looked round \(k)"); await on(3) }; await shot("191-looked")
-        if let d = NightDef.find("pop_act") { await on(150) { s.gym.minute > 430 && s.gym.minute < d.starts - 100 }; print("SHOT night", s.book(d, day: s.gym.day) ?? "booked"); await on(60) { s.show?.playing == true || s.show?.over == true }; say("pop act on"); g.watchShow(); await wait(6); say("watching"); await shot("192-watching"); await round(g.world.orbit); say("watched"); await on(30) { s.show == nil }; await wait(6); say("pop act over") }
-        await on(75) { s.gym.day > 3 }; await wait(3); say("three days on"); await round(g.world.orbit); say("and looked round")
-        for i in Content.shared.gyms.prefix(4) where i.id != "arch" { g.start(name: "", site: i.id); await wait(1); for _ in 0..<60 where g.busy != nil { await wait(0.5) }; await on(5); await wait(4); say(i.id) }; await shot("193-last")
+        await on(16); await wait(4); say("busy"); await shot("190-busy"); g.world.orbit.radius = 11; await wait(1); await count("start")
+        for (how, still) in [("nothing", false), ("pan", false), ("zoom", false), ("turn", false), ("pan", true), ("nothing", true)] { await trial("gym", how, still: still) }
+        for q in [Set(["people"]), ["moving"], ["shadow"], ["street"]] { await trial("gym", "pan", without: q, still: true) }
+        await count("panned"); BuildPanel.last = "Suggested"; g.panel = .build; await wait(4); say("suggested"); await shot("194-suggested"); await wait(10); say("suggested, a while later"); tidy(); await wait(2)
+        if let d = NightDef.find("pop_act") { await on(150) { s.gym.minute > 430 && s.gym.minute < d.starts - 100 }; print("SHOT night", s.book(d, day: s.gym.day) ?? "booked"); await on(60) { s.show?.playing == true || s.show?.over == true }; say("pop act on"); g.watchShow(); await wait(6); say("watching"); await shot("192-watching")
+            await trial("show", "nothing"); await trial("show", "nothing", still: true); await trial("show", "nothing", without: ["moving"], still: true); await trial("show", "nothing", without: ["people"], still: true); await trial("show", "zoom"); await trial("show", "pan"); await count("show"); await on(30) { s.show == nil }; await wait(6); say("pop act over") }
+        for i in Content.shared.gyms.prefix(3) where i.id != "arch" { g.start(name: "", site: i.id); await wait(1); for _ in 0..<60 where g.busy != nil { await wait(0.5) }; await on(5); await wait(4); say(i.id) }; await shot("193-last"); await count("end")
     }
     @MainActor static func run(_ g: Game) async {
         func wait(_ s: Double) async { let t = g.world.tick; try? await Task.sleep(for: .seconds(s)); for _ in 0..<40 where g.world.tick < t + 4 { try? await Task.sleep(for: .seconds(0.5)) } }

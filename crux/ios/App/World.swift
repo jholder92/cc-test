@@ -69,6 +69,8 @@ final class World {
     var nearby: Int { closeUp.count }
     #if DEBUG
     static var standing = 0
+    /// Things left out, to see what each one costs.
+    static var skip = Set<String>()
     deinit { World.standing -= 1 }
     #endif
 
@@ -89,13 +91,15 @@ final class World {
     /// A soft warm glow that fades to nothing at all, so the square it's drawn on can never show.
     private let haloPaint: SCNMaterial = { let m = SCNMaterial(); m.lightingModel = .constant; m.blendMode = .alpha; m.writesToDepthBuffer = false; m.diffuse.contents = Picture.draw(64, 64) { c in let warm = { (a: CGFloat) in UIColor(red: 1, green: 0.85, blue: 0.6, alpha: a).cgColor }; let g = CGGradient(colorsSpace: nil, colors: [warm(0.55), warm(0.2), warm(0.06), warm(0)] as CFArray, locations: [0, 0.18, 0.5, 1])!; c.drawRadialGradient(g, startCenter: CGPoint(x: 32, y: 32), startRadius: 0, endCenter: CGPoint(x: 32, y: 32), endRadius: 31, options: []) }; return m }()
     static let haze: Float = 0.16
+    /// Sunbeams you can see in the air. Off: they cost a lot of drawing for how little they showed.
+    static let shafts = false
     private lazy var haloShape: SCNPlane = { let p = SCNPlane(width: 1.7, height: 1.7); p.materials = [haloPaint]; return p }()
     /// Sunlight you can see in the air under every rooflight and window, with dust drifting in it, and the part of the roof that keeps the rest of the sun out.
     private var beams: [(paint: SCNMaterial, tint: F3)] = [], motes: SCNNode?, rays = SCNNode()
     private func roofOver() {
         let s = Lid.sheet(), g = SCNGeometry(sources: [Models.source(s.p, .vertex)], elements: [Models.element(s.i)]); g.materials = [World.unseen]; let lid = SCNNode(geometry: g); scene.rootNode.addChildNode(lid); scene.rootNode.addChildNode(rays)
         var specks: [F3] = [], dice = Dice(7)
-        for b in Beam.all(panes, sun: toFloor) {
+        for b in World.shafts ? Beam.all(panes, sun: toFloor) : [] {
             func f(_ v: V3) -> F3 { F3(Float(v.x), Float(v.y), Float(-v.z)) }; let o = f(b.o), c = f(b.c); var u = f(b.a), v = f(b.b); let cx: Float = u.y * v.z - u.z * v.y, cy: Float = u.z * v.x - u.x * v.z, cz: Float = u.x * v.y - u.y * v.x, turn: Float = cx * c.x + cy * c.y + cz * c.z; if turn < 0 { swap(&u, &v) }
             let paint: SCNMaterial; if let p = beams.first(where: { $0.tint == b.tint }) { paint = p.paint } else { paint = Look.beams(b.tint); beams.append((paint, b.tint)) }
             let k = World.crate(); k.materials = [paint]; let n = SCNNode(geometry: k); n.simdTransform = simd_float4x4(columns: (F4(u, 0), F4(v, 0), F4(c, 0), F4(o, 1))); n.castsShadow = false; n.renderingOrder = 25; rays.addChildNode(n)
@@ -294,7 +298,7 @@ final class World {
         let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, t, m) in hides { let gone = m >> s & 1 == 0; n.isHidden = gone; t?.isHidden = !gone } }
         if tick == 1 || sim.changed.contains("parts") { inside.sync(sim.gym) }; if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects", "parts"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day", "parts"]); light(sim.gym.minute, sim.gym.life.now); aim(); heavens.position = camera.position; street.road(LizardShow.road(sim)); street.update(real, eye); train(sim.gym)
         if today != sim.gym.theme { today = sim.gym.theme; for a in sim.agents { people[a.id]?.change(sim.costume(a), goods) }; if today == nil { cast.undress() } }
-        choose(sim, eye, to - from); var here = Set<Int>(), made = 0
+        choose(sim, eye, to - from, size); var here = Set<Int>(), made = 0
         for a in sim.agents { here.insert(a.id); let wet = a.swim ? bathers : nil, famous = stars?.has(a.look) == true ? stars : nil, from: Cast = wet ?? famous ?? cast, look = wet == nil ? a.look : "swim" + a.look; if let f = people[a.id], f.cast !== from || f.look != look { f.leave(); people[a.id] = nil }
             // a crowd coming in together is spread over a few pictures, so that none of them takes too long
             if people[a.id] == nil, tick > 5 { made += 1; if made > 2 { continue } }
@@ -302,13 +306,17 @@ final class World {
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, fine: closeUp.contains(a.id), mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
-        for (id, f) in people where !here.contains(id) { f.leave(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); stir(sim, dt, eye); life.update(sim, scene, dt: real, gone: dt, hour: hour) { [self] in people[$0]?.at }; havoc.update(sim, scene, gone: dt); rampage.update(sim, dt, people); famous(sim); gig.update(sim, goods, real, dt) { [self] in people[$0].map { $0.chest } }; tell(sim, eye)
+        for (id, f) in people where !here.contains(id) { f.leave(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }
+        #if DEBUG
+        if World.skip.contains("people") { for f in people.values { f.root.isHidden = true } }; sun.castsShadow = true; sun.light!.castsShadow = !World.skip.contains("shadow"); street.root.isHidden = World.skip.contains("street"); if World.skip.contains("moving") { return }
+        #endif
+        ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); stir(sim, dt, eye); life.update(sim, scene, dt: real, gone: dt, hour: hour) { [self] in people[$0]?.at }; havoc.update(sim, scene, gone: dt); rampage.update(sim, dt, people); famous(sim); gig.update(sim, goods, real, dt) { [self] in people[$0].map { $0.chest } }; tell(sim, eye)
     }
-    /// Whoever is close enough to be drawn in every detail: the nearest few in front of you, one more at a time so that moving about stays smooth.
+    /// Whoever is close enough to be drawn in every detail and is in the picture, one more at a time so that moving about stays smooth. Performers come first, from further off.
     private var closeUp = Set<Int>()
-    private func choose(_ sim: Sim, _ eye: V3, _ ahead: V3) {
-        if tick % 3 != 0 { return }; let left = Weight.left, short = left > 0 && left < 500, most = short ? 6 : pixel ? 10 : 18, way = ahead.unit; var l: [(id: Int, far: Double)] = []
-        for a in sim.agents where !a.hidden { let was = closeUp.contains(a.id), d = V3(a.x, a.y + 1, a.z) - eye, far = d.length; if far > (was ? 15 : 13.5) || far > 3 && d.dot(way) < far * 0.5 { continue }; l.append((a.id, was ? far - 1.5 : far)) }
+    private func choose(_ sim: Sim, _ eye: V3, _ ahead: V3, _ size: CGSize) {
+        if tick % 3 != 0 { return }; let left = Weight.left, short = left > 0 && left < 500, most = short ? 16 : 40, way = ahead.unit, right = V3(way.z, 0, -way.x).unit, up = way.cross(right), tall = tan(orbit.fov / 2), wide = tall * Double(size.width / max(1, size.height)); var l: [(id: Int, far: Double)] = []
+        for a in sim.agents where !a.hidden { let was = closeUp.contains(a.id), d = V3(a.x, a.y + 1, a.z) - eye, far = d.length, star = a.part == "star" || a.part == "band", reach = star ? 26.0 : 13.5; if far > (was ? reach + 1.5 : reach) { continue }; let along = d.dot(way), room = was ? 2.4 : 1.6; if abs(d.dot(right)) > along * wide + room || abs(d.dot(up)) > along * tall + room { continue }; l.append((a.id, star ? 0 : was ? far - 1.5 : far)) }
         l.sort { $0.far < $1.far }; var next = Set<Int>(), fresh = 0; for q in l.prefix(most) { if !closeUp.contains(q.id) { if fresh > 0 { continue }; fresh += 1 }; next.insert(q.id) }; closeUp = next
         if tick % 120 == 0 { for c in [cast, bathers, stars].compactMap({ $0 }) { c.tidy(short ? 4 : 10) } }
     }

@@ -121,7 +121,6 @@ struct MorePanel: View { @Environment(Game.self) private var game; @State privat
     var body: some View { @Bindable var game = game; let g = game.gym
         PanelHead(title: "Settings")
         Plain {
-            Section { Picker("Look", selection: $game.pixel) { Text("3D").tag(false); Text("Pixel art").tag(true) }.pickerStyle(.segmented).accessibilityIdentifier("look") } header: { Text("Look") } footer: { Text("The same gym, drawn two ways. Change it whenever you like.") }
             Section { Toggle(isOn: $game.soundOn) { row("speaker.wave.2.fill", .pink, "Sound") }; Toggle(isOn: $game.hapticsOn) { row("hand.tap.fill", .orange, "Taps and buzzes") } }
             Section { Toggle(isOn: Binding(get: { game.gym.unlimited }, set: { game.sim.gym.unlimited = $0; game.beat += 1 })) { row("infinity", .green, "Unlimited money") } } footer: { Text("Build whatever you like. You can turn it off again.") }
             Section { Button { game.world.orbit.home(game.view?.bounds.size ?? .zero); game.shut() } label: { row("arrow.up.left.and.arrow.down.right", .blue, "See the whole gym") } } header: { Text("Getting around") } footer: { Text("Drag to move. Pinch to zoom. Twist two fingers to turn, or slide them up and down to tilt. Tap anybody or anything to see more, and hold a finger on somebody to pick them up.") }
@@ -179,7 +178,7 @@ struct BuildPanel: View { @Environment(Game.self) private var game; @State priva
         return l
     }
     /// What people have been asking for, most asked for first.
-    private func asked(_ g: Gym) -> [(Want, String)] { g.wants.filter { $0.value > 0 }.sorted { $0.value > $1.value }.compactMap { w in guard let t = Want(rawValue: w.key), let f = t.fix else { return nil }; return (t, f) } }
+    private func asked(_ g: Gym) -> [(Want, String)] { g.wants.filter { $0.value > 0 }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.compactMap { w in guard let t = Want(rawValue: w.key), let f = t.fix else { return nil }; return (t, f) } }
     private func found(_ all: [Ware]) -> [Ware] { let q = look.trimmingCharacters(in: .whitespaces); return all.filter { w in w.name.localizedCaseInsensitiveContains(q) || w.desc.localizedCaseInsensitiveContains(q) || w.shelves.contains { $0.localizedCaseInsensitiveContains(q) } }.sorted { a, b in let x = a.name.localizedCaseInsensitiveContains(q), y = b.name.localizedCaseInsensitiveContains(q); return x != y ? x : (a.lock == nil) && (b.lock != nil) } }
     /// Changes only when something new could be on the shelves, so they aren't all looked through again every time the clock moves.
     private func stamp(_ g: Gym) -> String { "\(g.grade) \(g.raised) \(g.unlocks.count) \(g.walls.count) \(g.objects.count)" }
@@ -195,11 +194,18 @@ struct BuildPanel: View { @Environment(Game.self) private var game; @State priva
     }
     private func shelfButton(_ n: String, _ i: String) -> some View { let on = kind == n
         return Button { kind = n; BuildPanel.last = n; game.tick() } label: { HStack(spacing: 6) { Sign(i).font(.uiFootnote.weight(.semibold)); Text(n).font(.uiSubheadline.weight(.semibold)) }.foregroundStyle(on ? Ink.deep : Color.white).padding(.horizontal, 14).frame(minHeight: 44).background { if Skin.pixel { Tile(fill: on ? .white : Ink.panel3, r: 10) } else { Capsule().fill(on ? Color.white : Ink.panel3) } }.contentShape(.rect) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("shelf-\(n)") }
-    @ViewBuilder private func suggested(_ g: Gym, _ all: [Ware]) -> some View { let l = asked(g)
-        if !l.isEmpty { Heading("People are asking for"); LazyVGrid(columns: BuildPanel.columns, spacing: 12) { ForEach(l.prefix(4), id: \.0) { w, f in if let q = all.first(where: { $0.id == f }) { tile(q, why: w.title) } } } }
-        let owned = Set(g.walls.map(\.type) + g.objects.map(\.type)), fresh = all.filter { $0.lock == nil && !owned.contains($0.id) }
-        if !fresh.isEmpty { Heading("You haven’t tried these yet"); grid(Array(fresh.prefix(8))) }
-        Heading("Another of these"); grid(Array(all.filter { $0.lock == nil && owned.contains($0.id) }.prefix(8)))
+    @ViewBuilder private func suggested(_ g: Gym, _ all: [Ware]) -> some View { let l = answers(g, all), said = Set(l.map(\.ware.id))
+        if !l.isEmpty { Heading("People are asking for"); pairs(l) }
+        let owned = Set(g.walls.map(\.type) + g.objects.map(\.type)), open = all.filter { $0.lock == nil && !said.contains($0.id) }, fresh = open.filter { !owned.contains($0.id) }, more = open.filter { owned.contains($0.id) }
+        if !fresh.isEmpty { Heading("You haven’t tried these yet"); pairs(fresh.prefix(8).map { Tip(ware: $0) }) }
+        if !more.isEmpty { Heading("Another of these"); pairs(more.prefix(8).map { Tip(ware: $0) }) }
+    }
+    struct Tip { var ware: Ware, why: String? = nil }
+    /// Each thing once, however many people's problems it solves.
+    private func answers(_ g: Gym, _ all: [Ware]) -> [Tip] { var seen = Set<String>(), l: [Tip] = []; for (w, f) in asked(g) where l.count < 4 && !seen.contains(f) { if let q = all.first(where: { $0.id == f }) { seen.insert(f); l.append(Tip(ware: q, why: w.title)) } }; return l }
+    /// Two by two. There are never many, so they're simply all laid out: grids that fill themselves in as you scroll went on for ever here.
+    private func pairs(_ l: [Tip]) -> some View {
+        VStack(spacing: 12) { ForEach(Array(stride(from: 0, to: l.count, by: 2)), id: \.self) { i in HStack(alignment: .top, spacing: 12) { tile(l[i].ware, why: l[i].why); if i + 1 < l.count { tile(l[i + 1].ware, why: l[i + 1].why) } else { Color.clear.frame(maxWidth: .infinity).frame(height: 1) } } } }
     }
     static let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
     private func grid(_ l: [Ware]) -> some View { LazyVGrid(columns: BuildPanel.columns, spacing: 12) { ForEach(l) { tile($0, why: nil) } } }
