@@ -17,7 +17,10 @@ public struct PlacedWall: Codable, Identifiable { public var id: Int, type: Stri
 }
 public struct Worker: Codable, Identifiable { public var id: Int, name: String, role: String, female: Bool, skill: Double, mood: Double, wage: Double, look: Int, days = 0
     /// Away on a course until this day, and what they've passed.
-    public var away = -1, course = "", certs: [String] = [] }
+    public var away = -1, course = "", certs: [String] = []
+    /// What they're like, how tired they are, the hours they work ("all", "early" or "late"), and how their breaks have been going.
+    public var traits: [String] = [], tired = 0.0, shift = "all", worn = 0.0, sat = 0, stood = 0
+    var satToday = 0, stoodToday = 0, hours = 0.0, flagging = 0.0 }
 public extension WallDef { /// Climbed on a rope or an auto belay.
     var roped: Bool { ["toprope", "lead", "autobelay"].contains(discipline) }; var tall: Double { profile.reduce(0) { $0 + cos($1.angle * .pi / 180) * $1.len } } }
 public enum Pass: String, Codable { case none, member }
@@ -84,7 +87,7 @@ public struct Gym: Codable {
 
     static func worker(_ g: inout Gym, _ dice: inout Dice, role: String, skill: Double? = nil) -> Worker {
         let c = Content.shared!, woman = dice.chance(0.5), s = skill ?? clamp(dice.bell(0.48, 0.16), 0.15, 0.95)
-        return Worker(id: g.id(), name: dice.pick(woman ? c.women : c.men) + " " + dice.pick(c.surnames), role: role, female: woman, skill: s, mood: 0.7, wage: (Content.role(role).baseSalary * (0.72 + s * 0.6)).rounded(), look: dice.int(0, 1))
+        return Worker(id: g.id(), name: dice.pick(woman ? c.women : c.men) + " " + dice.pick(c.surnames), role: role, female: woman, skill: s, mood: 0.7, wage: (Content.role(role).baseSalary * (0.72 + s * 0.6)).rounded(), look: dice.int(0, 1), traits: Trait.some(role, &dice))
     }
 
     public static func arch(seed: Int, name: String) -> Gym { start("arch", seed: seed, name: name) }
@@ -100,7 +103,7 @@ public struct Gym: Codable {
         for i in g.walls.indices { let w = g.walls[i], v = Volume.arrange(w.def, width: w.width, dice: &d); var n = g.next; g.walls[i].volumes = v; g.walls[i].routes = RouteSetter.setWall(w.def, width: w.width, volumes: v, setter: setter, skill: 0.45, day: -d.int(4, 16), palette: c.holdColors.count, mix: [3, 3, 2, 0.8, 0.1], dice: &d) { n += 1; return n }; g.next = n }
         g.startMembers = g.members; g.startWalls = g.walls.count; g.dice = d; g.refreshApplicants(); return g
     }
-    public var roles: [RoleDef] { Content.shared.roles.filter { r in switch r.id { case "reception", "setter", "cleaner", "instructor", "maintenance": true; case "cafe": objects.contains { $0.type == "cafe_counter" }; case "chef": objects.contains { $0.type == "pizza_counter" }; case "retail": objects.contains { $0.type == "shop_counter" }; default: false } } }
+    public var roles: [RoleDef] { Content.shared.roles.filter { r in switch r.id { case "reception", "setter", "cleaner", "instructor", "maintenance": true; case "cafe": objects.contains { $0.type == "cafe_counter" }; case "chef": objects.contains { $0.type == "pizza_counter" }; case "retail": objects.contains { $0.type == "shop_counter" }; case "manager": team.count >= 3; default: false } } }
     public mutating func refreshApplicants() { var d = dice; applicants = roles.flatMap { r in (0..<2).map { _ in Gym.worker(&self, &d, role: r.id) } }; dice = d }
 
     // ---------------------------------------------------------------- the building

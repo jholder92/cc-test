@@ -72,7 +72,7 @@ public final class Agent: Identifiable {
     public internal(set) var happy = 0.62, visible = true
     var todo: [Act] = [], path: [(Double, Double)] = [], stuck = 0.0, bubbleT = 0.0, hold: String?, pace = 1.3
     // a visit
-    var energy = 1.0, thirst = 0.0, bladder = 0.0, hunger = 0.0, left = 0.0, paid = false, waited = 0.0, sends = 0, leaving = false, first = false, lesson = false, night = false, missed = 0, turns = 0, done = Set<Int>(), rented = false, iced = false, tried: [String: Int] = [:], lift: Double?, stretching = false, soaks: [String] = []
+    var energy = 1.0, thirst = 0.0, bladder = 0.0, hunger = 0.0, left = 0.0, paid = false, waited = 0.0, sends = 0, leaving = false, first = false, lesson = false, night = false, missed = 0, turns = 0, resting = false, done = Set<Int>(), rented = false, iced = false, tried: [String: Int] = [:], lift: Double?, stretching = false, soaks: [String] = []
     /// In swimming things, and behind a curtain where nobody can see.
     public internal(set) var swim = false, hidden = false
     var dirt: Int?, place = -1, waitUntil = 0.0, nearly = 0.0
@@ -157,8 +157,6 @@ public final class Sim {
     }
     public func hire(_ w: Worker) { guard gym.applicants.contains(where: { $0.id == w.id }), can(w.wage) else { return }; gym.applicants.removeAll { $0.id == w.id }; spend("Hiring", w.wage); gym.team.append(w); arrive(w); changed.insert("team") }
     public func fire(_ id: Int) { gym.team.removeAll { $0.id == id }; if let a = agents.first(where: { $0.worker == id }) { goHome(a) }; if gym.team.allSatisfy({ $0.role != "instructor" }) { gym.classes = false } }
-    public func raise(_ id: Int) { if let i = gym.team.firstIndex(where: { $0.id == id }) { gym.team[i].wage = (gym.team[i].wage * 1.1).rounded(.up); gym.team[i].mood = min(1, gym.team[i].mood + 0.2) } }
-    public func train(_ id: Int) -> Bool { guard let i = gym.team.firstIndex(where: { $0.id == id }), can(300), gym.team[i].skill < 0.95 else { return false }; spend("Training", 300); gym.team[i].skill = min(1, gym.team[i].skill + 0.1); gym.team[i].mood = min(1, gym.team[i].mood + 0.08); return true }
     public func borrow(_ n: Double) { gym.loan += n; gym.money += n }
     public func repay(_ n: Double) { let k = min(n, gym.loan, max(0, gym.money)); gym.loan -= k; gym.money -= k }
     public func book(_ n: NightDef, day: Int) -> String? { if gym.bookings.contains(where: { $0.day == day && !$0.done }) { return "There’s already something on that night" }; if n.id == "comp" && !gym.team.contains(where: { $0.role == "setter" }) { return "You need a setter first" }; guard can(n.cost) else { return "Not enough money" }; spend("Nights", n.cost); gym.bookings.append(Booking(id: gym.id(), night: n.id, day: day)); return nil }
@@ -179,7 +177,7 @@ public final class Sim {
         back(); agents = []; drawn = []; taken = [:]; lines = [:]; arrivals = []; setting = [:]; lastMinute = Int(gym.minute); let from = max(Sim.open, gym.minute)
         if fresh { gym.today = DayBook(day: gym.day); gym.sat = 0; gym.satN = 0; for i in gym.walls.indices { for j in gym.walls[i].routes.indices { gym.walls[i].routes[j].triesToday = 0 } }
             if gym.autoSet, let w = gym.walls.filter({ !gym.jobs.contains($0.id) && !$0.routes.isEmpty && !$0.def.fixed && !$0.def.wild && gym.day - $0.age > 12 }).min(by: { $0.age < $1.age }) { _ = reset(w.id) } }
-        for w in gym.team where w.away < 0 { arrive(w, inside: gym.minute > Sim.open - 9) }
+        for w in gym.team where w.away < 0 && w.due(max(gym.minute, Sim.open)) { arrive(w, inside: gym.minute > Sim.open - 9) }
         guard from < Sim.shut - 80 else { return }; let share = clamp((Sim.shut - 75 - from) / (Sim.shut - 75 - Sim.open), 0, 1)
         for p in gym.people where p.pass == .member || p.friend { let near = gym.day - p.last; var c = p.weekly / 7 * (gym.day % 7 >= 5 ? 1.2 : 0.95) * clamp(0.55 + p.happy * 0.6, 0.4, 1.2) * share; if near < 1 { c *= 0.35 }; if dice.chance(c), let m = minute(from: from) { arrivals.append((m, [p], false, false, false)) } }
         var n = Int((demand().n * share * dice.range(0.85, 1.15) * (gym.day == 0 ? 1.25 : 1)).rounded()); let early = gym.day == 0 && from < 540
@@ -194,7 +192,7 @@ public final class Sim {
         arrivals.sort { $0.minute < $1.minute }
         if gym.people.count > 700 { let due = Set(arrivals.flatMap { $0.people.map(\.id) }), today = gym.day; gym.people = gym.people.filter { p in p.pass == .member || p.friend || today - p.last < 30 || due.contains(p.id) } }
     }
-    private func arrive(_ w: Worker, inside: Bool = false) {
+    func arrive(_ w: Worker, inside: Bool = false) {
         let d = Gym.door, a = Agent(id: nextID, name: w.name, look: "\(w.role)/\(w.look)", x: (inside ? d.inside.x : d.outside.x) + dice.range(-0.8, 0.8), z: inside ? d.inside.z - dice.range(0, 1) : d.outside.z + dice.range(0, 0.6)); nextID += 1; a.worker = w.id; a.yaw = .pi; a.pace = dice.range(1.15, 1.4); a.task = "Starting work"; agents.append(a)
     }
     public func costs() -> [(String, Double)] {
@@ -226,8 +224,7 @@ public final class Sim {
         gym.today.members = gym.members; gym.today.rep = gym.rep; gym.today.happy = happy; gym.today.money = gym.money; gym.books.append(gym.today); if gym.books.count > 120 { gym.books.removeFirst() }; finishedDay = gym.today
         for i in gym.objects.indices { gym.objects[i].condition = max(0, gym.objects[i].condition - 0.004); if !gym.objects[i].broken, !gym.objects[i].def.spots.isEmpty, gym.objects[i].condition < 0.5, dice.chance(0.06) { gym.objects[i].broken = true; let o = gym.objects[i]; tell(.warn, "\(o.def.name) is out of order", "Tap it to pay for a repair, or hire a maintenance person.", x: Double(o.x), z: Double(o.z)) }; if let s = gym.objects[i].def.sells { gym.objects[i].stock = s.slots } }
         for i in gym.walls.indices { gym.walls[i].condition = max(0.3, gym.walls[i].condition - 0.002); for j in gym.walls[i].routes.indices { gym.walls[i].routes[j].wear = min(1, gym.walls[i].routes[j].wear + 0.004 * scrubbed) } }
-        for i in gym.team.indices { gym.team[i].days += 1; let w = gym.team[i], fair = Content.role(w.role).baseSalary * (0.72 + w.skill * 0.6); gym.team[i].mood = clamp(w.mood + (w.wage / fair - 1) * 0.1 + (gym.providing("staffrest").isEmpty ? 0 : 0.01) - 0.004, 0.05, 1); gym.team[i].skill = min(1, w.skill + 0.003) }
-        for w in gym.team where w.mood < 0.25 && dice.chance(0.2) { gym.team.removeAll { $0.id == w.id }; tell(.bad, "\(w.name) has quit", "They felt underpaid. A raise in good time keeps people.") }
+        teamDaily()
         if gym.money < 0 && gym.loan < 20000 { borrow(max(3000, -gym.money + 1500)); tell(.warn, "The bank has stepped in", "You ran out of money, so there’s a new loan to pay back. It’s in Money.") }
         if gym.day % 7 == 6, gym.books.count >= 7 { if Sim.run(gym.books.suffix(7)) > 0 { gym.goodWeeks += 1 } }
         gym.floor = min(1, gym.floor + 0.015); gym.day += 1; gym.minute = 412; if gym.day % 2 == 0 { gym.refreshApplicants() }; gym.wants = gym.wants.mapValues { $0 * 2 / 3 }.filter { $0.value > 0 }; for i in gym.walls.indices { if let c = gym.walls[i].closed, c <= gym.day { gym.walls[i].closed = nil; tell(.good, "The \(gym.walls[i].def.name.lowercased()) is open again", "Everybody has been asking.") } }; lifeDaily(); planChoice(); startDay(fresh: true); changed.insert("day")
@@ -251,7 +248,7 @@ public final class Sim {
         for (k, l) in lines { let here = l.filter { id in agent(id)?.task == "Checking in" }; lines[k] = here
             // the line moved while they were on their way to the end of it
             for (n, id) in here.enumerated() { if let a = agent(id), a.place != n, case .walk = a.todo.first { line(a, k, patience: max(6, a.waitUntil - time)) } } }
-        goals(); lifeTick()
+        goals(); lifeTick(); clockIn()
         if let b = gym.bookings.firstIndex(where: { $0.day == gym.day && !$0.done }), gym.minute > 1290, let d = NightDef.all.first(where: { $0.id == gym.bookings[b].night }) { gym.bookings[b].done = true; if d.big { gym.bigNights += 1; give(1) }; gym.rep = min(5, gym.rep + d.rep); let best = agents.filter { $0.night }.max { $0.sends < $1.sends }; tell(.good, "\(d.name): what a night", d.id == "comp" ? "\(best?.name ?? "Ash") won it, and everybody is talking about your gym." : "People stayed late and made friends."); for a in agents where a.person != nil && a.climb == nil { a.cheer = 4 } }
     }
     public var stepsNow: [FirstStep] { gym.steps.prefix(3).compactMap { id in FirstStep.all.first { $0.id == id } } }
@@ -281,6 +278,7 @@ public final class Sim {
     private func step(_ a: Agent, _ dt: Double) {
         if a.held != nil { a.clipT += dt; a.clip = "dangle0"; a.speed = 0; a.y = damp(a.y, nav.floor(a.x, a.z) + 0.75, 9, dt); return }
         a.clipT += dt; if a.bubbleT > 0 { a.bubbleT -= dt; if a.bubbleT <= 0 { a.bubble = nil } }; if a.cheer > 0 { a.cheer -= dt }
+        if a.worker != nil { tire(a, dt) }
         if a.person != nil { a.left -= dt; a.thirst += dt * 0.0045; a.bladder += dt * 0.003; a.hunger += dt * (gym.sponsored("cliffedge") ? 0.0017 : 0.0022) }
         guard let act = a.todo.first else { a.worker != nil ? work(a) : decide(a); if a.todo.isEmpty { a.todo = [.pose("idle0", 1)] }; return }
         switch act {
@@ -321,7 +319,7 @@ public final class Sim {
     func spot(_ what: String, near a: Agent, kind: String? = nil) -> (PlacedObject, Int)? {
         var best: (PlacedObject, Int)?, d = 1e9; for o in gym.providing(what) { for i in o.def.spots.indices where o.def.spots[i].kind != "staff" && !(o.type == "yoga" && i == 0) && (kind == nil || o.def.spots[i].kind == kind) && taken["\(o.id)/\(i)"] == nil { let s = o.spot(i), q = hypot(s.x - a.x, s.z - a.z); if q < d { d = q; best = (o, i) } } }; return best
     }
-    private func staffed(_ o: PlacedObject) -> [Agent] { agents.filter { $0.worker != nil && $0.hold?.hasPrefix("\(o.id)/") == true && $0.speed == 0 && $0.task == "At the counter" } }
+    func staffed(_ o: PlacedObject) -> [Agent] { agents.filter { $0.worker != nil && $0.hold?.hasPrefix("\(o.id)/") == true && $0.speed == 0 && $0.task == "At the counter" } }
 
     /// How many people a desk can see to at once. A kiosk looks after itself.
     private func serving(_ o: PlacedObject) -> Int { o.def.provides.contains("checkin_self") ? 1 : staffed(o).count }
@@ -341,7 +339,7 @@ public final class Sim {
             guard let i = s.lines[desk]?.firstIndex(of: a.id) else { return true }; return i != n || i < s.serving(o) }, { s, a, ok in
             guard ok else { s.want(a, .queue, 0.12); s.lines[desk]?.removeAll { $0 == a.id }; s.note(a, "I gave up waiting."); s.leave(a); return }
             let left = patience - (s.time - started); if let i = s.lines[desk]?.firstIndex(of: a.id), i < s.serving(o) {
-                let k = s.staffed(o).compactMap { b in s.gym.team.first { $0.id == b.worker }?.skill }.max() ?? 0.4; let alone = o.def.provides.contains("checkin_self"); a.todo = [alone ? .pose("browse0", 3.2) : .pose("talk\(a.id % 3)", s.person(a.person)?.pass == .member ? 2.4 : (6.2 - k * 3) * (s.gym.unlocks.contains("r_booking") ? 0.67 : 1)), .run { s, a in s.lines[desk]?.removeAll { $0 == a.id }; s.paid(a) }]
+                let behind = s.staffed(o).compactMap { b in s.gym.team.first { $0.id == b.worker } }.max { $0.skill < $1.skill }, k = behind?.skill ?? 0.4, toil = behind.map { s.toil($0) } ?? 1; if behind?.is("friendly") == true { a.happy += 0.012 }; let alone = o.def.provides.contains("checkin_self"); a.todo = [alone ? .pose("browse0", 3.2) : .pose("talk\(a.id % 3)", s.person(a.person)?.pass == .member ? 2.4 : (6.2 - k * 3) * toil * (s.gym.unlocks.contains("r_booking") ? 0.67 : 1)), .run { s, a in s.lines[desk]?.removeAll { $0 == a.id }; s.paid(a) }]
             } else { if s.time - started > 25 { s.want(a, .queue, 0.03) }; s.line(a, desk, patience: max(6, left)) } })]
     }
     private func paid(_ a: Agent) {
@@ -455,7 +453,7 @@ public final class Sim {
         a.leaving = true; a.lift = nil; free(a); let d = Gym.door; if a.climbing { change(a, climbing: false) }; a.todo.append(.run { _, a in a.harness = false }); if a.rented, let (o, i) = spot("shoehire", near: a) { use(a, o, i, clip: "browse0", secs: 3, task: "Handing shoes back") }
         a.todo += [.run { _, a in a.task = "Heading home" }, .walk(d.inside.x + dice.range(-0.4, 0.4), d.inside.z, 0.5), .walk(d.outside.x + dice.range(-0.6, 0.6), d.outside.z - 0.6, 0.5), .run { s, a in s.finish(a) }, .walk(d.outside.x + (dice.chance(0.5) ? 1 : -1) * dice.range(6, 9), d.outside.z + dice.range(0, 0.8), 0.5), .run { _, a in a.visible = false }]
     }
-    func goHome(_ a: Agent) { free(a); a.lift = nil; a.worker = nil; a.leaving = true; let d = Gym.door; a.todo = [.walk(d.inside.x, d.inside.z, 0.5), .walk(d.outside.x, d.outside.z, 0.6), .run { _, a in a.visible = false }] }
+    func goHome(_ a: Agent) { free(a); a.resting = false; a.lift = nil; a.worker = nil; a.leaving = true; let d = Gym.door; a.todo = [.walk(d.inside.x, d.inside.z, 0.5), .walk(d.outside.x, d.outside.z, 0.6), .run { _, a in a.visible = false }] }
     /// The visit is over: how was it, and will they join?
     private func finish(_ a: Agent) {
         guard let p = person(a.person) else { return }; let id = a.person; a.person = nil; defer { a.person = nil }; edit(id) { $0.last = gym.day }; guard a.paid else { gym.sat += 0.25; gym.satN += 1; edit(id) { $0.happy = min($0.happy, 0.42) }; return }
@@ -468,7 +466,7 @@ public final class Sim {
 
     // ---------------------------------------------------------------- the team
     private func work(_ a: Agent) {
-        guard let w = gym.team.first(where: { $0.id == a.worker }) else { goHome(a); return }; let late = gym.minute > Sim.shut - 8, slow = 1.45 - w.skill * 0.7 - w.mood * 0.2; if late { a.task = "Locking up"; a.todo = [.pose("idle0", 4)]; return }
+        guard let w = gym.team.first(where: { $0.id == a.worker }) else { goHome(a); return }; let late = gym.minute > Sim.shut - 8, slow = (1.45 - w.skill * 0.7 - w.mood * 0.2) * toil(w); if !w.due(gym.minute) { goHome(a); return }; a.resting = false; if takeBreak(a, w) { return }; if late { a.task = "Locking up"; a.todo = [.pose("idle0", 4)]; return }
         switch w.role {
         case "reception": counter(a, "checkin")
         case "cafe": counter(a, "coffee"); case "chef": counter(a, "pizza"); case "retail": counter(a, "buy")
@@ -480,9 +478,9 @@ public final class Sim {
             a.todo.append(.run { s, a in s.setting[id] = nil; for i in 0..<wall.lanes { s.taken["\(id)/\(i)"] = nil }; s.gym.jobs.removeAll { $0 == id }; s.newRoutes(id, by: w) })
         case "cleaner":
             guard let d = gym.dirt.filter({ q in !agents.contains { $0 !== a && $0.dirt == q.id } && nav.open(q.x, q.z) }).max(by: { $0.amount - hypot($0.x - a.x, $0.z - a.z) * 0.04 < $1.amount - hypot($1.x - a.x, $1.z - a.z) * 0.04 }) else { gym.floor = max(0, gym.floor - 0.01); stroll(a, "Tidying up", "clean0"); return }
-            a.dirt = d.id; a.task = "Mopping"; a.todo = [.walk(d.x, d.z - 0.7, 0.35), .run { _, a in a.face(d.x, d.z) }, .pose("clean0", 6 * slow), .run { s, a in s.gym.dirt.removeAll { $0.id == d.id }; s.gym.floor = max(0, s.gym.floor - 0.035 * (0.6 + w.skill)); a.dirt = nil; s.changed.insert("dirt") }]
+            a.dirt = d.id; a.task = "Mopping"; a.todo = [.walk(d.x, d.z - 0.7, 0.35), .run { _, a in a.face(d.x, d.z) }, .pose("clean0", 6 * slow), .run { s, a in s.gym.dirt.removeAll { $0.id == d.id }; s.gym.floor = max(0, s.gym.floor - 0.035 * (0.6 + w.skill) * (w.is("meticulous") ? 1.25 : 1)); a.dirt = nil; s.changed.insert("dirt") }]
         case "maintenance":
-            if let o = gym.objects.filter({ $0.broken || $0.condition < 0.75 && !$0.def.spots.isEmpty }).min(by: { ($0.broken ? 0 : $0.condition) < ($1.broken ? 0 : $1.condition) }), taken["\(o.id)/0"] == nil { use(a, o, 0, clip: "setting0", secs: 10 * slow, task: "Mending the \(o.def.name.lowercased())") { s, _ in if let i = s.gym.objects.firstIndex(where: { $0.id == o.id }) { s.gym.objects[i].condition = 1; s.gym.objects[i].broken = false } } } else { stroll(a, "Checking everything’s safe", "inspect0") }
+            if let o = gym.objects.filter({ $0.broken || $0.condition < 0.75 && !$0.def.spots.isEmpty }).min(by: { ($0.broken ? 0 : $0.condition) < ($1.broken ? 0 : $1.condition) }), taken["\(o.id)/0"] == nil { use(a, o, 0, clip: "setting0", secs: 10 * slow, task: "Mending the \(o.def.name.lowercased())") { s, _ in if let i = s.gym.objects.firstIndex(where: { $0.id == o.id }) { s.gym.objects[i].condition = 1; s.gym.objects[i].broken = false } } } else { if let i = gym.walls.indices.min(by: { gym.walls[$0].condition < gym.walls[$1].condition }) { gym.walls[i].condition = min(1, gym.walls[i].condition + (w.is("meticulous") ? 0.002 : 0.001)) }; stroll(a, "Checking everything’s safe", "inspect0") }
         case "instructor":
             if teachesYoga, gym.minute > Sim.yogaStarts - 12, gym.minute < Sim.yogaEnds - 6, let o = gym.providing("yoga").first, taken["\(o.id)/0"] == nil { use(a, o, 0, clip: "yoga0", secs: Sim.yogaEnds - gym.minute, task: "Teaching yoga") { s, _ in s.gym.classesRun += 1 }; return }
             if gym.classes, gym.minute > 1060, gym.minute < 1115, gym.day % 7 != 6, let wall = gym.walls.filter({ $0.def.landing == nil && $0.routes.contains { $0.grade < 3 } }).min(by: { ($0.routes.map(\.grade).min() ?? 9) < ($1.routes.map(\.grade).min() ?? 9) }) { let f = wall.frame, q = f.stand(Double(wall.width) / 2, 1.05); a.task = "Teaching the beginners’ class"; a.todo = [.walk(q.x, q.z, 0.15), .slip(q.x, q.z, f.facing + .pi, 0.3), .pose("instruct0", max(4, 1115 - gym.minute)), .run { s, _ in s.gym.classesRun += 1 }] }
@@ -495,11 +493,11 @@ public final class Sim {
         for o in gym.providing(what) { for i in o.def.spots.indices where o.def.spots[i].kind == "staff" { let k = "\(o.id)/\(i)", s = o.spot(i); if taken[k] == a.id { a.task = "At the counter"; a.todo = [.pose("deskStaff\(a.id % 2)", 12)]; return }; if taken[k] == nil { free(a); taken[k] = a.id; a.hold = k; a.task = "Going to the counter"; a.todo = [.walk(s.x, s.z, 0.1), .slip(s.x, s.z, s.yaw, 0.4), .run { _, a in a.task = "At the counter" }]; return } } }
         stroll(a, "Waiting for a counter to work at", "idle2")
     }
-    private func stroll(_ a: Agent, _ task: String, _ clip: String) {
+    func stroll(_ a: Agent, _ task: String, _ clip: String) {
         a.task = task; let b = Gym.bounds; for _ in 0..<8 { let x = dice.range(b.x0 + 1, b.x1 - 1), z = dice.range(b.z0 + 1, b.z1 - 1); if nav.open(x, z), let k = nav.at(x, z), nav.cost[k] < 0.5 { a.todo = [.walk(x, z, 0.4), .pose(clip, dice.range(7, 13))]; return } }; a.todo = [.pose(clip, 6)]
     }
     func newRoutes(_ id: Int, by w: Worker) {
-        guard let i = gym.walls.firstIndex(where: { $0.id == id }) else { return }; let q = gym.walls[i]; var n = gym.next, d = dice; let v = Volume.arrange(q.def, width: q.width, dice: &d); gym.walls[i].volumes = v; gym.walls[i].routes = RouteSetter.setWall(q.def, width: q.width, volumes: v, setter: w.name, skill: w.skill, day: gym.day, palette: Content.shared.holdColors.count, mix: [3, 3, 2.2, 1, 0.3], dice: &d) { n += 1; return n }; gym.next = n; dice = d; gym.routesSet += gym.walls[i].routes.count; gym.walls[i].condition = min(1, q.condition + 0.05); changed.insert("walls"); let p = q.frame.stand(Double(q.width) / 2)
+        guard let i = gym.walls.firstIndex(where: { $0.id == id }) else { return }; let q = gym.walls[i]; var n = gym.next, d = dice; let v = Volume.arrange(q.def, width: q.width, dice: &d); gym.walls[i].volumes = v; gym.walls[i].routes = RouteSetter.setWall(q.def, width: q.width, volumes: v, setter: w.name, skill: min(1, w.skill + (w.is("creative") ? 0.12 : 0)), day: gym.day, palette: Content.shared.holdColors.count, mix: w.is("crusher") ? [2.4, 2.7, 2.5, 1.6, 0.8] : [3, 3, 2.2, 1, 0.3], dice: &d) { n += 1; return n }; gym.next = n; dice = d; gym.routesSet += gym.walls[i].routes.count; gym.walls[i].condition = min(1, q.condition + 0.05); changed.insert("walls"); let p = q.frame.stand(Double(q.width) / 2)
         tell(.good, "Fresh routes are up", "\(w.name) has set \(gym.walls[i].routes.count) new ones on the \(q.def.name.lowercased()).", x: p.x, z: p.z)
     }
 }

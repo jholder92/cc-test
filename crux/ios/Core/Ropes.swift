@@ -87,7 +87,7 @@ extension Sim {
     }
     /// Anybody due back this morning has passed.
     func back() {
-        for i in gym.team.indices where gym.team[i].away >= 0 && gym.team[i].away <= gym.day { let w = gym.team[i]; gym.team[i].away = -1; gym.team[i].course = ""; guard let c = Content.shared.courses.first(where: { $0.id == w.course }) else { continue }
+        for i in gym.team.indices where gym.team[i].away >= 0 && gym.team[i].away <= gym.day { let w = gym.team[i]; gym.team[i].away = -1; gym.team[i].course = ""; guard let c = Content.shared.courses.first(where: { $0.id == w.course }) else { if w.course == "skills" { gym.team[i].skill = min(1, w.skill + 0.1); tell(.good, "\(w.name) is back from their course", "\(Gym.gain(w.role, w.skill, min(1, w.skill + 0.1))). They’ll expect about £\(Int(gym.team[i].hopes)) a day now.") }; continue }
             gym.team[i].certs.append(c.id); gym.team[i].skill = min(1, w.skill + 0.08); for u in c.gives where !gym.unlocks.contains(u) { gym.unlocks.append(u) }; tell(.goal, "\(w.name) passed", "\(c.name). Now open to you: \(c.list.map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")).") }
     }
     @discardableResult public func raiseRoof() -> Bool { guard let r = gym.nextRoof, can(r.cost) else { return false }; spend("Building", r.cost); gym.raised += 1; Content.enter(gym.site, raised: gym.raised); changed.insert("roof"); tell(.goal, "The roof is up", "You have \(String(format: "%g", r.to)) m of headroom now. Time for some ropes."); return true }

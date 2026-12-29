@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum Ink { static let deep = c(0x131a31), panel = c(0x1c2645), panel2 = c(0x2a3660), panel3 = c(0x3b4a7e), line = Color.white.opacity(0.13), text2 = c(0xbdc9ea), text3 = c(0xa2b0d8), accent = c(0x3a9bff), sky = c(0x6fc0ff), good = c(0x46dd8a), warn = c(0xffbe3b), bad = c(0xff6f66)
+enum Ink { static let deep = c(0x131a31), panel = c(0x1c2645), panel2 = c(0x2a3660), panel3 = c(0x3b4a7e), line = Color.white.opacity(0.13), text2 = c(0xbdc9ea), text3 = c(0xa2b0d8), accent = c(0x3a9bff), sky = c(0x6fc0ff), good = c(0x46dd8a), warn = c(0xffbe3b), bad = c(0xff6f66), violet = c(0xb39bff)
     static func c(_ v: UInt32) -> Color { Color(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255) }
     static func mood(_ v: Double) -> Color { v < 0.4 ? bad : v < 0.6 ? warn : good } }
 extension Color { init(hex: String) { self.init(uiColor: UIColor(hex: hex)) } }

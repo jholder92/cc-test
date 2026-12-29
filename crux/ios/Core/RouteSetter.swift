@@ -213,7 +213,10 @@ public struct RouteSetter {
         for i in 0..<strips {
             var taken: [Hold] = []; let lines = def.group == "Kids" || def.fixed || Rock.special(def) || lane < 1.4 ? 1 : 2
             for n in 0..<lines {
-                let band = dice.pick(bands, weights: want), lo = def.gradeRange[0], hi = def.gradeRange[1], grade = clamp(dice.range(band.0, band.1), lo, hi), shift = lines == 1 ? 0 : (n == 0 ? -1 : 1) * lane * 0.17
+                let band = dice.pick(bands, weights: want), lo = def.gradeRange[0], hi = def.gradeRange[1]; var grade = clamp(dice.range(band.0, band.1), lo, hi)
+                // a wall never goes up without something most people can try
+                if i == strips - 1, n == lines - 1, grade > 5, lo < 4, out.allSatisfy({ $0.grade > 5 }) { grade = dice.range(max(lo, 1.5), 4.5) }
+                let shift = lines == 1 ? 0 : (n == 0 ? -1 : 1) * lane * 0.17
                 var s = RouteSetter(def: def, shape: shape, left: from + Double(i) * lane, right: from + Double(i + 1) * lane, grade: grade, taken: taken, shift: shift); if def.style == "board" { s.layout = Boards.layout(def, width: Double(width)).map(\.hold) }; var plan: (moves: [Move], start: [Int]) = ([], []); if Rock.special(def) { let l = Rock.line(def, shape, s.left, s.right, grade, &dice); s.holds = l.holds; plan = (l.moves, l.start) } else if def.style != "rungs" { plan = s.set(&dice) }
                 color = (color + dice.int(1, 3)) % palette; if out.last?.color == color { color = (color + 1) % palette }
                 out.append(Route(id: id(), name: name(&dice), lane: i, left: s.left, right: s.right, at: (s.left + s.right) / 2 + shift, grade: grade, color: color, setter: setter, day: day, quality: clamp(0.35 + skill * 0.45 + dice.range(-0.08, 0.18), 0.05, 1), holds: s.holds, moves: plan.moves, start: plan.start)); if def.style == "rungs" { Boards.ladder(&out[out.count - 1]) }; if def.roped { out[out.count - 1].rig(shape, lead: def.discipline == "lead") }; taken += s.holds
