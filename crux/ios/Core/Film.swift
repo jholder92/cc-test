@@ -18,9 +18,10 @@ extension Sim {
         var d = 0.0; while d <= most { let n = d > 0 ? 10 : 1; for k in 0..<n { let a = Double(k) / 10 * 2 * .pi, px = x + cos(a) * d, pz = z + sin(a) * d; if within(px, pz), nav.open(px, pz), nav.floor(px, pz) < 0.1, let i = nav.at(px, pz), nav.cost[i] < 4, [(0.35, 0.0), (-0.35, 0), (0, 0.35), (0, -0.35)].allSatisfy({ nav.open(px + $0.0, pz + $0.1) }) { return (px, pz) } }; d += 0.4 }; return nil
     }
     private func gather(_ s: Shoot) {
-        shoot?.over = true; shoot = s; for (i, job) in (s.tv ? ["film", "boom", "host"] : ["film", "boom"]).enumerated() {
+        shoot?.over = true; shoot = s; var jobs: [String] = ["film", "boom"]; if s.tv { jobs.append("host") }
+        for i in 0..<jobs.count { let job: String = jobs[i]
             let a = perform(["man5", "woman4", "man7"][i], ["Camera operator", "Sound recordist", "The presenter"][i], "film"); a.kit = job == "host" ? nil : job; a.variant = i; var c = Costume(); c.top = ["#2e3a34", "#3a3f4a", "#8a7a52"][i]; c.bottom = "#2b2c33"; a.outfit = c; let d = Gym.door
-            a.todo = [.pose("idle0", Double(i) * 1.1), .walk(d.outside.x, d.outside.z - 0.6, 0.5), .walk(d.inside.x, d.inside.z, 0.5), .run { s, a in s.follow(a, job) }]
+            let wait: Double = Double(i) * 1.1, z: Double = d.outside.z - 0.6; a.todo.removeAll(); a.todo.append(.pose("idle0", wait)); a.todo.append(.walk(d.outside.x, z, 0.5)); a.todo.append(.walk(d.inside.x, d.inside.z, 0.5)); a.todo.append(.run { (q: Sim, a: Agent) in q.follow(a, job) })
         }
     }
     /// Keep up with whatever's being filmed: the camera, the sound beside it, and somebody whispering in front.
