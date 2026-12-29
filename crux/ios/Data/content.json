@@ -1941,6 +1941,55 @@
    ]
   },
   {
+   "id": "r_ice",
+   "name": "Ice Wall & Freezer Room",
+   "discipline": "autobelay",
+   "group": "Show-stoppers",
+   "autoBelay": true,
+   "room": true,
+   "hire": {
+    "price": 9,
+    "what": "Axes and crampons"
+   },
+   "energyPerM": 9,
+   "profile": [
+    {
+     "len": 3.2,
+     "angle": -4
+    },
+    {
+     "len": 4.4,
+     "angle": 0
+    }
+   ],
+   "minW": 5,
+   "maxW": 10,
+   "defW": 6,
+   "fallZone": 3.5,
+   "costPerM": 13500,
+   "upkeepPerM": 11,
+   "laneWidth": 2.1,
+   "appeal": 2.1,
+   "gradeRange": [
+    1,
+    11
+   ],
+   "unlock": "r_ice",
+   "stars": 2,
+   "style": "ice",
+   "desc": "A frozen waterfall in its own glass-fronted cold room, held at −12°C. Climbers hire axes, a helmet and crampons and clip into an auto-belay. It melts back and re-freezes overnight, so it never needs a setter, but it is hungry for electricity.",
+   "widths": [
+    5,
+    6,
+    8
+   ],
+   "foot": [
+    5,
+    5,
+    5
+   ]
+  },
+  {
    "id": "r_crack",
    "name": "Crack Wall",
    "discipline": "toprope",

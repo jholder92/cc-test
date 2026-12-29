@@ -73,4 +73,47 @@ public enum Rock {
         for (z, c, us) in [(-slab + 0.004, F3(0.012, 0.01, 0.008), [0, W]), (-slab - 0.004, F3(0.3, 0.2, 0.11), [W, 0])] { let from = o.p.count; for s in [0, L] { for u in us { add(u, s, z, c) } }; weave(&o, from: from, 2, 2); shade(&o, from: from, 2, 2) }
         return o
     }
+    /// A frozen waterfall: milky curtains and bulges, deep blue where it's hollow, icicles off its lip. A little of it hangs off the ceiling as well.
+    public static func frozen(_ def: WallDef, _ width: Int, fine: Bool = true) -> Shape {
+        let shape = WallShape(def, width: Double(width)), W = Double(width), L = shape.length, base = WallFrame(def, x: 0, z: 0, rot: 0, width: width).base, step = fine ? 0.055 : 0.17, side = Rock.side + 0.005, n = Int(((W - 2 * side) / step).rounded()) + 1, rows = Int((L / (step * 1.15)).rounded()) + 1; var o = Shape(), d = Dice(width * 31 + 3)
+        func place(_ u: Double, _ s: Double, _ z: Double) -> F3 { let q = shape.point(u, s), k = shape.outward(u, s), a = q + k * z; return F3(Float(W - a.x), Float(a.y), Float(-(base + a.z))) }
+        for j in 0..<rows { for i in 0..<n {
+            let u = side + (W - 2 * side) * Double(i) / Double(n - 1), s = L * Double(j) / Double(rows - 1), b = ice(u, s), round = (ice(u + 0.09, s) + ice(u - 0.09, s) + ice(u, s + 0.12) + ice(u, s - 0.12)) / 4, hollow = clamp((round - b) * 26, 0, 1)
+            let swirl: Double = 0.3 * sin(u * 2.7 + sin(s * 0.8) * 1.4), milk: Double = clamp((b - 0.085) * 7 + swirl + 0.5 * (noise(u * 6, s * 1.3) - 0.5), 0, 1), k: Double = (0.7 + 0.3 * milk) * (1 - 0.5 * hollow)
+            o.p.append(place(u, s, b)); o.n.append(F3(0, 0, -1)); o.c.append(F3(Float((0.13 + 0.6 * milk) * k), Float((0.42 + 0.42 * milk) * k), Float((0.62 + 0.29 * milk) * k))); o.t += [Float(-u / 1.1), Float(-s / 1.1)]
+        } }
+        shade(&o, from: 0, n, rows); weave(&o, from: 0, n, rows)
+        func spike(_ at: F3, _ h: Double, _ w: Double) {
+            let m = fine ? 7 : 4, prof: [(r: Double, y: Double)] = fine ? [(1.1, 0.04), (1, 0), (0.62, -0.4), (0.4, -0.68), (0.17, -0.92), (0.01, -1)] : [(1.1, 0.04), (0.55, -0.45), (0.01, -1)], from = UInt32(o.p.count), lean = d.range(-0.05, 0.05)
+            for (r, y) in prof { for k in 0...m { let a = Double(k) / Double(m) * 2 * .pi, x = cos(a), z = sin(a); o.p.append(at + F3(Float(x * r * w - lean * y * h), Float(y * h), Float(z * r * w))); o.n.append(F3(Float(x * 0.97), -0.24, Float(z * 0.97))); let t = Float(0.62 + 0.3 * -y); o.c.append(F3(t * 0.7, t * 0.92, t)); o.t += [Float(Double(k) / 7), Float(y * h)] } }
+            for j in 0..<prof.count - 1 { for k in 0..<m { let a = from + UInt32(j * (m + 1) + k), b = a + UInt32(m + 1); o.i += [a, a + 1, b, a + 1, b + 1, b] } }
+        }
+        for _ in 0..<Int(W * (fine ? 12 : 5)) { let u = d.range(side + 0.06, W - side - 0.06), h = d.range(0.12, 0.42) + (d.chance(0.25) ? 0.4 : 0); spike(place(u, L - 0.05, max(0.02, ice(u, L - 0.05) - 0.01)), h, d.range(0.018, 0.032) + h * 0.03) }
+        return o
+    }
+    public static let strips = 8
+    /// Where each strip of the curtain in the doorway hangs from, in the wall's own space on the phone.
+    public static func strip(_ k: Int, _ f: WallFrame) -> F3 { F3(Float(f.shape.width - door.from - door.width * (Double(k) + 0.5) / Double(strips)), Float(door.height - 0.05), Float(-(f.depth - 0.07 + (k & 1 == 0 ? 0.006 : -0.006)))) }
+    /// How far the freezer's panels come in from each side.
+    static let side = 0.14
+    /// From the middle of the grip to the point of an axe's pick: up, and in towards the ice. The point goes in this far.
+    static let axe = (up: 0.394, out: 0.192, bite: 0.03)
+    /// Where the doorway into the freezer is: how far along, and how wide.
+    public static let door = (from: 0.14, width: 1.12, height: 2.25)
+}
+
+/// Heavy clear strips in a doorway, pushed aside by whoever walks through and swinging back after them.
+public final class Curtain {
+    public private(set) var angle = [Double](repeating: 0, count: Rock.strips); private var speed = [Double](repeating: 0, count: Rock.strips), f: WallFrame
+    public init(_ f: WallFrame) { self.f = f }
+    /// Says whether anything moved. `who`: where everybody's feet are.
+    public func step(_ dt: Double, _ who: [V3]) -> Bool {
+        var near: [(u: Double, z: Double)] = []; let line: Double = f.depth - f.base - 0.07, wide: Double = Rock.door.width / Double(Rock.strips)
+        for p in who { let q = f.inside(p), z: Double = q.z - line; if abs(z) < 0.7, q.x > -0.3, q.x < 1.7 { near.append((q.x, z)) } }; var moved = !near.isEmpty
+        for k in 0..<Rock.strips { let u: Double = Rock.door.from + wide * (Double(k) + 0.5); var a = angle[k], v = speed[k]; v += (-a * 30 - v * 2.6) * dt; a += v * dt
+            for q in near where abs(q.u - u) < 0.3 { // it lies against them on whichever side it's already been pushed
+                let side = abs(a) > 0.12 ? (a > 0 ? 1.0 : -1.0) : q.z < 0 ? 1 : -1, to = q.z + side * 0.24 * (1 - pow(abs(q.u - u) / 0.32, 2)); if to * side > 0 && abs(q.z) < 0.62 { let need = atan(to / 1.15); if (need - a) * side > 0 { v = clamp((need - a) / max(dt, 0.004), -5, 5); a += clamp(need - a, -5 * dt, 5 * dt) } } }
+            if abs(a) > 0.002 || abs(v) > 0.01 { moved = true } else { a = 0; v = 0 }; angle[k] = clamp(a, -1.1, 1.1); speed[k] = v }
+        return moved
+    }
 }

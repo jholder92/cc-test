@@ -67,6 +67,11 @@ public struct WallFrame {
     func front(_ u: Double) -> Double { var m = 0.0; for du in [-0.24, 0, 0.24] { let v = clamp(u + du, 0.02, shape.width - 0.02); var s = 0.2; while s < shape.length { let p = shape.point(v, s); if p.y > mat + 1.86 { break }; m = max(m, p.z); s += 0.12 } }; return m }
     /// Somewhere to stand in front of the wall, clear of it from head to toe. Nobody stands about in the pool: past the deck means out in front of it.
     public func stand(_ u: Double, _ out: Double = 0.62) -> V3 { if def.landing != nil && out > 1.3 { return place(u, 0, max(out, reach + 0.45)) }; let q = floor(shape.width - u, base + max(out, min(front(u) + 0.3, depth - base - 0.35))); return V3(q.x, mat, q.z) }
+    /// Every metre of the glass round a cold room, on the floor plan. The gap is the doorway, at the start of the wall.
+    var panes: [(p: (x: Double, z: Double), q: (x: Double, z: Double))] {
+        let W = shape.width, D = Int(depth); var out: [(p: (x: Double, z: Double), q: (x: Double, z: Double))] = []; for i in 0..<D { for x in [0, W] { out.append((floor(x, Double(i)), floor(x, Double(i + 1)))) } }
+        for i in 0..<Int(W) - 1 { out.append((floor(Double(i), depth), floor(Double(i + 1), depth))) }; return out
+    }
     public var facing: Double { [.pi, .pi / 2, 0, -.pi / 2][rot] }
 }
 

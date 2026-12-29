@@ -77,6 +77,10 @@ public enum Boards {
 
 public extension WallDef {
     /// Its holds stay where they are, and everybody makes up their own problem.
+    /// A frozen face climbed with axes.
+    public var ice: Bool { style == "ice" }
+    /// Rock and ice, which nobody sets.
+    public var wild: Bool { style == "ice" || style == "crack" }
     var fixed: Bool { style == "board" || style == "rungs" }
     /// The same wall, leaning by this much.
     func leaning(_ deg: Double) -> WallDef { var d = self; d.profile[1].angle = deg; return d }

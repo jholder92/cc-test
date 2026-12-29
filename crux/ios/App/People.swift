@@ -14,6 +14,9 @@ final class Cast {
         if let l = byTag[look] { return l[0] }; let word = look.prefix { $0.isLetter }, n = Int(look.dropFirst(word.count)) ?? 0, l = byTag[String(word)] ?? byTag["man"]!; return l[n % l.count]
     }
     func human(_ i: Int) -> Pack.Human { models.pack.head.people![i] }
+    /// How big a helmet has to be to go over somebody's hair, if any would.
+    func lid(_ i: Int) -> Double? { if let l = lids[i] { return l > 0 ? l : nil }; let l = models.pack.lid(human(i)) ?? 0; lids[i] = l; return l > 0 ? l : nil }
+    private var lids: [Int: Double] = [:]
     private func skin(_ i: Int) -> Skin {
         if let s = skins[i] { return s }; let m = models.pack.head.meshes[human(i).mesh], p = models.pack
         let bw = p.numbers(m.bw!, m.n * 4, UInt8.self), bi = p.numbers(m.bi!, m.n * 4, UInt8.self); var w: [SIMD4<Float>] = []; w.reserveCapacity(m.n)
@@ -63,7 +66,7 @@ final class Figure {
     /// What a rope needs to know: where every joint is, and which hand is busy with it.
     /// Both palms, in the game's own space.
     func palms() -> [V3] { let q = Posed(human, now, at: at, yaw: yaw, front: 0); return [q.palm(-1), q.palm(1)] }
-    func body() -> RopeWork.Body { RopeWork.Body(Posed(human, now, at: at, yaw: yaw, front: cast.belt(who).front), climbing: climbing.map { !$0.phase.grounded } ?? false, hand: climb?.ropeHand ?? 0) }
+    func body() -> RopeWork.Body { RopeWork.Body(Posed(human, now, at: at, yaw: yaw, front: cast.belt(who).front), climbing: climbing.map { !$0.phase.grounded } ?? false, hand: climb?.ropeHand ?? 0, axes: climb.flatMap { $0.axes ? $0.swing : nil }, lid: climbing?.frame.def.ice == true ? cast.lid(who) : nil) }
     func buckle(_ on: Bool, _ paint: SCNMaterial) {
         if on, harness == nil, let c = cast.belt(who).cut { let n = cast.wear(c, who, bones: bones, paint: paint); root.addChildNode(n); harness = n }
         if let h = harness, h.isHidden == on { h.isHidden = !on }

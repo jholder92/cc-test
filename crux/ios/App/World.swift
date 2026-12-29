@@ -94,7 +94,7 @@ final class World {
     static func stand(_ n: SCNNode, _ p: Placement) { let o = p.world(0, 0), a = p.world(1, 0); n.position = SCNVector3(Float(o.x), 0, Float(-o.z)); n.eulerAngles = SCNVector3(0, Float(atan2(a.z - o.z, a.x - o.x)), 0) }
     private func ply(_ c: String) -> SCNMaterial { if let p = plys[c] { return p }; let p = shapes.paint("panel").copy() as! SCNMaterial, l = UIColor(hex: c.isEmpty ? "#c8a57a" : c).light; let k = F3(0.97, 0.96, 0.95) * l * 1.25, top = max(1, k.max()); p.multiply.contents = UIColor(light: Double(k.x / top), Double(k.y / top), Double(k.z / top)); p.diffuse.intensity = CGFloat(top); Look.dress(p, Finish.all["panel"]!, tint: true); plys[c] = p; return p }
     private lazy var pad: SCNMaterial = { let m = SCNMaterial(); m.name = "pad"; m.lightingModel = .physicallyBased; m.diffuse.contents = UIColor.white; m.roughness.contents = NSNumber(value: 0.5); m.metalness.contents = NSNumber(value: 0); Look.dress(m, Finish(macro: 0.1, pad: true)); return m }()
-    private var floors: [String: SCNGeometry] = [:]
+    private var floors: [String: SCNGeometry] = [:], curtains: [Int: (key: String, nodes: [SCNNode], work: Curtain)] = [:]
     private func flooring(_ type: String, _ width: Int) -> SCNNode {
         let key = "\(type)/\(width)"; if let g = floors[key] { return SCNNode(geometry: g) }; let s = Flooring.under(type, width, seed: width * 5 + type.count); var from = [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color)]; for t in s.t { from.append(Models.source2(t)) }
         let g = SCNGeometry(sources: from, elements: [Models.element(s.i)]); g.materials = [pad]; floors[key] = g; return SCNNode(geometry: g)
@@ -109,13 +109,26 @@ final class World {
             if let at = l.duckAt { let q = SCNNode(); q.name = "duck"; q.position = SCNVector3(at.x, at.y, at.z); for i in drops.pack.head.items!["duck"]! { q.addChildNode(SCNNode(geometry: drops.shape(i))) }; n.addChildNode(q) }
         }
         if w.def.style == "crack" { let key = "rock/\(type)/\(width)", g = floors[key] ?? { let g = rock(Rock.face(w.def, width)); g.levelsOfDetail = [SCNLevelOfDetail(geometry: rock(Rock.face(w.def, width, fine: false)), worldSpaceDistance: 24)]; floors[key] = g; return g }(); n.addChildNode(SCNNode(geometry: g)) }
+        if w.def.ice {
+            let key = "ice/\(width)", g = floors[key] ?? { let g = rock(Rock.frozen(w.def, width), "d_ice"); g.levelsOfDetail = [SCNLevelOfDetail(geometry: rock(Rock.frozen(w.def, width, fine: false), "d_ice"), worldSpaceDistance: 24)]; floors[key] = g; return g }(); n.addChildNode(SCNNode(geometry: g))
+            for i in drops.pack.head.items!["freezer_\(width)"] ?? [] { let m = drops.pack.head.meshes[i].mat, q = SCNNode(geometry: drops.shape(i)); q.castsShadow = !["d_frost", "d_sticker", "d_print", "d_coldlight"].contains(m); if m == "d_frost" { q.renderingOrder = 12 }; n.addChildNode(q) }
+            for k in 0..<Rock.strips { let at = Rock.strip(k, w.frame), q = SCNNode(); q.name = "strip"; q.position = SCNVector3(at.x, at.y, at.z); for i in drops.pack.head.items!["freezer_strip"] ?? [] { let p = SCNNode(geometry: drops.shape(i)); p.castsShadow = false; p.renderingOrder = 11; q.addChildNode(p) }; n.addChildNode(q) }
+        }
         if w.def.game == true {
             let top = SCNNode(geometry: glow(Arcade(w).sheet())); top.name = "arcade"; top.castsShadow = false; top.renderingOrder = 20; n.addChildNode(top)
             let q = SCNNode(); q.position = SCNVector3(Float(width) / 2, Float(w.frame.shape.height), Float(-w.frame.base)); for i in drops.pack.head.items!["projector"] ?? [] { q.addChildNode(SCNNode(geometry: drops.shape(i))) }; n.addChildNode(q)
         }
         return n
     }
-    private func rock(_ s: Shape) -> SCNGeometry { let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [drops.paint("d_rock")]; return g }
+    private func rock(_ s: Shape, _ mat: String = "d_rock") -> SCNGeometry { let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [drops.paint(mat)]; return g }
+    /// The curtain in the freezer's doorway parts for whoever walks through.
+    private func part(_ sim: Sim, _ dt: Double) {
+        for w in sim.gym.walls where w.def.room == true { guard let n = walls[w.id] else { continue }
+            if curtains[w.id]?.key != n.key { curtains[w.id] = (n.key, n.node.childNodes.filter { $0.name == "strip" }, Curtain(w.frame)) }; guard let c = curtains[w.id] else { continue }
+            if c.work.step(min(dt, 0.1), sim.agents.map { V3($0.x, 0, $0.z) }) { for (q, a) in zip(c.nodes, c.work.angle) { q.eulerAngles = SCNVector3(Float(a), 0, 0) } }
+        }
+        for id in curtains.keys where walls[id] == nil { curtains[id] = nil }
+    }
     private func glow(_ s: Arcade.Sheet) -> SCNGeometry { let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source4(s.c, .color)], elements: [Models.element(s.i)]); g.materials = [light2D]; return g }
     /// The projector wall plays on, and whoever's climbing it scores with whatever their hands come near.
     private func play(_ sim: Sim, _ dt: Double, _ eye: V3) {
@@ -217,7 +230,7 @@ final class World {
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
-        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); tell(sim, eye)
+        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); tell(sim, eye)
     }
     private var faces: [Want: SCNMaterial] = [:]
     private func bubble(_ a: Agent, _ f: Figure, _ eye: V3) {

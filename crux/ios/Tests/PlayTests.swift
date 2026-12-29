@@ -13,6 +13,21 @@ final class PlayTests: XCTestCase {
                 for m in r.moves { at[m.limb] = m.hold; moves += 1; if rungs { continue }; let p = at.map { shape.point(r.holds[$0].u, r.holds[$0].s) }, hands = (p[0] + p[1]) / 2, feet = min(p[2].y, p[3].y); if (p[0] - p[1]).length > 1.5 || hands.y - feet > 2.05 { bad += 1 } } } } }
         print("routes", n, "moves", moves, "too far", bad); XCTAssertLessThan(Double(bad), Double(moves) * 0.02)
     }
+    /// Up the ice: the points of the axes and the spikes on the boots are in it whenever they're meant to be, and nobody's face is.
+    func testAxesBite() {
+        let folk = PlayTests.pack("people"), def = Content.wall("r_ice"); var d = Dice(3), tips: [Double] = [], toes: [Double] = [], close = 9.0, jump = 0.0, topped = 0
+        for (n, who) in [0, 2, 11, 15, 27].enumerated() { let h = folk.head.people![who]; var w = PlacedWall(id: 1, type: "r_ice", x: 4, z: 6, rot: n & 3, width: 6, color: "", bought: 0), id = 0; w.routes = RouteSetter.setWall(def, width: 6, setter: "", skill: 1, day: 0, palette: 11, mix: [2, 2, 2, 1, 1], dice: &d, id: { id += 1; return id }); let f = w.frame
+            func deep(_ p: V3) -> Double { let q = f.inside(p); var best = (9.0, 0.0); for k in -6...6 { let s = clamp(q.y + Double(k) * 0.05, 0.01, f.shape.length); let l = (f.point(clamp(q.x, 0.02, 5.98), s) - p).length; if l < best.0 { best = (l, s) } }; let at = f.point(clamp(q.x, 0.02, 5.98), best.1); return (p - at).dot(f.outward(q.x, best.1)) - Rock.ice(q.x, best.1) }
+            let c = Climb(wall: w, route: w.routes[n % w.routes.count], ability: 30), p = ClimbPose(Body(h), c, seed: n), work = RopeWork(), a = Agent(id: 1, name: "", look: "", x: 0, z: 0); a.climb = c; c.climber = 1; c.go(.chalkup, 1); var t = 0.0, last: Posed?
+            while t < 200, !c.over { t += 1.0 / 60; c.tick(1.0 / 60, chalk: false, &d); if c.over { break }; let o = p.pose(t, 1.0 / 60), A = Posed(h, o.pose, at: o.root, yaw: o.yaw); work.update([a], { _ in RopeWork.Body(A, climbing: true, hand: 0, axes: p.axes ? p.swing : nil, lid: 1) }, dt: 1.0 / 60)
+                if let l = last, !c.phase.grounded, c.phase != .mount { for b in [5, 9, 13, 16, 19] { jump = max(jump, (A.p[b] - l.p[b]).length * 60) } }; last = A; guard c.phase == .pause && c.t > 0.1 || c.phase == .move && c.t > c.dur * 0.3 && c.t < c.dur * 0.9 else { continue }; let limb = c.phase == .move ? c.route.moves[c.step].limb : -1
+                for i in 0..<2 where i != limb { let g = work.gear["1:axe\(i)"]!, tip = g.turn(F3(0, 0.4, 0.192)) + g.at; tips.append(deep(V3(Double(tip.x), Double(tip.y), -Double(tip.z)))) }
+                for i in 0..<2 where i + 2 != limb { let g = work.gear["1:spikes\(i)"]!, tip = g.turn(F3(0, -0.013, 0.172)) + g.at; toes.append(deep(V3(Double(tip.x), Double(tip.y), -Double(tip.z)))) }
+                close = min(close, deep(A.p[5] + (A.p[5] - A.p[4]).unit * 0.1)) }; if c.topped { topped += 1 } }
+        tips.sort(); toes.sort(); func at(_ l: [Double], _ k: Double) -> String { String(format: "%.3f", l[Int(Double(l.count - 1) * k)]) }
+        print("axes", [0.02, 0.1, 0.5, 0.9, 0.98].map { at(tips, $0) }, "toes", [0.02, 0.1, 0.5, 0.9, 0.98].map { at(toes, $0) }, "faces", close, "fastest", jump, "topped", topped)
+        XCTAssertLessThan(tips[tips.count * 98 / 100], 0.004); XCTAssertGreaterThan(tips[tips.count / 50], -0.075); XCTAssertLessThan(toes[toes.count * 98 / 100], 0.02); XCTAssertGreaterThan(toes[toes.count / 50], -0.05); XCTAssertGreaterThan(close, 0.1); XCTAssertGreaterThan(topped, 2)
+    }
     func testStartingGymMakesSense() {
         let g = Gym.arch(seed: 3, name: "Test"); let nav = Nav(36, 36); g.layOut(nav); let d = Gym.door; XCTAssertNotNil(nav.path(d.outside.x, d.outside.z, d.inside.x, d.inside.z))
         for w in g.walls { XCTAssertFalse(w.routes.isEmpty); let p = w.frame.stand(1); XCTAssertNotNil(nav.path(d.outside.x, d.outside.z, p.x, p.z)) }
@@ -127,6 +142,19 @@ final class PlayTests: XCTestCase {
         for t in kinds { XCTAssertGreaterThan(goes[t] ?? 0, 10, t) }; XCTAssertEqual(inside, 0); XCTAssertEqual(stuck, 0); XCTAssertEqual(young, 0)
     }
 
+    /// Cracks and ice get climbed too, by people who go in and out of the cold room through its door.
+    func testWildWallsGetUsed() throws {
+        defer { Content.enter("arch") }; Content.enter("local", raised: 1); var g = Gym.start("local", seed: 6, name: "Test"); g.raised = 1; g.unlimited = true; g.grade = 5; g.unlocks += Content.shared.courses.flatMap(\.gives); g.walls.removeAll { $0.id % 2 == 0 }; let s = Sim(g); let kinds = ["r_crack", "r_ice"]
+        for t in kinds { let W = Content.wall(t).widths[1], b = Gym.bounds; var id: Int?; search: for rot in 0..<4 { for z in Int(b.z0)..<Int(b.z1) { for x in Int(b.x0)..<Int(b.x1) where s.gym.objection(type: t, wall: true, width: W, x: x, z: z, rot: rot) == nil { id = s.build(type: t, wall: true, width: W, color: "", x: x, z: z, rot: rot); break search } } }; XCTAssertNotNil(id, "no room for \(t)") }
+        let ice = s.gym.walls.last!, f = ice.frame, front = f.depth - f.base, curtain = Curtain(f); var goes: [String: Int] = [:], on: [Int: ObjectIdentifier] = [:], was: [Int: V3] = [:], through = 0, doors = 0, still: [Int: Double] = [:], stuck = 0, most = 0.0, flick = 0.0, young = 0
+        while s.gym.day < 4 { s.tick(0.1); let before = curtain.angle; for _ in 0..<6 { _ = curtain.step(1.0 / 60, s.agents.map { V3($0.x, 0, $0.z) }) }; most = max(most, curtain.angle.map { abs($0) }.max()!); flick = max(flick, zip(curtain.angle, before).map { abs($0 - $1) }.max()!)
+            for a in s.agents { let q = f.inside(V3(a.x, 0, a.z)); if let p = was[a.id], (p - q).length < 2 { let w = Double(ice.width); func crosses(_ a: Double, _ b: Double, _ at: Double) -> Bool { (a - at) * (b - at) < 0 }
+                    if crosses(p.z, q.z, front), q.x > 0, q.x < w { if q.x > Rock.door.from, q.x < Rock.door.from + Rock.door.width { doors += 1 } else { through += 1; if through < 6 { print("through the glass", a.name, a.task, p, q) } } }; if crosses(p.x, q.x, 0) || crosses(p.x, q.x, w), q.z > 0, q.z < front { through += 1; if through < 6 { print("through the side", a.name, a.task, p, q) } } }; was[a.id] = q
+                if let c = a.climb { if on[a.id] != ObjectIdentifier(c) { on[a.id] = ObjectIdentifier(c); goes[c.frame.def.id, default: 0] += 1; if c.frame.def.ice, let i = a.person, let p = s.gym.people.first(where: { $0.id == i }), p.age < 11 { young += 1 } }; still[a.id] = 0; continue }
+                if case .walk = a.todo.first, a.speed < 0.02 { still[a.id, default: 0] += 0.1; if still[a.id]! > 20 { stuck += 1; still[a.id] = 0; print("stuck", a.name, a.task, a.x, a.z) } } else { still[a.id] = 0 } } }
+        print("visitors", s.gym.totalVisitors, "goes", goes.sorted { $0.key < $1.key }, "through the door", doors, "through the glass", through, "stuck", stuck, "young", young, "curtain", most, "quickest", flick, "resets wanted", s.gym.jobs, "ice routes", s.gym.walls.last!.routes.map { $0.freshness(s.gym.day) })
+        for t in kinds { XCTAssertGreaterThan(goes[t] ?? 0, 6, t) }; XCTAssertGreaterThan(doors, 10); XCTAssertEqual(through, 0); XCTAssertEqual(stuck, 0); XCTAssertEqual(young, 0)
+    }
     /// Everybody who lets go over foam, an airbag or a pool goes in, comes up and climbs out on to the floor, without a jump, a twist or a foot through it.
     func testDrops() {
         let folk = PlayTests.pack("people").head.people!; var d = Dice(3)

@@ -102,7 +102,7 @@ public extension Cord {
 
 /// Everything hanging off people and walls that has to move: ropes, webbing, gates, belay devices.
 public final class RopeWork {
-    public struct Body { let at: Posed, solid: Solid, hand: Int; public init(_ p: Posed, climbing: Bool, hand: Int) { at = p; solid = Solid(p, climbing: climbing); self.hand = hand } }
+    public struct Body { let at: Posed, solid: Solid, hand: Int, axes: [Double]?, lid: Double?; public init(_ p: Posed, climbing: Bool, hand: Int, axes: [Double]? = nil, lid: Double? = nil) { self.axes = axes; self.lid = lid; at = p; solid = Solid(p, climbing: climbing); self.hand = hand } }
     public private(set) var cords: [Cord] = [], gear: [String: Hung] = [:], busy: Set<String> = []
     private var strands: [String: Strand] = [:], tick = 0, lines: [String: WallLine] = [:], live: [Int: (c: Climb, end: V3, hold: V3)] = [:], pulled: [Pulled] = []
     private final class Pulled { var t = 0.0, s: Strand?; let c: Climb, from: V3, hold: V3, id: Int; init(_ c: Climb, _ a: V3, _ b: V3, _ i: Int) { self.c = c; from = a; hold = b; id = i } }
@@ -119,7 +119,7 @@ public final class RopeWork {
     public func update(_ agents: [Agent], _ of: (Agent) -> Body?, dt: Double) {
         tick += 1; cords = []; gear = [:]; busy = []; var on = Set<Int>()
         for a in agents { guard let c = a.climb, c.kind != .free, let me = of(a) else { continue }; let f = c.frame, wall = line(c), k = clamp(c.t / max(0.05, c.dur), 0, 1), ph = c.phase, id = "\(a.id):", loop = me.at.loop, lane = RopeWork.lane(c); on.insert(a.id)
-            if c.kind == .auto { busy.insert(lane); auto(c, me, id, wall, dt); continue }
+            if f.def.style == "ice" { tools(me, f, id) }; if c.kind == .auto { busy.insert(lane); auto(c, me, id, wall, dt); continue }
             if ph == .approach && !c.tied { continue }; busy.insert(lane)
             let kind = RopeWork.tint(c.route.lane), loaded = c.phase.loaded || ph == .touch, lead = c.kind == .lead, held = ph == .tiein && k < 0.5 || ph == .untie && k > 0.52, end = held ? me.at.palm(1) : loop
             var pins: [V3] = []; if lead { if c.topped { pins.append(Rig.anchor(f, c.route.middle)) }; for i in stride(from: min(c.clips, c.draws.count) - 1, through: 0, by: -1) { pins.append(Rig.draw(c, i)) } } else { pins.append(Rig.anchor(f, c.route.middle)) }
@@ -147,6 +147,17 @@ public final class RopeWork {
             else { let s = u.s ?? Strand(22, u.hold, top, sag: 0.1); u.s = s; s.step(dt, u.hold, nil, rest: (top - u.hold).length, wall: wall, bodies: who); draw(s, kind) } }
         pulled.removeAll { $0.t > ($0.c.kind == .top ? 1.6 : 3.7) }
         for (k, s) in strands where tick - s.seen > 2 { strands[k] = nil }
+    }
+    /// Axes in both hands, spikes on both feet, and a helmet if there's room for one on top of their hair.
+    private func tools(_ me: Body, _ f: WallFrame, _ id: String) {
+        let p = me.at, s = p.scale
+        for i in 0..<2 {
+            let foot = i == 0 ? 16 : 19, sole = p.q[foot], toe = sole * V3(0, 0, 1), up = sole * V3.up; gear[id + "spikes\(i)"] = Hung("gear_crampon", p.p[foot] - up * (0.071 * s) + toe * (0.045 * s), right: sole * V3(-1, 0, 0), up: up, out: -toe, k: s)
+            guard let cock = me.axes?[i] else { continue }; let wrist = i == 0 ? 9 : 13, along = p.fingers(i), thumb = p.q[wrist] * V3(0, 0, 1), grip = p.p[wrist] + along * (0.072 * s)
+            // the head stands up out of the fist on the thumb's side, and tips back over the shoulder for a swing
+            let into = along.without(thumb).unit, shaft = (thumb * cos(cock) - into * sin(cock)).unit, pick = (into * cos(cock) + thumb * sin(cock)).unit; gear[id + "axe\(i)"] = Hung("gear_axe", grip, right: pick.cross(shaft), up: shaft, out: -pick)
+        }
+        if let k = me.lid { let q = p.q[5]; gear[id + "lid"] = Hung("gear_lid", p.on(5, 0, Pack.brow.up, -Pack.brow.back), right: q * V3(-1, 0, 0), up: q * V3.up, out: q * V3(0, 0, 1), k: k * s) }
     }
     private func auto(_ c: Climb, _ me: Body, _ id: String, _ wall: WallLine, _ dt: Double) {
         let f = c.frame, u = c.route.middle, top = Rig.drum(f, u); for h in Hung.gate(f, u, Rig.gate(c), odd: c.route.lane & 1 == 1) { gear[id + h.item] = h }

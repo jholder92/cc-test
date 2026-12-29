@@ -64,6 +64,10 @@ enum Tour {
         func falling() -> Agent? { g.sim.agents.first { $0.climb?.drops == true } }; g.paused = true
         for k in 0..<4 { for _ in 0..<30 { for _ in 0..<400 where falling() == nil { g.sim.tick(0.034) }; await wait(0.02); if falling() != nil { break } }; g.day = nil; g.sim.finishedDay = nil; g.celebrate = nil
             if let a = falling(), let c = a.climb, let w = g.sim.gym.walls.first(where: { $0.id == c.wall }) { look(w, 1.2, 9); g.paused = false; await wait(1.5); await shot("\(46 + k)-\(w.type)-drop"); for _ in 0..<400 where falling() != nil { g.sim.tick(0.034) }; g.paused = true } }
+        for w in g.sim.gym.walls { g.sim.sell(w.id) }; for (t, wide) in [("r_ice", 8), ("r_crack", 6)] { put(g.sim, t, true, wide) }; await wait(2)
+        for (k, t) in ["r_ice", "r_crack"].enumerated() { func up() -> Agent? { g.sim.agents.first { $0.climb?.frame.def.id == t && $0.climb?.phase == .move && ($0.climb?.step ?? 0) > 5 } }
+            for _ in 0..<40 { for _ in 0..<400 where up() == nil { g.sim.tick(0.034) }; await wait(0.02); if up() != nil { break } }; g.day = nil; g.sim.finishedDay = nil; g.celebrate = nil
+            if let w = g.sim.gym.walls.first(where: { $0.type == t }) { look(w, 1.2, 13); g.paused = false; await wait(1.5); await shot("\(50 + 2 * k)-\(t)"); if let a = up() { o.x = a.x; o.z = a.z; o.radius = 5; await wait(1.5); await shot("\(51 + 2 * k)-\(t)-close") }; g.paused = true } }
         g.paused = false
     }
     @discardableResult private static func put(_ s: Sim, _ t: String, _ wall: Bool, _ wide: Int) -> Bool {

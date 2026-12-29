@@ -2,15 +2,17 @@ import Foundation
 
 /// Where every joint of somebody is in the room, for hanging gear on and keeping ropes off.
 public struct Posed {
-    public let p: [V3], q: [Quat], scale: Double, front: Double
+    public let p: [V3], q: [Quat], scale: Double, front: Double; private let ends: [V3]
     /// `front`: how far the belay loop hangs in front of the hips, which depends on who's wearing the harness.
     public init(_ h: Pack.Human, _ pose: Pose, at: V3, yaw: Double, front: Double = 0.185) { self.front = front;
         let rest = h.joints.map { V3($0[0], $0[1], -$0[2]) }; var P = [V3](repeating: V3(), count: 20), Q = [Quat](repeating: Quat(), count: 20); P[0] = at; Q[0] = Quat(axis: .up, angle: yaw); scale = h.scale
         for b in 1..<20 { let up = Body.parent[b], off = b == 1 ? V3(pose.pelvis.x, pose.pelvis.y, -pose.pelvis.z) : rest[b] - rest[up], r = pose.q[b]; P[b] = P[up] + Q[up] * off; Q[b] = Q[up] * Quat(-r.x, -r.y, r.z, r.w) }
-        p = P; q = Q
+        p = P; q = Q; ends = [(0, 9), (1, 13)].map { t, b in (V3(h.tips[t][0], h.tips[t][1], -h.tips[t][2]) - rest[b]).unit }
     }
     /// A place on a bone: x to their right, y up, z forwards.
     public func on(_ b: Int, _ x: Double, _ y: Double, _ z: Double) -> V3 { p[b] + q[b] * (V3(x, y, z) * scale) }
+    /// Which way a hand points: 0 left, 1 right.
+    func fingers(_ i: Int) -> V3 { q[i == 0 ? 9 : 13] * ends[i] }
     /// The belay loop at the front of the harness.
     public var loop: V3 { on(1, 0, -0.045, front) }
     public func palm(_ side: Int) -> V3 { let e = side < 0 ? 8 : 12, h = side < 0 ? 9 : 13; return p[h] + (p[h] - p[e]).unit * (0.075 * scale) }

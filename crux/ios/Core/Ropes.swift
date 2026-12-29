@@ -37,6 +37,7 @@ extension Sim {
         let key = "\(w.id)/\(r.lane)", f = w.frame, c = Climb(wall: w, route: r, ability: p.ability), auto = c.kind == .auto, b = f.stand(r.at, auto ? 0.86 : 0.62); c.most = p.patience > 0.6 ? 3 : 2; c.tired = 1 - a.energy; c.climber = a.id; c.swaps = swaps
         let start: [Act] = [.run { s, a in guard s.taken[key] == nil || s.taken[key] == a.id else { a.todo = []; a.belays = nil; c.over = true; return }; s.free(a); s.taken[key] = a.id; a.hold = key; a.task = "Climbing \(r.name)" }, .walk(b.x, b.z, 0.1), .slip(b.x, b.z, f.facing, 0.3)]
         a.turns += 1; a.ropes += 1; a.left += 40; a.task = "Going to climb \(r.name)"
+        if w.def.ice, !a.iced { a.iced = true; a.todo.append(.run { s, a in if let h = w.def.hire { s.earn("Ice kit hire", h.price, at: a) }; if s.dice.chance(0.3) { s.note(a, s.dice.pick(["My eyelashes have frozen. Brilliant.", "I have two axes and no idea.", "I should have brought a coat."])) } }) }
         if auto { c.go(.clipin, 6); a.todo += start; a.todo.append(mount(c, w.id, r.id)); return }
         c.go(.tiein, dice.range(6.5, 8.5)); if let m = mate { a.todo += start; call(m, to: c, for: a); together(a, c, w.id, r.id); return }
         // stand by the wall until somebody's free

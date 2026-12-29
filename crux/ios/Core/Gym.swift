@@ -146,7 +146,9 @@ public struct Gym: Codable {
             let back = f.base + max(0.05, low), a = f.floor(0, 0), b = f.floor(W, back), c = f.floor(0, back), d = f.floor(W, f.depth)
             nav.rect(c.x, c.z, d.x, d.z) { nav.cost[$0] = 0.9; nav.raise($0, f.mat) }; nav.rect(a.x, a.z, b.x, b.z) { nav.solid[$0] = true }
             // only the deck and the walkway beside it are for standing on
-            if w.def.landing != nil { let p = f.floor(0, f.base + Drop.deck), q = f.floor(W - Drop.walk, f.depth); nav.rect(p.x, p.z, q.x, q.z) { nav.solid[$0] = true } } }
+            if w.def.landing != nil { let p = f.floor(0, f.base + Drop.deck), q = f.floor(W - Drop.walk, f.depth); nav.rect(p.x, p.z, q.x, q.z) { nav.solid[$0] = true } }
+            // in through the doorway only: the rest of a cold room is glass
+            if w.def.room == true { for (p, q) in f.panes { nav.fence(abs(p.x - q.x) > 0.5 ? Edge(x: Int(min(p.x, q.x).rounded()), z: Int(p.z.rounded()), dir: 0, door: nil) : Edge(x: Int(p.x.rounded()), z: Int(min(p.z, q.z).rounded()), dir: 1, door: nil)) } } }
         nav.settle()
     }
 }

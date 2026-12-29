@@ -927,6 +927,51 @@ def lockkrab(b, c='#e0a01e', sleeve='#c4c8cd'):
     b.sheet('anod', np.array(at(.3))[None, None] + np.r_[u, 0][None, None] * (t * L * .49)[:, None, None] + rr[..., None] * (x * np.cos(a)[None, :, None] + z * np.sin(a)[None, :, None]), sleeve, around=True, closed=(True, True), mid=True)
 @thing(0, 0)
 def gear_krab(b): lockkrab(b)
+@thing(0, 0)
+def gear_axe(b):
+    """a steep-ice tool. The middle of the grip is at 0, the head up the y axis, and the pick reaches out towards -z"""
+    from fitkit import light
+    INKY, STEELY, HOT = '#23282f', '#c3cad0', '#e2622a'; P = [(0, -.062, -.004), (0, -.02, .004), (0, .05, .006), (0, .13, .024), (0, .24, .046), (0, .34, .046), (0, .412, .022), (0, .446, .002)]
+    b.tube('anod', P, .013, INKY, n=14, smooth=7, flat=(.021, .031), up=(1, 0, 0)); b.tube('rubber', [(0, -.066, -.005), (0, -.03, .003), (0, .02, .006), (0, .056, .008)], .016, '#15171a', n=14, smooth=5, flat=(.027, .037), up=(1, 0, 0))
+    for k in range(5): b.tube('rubber', [(0, -.045 + k * .021, -.017 + .002 * k), (0, -.043 + k * .021, .024 + .001 * k)], .0045, HOT if k == 2 else '#24282c', n=8, flat=(.0305, .006), up=(1, 0, 0))
+    b.box('rubber', -.017, -.08, -.036, .017, -.066, .022, HOT, r=.005, seg=3); b.tube('rubber', [(0, .062, .004), (0, .068, -.026), (0, .06, -.034)], .007, HOT, n=9, smooth=4, flat=(.026, .012), up=(1, 0, 0))
+    b.box('metal', -.0125, .418, -.036, .0125, .47, .026, STEELY, r=.005, seg=2); [b.rod('metal', (-.016, .445, z), (.016, .445, z), .006, '#8f979e', n=10) for z in (-.02, .01)]
+    # the pick: a thin blade that droops, with teeth cut along the underside
+    def blade(top, low, w, c='#d5dbe0'):
+        import numpy as np
+        top, low = np.array(top, float), np.array(low, float); n = len(top); p, nn, i = [], [], []
+        for s in (-1, 1): o = len(p); p += [(s * w, *q) for q in top] + [(s * w, *q) for q in low]; nn += [(s, 0, 0)] * 2 * n; i += [t for k in range(n - 1) for t in ((o + k, o + k + 1, o + n + k), (o + k + 1, o + n + k + 1, o + n + k))]
+        for e, up in ((top, 1), (low, -1)): o = len(p); p += [(s * w, *q) for q in e for s in (-1, 1)]; nn += [(0, up, 0)] * 2 * n; i += [t for k in range(n - 1) for t in ((o + 2 * k, o + 2 * k + 1, o + 2 * k + 2), (o + 2 * k + 1, o + 2 * k + 3, o + 2 * k + 2))]
+        b.add('metal', p, nn, i, [(q[1] * 4, q[2] * 4) for q in p], c)
+    import numpy as np
+    t = np.linspace(0, 1, 25); z = -.03 - .162 * t; y = .462 - .062 * t ** 1.8; deep = (.034 * (1 - t) + .003); teeth = np.where((np.arange(25) % 3 == 0) & (t > .15) & (t < .95), .006, 0); blade(np.stack([y, z], 1), np.stack([y - deep + teeth, z], 1), .0026)
+    blade([(.462, .024), (.468, .05), (.462, .072)], [(.43, .024), (.438, .05), (.436, .072)], .014)
+@thing(0, 0)
+def gear_crampon(b):
+    """strapped under a climbing shoe: y is up from the sole, the toe towards -z"""
+    STEELY, HOT = '#b9c1c8', '#e2622a'
+    for s in (-1, 1): b.tube('metal', [(s * .026, -.004, .075), (s * .036, -.004, .02), (s * .044, -.004, -.05), (s * .034, -.004, -.105), (s * .016, -.004, -.125)], .003, STEELY, n=8, smooth=4, flat=(.012, .004), up=(0, 1, 0))
+    for z in (.06, -.03, -.09): b.box('metal', -.036, -.006, z - .007, .036, -.002, z + .007, STEELY, r=.001)
+    for s in (-1, 1):
+        for x, z in ((.027, .07), (.034, .035), (.044, -.05), (.036, -.1)): b.rod('metal', (s * x, -.003, z), (s * x * 1.06, -.032, z), .0055, '#d5dbe0', n=7, r1=.0006)
+        b.rod('metal', (s * .017, -.004, -.115), (s * .017, -.013, -.172), .0062, '#d5dbe0', n=7, r1=.0008)
+        b.tube('canvas', [(s * .044, -.002, -.05), (s * .054, .03, -.055), (s * .036, .066, -.05), (0, .078, -.047)], .001, HOT, flat=(.018, .003), up=(0, 0, 1), smooth=5); b.tube('canvas', [(s * .036, -.002, .06), (s * .046, .04, .066), (s * .043, .085, .03), (0, .1, -.002)], .001, HOT, flat=(.016, .003), up=(0, 0, 1), smooth=5)
+    b.box('plastic', -.034, -.002, .078, .034, .05, .09, HOT, r=.004, seg=2)
+@thing(0, 0)
+def gear_lid(b):
+    """a climbing helmet round the middle of the top of the head, which is a big one in this town. +z is the way they look"""
+    C, D = '#e8b32e', '#17191c'; rx, ry, rz = .17, .178, .187
+    edge = lambda a: -.012 + .024 * np.clip(np.cos(a), 0, 1) ** 2 - .05 * np.clip(-np.cos(a), 0, 1) ** 1.5
+    def f(t, a, o=0.):
+        y0 = edge(a); y = y0 + (ry + o - y0) * np.sin(t) ** .96; r = np.sqrt(np.clip(1 - (np.clip(y, 0, None) / (ry + o + 1e-6)) ** 2, 0, 1)) ** .9; ridge = .0045 * np.exp(-((np.abs(np.sin(a)) * r - .36) / .09) ** 2) * np.sin(2 * t); return np.stack([(rx + o + ridge) * r * np.sin(a), y, (rz + o + ridge) * r * np.cos(a) * (1 + .03 * np.cos(a))], -1)
+    b.skin('plastic', f, (0, 1.5705, 18), (0, 6.2832, 44), C, around=True, mid=(0, 0, 0))
+    a = np.linspace(0, 6.2832, 45)[:-1]; b.tube('rubber', f(np.zeros(44), a, -.003), .0055, D, n=7, smooth=1, closed=True)
+    if b.far: return
+    for s in (-1, 1):
+        for a0, t0, w, h in ((.5, .62, .11, .17), (1.28, .55, .15, .13), (2.05, .6, .14, .16), (2.75, .62, .1, .15), (.62, 1.02, .16, .09), (2.5, 1.0, .18, .1)):
+            q = np.linspace(0, 6.2832, 17)[:-1]; P = np.stack([f(np.full(16, t0) + k * h * np.sin(q), s * a0 + k * w * np.cos(q) + s * .25 * k * h * np.sin(q), .0012) for k in (1., .5, .02)]); b.sheet('rubber', P, '#0f1113', around=True, mid=(0, 0, 0)); b.tube('plastic', P[0], .0024, '#c9961f', n=6, smooth=1, closed=True)
+        b.tube('canvas', [(s * .163, -.012, .035), (s * .152, -.085, .045), (s * .118, -.158, .07), (s * .05, -.197, .088), (0, -.204, .09)], .001, D, flat=(.017, .003), up=(1, 0, 0), smooth=6); b.tube('canvas', [(s * .16, -.03, -.05), (s * .156, -.07, .0), (s * .148, -.098, .046)], .001, D, flat=(.015, .003), up=(1, 0, 0), smooth=5)
+    b.box('plastic', .02, -.21, .078, .06, -.188, .098, D, r=.004, seg=2)
 def webbing(b, y0, y1, wide, c, stitch, fat=.0052):
     """a sewn sling between two karabiners, folded round both and broader through the middle"""
     n = 26 if not b.far else 4; t = np.linspace(0, 1, n); y = y0 + (y1 - y0) * t; w = np.interp(t, *zip(*wide)) / 2; e = np.interp(t, [0, .09, .2, .8, .91, 1], [.0068, .0058, fat / 2, fat / 2, .0058, .0068]); k = 9 if not b.far else 2; u = np.linspace(-1, 1, k)

@@ -18,6 +18,14 @@ public final class Pack {
     public func points(_ m: Mesh) -> [SIMD3<Float>] { let q = numbers(m.p, m.n * 3, UInt16.self), s = SIMD3<Float>(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]) / 65535, o = SIMD3<Float>(m.lo[0], m.lo[1], m.lo[2]); return (0..<m.n).map { SIMD3<Float>(Float(q[3 * $0]), Float(q[3 * $0 + 1]), Float(q[3 * $0 + 2])) * s + o } }
     /// Three pairs of numbers for each point of a body: where it is, and what it is made of.
     public func makings(_ m: Mesh) -> [[Float]]? { guard let at = m.t, let a = m.tlo, let b = m.thi else { return nil }; let q = numbers(at, m.n * 6, UInt16.self); return (0..<3).map { s in var o = [Float](repeating: 0, count: m.n * 2); for i in 0..<m.n { for k in 0..<2 { let c = 2 * s + k; o[2 * i + k] = a[c] + Float(q[6 * i + c]) / 65535 * (b[c] - a[c]) } }; return o } }
+    /// How big a helmet has to be to cover the top of somebody's head and hair, or nothing if none would.
+    public func lid(_ h: Human) -> Double? {
+        let j = h.joints[5], s = h.scale, y0 = j[1] + Pack.brow.up * s, z0 = j[2] + Pack.brow.back * s; var most: [Double] = []
+        for p in points(head.meshes[h.mesh]) where Double(p.y) > y0 + 0.02 * s { let x = (Double(p.x) - j[0]) / s / 0.156, y = (Double(p.y) - y0) / s / 0.166, z = (Double(p.z) - z0) / s / 0.173; if abs(x) < 4 { most.append((x * x + y * y + z * z).squareRoot()) } }
+        most.sort(); guard most.count > 20 else { return nil }; let k = most[most.count * 99 / 100]; return k > 1.22 ? nil : max(0.96, k)
+    }
+    /// Where the middle of a helmet sits, from the bottom of the head.
+    static let brow = (up: 0.195, back: -0.022)
     /// `second`: the other pair of shoes. `full`: every triangle, for close up.
     public func triangles(_ m: Mesh, second: Bool = false, full: Bool = false) -> [UInt32] { var at = second ? m.i2 ?? m.i : m.i, n = second ? m.k2 ?? m.k : m.k; if full, let a = second ? m.i4 : m.i3, let k = second ? m.k4 : m.k3 { at = a; n = k }; return m.wide == true ? numbers(at, n, UInt32.self) : numbers(at, n, UInt16.self).map(UInt32.init) }
 }

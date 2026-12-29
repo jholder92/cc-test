@@ -11,13 +11,14 @@ public struct ObjectDef: Codable, Identifiable {
 public struct WallDef: Codable, Identifiable {
     public struct Seg: Codable { public var len: Double, angle: Double }
     public struct Relief: Codable { public var tile: Double, rows: [Double], h: [[Double]] }
+    public struct Hire: Codable { public var price: Double }
     public var id: String, name: String, discipline: String, group: String, profile: [Seg], fold: Double?, relief: Relief?, defW: Double, fallZone: Double, costPerM: Double, upkeepPerM: Double, laneWidth: Double, appeal: Double, gradeRange: [Double], unlock: String?, desc: String, widths: [Int], foot: [Int], style: String?
     /// The weakest climber who'd bother with it, and how far over it leans, if that can be changed.
     public var minAbility: Double?, tilts: [Double]?
     /// What you fall into, on the walls you drop off: "pit", "bag" or "pool".
     public var landing: String?
     /// Has a projector pointed at it.
-    public var game: Bool?
+    public var game: Bool?, room: Bool?, hire: Hire?, energyPerM: Double?
 }
 
 public struct RoleDef: Codable, Identifiable { public var id: String, name: String, baseSalary: Double, desc: String }
