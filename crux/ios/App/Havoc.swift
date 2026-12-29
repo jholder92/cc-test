@@ -20,16 +20,18 @@ final class Havoc {
         } else if bits != nil { bits!.node.removeFromParentNode(); bits = nil }
         if let w = T?.twister, w.power > 0.01 {
             if funnel.isEmpty { funnel = [0, 1].map { i in let n = SCNNode(); n.castsShadow = i == 1; n.renderingOrder = 20 + i; root.addChildNode(n); return n } }
-            for i in 0..<2 { funnel[i].geometry = flat(show.funnel(w, inner: i == 0, hour: hour), streaks) }
+            for i in 0..<2 { funnel[i].geometry = flat(show.funnel(w, inner: i == 0, hour: hour), swirl[i]) }
         } else if !funnel.isEmpty { funnel.forEach { $0.removeFromParentNode() }; funnel = [] }
         if let l = T?.clouds, l.contains(where: { $0.k > 0.03 }) {
             if smell.isEmpty { smell = [0, 1].map { i in let n = SCNNode(); n.castsShadow = false; n.renderingOrder = i == 0 ? 0 : 15; root.addChildNode(n); return n } }
-            let q = show.smell(l, hour: hour); smell[0].geometry = flat(q.lines, stink); smell[1].geometry = flat(q.haze, haze)
+            let q = show.smell(l, hour: hour); smell[0].geometry = flat(q.lines, whiff[0]); smell[1].geometry = flat(q.haze, whiff[1])
         } else if !smell.isEmpty { smell.forEach { $0.removeFromParentNode() }; smell = [] }
         let key = sim.gym.objects.filter(\.broken).map { "\($0.id)/\($0.x)/\($0.z)" }.joined(separator: ","); if key != coneKey { coneKey = key; cones.forEach { $0.removeFromParentNode() }; cones = Calamity.cones(sim).map { c in
             let n = SCNNode(), m = SCNNode(); for (from, i) in goods.parts("cone") { let g = SCNNode(geometry: from.shape(i)); g.castsShadow = from.pack.head.meshes[i].mat != "contact"; m.addChildNode(g) }; m.position = SCNVector3(-0.5, 0, 0.5); n.addChildNode(m); n.position = scene(c.x, c.y, c.z); n.eulerAngles = SCNVector3(0, Float(-c.yaw), 0); root.addChildNode(n); return n } }
     }
-    private func flat(_ s: Calamity.Sheet, _ m: SCNMaterial) -> SCNGeometry? { if s.i.isEmpty { return nil }; let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.uv)], elements: [Models.element(s.i)]); g.materials = [m]; return g }
+    private func flat(_ s: Calamity.Sheet, _ l: Loom) -> SCNGeometry? { l.weave(s.p, s.n, s.c, s.uv, s.i) }
+    private lazy var swirl = [Loom(streaks), Loom(streaks)]
+    private lazy var whiff = [Loom(stink), Loom(haze)]
     private static func unlit(_ name: String, picture: Bool) -> SCNMaterial {
         let m = SCNMaterial(); m.name = name; m.lightingModel = .constant; m.isDoubleSided = true; m.shaderModifiers = [.fragment: Look.film]; if !picture { m.diffuse.contents = UIColor.white; return m }
         m.diffuse.contents = Picture.named(name); m.diffuse.wrapS = .repeat; m.diffuse.wrapT = .repeat; m.diffuse.mipFilter = .linear; m.blendMode = .alpha; m.transparency = 0.999; m.writesToDepthBuffer = false; return m

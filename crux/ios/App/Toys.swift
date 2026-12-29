@@ -33,6 +33,7 @@ final class Toys {
 
     // ---------------------------------------------------------------- the party
     private lazy var glint: SCNMaterial = { let m = SCNMaterial(); m.name = "glint"; m.lightingModel = .constant; m.diffuse.contents = Picture.named("glint"); m.diffuse.mipFilter = .linear; m.blendMode = .add; m.transparency = 0.999; m.writesToDepthBuffer = false; m.isDoubleSided = true; m.shaderModifiers = [.fragment: Look.film]; return m }()
+    private lazy var sparks = Loom(glint)
     private func party(_ sim: Sim, _ dt: Double, _ gone: Double) {
         let on = sim.gym.buzzing; down = clamp(down + (on ? dt : -dt) / 1.7, 0, 1); if down <= 0 { ball?.node.removeFromParentNode(); ball = nil; return }
         if ball == nil {
@@ -43,7 +44,7 @@ final class Toys {
         q.mirror.position = scene(at); q.mirror.eulerAngles = SCNVector3(0, Float(turn), 0); let long = max(0.01, top - at.y - 0.4); q.cord.scale = SCNVector3(1, Float(long), 1); q.cord.position = scene(at.x, at.y + 0.4 + long / 2, at.z)
         // sharing out the lights again each time is cheaper than it sounds: about a tenth of a thousandth of a second
         let s = Sparkle.spots(sim.gym, at, turn: -turn, glow: smooth(down * 1.6 - 0.6)); if s.i.isEmpty { q.lights.geometry = nil; return }
-        let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [glint]; q.lights.geometry = g
+        q.lights.geometry = sparks.weave(s.p, s.n, s.c, s.t, s.i)
     }
     /// Where the pigeon and the golden hold are just now, for a finger to find.
     var birdAt: V3? { bird.flatMap { $0.walk.look.at + V3(0, 0.17, 0) } }

@@ -4,6 +4,7 @@ import SwiftUI
 /// Big nights, as you see them: the stage and its lights, the band's gear, and flags over the door for opening day.
 final class Gig {
     private let root: SCNNode; private var kit: Models?, asked = false, rig: GigRig?, whose: ObjectIdentifier?, nodes: [SCNNode] = [], cloth: SCNNode?, haze: SCNNode?, pools: SCNNode?, welcome: SCNNode?
+    private let beams = Loom(Gig.beam), spots = Loom(Gig.pool)
     init(_ root: SCNNode) { self.root = root }
     /// `chest`: where somebody is, in the gym's own space.
     func update(_ sim: Sim, _ goods: Things, _ dt: Double, _ gone: Double, chest: (Int) -> V3?) {
@@ -13,7 +14,7 @@ final class Gig {
             haze = SCNNode(); haze!.castsShadow = false; haze!.renderingOrder = 14; root.addChildNode(haze!); pools = SCNNode(); pools!.castsShadow = false; pools!.renderingOrder = 12; root.addChildNode(pools!) }
         rig.step(s, sim, dt == 0 ? 0 : gone, calm: UIAccessibility.isReduceMotionEnabled, chest: chest)
         for (n, p) in zip(nodes, rig.pieces) { let hide = p.size < 0.01; if n.isHidden != hide { n.isHidden = hide }; if hide { continue }; n.position = vec(p.at); n.orientation = SCNQuaternion(Float(p.turn.x), Float(p.turn.y), Float(p.turn.z), Float(p.turn.w)); let k = Float(p.size); n.scale = SCNVector3(k, k * Float(p.tall), k) }
-        haze!.geometry = rig.haze.i.isEmpty ? nil : Gig.shape(rig.haze, Gig.beam); pools!.geometry = rig.pools.i.isEmpty ? nil : Gig.shape(rig.pools, Gig.pool)
+        haze!.geometry = beams.weave(rig.haze); pools!.geometry = spots.weave(rig.pools)
     }
     /// The gear is only read when there's something on today, and the camera and boom for a day's filming.
     private func ready(_ sim: Sim, _ goods: Things, now: Bool = false) { if asked { return }; let g = sim.gym; guard now || g.bookings.contains(where: { !$0.done && $0.day == g.day }) || g.life.tv.map({ !$0.done && $0.day == g.day }) ?? false else { return }; asked = true; Models.fetch("gig") { [weak self] in let m = Models("gig"); self?.kit = m; goods.add(m) } }

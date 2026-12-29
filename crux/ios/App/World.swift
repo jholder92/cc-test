@@ -274,10 +274,11 @@ final class World {
         }
         scene.rootNode.addChildNode(root); rigs[w.id] = (key, root, lanes)
     }
+    private var looms: [Cord.Kind: Loom] = [:]
     /// Ropes in use, with everything that moves on them.
     private func ropes(_ sim: Sim, _ dt: Double, _ eye: V3) {
         if rigs.isEmpty && loose.isEmpty { return }
-        ropeWork.update(sim.agents, { [self] a in people[a.id]?.body() }, dt: dt); let kit = goods.kit, made = kit.ropes(ropeWork.cords, eye: eye); for (k, n) in lines { n.geometry = made.first { $0.0 == k }?.1 }
+        ropeWork.update(sim.agents, { [self] a in people[a.id]?.body() }, dt: dt); for (k, n) in lines { var s = Shape(); for c in ropeWork.cords where c.kind == k { c.tube(into: &s, eye: eye) }; let l = looms[k] ?? Loom(goods.kit.paint(Models.cords[k]!)); looms[k] = l; n.geometry = l.weave(s) }
         for (id, r) in rigs { for (lane, n) in r.lanes { let busy = ropeWork.busy.contains("\(id)/\(lane)"); if n.isHidden != busy { n.isHidden = busy } } }
         for (k, h) in ropeWork.gear {
             if loose[k]?.item != h.item { loose[k]?.node.removeFromParentNode(); let n = thingNode(h.item); scene.rootNode.addChildNode(n); loose[k] = (h.item, n) }

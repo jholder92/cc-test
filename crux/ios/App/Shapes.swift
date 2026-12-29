@@ -18,14 +18,27 @@ extension UIColor {
 
 enum Picture {
     private static var kept: [String: CGImage] = [:]
-    static func named(_ n: String) -> CGImage? {
+    private static var squashed: [String: MTLTexture] = [:]
+    /// In the form the graphics chip reads directly, which takes a quarter of the memory or less (tools/pix.py). Only computers without one of Apple's chips need the plain picture.
+    static func named(_ n: String) -> Any? {
+        if let t = squashed[n] { return t }; if let t = chip(n) { squashed[n] = t; return t }; return plain(n)
+    }
+    private static func chip(_ n: String) -> MTLTexture? {
+        guard let g = Look.device, g.supportsFamily(.apple2), let u = Bundle.main.url(forResource: n, withExtension: "pix"), let d = try? Data(contentsOf: u, options: .alwaysMapped), d.count > 20 else { return nil }
+        let h: [Int] = d.withUnsafeBytes { r in (0..<5).map { Int(r.loadUnaligned(fromByteOffset: $0 * 4, as: UInt32.self)) } }, block = h[2], form: MTLPixelFormat = h[3] == 1 ? (block == 4 ? .astc_4x4_srgb : .astc_5x5_srgb) : (block == 4 ? .astc_4x4_ldr : .astc_5x5_ldr)
+        guard let raw = try? (d.subdata(in: 20..<d.count) as NSData).decompressed(using: .zlib) else { return nil }
+        let q = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: form, width: h[0], height: h[1], mipmapped: true); q.mipmapLevelCount = h[4]; q.usage = .shaderRead; q.storageMode = .shared; guard let t = g.makeTexture(descriptor: q) else { return nil }
+        var at = 0; for l in 0..<h[4] { let w = max(1, h[0] >> l), y = max(1, h[1] >> l), row = (w + block - 1) / block * 16, all = row * ((y + block - 1) / block); if at + all > raw.length { return nil }; t.replace(region: MTLRegionMake2D(0, 0, w, y), mipmapLevel: l, withBytes: raw.bytes + at, bytesPerRow: row); at += all }
+        t.label = n; return t
+    }
+    private static func plain(_ n: String) -> CGImage? {
         if let i = kept[n] { return i }; guard let u = Bundle.main.url(forResource: n, withExtension: "webp"), let s = CGImageSourceCreateWithURL(u as CFURL, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any], let w = p[kCGImagePropertyPixelWidth] as? Int, let h = p[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
         let film = Film(u, w, h); var calls = CGDataProviderDirectCallbacks(version: 0, getBytePointer: { info in info.flatMap { Unmanaged<Film>.fromOpaque($0).takeUnretainedValue().develop() } }, releaseBytePointer: { _, at in free(UnsafeMutableRawPointer(mutating: at)) }, getBytesAtPosition: nil, releaseInfo: { info in if let info { Unmanaged<Film>.fromOpaque(info).release() } })
         let held = Unmanaged.passRetained(film); guard let d = CGDataProvider(directInfo: held.toOpaque(), size: off_t(w * h * 4), callbacks: &calls) else { held.release(); return nil }
         // straight copies in a plain format, which every graphics chip reads quickly
         let out = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: d, decode: nil, shouldInterpolate: true, intent: .defaultIntent); kept[n] = out; return out
     }
-    static func forget() { kept = [:] }
+    static func forget() { kept = [:]; squashed = [:] }
     /// A picture that is only unpacked while the graphics chip is taking its copy. Keeping every one unpacked as well would use hundreds of megabytes.
     private final class Film { let url: URL, w: Int, h: Int; init(_ u: URL, _ w: Int, _ h: Int) { url = u; self.w = w; self.h = h }
         func develop() -> UnsafeRawPointer? {
