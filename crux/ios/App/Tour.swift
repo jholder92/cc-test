@@ -1,7 +1,7 @@
 #if DEBUG
 import SceneKit
 
-/// The game plays itself, for taking pictures on GitHub's Macs. Start the app with `-tour`, or `-tour local` for the second building alone, or `-tour fun` for its stranger walls, or `-tour extras` for the slide, the spa, the prizes and so on, or `-tour town` for the weather, the animals and everything you can be asked; it says SHOT and a name each time there is something to photograph.
+/// The game plays itself, for taking pictures on GitHub's Macs. Start the app with `-tour`, or `-tour local` for the second building alone, or `-tour fun` for its stranger walls, or `-tour extras` for the slide, the spa, the prizes and so on, or `-tour play` for cheering, parties and dressing up, or `-tour town` for the weather, the animals and everything you can be asked; it says SHOT and a name each time there is something to photograph.
 /// Never part of the copy that goes on a phone.
 enum Tour {
     static var wanted: Bool { ProcessInfo.processInfo.arguments.contains("-tour") }
@@ -14,6 +14,7 @@ enum Tour {
         if ProcessInfo.processInfo.arguments.contains("fun") { await wait(5); await fun(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("extras") { await wait(5); await extras(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("town") { await wait(5); await town(g, wait, shot); print("SHOT done"); fflush(stdout); return }
+        if ProcessInfo.processInfo.arguments.contains("play") { await wait(5); await play(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         let o = g.world.orbit; await wait(5); await shot("01-front"); g.start(name: "The Railway Arch"); await wait(4); await shot("02-morning")
         // most of a day at once, so that there are people to look at
         for _ in 0..<16 { for _ in 0..<600 { g.sim.tick(0.034) }; await wait(0.02) }; g.day = nil; g.sim.finishedDay = nil; await wait(3); await shot("03-busy")
@@ -97,6 +98,18 @@ enum Tour {
         o.home(g.view?.bounds.size ?? .zero); g.panel = .town; for (n, t) in [("today", TownTab.today), ("talk", .talk), ("sponsors", .sponsors), ("rules", .rules), ("rivals", .rivals), ("regulars", .regulars)] { g.townTab = t; await wait(2); await shot("74-\(n)") }; g.panel = nil
         s.raiseChoice("mystery"); await wait(2); await shot("75-asking"); g.ask(); await wait(2); await shot("76-choice"); if let k = s.gym.life.choice?.options.first?.key { g.decide(k) }; s.parties.append((o.x, o.z)); await wait(1); await shot("77-after")
         s.gym.life.awards = [AwardNight(day: 14, season: "Spring", results: Papers.awards.enumerated().map { i, a in Award(id: a.id, list: [AwardEntry(name: i < 2 ? s.gym.name : "Slab Happy", score: 0.9, you: i < 2), AwardEntry(name: i < 2 ? "Slab Happy" : s.gym.name, score: 0.7, you: i >= 2)]) }, biners: 2, money: 800)]; s.gym.life.show = true; await wait(2); await shot("78-awards"); s.gym.life.show = false
+    }
+    /// Cheering, the mirrorball, dressing up, a pigeon, a golden hold, somebody in mid-air, and the scrapbook.
+    @MainActor private static func play(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
+        g.start(name: "The Railway Arch"); await wait(4); let o = g.world.orbit, s = g.sim; s.gym.unlimited = true; func tidy() { g.day = nil; s.finishedDay = nil; g.celebrate = nil; s.gym.life.choice = nil }
+        g.paused = true; for _ in 0..<12 { for _ in 0..<600 { s.tick(0.034) }; await wait(0.02) }; tidy()
+        for (k, t) in ["neon", "hats", "tash"].enumerated() { s.surprise(t); await wait(2); o.home(g.view?.bounds.size ?? .zero); await wait(2); await shot("80-\(t)"); if let a = s.agents.filter({ !$0.hidden && $0.person != nil && $0.climb == nil }).dropFirst(k).first { o.x = a.x; o.z = a.z; o.radius = 4.5; o.beta = 1.35; o.alpha = .pi / 2 - a.yaw; await wait(3); await shot("81-\(t)-close") } }
+        s.gym.life.fun.surprise = nil; s.surprise("trip"); for _ in 0..<5 { for _ in 0..<300 { s.tick(0.034) }; await wait(0.02) }; tidy(); let d = Gym.door.inside; o.x = d.x; o.z = d.z; o.radius = 12; o.beta = 1.15; await wait(3); await shot("82-school")
+        s.sendPigeon(); s.hideGold(); g.paused = false; await wait(4); if let p = s.pigeon { o.x = p.at.x; o.z = p.at.z; o.radius = 7; o.beta = 1.15; await wait(3); await shot("83-pigeon") }; if let q = s.gold { o.x = q.at.x; o.z = q.at.z; o.radius = 6; o.beta = 1.3; o.alpha = atan2(q.out.z, q.out.x); await wait(3); await shot("84-gold") }
+        g.paused = true; for _ in 0..<60 { for _ in 0..<400 where s.shaky.isEmpty { s.tick(0.034) }; await wait(0.02); if !s.shaky.isEmpty { break } }; tidy(); if let a = s.shaky.first { o.x = a.x; o.z = a.z; o.radius = 9; o.beta = 1.2; await wait(2); await shot("85-cheer"); g.paused = false; g.cheer(a.id); await wait(1); await shot("86-cheered") }
+        s.goOff(); await wait(4); o.home(g.view?.bounds.size ?? .zero); await wait(3); await shot("87-party"); o.radius = 14; o.beta = 1.25; await wait(2); await shot("88-party-close")
+        if let a = s.agents.first(where: { s.cannotLift($0) == nil }) { o.x = a.x; o.z = a.z; o.radius = 7; await wait(2); s.pickUp(a); await wait(1.5); await shot("89-carried"); s.putDown(a); await wait(1); await shot("90-down") }
+        g.townTab = .photos; g.panel = .town; await wait(3); await shot("91-photos"); g.townTab = .today; await wait(1); await shot("92-buzz"); g.panel = nil
     }
     @discardableResult private static func put(_ s: Sim, _ t: String, _ wall: Bool, _ wide: Int) -> Bool {
         let b = Gym.bounds

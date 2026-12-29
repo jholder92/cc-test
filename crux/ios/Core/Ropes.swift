@@ -18,7 +18,7 @@ extension Sim {
     /// The best person to hold the rope: who they came with, then another rope climber, then an instructor.
     func partner(for a: Agent) -> Agent? {
         var best: Agent?, score = 0.0
-        for b in agents where b !== a { var s = 0.0
+        for b in agents where b !== a && b.held == nil { var s = 0.0
             if b.worker != nil { guard b.belays == nil, b.task == "Looking out for people", b.speed < 0.05, case .pose = b.todo.first else { continue }; s = 1 } else { guard let q = holds(b), isFree(b) else { continue }; s = b.party == a.party ? 9 : q.ropes > 0.35 ? 3 : 0; if s == 0 { continue }; if b.task == "Waiting for a belay partner" { s += 4 } }
             s -= hypot(b.x - a.x, b.z - a.z) * 0.08; if best == nil || s > score { best = b; score = s } }
         return best
@@ -34,7 +34,7 @@ extension Sim {
     /// Set off up a route with a rope on it. `with`: a partner who's already here and swapping over.
     func rope(_ a: Agent, _ p: Person, _ w: PlacedWall, _ r: Route, with mate: Agent?, swaps: Int) {
         a.todo = []; guard fit(a, p.harness) else { a.task = "Waiting for a harness"; a.todo = [.pose("idle1", 6)]; return }
-        let key = "\(w.id)/\(r.lane)", f = w.frame, c = Climb(wall: w, route: r, ability: p.ability), auto = c.kind == .auto, b = f.stand(r.at, auto ? 0.86 : 0.62); c.most = p.patience > 0.6 ? 3 : 2; c.tired = 1 - a.energy; c.climber = a.id; c.swaps = swaps
+        let key = "\(w.id)/\(r.lane)", f = w.frame, c = Climb(wall: w, route: r, ability: p.ability), auto = c.kind == .auto, b = f.stand(r.at, auto ? 0.86 : 0.62); c.most = p.patience > 0.6 ? 3 : 2; c.tired = 1 - a.energy; c.boost = gym.buzzing ? 0.7 : 0; c.climber = a.id; c.swaps = swaps
         let start: [Act] = [.run { s, a in guard s.taken[key] == nil || s.taken[key] == a.id else { a.todo = []; a.belays = nil; c.over = true; return }; s.free(a); s.taken[key] = a.id; a.hold = key; a.task = "Climbing \(r.name)" }, .walk(b.x, b.z, 0.1), .slip(b.x, b.z, f.facing, 0.3)]
         a.turns += 1; a.ropes += 1; a.left += 40; a.task = "Going to climb \(r.name)"
         if w.def.ice, !a.iced { a.iced = true; a.todo.append(.run { s, a in if let h = w.def.hire { s.earn("Ice kit hire", h.price, at: a) }; if s.dice.chance(0.3) { s.note(a, s.dice.pick(["My eyelashes have frozen. Brilliant.", "I have two axes and no idea.", "I should have brought a coat."])) } }) }

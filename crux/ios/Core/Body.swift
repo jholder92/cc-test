@@ -140,6 +140,8 @@ public final class ClimbPose {
             for i in 0..<2 { let sd = i == 0 ? -1.0 : 1.0, d = P[i] - (c + bu * shH + right * (sd * shW)), q = d.length, w = i == off ? 1 - offK : 1; if q > reach { c += d * ((q - reach) / q * (i == l ? 0.85 : 1) * w) }; let straight = reach * (over > 0.15 ? 0.93 : 0.86) * (0.92 + clamp(climb.ability / 12, 0, 1) * 0.08); if i != l && q < straight { c -= d * ((straight - q) / max(0.05, q) * 0.45 * w) } }
             for i in 2..<4 where !free[i] { let d = P[i] - (c + right * ((i == 2 ? -1 : 1) * 0.09 * s) - bu * (0.05 * s)), q = d.length; if q > legR { c += d * ((q - legR) / q * 0.6) }; if q < 0.3 * s { c += n * 0.03 } } }
         c = pel.to(c, dyn ? 20 : 11, dt); if !live { let q = r.holds[max(0, from[0])].s; hipS = max(0.5, q - 0.3); headS = q }
+        // about to come off: legs going like a sewing machine
+        if climb.shaky { let k: Double = smooth(climb.t / 0.5) * s, fast: Double = sin(time * 41 + seed) * 0.011 * k, slow: Double = sin(time * 5.3 + seed) * 0.02 * k; c += up * fast; c += right * slow }
         // never let easing pull a gripping hand off its hold, and keep hips and head this side of the panel
         func held(_ i: Int) -> Double { free[i] || i == off ? 0 : i != l ? 1 : failing ? 1 - smooth(mt / 0.2) : max(1 - smooth(mt / 0.2), smooth((mt - 0.6) / 0.38)) }
         for _ in 0..<4 { for _ in 0..<3 { for i in [2, 3, 0, 1] { let w = held(i); if w == 0 { continue }; let leg = i > 1, sd = i & 1 == 1 ? 1.0 : -1.0, a = leg ? c + right * (sd * 0.09 * s) - bu * (0.045 * s) : c + bu * shH + right * (sd * shW), d = P[i] - a, q = d.length, most = leg ? body.leg * 0.985 : body.arm * 0.995; if q > most { c += d * ((q - most) / q * (leg ? 0.8 : 1) * w) } } }

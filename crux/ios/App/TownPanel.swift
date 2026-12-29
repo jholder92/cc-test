@@ -1,15 +1,15 @@
 import SwiftUI
 
-enum TownTab: Hashable { case today, talk, sponsors, rules, rivals, regulars }
+enum TownTab: Hashable { case today, talk, sponsors, rules, rivals, regulars, photos }
 
 /// The town around the gym: the weather, what people are saying, who'd like their name on your walls, and the competition.
 struct TownPanel: View { @Environment(Game.self) private var game; @State private var said: String?
     private func done(_ no: String?, _ sound: String = "tap") { said = no; if no == nil { game.sound.play(sound); game.buzz(.success) } else { game.buzz(.error) }; game.beat += 1 }
     var body: some View { @Bindable var game = game; let g = game.gym
         PanelHead(title: "Town", sub: "\(Weather.season(g.day)), \(g.life.now.name.lowercased())")
-        Chips(items: [(TownTab.today, "Today"), (.talk, "Talk"), (.sponsors, "Sponsors"), (.rules, "House rules"), (.rivals, "Other gyms"), (.regulars, "Regulars")], pick: $game.townTab).padding(.horizontal, 14).padding(.bottom, 6).onChange(of: game.townTab) { said = nil }
+        Chips(items: [(TownTab.today, "Today"), (.talk, "Talk"), (.sponsors, "Sponsors"), (.rules, "House rules"), (.rivals, "Other gyms"), (.regulars, "Regulars"), (.photos, "Photos")], pick: $game.townTab).padding(.horizontal, 14).padding(.bottom, 6).onChange(of: game.townTab) { said = nil }
         Scroller { if let t = said { Label(t, systemImage: "exclamationmark.triangle.fill").font(.footnote.bold()).foregroundStyle(Ink.warn) }
-            switch game.townTab { case .today: today(g); case .talk: talk(g); case .sponsors: sponsors(g); case .rules: rules(g); case .rivals: rivals(g); case .regulars: regulars(g) } }
+            switch game.townTab { case .today: today(g); case .talk: talk(g); case .sponsors: sponsors(g); case .rules: rules(g); case .rivals: rivals(g); case .regulars: regulars(g); case .photos: Scrapbook() } }
     }
 
     // ---------------------------------------------------------------- today
@@ -20,6 +20,7 @@ struct TownPanel: View { @Environment(Game.self) private var game; @State privat
             VStack(spacing: 6) { Text(i == 0 ? "Today" : weekdays[(g.day + i) % 7]).font(.caption.bold()).foregroundStyle(Ink.text2); Image(systemName: w.symbol).symbolRenderingMode(.multicolor).font(.title2).frame(height: 30); Text(w.name).font(.caption).multilineTextAlignment(.center); Text(pull(w.demand)).font(.caption.bold()).monospacedDigit().foregroundStyle(w.demand > 1.005 ? Ink.good : w.demand < 0.995 ? Ink.warn : Ink.text2) }
                 .frame(maxWidth: .infinity).padding(.vertical, 10).card(i == 0 ? Ink.panel3 : Ink.panel2, r: 12).accessibilityElement(children: .combine) } }
         Text("\(Int(g.outside.rounded()))° outside. \(l.now.note) The percentages are how many people turn up, against an ordinary day.").small()
+        VStack(alignment: .leading, spacing: 8) { HStack { Label(g.buzzing ? "The gym is buzzing" : "The buzz", systemImage: g.buzzing ? "party.popper.fill" : "waveform").font(.subheadline.bold()); Spacer(); Text("\(Int(g.mood * 100))%").font(.footnote.bold()).monospacedDigit().foregroundStyle(Ink.text2) }; Meter(value: g.mood, tint: g.buzzing ? Ink.c(0xff8fd0) : Ink.sky); Text(g.buzzing ? "Everybody climbs harder and enjoys it more until the mirrorball goes back up." : "People getting to the top fills it, and so does cheering for somebody who’s about to fall. Fill it up and the mirrorball comes down.").small(); if l.fun.shouts > 0 { Text("\(l.fun.shouts) cheer\(l.fun.shouts == 1 ? "" : "s"), \(l.fun.tops) of them all the way to the top").small() } }.padding(12).card(Ink.panel2)
         if let c = l.challenge { challenge(c, g) }
         let on = l.boosts.filter { $0.until > g.day }; if !on.isEmpty { Heading("Bringing people in"); VStack(spacing: 2) { ForEach(on) { b in Line(label: b.label, value: "\(pull(b.demand)), \(left(b.until - g.day))", tint: b.demand >= 1 ? Ink.good : Ink.warn) } }.padding(12).card(Ink.panel2) }
         if !l.past.isEmpty { Heading("Challenges so far"); ForEach(l.past.suffix(4).reversed()) { c in HStack { Image(systemName: c.state == "won" ? "checkmark.circle.fill" : "xmark.circle").foregroundStyle(c.state == "won" ? Ink.good : Ink.text3); Text(ChallengeDef.of(c.kind).title).font(.subheadline); Spacer(); Text(c.state == "won" ? pounds(c.money) : "Not this time").font(.footnote.bold()).foregroundStyle(c.state == "won" ? Ink.good : Ink.text2) }.frame(minHeight: 28).accessibilityElement(children: .combine) } }

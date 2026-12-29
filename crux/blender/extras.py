@@ -378,6 +378,59 @@ def bucket(b):
 def puddle(b):
     """as wide as a metre, whatever shape it feels like"""
     a = np.arange(56) / 56 * 6.283; r = .5 * (1 + .13 * np.sin(a * 2 + 1) + .09 * np.sin(a * 3 + 2.2) + .05 * np.sin(a * 7)) * .82; b.skin('x_water', lambda t, q: np.stack([np.interp(q, a, r, period=6.283) * t * np.cos(q), .009 * (1 - t ** 6), np.interp(q, a, r, period=6.283) * t * np.sin(q)], -1), (0.001, 1, 9), (0, 6.283, 56), '#5d7078', around=True, mid=(0, -1, 0))
+# ---------------------------------------------------------------- a visitor with wings, something hidden, and things to put on
+GREY, SLATE, GREEN_, PLUM, PINK_, AMBER = [kit.hexc(q) for q in (0x98a1ae, 0x464e5b, 0x4a7568, 0x6d6680, 0xd9766a, 0xf0842c)]
+def feathers(p): return .0011 * np.sin(p[:, 2] * 230 + 2.2 * np.sin(p[:, 0] * 150)) * np.sin(p[:, 0] * 120 + p[:, 1] * 60) * np.clip((.17 - p[:, 1]) / .04, 0, 1)
+@thing('pigeon~body', 0, 0)
+def pigeon_body(b):
+    """an ordinary city pigeon with an oil-slick neck and somewhere to be"""
+    B, limb = kit.Blob, kit.limb; q = [B((0, .118, .0), (.06, .058, .105), GREY, rot=(-.16, 0, 0)), B((0, .134, .062), (.054, .06, .056), PLUM), limb((0, .165, .072), (0, .205, .085), .043, .029, GREEN_), limb((0, .115, -.07), (0, .092, -.165), .04, .016, GREY), B((0, .09, -.185), (.036, .0075, .05), SLATE)] + [B((s * .03, .078, 0), (.022, .03, .026), GREY) for s in (-1, 1)]
+    melt(b, 'fleece', beast(q, .0024, .012, 15000, 1400, [(B((0, .092, -.218), (.05, .02, .02), INK2), .012), (B((0, .158, .07), (.06, .012, .06), PLUM), .012)], ripple=feathers), .3)
+    for s in (-1, 1):
+        b.tube('hide', [(s * .03, .07, .006), (s * .032, .035, .012), (s * .032, .008, .02)], .0048, '#d9766a', n=8, smooth=3)
+        for a in (-.55, 0, .55): b.tube('hide', [(s * .032, .008, .02), (s * .032 + math.sin(a) * .02, .007, .02 + math.cos(a) * .022), (s * .032 + math.sin(a) * .036, .003, .02 + math.cos(a) * .04)], .0034, '#d9766a', n=6, smooth=2)
+        b.tube('hide', [(s * .032, .008, .02), (s * .032, .004, -.002)], .003, '#d9766a', n=6)
+@thing('pigeon~head', 0, 0)
+def pigeon_head(b):
+    B, limb = kit.Blob, kit.limb; h = [B((0, .02, .012), (.032, .031, .036), GREY), limb((0, -.012, 0), (0, .012, .008), .028, .029, GREY), limb((0, .013, .044), (0, .006, .08), .009, .003, SLATE), B((0, .021, .049), (.0095, .0062, .0088), WOOL)]
+    melt(b, 'fleece', beast(h, .0015, .004, 6000, 700, [(B((0, -.018, 0), (.04, .018, .04), GREEN_), .014), (limb((0, .009, .05), (0, .004, .084), .0125, .008, SLATE), .003)]), .3)
+    for s in (-1, 1): orb(b, 'gloss', s * .0275, .027, .024, (.0088, .0088, .0088), '#e8742a'); orb(b, 'gloss', s * .0318, .0272, .0255, (.0058, .0055, .0055), '#0d0b0c', 10); orb(b, 'gloss', s * .0366, .0295, .0275, (.0014,) * 3, '#ffffff', 5)
+for s_ in (0, 1):
+    @thing(f'pigeon~wing{s_}', 0, 0)
+    def pigeon_wing(b, s=1 - 2 * s_):
+        """folded like a teardrop, with the two dark bars every city pigeon has"""
+        B, limb = kit.Blob, kit.limb; w = [B((s * .008, -.012, -.02), (.013, .045, .07), GREY), limb((s * .008, -.02, -.05), (0, -.045, -.155), .024, .006, GREY)]
+        melt(b, 'fleece', beast(w, .002, .012, 6000, 600, [(limb((s * .02, .03, z), (s * .02, -.06, z - .022), .0065, .0065, SLATE), .005) for z in (-.045, -.082)] + [(B((0, -.05, -.16), (.05, .03, .035), SLATE), .015)], ripple=lambda p: .0009 * np.sin(p[:, 1] * 330 + p[:, 2] * 60) * np.clip((-p[:, 2] - .01) / .05, 0, 1)), .3)
+@thing('gold~hold', 0, 0)
+def gold_hold(b):
+    """a five-pointed jug, cast in something that looks very like gold. Its back is at z 0, against the wall"""
+    n, m = (120, 26) if not b.far else (40, 9)
+    def star(t, a): r = .088 + .034 * np.cos(5 * (a - math.pi / 2)) + .008 * np.cos(10 * (a - math.pi / 2)); k = np.sin(np.clip(t, 0, 1) * math.pi / 2) ** .8; dish = .02 * np.exp(-((1 - t) * .1 / .034) ** 2); return np.stack([np.cos(a) * r * (1 - t) ** .55, np.sin(a) * r * (1 - t) ** .55, .004 + .062 * k - dish + .003 * np.sin(5 * (a - math.pi / 2) + 1.57) * t], -1)
+    b.skin('chrome', star, (0, .9999, m), (0, 6.283, n), '#ffc23a', around=True, mid=(0, 0, -.1)); b.rod('metal', (0, 0, .04), (0, 0, .0505), .011, '#b98a2a', n=6)
+KNIT = [('#d8453a', '#e9e2d2'), ('#2f8f96', '#f0b13a'), ('#f0b13a', '#3f6fb5'), ('#3f6fb5', '#d8453a'), ('#6a9a48', '#e9e2d2'), ('#e9e2d2', '#2f8f96')]
+for k_, (wool_, bob_) in enumerate(KNIT):
+    @thing(f'wear~hat{k_}', 0, 0)
+    def hat(b, w=wool_, c=bob_):
+        """a hand-knitted hat with a turned-up edge and a bobble. The middle of a head is at 0, and a head is .156 by .166 by .173"""
+        n = 220 if not b.far else 36
+        def crown(t, a): r = 1 + (.016 * np.abs(np.cos(a * 22)) + .006 * np.sin(t * 60)) * np.clip(np.sin(t) * 1.6, 0, 1) * (not b.far); k = np.where(t < .5, 1 + .05 * (1 - t / .5), 1); return np.stack([.166 * r * np.sin(t) * np.cos(a), .177 * r * np.cos(t) * k, .184 * r * np.sin(t) * np.sin(a)], -1)
+        b.skin('fleece', crown, (.02, 1.75, 30 if not b.far else 8), (0, 6.283, n), w, around=True, mid=(0, 0, 0))
+        def cuff(t, a): r = 1.045 + .05 * np.cos(t) + .018 * np.abs(np.cos(a * 22)) * np.clip(np.cos(t) + .5, 0, 1) * (not b.far); y = -.004 + .034 * np.sin(t); return np.stack([.163 * r * np.cos(a), y, .18 * r * np.sin(a)], -1)
+        b.skin('fleece', cuff, (-3.14159, 3.14159, 18 if not b.far else 7), (0, 6.283, n), c, around=True, mid=(0, 0, 0))
+        rng = np.random.default_rng(3); v = rng.normal(size=(70, 3)); v /= np.linalg.norm(v, axis=1)[:, None]
+        def pom(t, a): d = np.stack([np.sin(t) * np.cos(a), np.cos(t), np.sin(t) * np.sin(a)], -1); near = (d[..., None, :] * v).sum(-1).max(-1); r = .05 + .011 * np.clip((near - .9) / .1, 0, 1); return d * r[..., None] + np.array([0, .222, 0])
+        b.skin('fleece', pom, (0.001, 3.1406, 26 if not b.far else 7), (0, 6.283, 52 if not b.far else 12), c, around=True, mid=(0, .222, 0))
+for k_, c_ in enumerate(('#e8f03c', '#ff5fa8', '#35e0c8', '#ff8a2a', '#7cf04a')):
+    @thing(f'wear~band{k_}', 0, 0)
+    def band(b, c=c_):
+        """a towelling sweatband, very bright"""
+        n = 90 if not b.far else 28; b.skin('fleece', lambda t, a: np.stack([.158 * (1.03 + .035 * np.cos(t)) * np.cos(a), .052 + .026 * np.sin(t) - .02 * np.sin(a), .175 * (1.03 + .035 * np.cos(t)) * np.sin(a)], -1), (-3.14159, 3.14159, 12 if not b.far else 6), (0, 6.283, n), c, around=True, mid=(0, .05, 0))
+for k_, c_ in enumerate(('#2a1d15', '#6e4022', '#a8a39a')):
+    @thing(f'wear~tash{k_}', 0, 0)
+    def tash(b, c=kit.hexc(int(c_[1:], 16))):
+        """waxed at the ends and combed every morning. 0 is the middle of the top lip, on the skin"""
+        limb = kit.limb; q = [l for s in (-1, 1) for l in (limb((s * .003, .002, .004), (s * .018, .0025, .0035), .0062, .0068, c), limb((s * .018, .0025, .0035), (s * .031, -.002, -.003), .0066, .0038, c), limb((s * .031, -.002, -.003), (s * .04, .006, -.0095), .0036, .0012, c))]
+        melt(b, 'fleece', beast(q, .0011, .003, 4200, 500, ripple=lambda p: .0007 * np.sin(p[:, 1] * 1900 + np.abs(p[:, 0]) * 900), tone=lambda p: .85 + .3 * (.5 + .5 * np.sin(p[:, 1] * 1900 + np.abs(p[:, 0]) * 900))[:, None]), .3)
 STROKES = dict(S=[[(.62, .84), (.48, .98), (.2, .98), (.04, .84), (.06, .66), (.24, .55), (.46, .47), (.64, .34), (.64, .14), (.46, .01), (.2, .01), (.02, .16)]], E=[[(.6, 1), (.05, 1), (.05, 0), (.6, 0)], [(.05, .52), (.5, .52)]], N=[[(.05, 0), (.05, 1), (.65, 0), (.65, 1)]], D=[[(.05, 0), (.05, 1), (.3, 1), (.55, .88), (.68, .62), (.68, .38), (.55, .12), (.3, 0), (.05, 0)]], I=[[(.1, 0), (.1, 1)]], T=[[(0, 1), (.64, 1)], [(.32, 1), (.32, 0)]])
 WIDE = dict(S=.68, E=.62, N=.7, D=.7, I=.2, T=.64)
 @thing('neon', 3, 1)

@@ -2,7 +2,7 @@ import SceneKit
 
 /// Everybody's bodies: loaded once, shared by everyone who looks the same.
 final class Cast {
-    let models: Models, moves: Moves, props: Models; private var belts: [Int: Belt] = [:], skins: [Int: Skin] = [:], inverse: [Int: [NSValue]] = [:], byTag: [String: [Int]] = [:], home: Cast?
+    let models: Models, moves: Moves, props: Models; private var belts: [Int: Belt] = [:], skins: [Int: Skin] = [:], coats: [Coat: Skin] = [:], inverse: [Int: [NSValue]] = [:], byTag: [String: [Int]] = [:], home: Cast?
     /// A body's points, how they follow the bones, and a shape for each pair of shoes, near and far.
     final class Skin { let sources: [SCNGeometrySource], weights: SCNGeometrySource, which: SCNGeometrySource; var shapes: [Int: SCNGeometry] = [:]; init(_ s: [SCNGeometrySource], _ w: SCNGeometrySource, _ i: SCNGeometrySource) { sources = s; weights = w; which = i } }
     /// `like`: another cast, whose movements and materials this one shares.
@@ -25,8 +25,15 @@ final class Cast {
         let wide = bi.map(UInt16.init), which = wide.withUnsafeBufferPointer { SCNGeometrySource(data: Data(buffer: $0), semantic: .boneIndices, vectorCount: m.n, usesFloatComponents: false, componentsPerVector: 4, bytesPerComponent: 2, dataOffset: 0, dataStride: 8) }
         let s = Skin(models.sources(m), Models.source4(w, .boneWeights), which); skins[i] = s; return s
     }
-    private func shape(_ i: Int, climbing: Bool, full: Bool) -> SCNGeometry {
-        let s = skin(i), key = (climbing ? 1 : 0) + (full ? 2 : 0); if let g = s.shapes[key] { return g }; let m = models.pack.head.meshes[human(i).mesh], g = SCNGeometry(sources: s.sources, elements: [Models.element(models.pack.triangles(m, second: climbing, full: full))]); g.materials = [(home?.models ?? models).paint(m.mat)]; s.shapes[key] = g; return g
+    /// The same body in clothes of another colour. Dyeing takes a moment, so it's done to one side.
+    struct Coat: Hashable { var who: Int, colours: Costume }
+    func coat(_ i: Int, _ c: Costume, then: @escaping (Skin) -> Void) {
+        let k = Coat(who: i, colours: c.dyed); if let s = coats[k] { then(s); return }; let was = skin(i), p = models.pack, h = human(i)
+        tailor.async { let q = p.dyed(h, c); DispatchQueue.main.async { [self] in if let s = coats[k] { then(s); return }; let s = Skin(was.sources.filter { $0.semantic != .color } + [Models.source4(q, .color)], was.weights, was.which); coats[k] = s; then(s) } }
+    }
+    func undress() { coats = [:] }
+    private func shape(_ i: Int, _ s: Skin, climbing: Bool, full: Bool) -> SCNGeometry {
+        let key = (climbing ? 1 : 0) + (full ? 2 : 0); if let g = s.shapes[key] { return g }; let m = models.pack.head.meshes[human(i).mesh], g = SCNGeometry(sources: s.sources, elements: [Models.element(models.pack.triangles(m, second: climbing, full: full))]); g.materials = [(home?.models ?? models).paint(m.mat)]; s.shapes[key] = g; return g
     }
     /// A harness cut to fit one body. Working one out takes a moment, so that happens to one side the first time somebody needs it.
     final class Belt { var front = 0.185, cut: Harness? }
@@ -43,8 +50,8 @@ final class Cast {
     }
     static func spots(_ h: Pack.Human) -> [V3] { h.joints.map { V3($0[0], $0[1], $0[2]) } + h.extra.map { V3($0.pos[0], $0.pos[1], $0.pos[2]) } }
     /// A node with a body in it, and the bones that move it.
-    func dress(_ i: Int, bones: [SCNNode], climbing: Bool, full: Bool) -> SCNNode {
-        let s = skin(i), n = SCNNode(), g = shape(i, climbing: climbing, full: full); n.geometry = g
+    func dress(_ i: Int, bones: [SCNNode], climbing: Bool, full: Bool, coat: Skin? = nil) -> SCNNode {
+        let s = coat ?? skin(i), n = SCNNode(), g = shape(i, s, climbing: climbing, full: full); n.geometry = g
         let inv = inverse[i] ?? Cast.spots(human(i)).map { NSValue(scnMatrix4: SCNMatrix4MakeTranslation(Float(-$0.x), Float(-$0.y), Float(-$0.z))) }; inverse[i] = inv
         let k = SCNSkinner(baseGeometry: g, bones: bones, boneInverseBindTransforms: inv, boneWeights: s.weights, boneIndices: s.which); k.skeleton = bones[0]; n.skinner = k; return n
     }
@@ -62,8 +69,17 @@ final class Figure {
     }
     /// Street or climbing shoes, and all the detail or enough for far away.
     func wear(_ climbing: Bool, full: Bool) {
-        let k = (climbing ? 1 : 0) + (full ? 2 : 0); if k == worn { return }; worn = k; if bodies[k] == nil { let n = cast.dress(who, bones: bones, climbing: climbing, full: full); bodies[k] = n; root.addChildNode(n) }; for (i, n) in bodies { n.isHidden = i != k }
+        let k = (climbing ? 1 : 0) + (full ? 2 : 0); if k == worn { return }; worn = k; if bodies[k] == nil { let n = cast.dress(who, bones: bones, climbing: climbing, full: full, coat: coat); bodies[k] = n; root.addChildNode(n) }; for (i, n) in bodies { n.isHidden = i != k }
     }
+    private var outfit = Costume(), coat: Cast.Skin?, worns: [SCNNode] = [], hat: SCNNode?
+    /// Dressing up: something on their head, something on their lip, or everything they own in neon.
+    func change(_ c: Costume, _ goods: Things) {
+        guard c != outfit else { return }; let same = c.dyed == outfit.dyed; outfit = c; worns.forEach { $0.removeFromParentNode() }; worns = []; hat = nil; let p = cast.models.pack
+        func put(_ name: String, _ on: (at: V3, k: V3)) -> SCNNode { let n = SCNNode(); for (from, i) in goods.parts(name) { n.addChildNode(SCNNode(geometry: from.shape(i))) }; n.position = vec(on.at); n.scale = vec(on.k); bones[5].addChildNode(n); worns.append(n); return n }
+        if let h = c.hat { hat = put(h, h.contains("band") ? p.band(human) : p.hat(human)) }; if let t = c.tash { _ = put(t, p.tash(human)) }; if same { return }
+        if c.plain { coat = nil; again() } else { cast.coat(who, c) { [weak self] s in guard let self, self.outfit.dyed == c.dyed else { return }; self.coat = s; self.again() } }
+    }
+    private func again() { let k = max(0, worn); bodies.values.forEach { $0.removeFromParentNode() }; bodies = [:]; worn = -1; wear(k & 1 == 1, full: k & 2 == 2) }
     /// What a rope needs to know: where every joint is, and which hand is busy with it.
     /// Both palms, in the game's own space.
     func palms() -> [V3] { let q = Posed(human, now, at: at, yaw: yaw, front: 0); return [q.palm(-1), q.palm(1)] }
@@ -75,7 +91,7 @@ final class Figure {
     /// Bring the body up to date with what this person is doing. `mate`: the hips of whoever they're holding the rope for.
     func update(_ a: Agent, time: Double, dt: Double, far: Double, mate: V3?) {
         let near = far < 26; wear(a.climbing, full: far < (worn > 1 ? 15 : 13.5))
-        var to = Pose(), place: V3, face: Double; chalk = 0
+        var to = Pose(), place: V3, face: Double; chalk = 0; if let h = hat { let off = a.climb?.frame.def.ice == true; if h.isHidden != off { h.isHidden = off } }
         let holding = a.climb == nil && a.speed < 0.05 ? a.belays : nil; if belaying != nil, holding !== belaying { belaying = nil; belay = nil; old = now; blend = 0; clip = "" }
         if let c = a.climb {
             if climbing !== c { climbing = c; climb = ClimbPose(Body(human), c, seed: Int(seed)); old = now; blend = 0; clip = "" }
@@ -103,7 +119,7 @@ final class Figure {
     private var slideFrom = false
     private func turned(_ p: V3) -> V3 { let c = cos(yaw), s = sin(yaw), z = -p.z; return V3(p.x * c + z * s, p.y, -p.x * s + z * c) }
     private func world(_ p: V3) -> V3 { at + turned(p) }
-    static let grips: [String: (Double, Double)] = ["walk": (0.42, 0.42), "stroll": (0.42, 0.42), "sit": (0.3, 0.3), "talk": (0.22, 0.22), "phone": (0.3, 0.62), "drink": (0.34, 0.66), "hang": (0.62, 0.62), "pullup": (0.95, 0.95), "strength": (0.9, 0.9), "slack": (0.1, 0.1), "tread": (0.6, 0.6), "ring": (0.3, 0.9), "clean": (0.95, 0.95), "instruct": (0.12, 0.12), "cheer": (0.5, 0.5), "setting": (0.4, 0.9), "inspect": (0.7, 0.55), "eat": (0.4, 0.6), "shoes": (0.6, 0.6), "wave": (0.3, 0.02)]
+    static let grips: [String: (Double, Double)] = ["walk": (0.42, 0.42), "stroll": (0.42, 0.42), "sit": (0.3, 0.3), "talk": (0.22, 0.22), "phone": (0.3, 0.62), "drink": (0.34, 0.66), "hang": (0.62, 0.62), "pullup": (0.95, 0.95), "strength": (0.9, 0.9), "slack": (0.1, 0.1), "tread": (0.6, 0.6), "ring": (0.3, 0.9), "clean": (0.95, 0.95), "instruct": (0.12, 0.12), "cheer": (0.5, 0.5), "setting": (0.4, 0.9), "inspect": (0.7, 0.55), "eat": (0.4, 0.6), "shoes": (0.6, 0.6), "wave": (0.3, 0.02), "dangle": (0.12, 0.12)]
 
     /// Blinking, glancing, talking and fingers: only worth doing when you're close enough to see.
     private func express(_ a: Agent, _ time: Double, _ dt: Double) {

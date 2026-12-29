@@ -239,14 +239,17 @@ final class World {
         tick += 1; orbit.update(real, size); camera.camera!.fieldOfView = CGFloat(orbit.fov * 180 / .pi); let aside = orbit.aside, eye = orbit.eye + aside, to = orbit.look + aside; camera.position = SCNVector3(Float(eye.x), Float(eye.y), Float(-eye.z)); camera.look(at: SCNVector3(Float(to.x), Float(to.y), Float(-to.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
         let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, t, m) in hides { let gone = m >> s & 1 == 0; n.isHidden = gone; t?.isHidden = !gone } }
         if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute, sim.gym.life.now); aim(); heavens.position = camera.position; street.update(real, eye); train(sim.gym)
+        if today != sim.gym.theme { today = sim.gym.theme; for a in sim.agents { people[a.id]?.change(sim.costume(a), goods) }; if today == nil { cast.undress() } }
         var here = Set<Int>()
         for a in sim.agents { here.insert(a.id); if let f = people[a.id], f.swim != (a.swim && bathers != nil) { f.root.removeFromParentNode(); people[a.id] = nil }
-            let f = people[a.id] ?? { let wet = a.swim ? bathers : nil, f = wet.map { Figure($0, look: "swim" + a.look, id: a.id, swim: true) } ?? Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); return f }(); if f.root.isHidden != a.hidden { f.root.isHidden = a.hidden }
+            let f = people[a.id] ?? { let wet = a.swim ? bathers : nil, f = wet.map { Figure($0, look: "swim" + a.look, id: a.id, swim: true) } ?? Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); f.change(sim.costume(a), goods); return f }(); if f.root.isHidden != a.hidden { f.root.isHidden = a.hidden }
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
         for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); stir(sim, dt, eye); life.update(sim, scene, dt: real, gone: dt, hour: hour) { [self] in people[$0]?.at }; tell(sim, eye)
     }
+    /// What everybody has come dressed as.
+    private var today: Theme?
     private var faces: [Want: SCNMaterial] = [:]
     private func bubble(_ a: Agent, _ f: Figure, _ eye: V3) {
         guard let w = a.bubble else { if let b = bubbles[a.id] { b.1.removeFromParentNode(); bubbles[a.id] = nil }; return }

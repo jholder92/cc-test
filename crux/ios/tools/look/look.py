@@ -25,7 +25,7 @@ def prepare():
             if not p: sys.exit('no picture ' + n)
             im = Image.open(p).convert('RGBA'); open(f'{D}/tex/{n}.bin', 'wb').write(struct.pack('<2i', *im.size) + np.asarray(im).tobytes())
         return tex.index((n, colour))
-    mats.setdefault('arcade', {'color': [1, 1, 1], 'unlit': True, 'cut': True, 'two': True}); mats.setdefault('board light', {'color': [1, 1, 1], 'unlit': True})
+    mats.setdefault('arcade', {'color': [1, 1, 1], 'unlit': True, 'cut': True, 'two': True}); mats.setdefault('glint', {'color': [1, 1, 1], 'unlit': True, 'cut': True, 'two': True, 'tex': 'glint'}); mats.setdefault('board light', {'color': [1, 1, 1], 'unlit': True})
     for n in names:
         if re.match('(brand|slogan)_', n): mats[n] = {'rough': .62, 'tex': n}
     for n in sorted(names):

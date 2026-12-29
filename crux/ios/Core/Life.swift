@@ -54,7 +54,7 @@ public struct Life: Codable {
     /// Who has moved in, and the day the lamb and the penguin go home.
     public var cat: Cat? = nil, lamb: Int? = nil, penguin: Int? = nil
     /// How good the mood in the room is, from 0 to 1.
-    public var buzz = 0.1
+    public var buzz = 0.1, fun = Fun()
     public var now: Weather { weather.first ?? .fair }
     public func rule(_ id: String) -> Bool { rules.contains { $0.id == id } }
 }
@@ -152,7 +152,7 @@ extension Sim {
     }
     func boost(_ id: String, _ label: String, _ days: Int, _ demand: Double, power: Double? = nil) { gym.life.boosts.removeAll { $0.id == id }; gym.life.boosts.append(Boost(id: id, label: label, until: gym.day + days, demand: demand, power: power)) }
     func fame(_ v: Double) { gym.rep = clamp(gym.rep + v, 0, 5) }
-    func lift(_ v: Double) { gym.life.buzz = min(0.95, gym.life.buzz + v) }
+    func lift(_ v: Double) { if !gym.buzzing { gym.life.buzz = min(0.95, gym.life.buzz + v) } }
     func cheerTeam(_ v: Double) { for i in gym.team.indices { gym.team[i].mood = clamp(gym.team[i].mood + v, 0.05, 1) } }
     func post(_ who: String, _ text: String, person: Int? = nil, tone: Int = 1, likes: Int? = nil) { let n = likes ?? Int(2 + gym.rep * dice.range(1, 9)); gym.life.feed.append(Post(id: gym.id(), day: gym.day, minute: gym.minute, who: who, person: person, text: text, tone: tone, likes: n)); if gym.life.feed.count > 40 { gym.life.feed.removeFirst(gym.life.feed.count - 40) } }
     /// Over the loudspeakers.
@@ -293,7 +293,7 @@ extension Sim {
         if m % 30 == 0 { gym.floor = min(1, gym.floor + 0.0045 * w.wet) }; if let l = gym.life.leak, wet, m % 15 == 0 { gym.floor = min(1, gym.floor + (l.bucket ? 0.0015 : 0.004)) }
         if wet, gym.life.leak == nil, gym.day >= 5, gym.day >= gym.life.sound, m >= 600, m <= 1080, visitorsNow > 1, gym.life.choice == nil { let odds: Double = (w == .storm ? 0.26 : 0.09) * (gym.life.patched ? 1.8 : 1); if dice.chance(odds / 480) { springLeak() } }
         if gym.life.choiceAt > 0, gym.minute >= gym.life.choiceAt, gym.minute < Sim.shut - 60 { let again = gym.day == 0 && !gym.life.twice; gym.life.twice = true; gym.life.choiceAt = again ? dice.range(870, 1020).rounded() : 0; raiseChoice() }
-        gym.life.buzz = max(0, gym.life.buzz - 0.0004)
+        playTick()
         if m == Int(Sim.shut) - 80, visitorsNow > 0 { announce("We close in half an hour. One more go means one more go.") } else if gym.minute > nextWords, m < Int(Sim.shut) - 120, visitorsNow > 2, agents.contains(where: { $0.task == "At the counter" }) {
             if nextWords > 0 { let extra: [String] = wet ? ["It is raining outside. You have made an excellent decision."] : w == .heat ? ["It is thirty degrees outside. The chalk is doing its best."] : w == .snow ? ["It is snowing. Please finish your climb before you look out of the window."] : [], full = Double(visitorsNow) > Double(Sim.most) * 0.8 ? ["We are pleasantly full. Please share the mats, and nicely."] : []; let odd = extra + full; announce(!odd.isEmpty && dice.chance(0.4) ? dice.pick(odd) : dice.pick(Papers.speaker.filter { $0 != speaker })) }; nextWords = gym.minute + dice.range(150, 260) }
     }
@@ -301,7 +301,7 @@ extension Sim {
     func lifeDaily() {
         beginLife(); let was = gym.life.now; if was == .rain || was == .storm, gym.life.leak != nil { gym.life.leak!.worse = min(4, gym.life.leak!.worse + 1); if gym.life.choice?.kind != "leak" { gym.life.leak!.bucket = true } }; if gym.life.rule("packed") { gym.floor = min(1, gym.floor + 0.012) }
         gym.life.weather.removeFirst(); while gym.life.weather.count < 4 { gym.life.weather.append(Weather.roll(gym.day + gym.life.weather.count, after: gym.life.weather.last, &dice)) }; let today = gym.day; gym.life.boosts.removeAll { $0.until <= today }; if let c = gym.life.choice, c.until <= gym.day { if c.kind == "leak" { gym.life.leak?.bucket = true }; gym.life.choice = nil }
-        papers(); rivalsDaily(); newRegular(); awardsNight(); offerChallenge(); sponsorsDaily(); nextWords = 0
+        papers(); rivalsDaily(); newRegular(); awardsNight(); offerChallenge(); sponsorsDaily(); planSurprise(); nextWords = 0
         if let d = gym.life.lamb, d <= gym.day { gym.life.lamb = nil; tell(.info, "The lamb has gone back to the farm", "Ash walked it home. There is a small woolly gap in everyone’s day.") }; if let d = gym.life.penguin, d <= gym.day { gym.life.penguin = nil; tell(.info, "The penguin has gone home", "It left the lanyard folded neatly on the desk, and a fish.") }; changed.insert("life")
     }
     /// Which decision turns up today, and when.

@@ -6,10 +6,10 @@ final class TownLife {
     private let root: SCNNode, goods: Things; private var boards: [Int: (key: String, node: SCNNode)] = [:], prints: [String: SCNMaterial] = [:]
     /// How cloudy it is, how wet and how white, easing from one kind of day to the next.
     private(set) var sky = SIMD3<Double>(0.8, 0, 0); private var settled = false, clock = 0.0
-    private let rain: SCNNode, snow: SCNNode
+    private let rain: SCNNode, snow: SCNNode, toys: Toys
 
     init(_ root: SCNNode, _ goods: Things) {
-        self.root = root; self.goods = goods; rain = TownLife.falling(false); snow = TownLife.falling(true); for n in [rain, snow] { n.isHidden = true; n.castsShadow = false; n.renderingOrder = 25; root.addChildNode(n) }
+        self.root = root; self.goods = goods; toys = Toys(root, goods); rain = TownLife.falling(false); snow = TownLife.falling(true); for n in [rain, snow] { n.isHidden = true; n.castsShadow = false; n.renderingOrder = 25; root.addChildNode(n) }
     }
 
     // ---------------------------------------------------------------- weather
@@ -111,14 +111,15 @@ final class TownLife {
 
     /// `at`: where somebody's feet are. `gone`: how much time has passed in the game, which is none at all while it's paused.
     func update(_ sim: Sim, _ stage: SCNScene, dt: Double, gone: Double, hour: LightField.Hour, at: (Int) -> V3?) {
-        weather(sim.gym.life.now, dt, gone, hour); banners(sim.gym); hole(sim); nap(sim); woolly(sim, gone, at); waddle(sim, gone)
+        weather(sim.gym.life.now, dt, gone, hour); banners(sim.gym); hole(sim); nap(sim); woolly(sim, gone, at); waddle(sim, gone); toys.update(sim, dt: dt, gone: gone)
         for (x, z) in sim.parties.prefix(3) { stage.addParticleSystem(paper, transform: SCNMatrix4MakeTranslation(Float(x), Float(sim.nav.floor(x, z) + 1.4), Float(-z))) }; sim.parties = []
     }
 
     // ---------------------------------------------------------------- fingers
-    enum Found { case cat, leak }
+    enum Found { case cat, leak, bird, gold }
     func find(_ p: CGPoint, _ v: SCNView, _ sim: Sim) -> Found? {
         func near(_ x: Double, _ y: Double, _ z: Double) -> Bool { let q = v.projectPoint(SCNVector3(Float(x), Float(y), Float(-z))); return q.z < 1 && hypot(Double(q.x) - Double(p.x), Double(q.y) - Double(p.y)) < 30 }
+        if let b = toys.birdAt, sim.pigeon?.going == false, near(b.x, b.y, b.z) { return .bird }; if let q = toys.goldAt, near(q.x, q.y, q.z) { return .gold }
         if let c = sim.gym.life.cat, near(c.x, sim.nav.floor(c.x, c.z) + 0.12, c.z) { return .cat }; if let l = sim.gym.life.leak, near(l.x, 0.1, l.z) { return .leak }; return nil
     }
 }

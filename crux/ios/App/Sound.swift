@@ -32,6 +32,18 @@ final class Sound {
         make("chime", 1.5, [note(784, 0, 0.26, 0.11), note(1047, 0.16, 0.34, 0.11)])
         make("purr", 1.9, [{ (t: Double) -> Double in let breath: Double = 0.55 + 0.45 * sin(2 * Double.pi * 0.8 * t), beat: Double = pow(max(0, sin(2 * Double.pi * 25 * t)), 3), tone: Double = sin(2 * Double.pi * 74 * t) + 0.5 * sin(2 * Double.pi * 148 * t), ends: Double = min(1, t / 0.2) * min(1, max(0, 1.8 - t) / 0.5); return 0.24 * breath * beat * tone * ends }])
         make("baa", 0.75, [{ (t: Double) -> Double in let f: Double = 430 - 70 * t, shake: Double = 0.62 + 0.38 * sin(2 * Double.pi * 11 * t), a: Double = 2 * Double.pi * f * t, tone: Double = sin(a) + 0.55 * sin(2 * a) + 0.42 * sin(3 * a) + 0.2 * sin(4 * a), ends: Double = min(1, t / 0.05) * min(1, max(0, 0.72 - t) / 0.2); return 0.075 * tone * shake * ends }])
+        // a few people shouting at once, somebody being picked up, a pigeon, a camera, and eight bars for the mirrorball
+        func voice(_ f: Double, _ at: Double, _ long: Double, _ loud: Double, bend: Double) -> (Double) -> Double { return { (t: Double) -> Double in let q = t - at; if q < 0 || q > long { return 0 }; let up: Double = f * q + bend * q * q / (2 * long), a: Double = 2 * Double.pi * up, tone: Double = sin(a) + 0.7 * sin(2 * a) + 0.6 * sin(3 * a) + 0.35 * sin(4 * a) + 0.15 * sin(5 * a), shape: Double = min(1, q / 0.03) * min(1, (long - q) / 0.12); return tone * shape * loud } }
+        make("shout", 0.8, [voice(262, 0, 0.3, 0.06, bend: 60), voice(330, 0.05, 0.34, 0.05, bend: -50), voice(196, 0.02, 0.36, 0.06, bend: 40), voice(392, 0.2, 0.4, 0.045, bend: 90), voice(247, 0.24, 0.42, 0.055, bend: -40)])
+        make("whee", 0.7, [voice(420, 0, 0.62, 0.05, bend: 520)])
+        make("coo", 1.1, [{ (t: Double) -> Double in var v = 0.0; for (at, long, f) in [(0.0, 0.2, 340.0), (0.27, 0.42, 390.0), (0.76, 0.24, 330.0)] { let q: Double = t - at; if q > 0 && q < long { let trill: Double = 0.7 + 0.3 * sin(2 * Double.pi * 24 * q), w: Double = sin(2 * Double.pi * f * q + 1.2 * sin(2 * Double.pi * 24 * q)); v += w * trill * sin(Double.pi * q / long) } }; return v * 0.16 }])
+        var air = Dice(5), was = 0.0; let hats = { (t: Double) -> Double in let now = air.range(-1, 1), bright: Double = now - was; was = now; if t > 7.9 { return 0 }; let q: Double = (t * 2 + 0.5).truncatingRemainder(dividingBy: 1) / 2; return bright * exp(-q * 34) * 0.055 }
+        make("disco", 8.2, [{ (t: Double) -> Double in
+            let beat: Double = t * 2, b = Int(beat), q: Double = (beat - Double(b)) / 2, roots = [55.0, 73.42, 65.41, 82.41], root: Double = roots[(b / 4) % 4]; if b >= 16 { return 0 }
+            let kick: Double = sin(2 * Double.pi * (48 * q + 5 * (1 - exp(-q * 28)))) * exp(-q * 13) * 0.32
+            let off: Double = beat * 2, n = Int(off), h: Double = (off - Double(n)) / 4, bass: Double = sin(2 * Double.pi * root * (n % 2 == 0 ? 1 : 2) * h) * exp(-h * 9) * 0.2
+            let stab: Double = q > 0.25 ? 1 : 0, s: Double = q - 0.25; var chord = 0.0; if stab > 0 { for k in [4.0, 4.757, 5.993] { let w: Double = 2 * Double.pi * root * k * s; chord += sin(w) + 0.4 * sin(2 * w) }; chord *= exp(-s * 16) * 0.035 }
+            return (kick + bass + chord) * min(1, (8 - t) / 0.4) }, hats])
         var e = Dice(8); make("crowd", 2.2, (0..<34).map { i in let at: Double = 0.03 + Double(i) * 0.05 + e.range(0, 0.04), loud: Double = 0.34 * (1 - Double(i) / 48); return hiss(at, 0.011, loud, 0.45) })
         // a few friendly claps rather than a crowd
         var d = Dice(3); make("cheer", 1.3, (0..<13).map { i in let at: Double = 0.05 + Double(i) * 0.075 + d.range(0, 0.04); return hiss(at, 0.011, 0.42, 0.45) })
