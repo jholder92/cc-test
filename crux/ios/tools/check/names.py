@@ -16,7 +16,11 @@ for f in sorted(glob.glob('App/*.swift') + glob.glob('Core/*.swift')):
         while i < len(b): # keep only what is directly inside
             if b[i] in '{([': j = close(b, i); flat += '()' + '\n' * b.count('\n', i, j); i = j + 1
             else: flat += b[i]; i += 1
-        n = collections.Counter()
+        n = collections.Counter(); seen = s[:m.start()].rstrip().endswith('@Observable') or re.search(r'@Observable\s+(?:public\s+)?(?:final\s+)?$', s[:m.start()])
+        # anything marked, or watched by the screen, has to be declared by itself
+        for st in re.finditer(r'(@\w+(?:\(\))?\s+)?((?:private|public|internal|fileprivate|weak|static)(?:\(set\))?\s+)*\bvar\s+([^\n;]*)', flat):
+            many = len([1 for q in re.split(r',(?![^<]*>)', st.group(3)) if re.match(r'\s*\w+\s*(?:[:=(]|$)', q)]) > 1
+            if many and (seen or st.group(1)): print(f'{f}: {m.group(1)}: "{st.group(0).strip()[:60]}" needs a line for each'); bad = 1
         for st in re.finditer(r'((?:static|class)\s+)?\b(?:let|var)\s+([^\n;]*)', flat):
             for part in re.split(r',(?![^<]*>)', st.group(2)):
                 k = re.match(r'\s*(\w+)\s*(?:[:=(]|$)', part)

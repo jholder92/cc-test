@@ -62,7 +62,10 @@ struct Cheers { var title: String, text: String }
     init() { try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); Keep.warm(); world = World(); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035; for e in gyms { reach(e.site, e.stars) } }
     var gym: Gym { _ = beat; return sim.gym }
     /// Which part of town you were last looking at, whether a decision is open in front of you, and what the loudspeaker is saying.
-    var townTab = TownTab.today, asking = false, said: String?; @ObservationIgnored private var words = 0
+    var townTab = TownTab.today
+    var asking = false
+    var said: String?
+    @ObservationIgnored private var words = 0
     func ask() { guard sim.gym.life.choice != nil else { return }; panel = nil; pick = nil; world.orbit.follow = nil; asking = true; tap() }
     func decide(_ key: String) { sim.answer(key); asking = false; beat += 1; sound.play("build"); buzz(.success); keep() }
     private func speak() {
