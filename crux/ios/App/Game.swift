@@ -120,7 +120,7 @@ struct Cheers { var title: String, text: String }
         v.prepare([w.scene]) { _ in DispatchQueue.main.async { done() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 15) { done() }
     }
     /// The phone is running short of memory: let go of anything that can be made again.
-    func lighten() { print("MEMORY short: \(Weight.line(self))"); if !leaving { world.lighten() }; Shots.forget() }
+    func lighten() { print("MEMORY short: \(Weight.line(self))"); if !leaving { world.lighten() }; MainActor.assumeIsolated { Shots.forget() } }
     @ObservationIgnored private var weighed = 0.0
     #if DEBUG
     private func weigh(_ dt: Double) { weighed -= dt; if weighed > 0 { return }; weighed = 20; print("MEMORY \(Weight.line(self))") }
