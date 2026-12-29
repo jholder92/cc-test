@@ -2,7 +2,7 @@ import SwiftUI
 import SceneKit
 import Observation
 
-enum Panel: String, Identifiable { case build, team, grow, wants, goals, money, nights, news, town, settings; var id: String { rawValue } }
+enum Panel: String, Identifiable { case build, team, gym, grow, wants, goals, money, nights, news, town, settings; var id: String { rawValue } }
 
 /// Gyms on this phone. Each has its own file and its own spare copy, and both are part of the phone's backup.
 enum Shelf {
@@ -66,10 +66,8 @@ struct Cheers { var title: String, text: String }
     @ObservationIgnored private var arrived = false
     /// How far through the list of buildings you've got. A star in one opens the next.
     var reached = UserDefaults.standard.integer(forKey: "reached") { didSet { UserDefaults.standard.set(reached, forKey: "reached") } }
-    /// How tall the card about a person or thing would like to be.
-    var tall = 260.0
     /// The height a menu or card gets on a screen this size, standing up.
-    func sheet(_ h: Double) -> Double { panel == nil ? min(tall + 72, h * 0.46) : h * 0.6 }
+    func sheet(_ h: Double) -> Double { h * (panel == nil ? 0.42 : 0.6) }
     var soundOn = UserDefaults.standard.object(forKey: "sound") as? Bool ?? true { didSet { UserDefaults.standard.set(soundOn, forKey: "sound"); sound.on = soundOn } }
     var hapticsOn = UserDefaults.standard.object(forKey: "haptics") as? Bool ?? true { didSet { UserDefaults.standard.set(hapticsOn, forKey: "haptics") } }
 
@@ -156,7 +154,7 @@ struct Cheers { var title: String, text: String }
     }
     private func won() -> Cheers {
         var t = "Thank you for playing. You can carry on here for as long as you like; more gyms are on their way to the app."
-        if let n = sim.gym.nextSite { t = "\(n.site.arch.name) is yours whenever you’re ready. Take the keys from Grow, or carry on here for as long as you like." }
+        if let n = sim.gym.nextSite { t = "\(n.site.arch.name) is yours whenever you’re ready. Open Gym to take the keys, or carry on here for as long as you like." }
         return Cheers(title: "\(Content.shared.arch.name) has all five stars", text: t)
     }
     private func graded() -> Cheers? {

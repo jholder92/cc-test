@@ -28,7 +28,7 @@ enum Tour {
         if let w = g.sim.gym.objects.first(where: { $0.type.contains("desk") }) { let p = w.place.size; o.x = Double(w.x) + p.w / 2; o.z = Double(w.z) + p.d / 2; o.radius = 7; o.beta = 1.15; await wait(3); await shot("08-desk") }
         o.x = 12.5; o.z = 11; o.radius = 9; o.beta = 1.2; o.alpha = 1.9; await wait(3); await shot("09-mats"); o.x = 30; o.z = 32; o.radius = 24; o.beta = 1.2; await wait(3); await shot("09-street")
         o.home(g.view?.bounds.size ?? .zero); await wait(2)
-        for p in [Panel.build, .team, .grow, .wants, .goals, .money, .nights, .settings] { g.panel = p; await wait(3); await shot("10-\(p.rawValue)") }; g.panel = nil
+        for p in [Panel.build, .team, .gym, .wants, .goals, .money, .nights, .settings] { g.panel = p; await wait(3); await shot("10-\(p.rawValue)") }; g.panel = nil
         g.begin("bench", wall: false); await wait(2); await shot("11-placing"); g.plan = nil
         if let w = g.sim.gym.walls.first { g.pick = .wall(w.id); await wait(1); await shot("12-wallcard"); g.pick = nil }
         for k in 1...3 { o.alpha += .pi / 2; await wait(2.5); await shot("13-side\(k)") }
@@ -42,6 +42,7 @@ enum Tour {
         g.draw(.part(.wall)); g.sketch?.a = (12, 16); g.sketch?.b = (17, 16); await wait(3); await shot("152-drawing"); g.sketch = nil
         if let r = Content.shared.rooms.first(where: { $0.id == "bp_social" }) { g.draw(.room(r)); g.aim(15, 17); await wait(3); await shot("153-room"); g.placeRoom(); g.sketch = nil }
         g.panel = nil; if let p = g.sim.gym.forSale.last { g.extend(p.i) }; await settled(); let q = g.world.orbit; q.x = 19; q.z = 8; q.radius = 20; q.beta = 1.1; q.alpha = 5.4; await wait(4); await shot("154-extension"); q.alpha = 1.6; q.radius = 14; await wait(4); await shot("155-inside")
+        for p in [Panel.build, .team, .gym, .nights, .goals, .settings] { if p == .build { BuildPanel.last = "Suggested" }; g.panel = p; await wait(4); await shot("170-\(p.rawValue)") }; g.panel = nil; await wait(2); await shot("171-screen"); if let t = g.sim.gym.team.first, let a = g.sim.agents.first(where: { $0.worker == t.id }) { g.pick = .person(a.id); await wait(3); await shot("172-person"); g.pick = nil; await wait(1) }
         // the same gym as pixel art
         g.pixel = true; q.home(g.view?.bounds.size ?? .zero); await wait(5); await shot("160-pixel"); q.x = 14; q.z = 16; q.radius = 16; await wait(4); await shot("161-pixelnear"); g.panel = .build; await wait(3); await shot("162-pixelmenu"); g.panel = nil; q.alpha += .pi / 2; g.sim.gym.minute = 1290; await wait(4); await shot("163-pixelnight"); g.quit(); await wait(3); await shot("164-pixelfront"); g.pixel = false
     }

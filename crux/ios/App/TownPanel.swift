@@ -3,13 +3,13 @@ import SwiftUI
 enum TownTab: Hashable { case today, talk, sponsors, rules, rivals, regulars, photos }
 
 /// The town around the gym: the weather, what people are saying, who'd like their name on your walls, and the competition.
-struct TownPanel: View { @Environment(Game.self) private var game; @State private var said: String?
+struct TownPanel: View { @Environment(Game.self) private var game; var tab: TownTab; @State private var said: String?
     private func done(_ no: String?, _ sound: String = "tap") { said = no; if no == nil { game.sound.play(sound); game.buzz(.success) } else { game.buzz(.error) }; game.beat += 1 }
-    var body: some View { @Bindable var game = game; let g = game.gym
-        PanelHead(title: "Town", sub: "\(Weather.season(g.day)), \(g.life.now.name.lowercased())")
-        Chips(items: [(TownTab.today, "Today"), (.talk, "Talk"), (.sponsors, "Sponsors"), (.rules, "House rules"), (.rivals, "Other gyms"), (.regulars, "Regulars"), (.photos, "Photos")], pick: $game.townTab).padding(.horizontal, 14).padding(.bottom, 6).onChange(of: game.townTab) { said = nil }
+    private var title: String { switch tab { case .today: "Weather and today"; case .talk: "What they’re saying"; case .sponsors: "Sponsors"; case .rules: "House rules and recipes"; case .rivals: "Other gyms and awards"; case .regulars: "Regulars"; case .photos: "Photos" } }
+    var body: some View { let g = game.gym
+        PanelHead(title: title, sub: tab == .today ? "\(Weather.season(g.day)), \(g.life.now.name.lowercased())" : nil)
         Scroller { if let t = said { Label(t, systemImage: "exclamationmark.triangle.fill").font(.uiFootnote.bold()).foregroundStyle(Ink.warn) }
-            switch game.townTab { case .today: today(g); case .talk: talk(g); case .sponsors: sponsors(g); case .rules: rules(g); case .rivals: rivals(g); case .regulars: regulars(g); case .photos: Scrapbook() } }
+            switch tab { case .today: today(g); case .talk: talk(g); case .sponsors: sponsors(g); case .rules: rules(g); case .rivals: rivals(g); case .regulars: regulars(g); case .photos: Scrapbook() } }
     }
 
     // ---------------------------------------------------------------- today
@@ -105,25 +105,25 @@ struct RegularMeter: View { var r: Regular
 /// The sky, and the way into town. The number is how many things there would like an answer.
 struct TownChip: View { @Environment(Game.self) private var game
     var body: some View { let g = game.gym, l = g.life, n = l.offers.count + (l.challenge?.state == "offer" ? 1 : 0) + (l.leak != nil ? 1 : 0)
-        return Button { game.panel = .town; game.pick = nil; if l.leak == nil && l.challenge?.state != "offer" && !l.offers.isEmpty { game.townTab = .sponsors } else if n > 0 { game.townTab = .today }; game.tap() } label: {
-            HStack(spacing: 6) { Sign(l.now.symbol).symbolRenderingMode(.multicolor).font(.uiBody); VStack(alignment: .leading, spacing: 0) { Text("Town").font(.uiSubheadline.bold()); Text("\(Int(g.outside.rounded()))°").font(.uiCaption).monospacedDigit().foregroundStyle(Ink.text2) } }.padding(.horizontal, 12).frame(minHeight: 48).card(Ink.panel.opacity(0.94)).overlay(alignment: .topTrailing) { if n > 0 { Text("\(n)").font(.uiCaption2.bold()).foregroundStyle(Ink.deep).frame(minWidth: 19, minHeight: 19).background(Ink.warn, in: .circle).offset(x: 5, y: -5) } }
-        }.buttonStyle(.plain).accessibilityLabel("Town. \(l.now.name), \(Int(g.outside.rounded())) degrees\(n > 0 ? ", \(n) waiting" : "")").accessibilityIdentifier("town") }
+        return Button { if l.leak == nil && l.challenge?.state != "offer" && !l.offers.isEmpty { game.townTab = .sponsors } else { game.townTab = .today }; game.pick = nil; game.panel = .town; game.tap() } label: {
+            HStack(spacing: 6) { Sign(l.now.symbol).symbolRenderingMode(.multicolor).font(.uiBody); Text("\(Int(g.outside.rounded()))°").font(.uiSubheadline.weight(.semibold)).monospacedDigit() }.padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44).pane(22, touch: true).overlay(alignment: .topTrailing) { Count(n: n).offset(x: 6, y: -6) }
+        }.buttonStyle(.plain).accessibilityLabel("Weather and town. \(l.now.name), \(Int(g.outside.rounded())) degrees\(n > 0 ? ", \(n) waiting" : "")").accessibilityIdentifier("town") }
 }
 
 /// Something has happened. It waits here until you have a moment.
 struct Asking: View { @Environment(Game.self) private var game
-    var body: some View { if let c = game.gym.life.choice { Button { game.ask() } label: { HStack(spacing: 10) { Sign("hand.raised.fill"); VStack(alignment: .leading, spacing: 0) { Text(c.title).font(.uiSubheadline.bold()).multilineTextAlignment(.leading); Text("What would you like to do?").font(.uiCaption).opacity(0.8) } }.foregroundStyle(Ink.deep).padding(.horizontal, 14).padding(.vertical, 7).frame(minHeight: 48).background(Ink.warn, in: .rect(cornerRadius: 16)).shadow(color: .black.opacity(0.3), radius: 6, y: 2) }.buttonStyle(.plain).accessibilityIdentifier("asking").transition(.scale(scale: 0.8).combined(with: .opacity)) } }
+    var body: some View { if let c = game.gym.life.choice { Button { game.ask() } label: { HStack(spacing: 10) { Sign("hand.raised.fill"); VStack(alignment: .leading, spacing: 0) { Text(c.title).font(.uiSubheadline.bold()).multilineTextAlignment(.leading); Text("What would you like to do?").font(.uiCaption).opacity(0.8) } }.foregroundStyle(Ink.deep).padding(.horizontal, 14).padding(.vertical, 7).frame(minHeight: 48).pane(20, touch: true, tint: Ink.warn) }.buttonStyle(.plain).accessibilityIdentifier("asking").transition(.scale(scale: 0.8).combined(with: .opacity)) } }
 }
 /// The question itself. The gym waits while you think, and "Later" is always a fair answer.
 struct ChoiceCard: View { @Environment(Game.self) private var game; var choice: Choice
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) { Text(choice.title).font(.uiTitle2.bold()).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader); Spacer(minLength: 8); Button { game.asking = false; game.tap() } label: { Label("Later", systemImage: "xmark").font(.uiSubheadline.bold()).foregroundStyle(Ink.deep).padding(.horizontal, 14).frame(minHeight: 44).background(.white, in: .capsule) }.buttonStyle(.plain).accessibilityIdentifier("later") }
+            HStack(alignment: .top) { Text(choice.title).font(.uiTitle2.bold()).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader); Spacer(minLength: 8); Button("Later") { game.asking = false; game.tap() }.buttonStyle(.push).accessibilityIdentifier("later") }
             if !choice.brand.isEmpty { Photo(name: "brand_" + choice.brand).aspectRatio(1056.0 / 240, contentMode: .fit).clipShape(.rect(cornerRadius: 8)) }
             Text(choice.body).font(.uiSubheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 8) { ForEach(choice.options) { o in Button { game.decide(o.key) } label: { VStack(alignment: .leading, spacing: 2) { Text(o.label).font(.uiSubheadline.bold()); if !o.detail.isEmpty { Text(o.detail).font(.uiCaption).foregroundStyle(Ink.text2) } }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 4).card(Ink.panel3, r: 14).contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("option-\(o.key)") } }
             Text(choice.until - game.gym.day <= 1 ? "This is the last day to decide." : "You have \(choice.until - game.gym.day) days to decide.").font(.uiCaption).foregroundStyle(Ink.text3)
-        }.padding(20).frame(maxWidth: 400).card(Ink.panel, r: 24).shadow(radius: 24).padding(14).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.35)) }
+        }.padding(20).frame(maxWidth: 400).pane(30).shadow(radius: 24).padding(14).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.35)) }
 }
 struct AwardsSheet: View { @Environment(Game.self) private var game; var night: AwardNight
     var body: some View {
@@ -131,16 +131,16 @@ struct AwardsSheet: View { @Environment(Game.self) private var game; var night: 
             ScrollView { VStack(spacing: 8) { ForEach(night.results) { a in award(a) } } }.scrollBounceBehavior(.basedOnSize)
             if night.biners > 0 || night.money > 0 { HStack(spacing: 16) { if night.money > 0 { Text("+" + pounds(night.money)).foregroundStyle(Ink.good) }; if night.biners > 0 { Label("+\(night.biners)", systemImage: "link").foregroundStyle(Ink.warn).accessibilityLabel("\(night.biners) golden carabiners") } }.font(.uiHeadline) }
             Button(night.won > 0 ? "Thank you, everybody" : "There’s always next time") { game.sim.gym.life.show = false; game.beat += 1; game.tap() }.buttonStyle(Push(fill: Ink.accent, wide: true)).accessibilityIdentifier("awards-done")
-        }.padding(20).frame(maxWidth: 380, maxHeight: 620).card(Ink.panel, r: 24).padding(14).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.35)) }
+        }.padding(20).frame(maxWidth: 380, maxHeight: 620).pane(30).padding(14).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.35)) }
     private func award(_ a: Award) -> some View { let what = Papers.awards.first { $0.id == a.id }, first = a.list.first, mine = a.list.firstIndex { $0.you }
         return HStack(spacing: 10) { Sign(first?.you == true ? "medal.fill" : "medal").foregroundStyle(first?.you == true ? Ink.warn : Ink.text3).font(.uiTitle3); VStack(alignment: .leading, spacing: 1) { Text(what?.name ?? "").font(.uiCaption).foregroundStyle(Ink.text2); Text(first?.name ?? "").font(.uiSubheadline.bold()).foregroundStyle(first?.you == true ? Ink.warn : .white) }; Spacer(); if let m = mine, m > 0 { Text("You came \(["first", "second", "third", "fourth", "fifth"][min(4, m)])").font(.uiCaption).foregroundStyle(Ink.text2) } }.padding(12).card(Ink.panel2, r: 14).accessibilityElement(children: .combine) }
 }
 /// What the loudspeaker just said.
 struct Speaker: View { @Environment(Game.self) private var game
-    var body: some View { if let s = game.said { HStack(alignment: .top, spacing: 8) { Sign("speaker.wave.2.fill").foregroundStyle(Ink.sky); Text(s).font(.uiFootnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true) }.padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: 340, alignment: .leading).card(Ink.panel.opacity(0.92), r: 14).frame(maxWidth: .infinity, alignment: .leading).allowsHitTesting(false).transition(.move(edge: .leading).combined(with: .opacity)) } }
+    var body: some View { if let s = game.said { HStack(alignment: .top, spacing: 8) { Sign("speaker.wave.2.fill").foregroundStyle(Ink.sky); Text(s).font(.uiFootnote.weight(.semibold)).fixedSize(horizontal: false, vertical: true) }.padding(.horizontal, 12).padding(.vertical, 9).frame(maxWidth: 340, alignment: .leading).pane(16).frame(maxWidth: .infinity, alignment: .leading).allowsHitTesting(false).transition(.move(edge: .leading).combined(with: .opacity)) } }
 }
 /// Quick treats that cost golden carabiners.
-extension GoalsPanel {
+extension PrizesPanel {
     @ViewBuilder func perks(_ g: Gym) -> some View {
         Heading("Treats"); ForEach(Perk.all) { p in let no = game.sim.why(p); HStack(spacing: 12) { VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.uiSubheadline.bold()); Text(p.desc).font(.uiCaption).foregroundStyle(Ink.text2) }; Spacer(minLength: 0); VStack(spacing: 3) { Button("Swap \(p.cost)") { if game.sim.treat(p) { game.buzz(.success); game.sound.play("goal") } else { game.buzz(.error) }; game.beat += 1 }.buttonStyle(.go).disabled(no != nil).accessibilityIdentifier("perk-\(p.id)"); if let no { Text(no).font(.uiCaption2).foregroundStyle(Ink.text3) } } }.padding(12).card(Ink.panel2) }
     }

@@ -6,7 +6,7 @@ import SceneKit
     var body: some Scene {
         WindowGroup {
             ZStack { Stage(game: game).ignoresSafeArea(); Group { if game.playing { Hud() } else { Front() } }.id(game.pixel); if let b = game.busy { Waiting(text: b).transition(.opacity) } }.animation(.easeInOut(duration: 0.25), value: game.busy)
-                .environment(game).preferredColorScheme(.dark).statusBarHidden().persistentSystemOverlays(.hidden).fontDesign(.rounded)
+                .environment(game).preferredColorScheme(.dark).statusBarHidden().persistentSystemOverlays(.hidden)
                 .onOpenURL { game.bring($0) }
                 #if DEBUG
                 .task { if Tour.wanted { await Tour.run(game) } }

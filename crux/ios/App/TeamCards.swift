@@ -10,15 +10,15 @@ struct Dial: View { var value: Double, icon: String, tint: Color, name: String
     var body: some View { ZStack { Circle().stroke(Ink.text2.opacity(0.18), lineWidth: 3.5); Circle().trim(from: 0, to: max(0.03, clamp(value, 0, 1))).stroke(tint, style: StrokeStyle(lineWidth: 3.5, lineCap: .round)).rotationEffect(.degrees(-90)); Sign(icon).font(.system(size: 11, weight: .bold)).foregroundStyle(tint) }.frame(width: 32, height: 32).accessibilityElement().accessibilityLabel(name).accessibilityValue("\(Int(value * 100))%") } }
 
 /// Somebody on the team: how they are, what's bothering them, and what you can do about it.
-struct WorkerCard: View { @Environment(Game.self) private var game; var w: Worker, letGo: () -> Void; @State private var open = false
+struct WorkerCard: View { @Environment(Game.self) private var game; var w: Worker, letGo: () -> Void
     private func said(_ f: Feeling) -> String { switch f.ask { case .pay: "“I could earn more somewhere else.”"; case .rest: game.gym.staffSeats > 0 ? "“There’s never a seat free on my break.”" : "“There’s nowhere to sit down on my break.”"; case .tired: "“I’m worn out by the end of the day.”"; case .clash: "“\(game.gym.bonds(w).last?.0.first ?? "Somebody") and I don’t get on.”"; case nil: f.text } }
-    private func now(_ g: Gym) -> String { if w.training { let n = max(1, w.away - g.day); return "On a course, back \(n == 1 ? "tomorrow" : "in \(n) days")" }; if let a = game.sim.agents.first(where: { $0.worker == w.id }) { return a.task }; return w.shift == "late" && g.minute < Worker.lateIn ? "In from half past two" : "Off home" }
+    static func now(_ w: Worker, _ game: Game) -> String { let g = game.gym; if w.training { let n = max(1, w.away - g.day); return "On a course, back \(n == 1 ? "tomorrow" : "in \(n) days")" }; if let a = game.sim.agents.first(where: { $0.worker == w.id }) { return a.task }; return w.shift == "late" && g.minute < Worker.lateIn ? "In from half past two" : "Off home" }
     var body: some View { let g = game.gym
         VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() }; game.tap() } label: { HStack(spacing: 10) { Face(look: "\(w.role)/\(w.look)"); VStack(alignment: .leading, spacing: 1) { Text(w.name).font(.uiHeadline).multilineTextAlignment(.leading); Text(Content.role(w.role).name).small(); Text(now(g)).font(.uiCaption).foregroundStyle(Ink.sky).multilineTextAlignment(.leading) }; Spacer(minLength: 0)
-                Dial(value: w.skill, icon: "star.fill", tint: Ink.violet, name: "Skill"); Dial(value: 1 - w.tired, icon: "bolt.fill", tint: Ink.sky, name: "Energy"); Dial(value: w.mood, icon: "heart.fill", tint: Ink.mood(w.mood), name: "Mood") }.contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("worker-\(w.role)").accessibilityHint(open ? "Closes" : "Shows more")
+            HStack(spacing: 10) { Face(look: "\(w.role)/\(w.look)", size: 60); VStack(alignment: .leading, spacing: 1) { Text(w.name).font(.uiHeadline).multilineTextAlignment(.leading); Text(Content.role(w.role).name).small(); Text(WorkerCard.now(w, game)).font(.uiCaption).foregroundStyle(Ink.sky).multilineTextAlignment(.leading) }; Spacer(minLength: 0)
+                Dial(value: w.skill, icon: "star.fill", tint: Ink.violet, name: "Skill"); Dial(value: 1 - w.tired, icon: "bolt.fill", tint: Ink.sky, name: "Energy"); Dial(value: w.mood, icon: "heart.fill", tint: Ink.mood(w.mood), name: "Mood") }
             if let f = g.asks(w) { HStack(spacing: 10) { Text(said(f)).font(.uiFootnote).foregroundStyle(Ink.warn).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); fix(f) } }
-            if open { more(g) } }.padding(12).card(Ink.panel2) }
+            Divider().overlay(Ink.line); more(g) }.padding(14).card(Ink.panel2, r: 20) }
     @ViewBuilder private func fix(_ f: Feeling) -> some View {
         if f.ask == .rest { Button("Add a table") { game.begin("staff_table", wall: false) }.buttonStyle(.go) }
         else if let r = game.sim.remedy(w) { Button(r.label) { r.go(); game.beat += 1; game.sound.play("join"); game.sim.tell(.good, r.done, "Mood takes a few days to catch up.") }.buttonStyle(.go) } }
@@ -35,4 +35,9 @@ struct WorkerCard: View { @Environment(Game.self) private var game; var w: Worke
         VStack(alignment: .leading, spacing: 6) { Text("Training").font(.uiSubheadline.bold())
             if w.skill >= 0.95 { Text("\(w.first) is as good as anybody gets. There’s nothing left to teach.").small() }
             else { Text("\(Gym.gain(w.role, w.skill, to)). Two days away, so somebody else has to cover. The going rate rises to about \(pounds(w.rate(to))).").small(); Button(w.training ? "On a course now" : "Send on a course, \(pounds(cost))") { if game.sim.train(w.id) { game.sound.play("join"); game.sim.tell(.good, "\(w.name) is off on a course", "Back in two days.") }; game.beat += 1 }.buttonStyle(.push).disabled(w.training || !game.sim.can(cost)).accessibilityIdentifier("train-\(w.role)") } } }
+}
+/// The same person, in one line of a list.
+struct WorkerRow: View { @Environment(Game.self) private var game; var w: Worker
+    var body: some View { HStack(spacing: 12) { Face(look: "\(w.role)/\(w.look)", size: 44); VStack(alignment: .leading, spacing: 2) { Text(w.name).font(.uiBody).lineLimit(1); Text(Content.role(w.role).name).font(.uiCaption).foregroundStyle(Ink.text2); if let f = game.gym.asks(w) { Text(f.text).font(.uiCaption).foregroundStyle(Ink.warn).lineLimit(1) } else { Text(WorkerCard.now(w, game)).font(.uiCaption).foregroundStyle(Ink.sky).lineLimit(1) } }; Spacer(minLength: 4)
+        Dial(value: w.skill, icon: "star.fill", tint: Ink.violet, name: "Skill"); Dial(value: 1 - w.tired, icon: "bolt.fill", tint: Ink.sky, name: "Energy"); Dial(value: w.mood, icon: "heart.fill", tint: Ink.mood(w.mood), name: "Mood") } }
 }

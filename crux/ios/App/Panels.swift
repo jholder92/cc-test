@@ -1,65 +1,13 @@
 import SwiftUI
 import Charts
 
-struct PanelView: View { var panel: Panel
-    var body: some View { switch panel { case .build: BuildPanel(); case .team: TeamPanel(); case .grow: GrowPanel(); case .wants: WantsPanel(); case .goals: GoalsPanel(); case .money: MoneyPanel(); case .nights: NightsPanel(); case .news: NewsPanel(); case .town: TownPanel(); case .settings: MorePanel() } } }
-
-struct Scroller<C: View>: View { @Environment(Game.self) private var game; @ViewBuilder var content: C; var body: some View { ScrollView { VStack(alignment: .leading, spacing: 10) { content }.padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: Double.self) { Double($0.size.height) } action: { if game.panel == nil, abs($0 - game.tall) > 1 { game.tall = $0 } } }.scrollIndicators(.hidden) } }
-
-// ---------------------------------------------------------------- building
-struct BuildPanel: View { @Environment(Game.self) private var game; @State private var kind = BuildPanel.last; static var last = "Walls"
-    static let kinds: [(String, String)] = [("Walls", "Walls"), ("Ropes", "Ropes"), ("Comforts", "Comforts"), ("Desk", "Desk"), ("Training", "Training"), ("Food", "Food"), ("Shop", "Shop"), ("Staff", "Staff"), ("Decor", "Decor"), ("Rooms", "Rooms and floors")]
-    static func shelf(_ cat: String) -> String { switch cat { case "Reception", "Changing": "Desk"; case "Hygiene", "Seating": "Comforts"; case "Café": "Food"; case "Retail": "Shop"; case "Safety": "Staff"; case "Extras", "Spa", "Kids": cat == "Extras" ? "Training" : "Comforts"; case "Events": "Comforts"; case "Rewards": "Decor"; default: cat } }
-    private func on(_ o: ObjectDef) -> Bool { if o.id == "rope_store" { return kind == "Ropes" }; return BuildPanel.shelf(o.cat) == kind || (kind == "Food" && o.id == "vending") || (kind == "Comforts" && o.id == "bench") }
-    private func high(_ w: WallDef) -> Bool { w.roped || w.discipline == "speed" }
-    var body: some View { let g = game.gym
-        PanelHead(title: "Build", sub: g.unlimited ? nil : "\(pounds(g.money)) to spend"); Chips(items: BuildPanel.kinds, pick: $kind).padding(.horizontal, 14).padding(.bottom, 8).onChange(of: kind) { BuildPanel.last = kind; game.tick() }
-        Scroller { UndoRow(); if kind == "Rooms" { RoomsShelf() } else { LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-            if kind == "Walls" || kind == "Ropes" { ForEach(Content.shared.walls.filter { $0.discipline != "training" && high($0) == (kind == "Ropes") }) { w in tile(w.id, w.name, w.costPerM, true, w.desc, g.steps(to: w.id, wall: true)) } }
-            if kind == "Training" { ForEach(Content.shared.walls.filter { $0.discipline == "training" }) { w in tile(w.id, w.name, w.costPerM, true, w.desc, g.steps(to: w.id, wall: true)) } }
-            if kind != "Walls" { ForEach(Content.shared.objects.filter(on)) { o in tile(o.id, o.name, o.cost, false, o.desc, g.steps(to: o.id, wall: false)) } } } } }
-    }
-    private func tile(_ id: String, _ name: String, _ cost: Double, _ wall: Bool, _ desc: String, _ steps: [String]) -> some View {
-        BuildTile(id: id, name: name, price: wall ? "\(pounds(cost)) a metre" : pounds(cost), wall: wall, desc: desc, lock: steps.first, rich: game.sim.can(wall ? cost * 4 : cost)) }
-}
-/// One thing on the shelf. It knows only what it shows, so it's drawn again only when that changes and not every time the clock moves.
-struct BuildTile: View { @Environment(Game.self) private var game; var id: String, name: String, price: String, wall: Bool, desc: String, lock: String?, rich: Bool
-    var body: some View { let open = lock == nil
-        Button { game.begin(id, wall: wall) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Photo(name: (wall ? "wall_" : "shop_") + id).frame(maxWidth: .infinity).frame(height: 84).saturation(open ? 1 : 0).opacity(open ? 1 : 0.45)
-                Text(name).font(.uiSubheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
-                Text(desc).font(.uiCaption).foregroundStyle(Ink.text2).lineLimit(3).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 46, alignment: .topLeading)
-                if open { Text(price).font(.uiSubheadline.bold()).monospacedDigit().foregroundStyle(rich ? Ink.good : Ink.warn) } else { Label(lock ?? "", systemImage: "lock.fill").font(.uiCaption.bold()).foregroundStyle(Ink.text2).lineLimit(3).multilineTextAlignment(.leading) }
-            }.padding(10).card(Ink.panel2)
-        }.buttonStyle(.plain).disabled(!open).accessibilityIdentifier("build-\(id)")
-    }
-}
-
-// ---------------------------------------------------------------- the team
-struct TeamPanel: View { @Environment(Game.self) private var game; @State private var tab = 0; @State private var leaving: Worker?
-    var body: some View { let g = game.gym
-        PanelHead(title: "Team", sub: "\(pounds(g.team.reduce(0) { $0 + $1.wage })) a day in wages"); Chips(items: [(0, "Working (\(g.team.count))"), (1, "Hire"), (2, "Classes and setting")], pick: $tab).padding(.horizontal, 14).padding(.bottom, 8)
-        Scroller {
-            if tab == 0 { TeamKey(); ForEach(g.team.sorted { (g.asks($0) != nil ? 0 : 1, $0.mood) < (g.asks($1) != nil ? 0 : 1, $1.mood) }) { w in WorkerCard(w: w) { leaving = w } }; if g.team.isEmpty { Text("Nobody works here yet. Hire tab, top of the screen.").small() } }
-            else if tab == 1 { ForEach(g.roles) { r in let have = g.team.filter { $0.role == r.id }.count; HStack(alignment: .firstTextBaseline) { Heading(r.name); Spacer(); Text(have == 0 ? "None yet" : "You have \(have)").small() }; Text(r.desc).small(); ForEach(g.applicants.filter { $0.role == r.id }) { w in applicant(w) }; if !g.applicants.contains(where: { $0.role == r.id }) { Text("New people apply every couple of days.").font(.uiFootnote).foregroundStyle(Ink.text3) } } }
-            else { classes(g) } }
-        .confirmationDialog("Let \(leaving?.name ?? "") go?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), titleVisibility: .visible) { Button("Let them go", role: .destructive) { if let w = leaving { game.sim.fire(w.id); game.beat += 1 }; leaving = nil } }
-    }
-    static func skill(_ s: Double) -> String { s < 0.3 ? "Learning the ropes" : s < 0.5 ? "Capable" : s < 0.7 ? "Good at it" : s < 0.88 ? "Excellent" : "One of the best" }
-    static func mood(_ s: Double) -> String { s < 0.3 ? "Thinking of leaving" : s < 0.5 ? "A bit fed up" : s < 0.75 ? "Settled" : "Loves it here" }
-    private func applicant(_ w: Worker) -> some View { VStack(alignment: .leading, spacing: 8) { HStack(spacing: 12) { Face(look: "\(w.role)/\(w.look)", size: 48); VStack(alignment: .leading, spacing: 3) { Text(w.name).font(.uiSubheadline.bold()); Text("\(TeamPanel.skill(w.skill)) · \(pounds(w.wage)) a day").font(.uiCaption).foregroundStyle(Ink.text2); Meter(value: w.skill) }; Button("Hire") { game.sim.hire(w); game.beat += 1; game.sound.play("join"); game.buzz(.success) }.buttonStyle(.go).disabled(!game.sim.can(w.wage)).accessibilityIdentifier("hire-\(w.role)") }; TraitList(traits: w.traits, long: false) }.padding(10).card(Ink.panel2) }
-    @ViewBuilder private func classes(_ g: Gym) -> some View { let teacher = g.team.contains { $0.role == "instructor" }, setter = g.team.contains { $0.role == "setter" }
-        VStack(alignment: .leading, spacing: 6) { Toggle("Beginners’ class, six o’clock", isOn: Binding(get: { game.gym.classes }, set: { game.sim.gym.classes = $0; game.beat += 1 })).font(.uiHeadline).tint(Ink.good).disabled(!teacher); Text(teacher ? "Every evening but Sunday. Newcomers pay \(pounds(g.price("classIntro"))) and often come back." : "Hire an instructor first.").small() }.padding(12).card(Ink.panel2)
-        if g.has("r_wellness") { let studio = !g.providing("yoga").isEmpty; VStack(alignment: .leading, spacing: 6) { Toggle("Yoga for climbers, ten o’clock", isOn: Binding(get: { game.gym.yoga }, set: { game.sim.gym.yoga = $0; game.beat += 1 })).font(.uiHeadline).tint(Ink.good).disabled(!teacher || !studio); Text(!studio ? "Build a yoga studio first. It’s under Training." : teacher ? "Every morning. An hour on the mats for \(pounds(g.price("classIntro"))) each, and then they climb." : "Hire an instructor first.").small() }.padding(12).card(Ink.panel2) }
-        VStack(alignment: .leading, spacing: 6) { Toggle("Keep the routes fresh", isOn: Binding(get: { game.gym.autoSet }, set: { game.sim.gym.autoSet = $0; game.beat += 1 })).font(.uiHeadline).tint(Ink.good).disabled(!setter); Text(setter ? "Each morning your setter picks the oldest wall, if it’s been up for more than twelve days." : "Hire a setter first.").small() }.padding(12).card(Ink.panel2) }
-}
+struct Scroller<C: View>: View { @Environment(Game.self) private var game; @ViewBuilder var content: C; var body: some View { ScrollView { VStack(alignment: .leading, spacing: 10) { content }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading) }.scrollIndicators(.hidden) } }
 
 // ---------------------------------------------------------------- growing
-struct GrowPanel: View { @Environment(Game.self) private var game; @State private var tab = 0; @State private var sure = false
+struct GrowPanel: View { @Environment(Game.self) private var game; var part: Int; @State private var sure = false
     var body: some View { let g = game.gym
-        PanelHead(title: "Grow", sub: Content.shared.arch.name); Chips(items: [(0, "Building"), (1, "Courses"), (2, "Improvements")], pick: $tab).padding(.horizontal, 14).padding(.bottom, 8)
-        Scroller { if tab == 0 { building(g) } else if tab == 1 { courses(g) } else { better(g) } }
+        PanelHead(title: ["Headroom and moving on", "Courses", "Improvements"][part])
+        Scroller { if part == 0 { building(g) } else if part == 1 { courses(g) } else { better(g) } }
             .confirmationDialog("Take the keys?", isPresented: $sure, titleVisibility: .visible) { Button("Let’s go") { game.moveOn() } } message: { Text("This gym is saved, so you can come back to it from the front page.") }
     }
     private func metres(_ h: Double) -> String { String(format: "%g m", h) }
@@ -91,7 +39,7 @@ struct WantsPanel: View { @Environment(Game.self) private var game
         PanelHead(title: "What people want", sub: list.isEmpty ? nil : "Heard most first, over the last few days")
         Scroller { if list.isEmpty { Text("Nobody has asked for anything yet. When they can’t find something, a bubble pops up over their head and it’s added here.").small() }
             ForEach(list, id: \.0) { w, n in HStack(spacing: 12) { Sign(w.symbol).font(.uiTitle3).foregroundStyle(Ink.warn).frame(width: 34); VStack(alignment: .leading, spacing: 4) { HStack { Text(w.title).font(.uiSubheadline.bold()); Spacer(); Text("\(n)").font(.uiSubheadline.bold()).monospacedDigit().foregroundStyle(Ink.text2) }; Meter(value: Double(n) / top, tint: Ink.warn); Text(w.answer).font(.uiCaption).foregroundStyle(Ink.text2) }
-                if let f = w.fix { Button("Build") { game.begin(f, wall: false) }.buttonStyle(.push) } else if w == .clean || w == .queue { Button("Hire") { game.panel = .team }.buttonStyle(.push) } else if w == .space || w == .harder || w == .easier { Button("Walls") { BuildPanel.last = "Walls"; game.panel = .build }.buttonStyle(.push) } }.padding(12).card(Ink.panel2) } } }
+                if let f = w.fix { Button("Build") { game.begin(f, wall: false) }.buttonStyle(.push) } else if w == .clean || w == .queue { NavigationLink("Hire", value: Page.hire(w == .clean ? "cleaner" : "reception")).buttonStyle(.push) } else if w == .space || w == .harder || w == .easier { Button("Walls") { BuildPanel.last = "Walls"; game.panel = .build }.buttonStyle(.push) } }.padding(12).card(Ink.panel2) } } }
 }
 
 // ---------------------------------------------------------------- goals
@@ -99,20 +47,20 @@ struct GoalsPanel: View { @Environment(Game.self) var game
     private func amount(_ c: Check, _ g: Gym) -> String { let p = g.progress(c); return c.kind == "cleanliness" ? "\(Int(p * 100))%" : c.kind == "grade" ? (g.met(c) ? "Passed" : "Not yet") : "\(Int(p)) of \(Int(c.target))" }
     private func check(_ c: Check, _ g: Gym, star: Bool) -> some View { let done = star ? g.stars.contains(c.star ?? 0) : g.met(c); return VStack(alignment: .leading, spacing: 5) { HStack { Sign(star ? (done ? "star.fill" : "star") : done ? "checkmark.circle.fill" : "circle").foregroundStyle(done ? (star ? Ink.warn : Ink.good) : Ink.text3); Text(c.label).font(.uiSubheadline.weight(.semibold)); Spacer(); Text(amount(c, g)).font(.uiFootnote.bold()).monospacedDigit().foregroundStyle(done ? Ink.good : Ink.text2) }; if !done { Meter(value: g.progress(c) / max(0.01, c.target)) } }.accessibilityElement(children: .combine) }
     var body: some View { let g = game.gym
-        PanelHead(title: "Goals", sub: Content.shared.arch.name)
+        PanelHead(title: "Goals")
         Scroller {
             if !g.steps.isEmpty { Heading("First steps"); ForEach(game.sim.stepsNow) { s in HStack(spacing: 10) { Sign("flag.fill").foregroundStyle(Ink.warn); VStack(alignment: .leading, spacing: 1) { Text(s.label).font(.uiSubheadline.bold()); Text(s.tip).font(.uiCaption).foregroundStyle(Ink.text2) }; Spacer(); Text(pounds(s.pay)).font(.uiSubheadline.bold()).foregroundStyle(Ink.good) }.padding(12).card(Ink.panel2) } }
             Heading("Five stars"); VStack(spacing: 10) { ForEach(Array(Content.shared.arch.objectives.enumerated()), id: \.offset) { check($0.element, g, star: true) } }.padding(12).card(Ink.panel2)
             if let n = g.nextGrade { Heading("Inspection: \(n.name)"); Text(n.blurb).small(); VStack(spacing: 10) { ForEach(Array(n.checks.enumerated()), id: \.offset) { check($0.element, g, star: false) } }.padding(12).card(Ink.panel2)
                 Button(n.checks.allSatisfy { g.met($0) } ? "Call the inspector, \(pounds(n.fee))" : "Inspection, \(pounds(n.fee))") { if !game.sim.inspect() { game.buzz(.error) }; game.beat += 1 }.buttonStyle(Push(fill: Ink.good, ink: Ink.deep, wide: true)).disabled(!n.checks.allSatisfy { g.met($0) } || !game.sim.can(n.fee)).accessibilityIdentifier("inspect")
                 if !n.opens.isEmpty { Text("Opens up").font(.uiFootnote.bold()); Text(n.opens.joined(separator: ", ")).small() } }
-            prizes(g); perks(g)
+            NavigationLink(value: Page.prizes) { HStack { Label("Golden carabiners", systemImage: "gift.fill").font(.uiHeadline); Spacer(); Text("\(g.biners) to spend").font(.uiSubheadline).foregroundStyle(Ink.warn); Sign("chevron.right").font(.uiFootnote.bold()).foregroundStyle(Ink.text3) }.padding(14).card(Ink.panel2).contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("prizes")
             if let m = g.nextSite, m.deposit > 0 { Button { game.panel = .grow } label: { Label("\(m.site.arch.name) is ready for you", systemImage: "key.fill") }.buttonStyle(Push(wide: true)) }
         } }
 }
 
 /// What golden carabiners are for.
-extension GoalsPanel {
+extension PrizesPanel {
     @ViewBuilder func prizes(_ g: Gym) -> some View {
         HStack(alignment: .firstTextBaseline) { Heading("Golden carabiners"); Spacer(); Label("\(g.biners)", systemImage: "link").font(.uiHeadline).monospacedDigit().foregroundStyle(Ink.warn).accessibilityLabel("You have \(g.biners)") }
         Text("You get one for every star, inspection and comp, and for every third first step. Swap them for something nobody else has.").small()
@@ -122,18 +70,28 @@ extension GoalsPanel {
     }
 }
 
+/// What golden carabiners buy.
+struct PrizesPanel: View { @Environment(Game.self) var game; var body: some View { PanelHead(title: "Golden carabiners"); Scroller { prizes(game.gym); perks(game.gym) } } }
+
 // ---------------------------------------------------------------- money
 struct MoneyPanel: View { @Environment(Game.self) private var game
-    private let rows: [(String, String, Double, ClosedRange<Double>)] = [("dayPass", "Day pass", 1, 5...30), ("member", "Membership, a month", 2, 25...110), ("shoeHire", "Shoe hire", 0.5, 0...10), ("harnessHire", "Harness hire", 0.5, 0...10), ("classIntro", "Beginners’ class", 2, 10...60), ("coffee", "Coffee", 0.5, 1...6), ("food", "Food", 0.5, 2...14), ("pizza", "Pizza", 0.5, 4...18)]
     var body: some View { let g = game.gym
         PanelHead(title: "Money", sub: g.loan > 0 ? "You owe the bank \(pounds(g.loan))" : nil)
         Scroller {
             VStack(spacing: 0) { Line(label: "Taken today", value: pounds(g.today.takings), tint: Ink.good); ForEach(g.today.income.sorted { $0.value > $1.value }, id: \.key) { Line(label: "   " + $0.key, value: pounds($0.value)) }; Divider().overlay(Ink.line).padding(.vertical, 6); Line(label: "To pay tonight", value: pounds(game.sim.costs().reduce(0) { $0 + $1.1 }), tint: Ink.warn); ForEach(game.sim.costs().filter { $0.1 >= 0.5 }, id: \.0) { Line(label: "   " + $0.0, value: pounds($0.1)) }; Line(label: "   Memberships coming in", value: pounds(Double(g.members) * g.price("member") / 30), tint: Ink.good) }.padding(12).card(Ink.panel2)
             if g.books.count > 1 { Heading("Made each day"); Chart(g.books.suffix(14)) { b in BarMark(x: .value("Day", b.day + 1), y: .value("Made", b.takings - b.costs), width: .fixed(12)).foregroundStyle(b.takings >= b.costs ? Ink.accent : Ink.bad).cornerRadius(3) }.chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) { v in AxisGridLine().foregroundStyle(Ink.line); AxisValueLabel { if let n = v.as(Double.self) { Text(pounds(n)).foregroundStyle(Ink.text2) } } } }.chartXAxis { AxisMarks(values: .automatic(desiredCount: 5)) { v in AxisValueLabel { if let n = v.as(Int.self) { Text("Day \(n)").foregroundStyle(Ink.text2) } } } }.frame(height: 130).padding(12).card(Ink.panel2) }
-            Heading("Prices"); Text(verdict(g)).small()
-            VStack(spacing: 2) { ForEach(rows.filter { sold($0.0, g) }, id: \.0) { r in HStack(spacing: 4) { Text(r.1).font(.uiSubheadline); Spacer(); step("minus", r, -1); Text(g.price(r.0).formatted(.currency(code: "GBP").precision(.fractionLength(r.2 < 1 ? 2 : 0)))).font(.uiSubheadline.bold()).monospacedDigit().frame(minWidth: 54); step("plus", r, 1) } } }.padding(.vertical, 4).padding(.leading, 12).padding(.trailing, 4).card(Ink.panel2)
+            NavigationLink(value: Page.prices) { HStack { Label("Prices", systemImage: "tag.fill").font(.uiHeadline); Spacer(); Sign("chevron.right").font(.uiFootnote.bold()).foregroundStyle(Ink.text3) }.padding(14).card(Ink.panel2).contentShape(.rect) }.buttonStyle(.plain)
             Heading("Adverts"); VStack(alignment: .leading) { HStack { Text(g.adverts == 0 ? "None" : "\(pounds(g.adverts)) a day").font(.uiSubheadline.bold()); Spacer(); Text("Brings in new faces").small() }; Slider(value: Binding(get: { game.gym.adverts }, set: { game.sim.gym.adverts = $0; game.beat += 1 }), in: 0...200, step: 10).tint(Ink.accent) }.padding(12).card(Ink.panel2)
             Heading("The bank"); Text("Borrowing costs a little interest every night.").small(); HStack { Button("Borrow £5,000") { game.sim.borrow(5000); game.beat += 1; game.tap() }.buttonStyle(.push).disabled(g.loan >= 20000); Button("Repay £5,000") { game.sim.repay(5000); game.beat += 1; game.tap() }.buttonStyle(.push).disabled(g.loan <= 0 || g.money < 500) }
+        } }
+}
+
+struct PricesPanel: View { @Environment(Game.self) private var game
+    private let rows: [(String, String, Double, ClosedRange<Double>)] = [("dayPass", "Day pass", 1, 5...30), ("member", "Membership, a month", 2, 25...110), ("shoeHire", "Shoe hire", 0.5, 0...10), ("harnessHire", "Harness hire", 0.5, 0...10), ("classIntro", "Beginners’ class", 2, 10...60), ("coffee", "Coffee", 0.5, 1...6), ("food", "Food", 0.5, 2...14), ("pizza", "Pizza", 0.5, 4...18)]
+    var body: some View { let g = game.gym
+        PanelHead(title: "Prices", sub: verdict(g))
+        Scroller {
+            VStack(spacing: 2) { ForEach(rows.filter { sold($0.0, g) }, id: \.0) { r in HStack(spacing: 4) { Text(r.1).font(.uiSubheadline); Spacer(); step("minus", r, -1); Text(g.price(r.0).formatted(.currency(code: "GBP").precision(.fractionLength(r.2 < 1 ? 2 : 0)))).font(.uiSubheadline.bold()).monospacedDigit().frame(minWidth: 54); step("plus", r, 1) } } }.padding(.vertical, 4).padding(.leading, 12).padding(.trailing, 4).card(Ink.panel2)
         } }
     private func sold(_ k: String, _ g: Gym) -> Bool { switch k { case "harnessHire": g.has("r_ropes") || g.has("r_autobelay"); case "coffee", "food", "pizza": g.grade > 1; default: true } }
     private func step(_ i: String, _ r: (String, String, Double, ClosedRange<Double>), _ s: Double) -> some View { Button { game.sim.gym.prices[r.0] = clamp(game.sim.gym.price(r.0) + s * r.2, r.3.lowerBound, r.3.upperBound); game.beat += 1; game.tick() } label: { Sign(i).font(.uiFootnote.bold()).frame(width: 32, height: 32).background(Ink.panel3, in: .circle).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("\(r.1), \(s < 0 ? "less" : "more")") }
@@ -142,18 +100,6 @@ struct MoneyPanel: View { @Environment(Game.self) private var game
 
 struct NewsPanel: View { @Environment(Game.self) private var game
     var body: some View { PanelHead(title: "News"); Scroller { ForEach(game.gym.notes.reversed()) { n in let i = Feed.icon(n.kind); HStack(alignment: .top, spacing: 10) { Sign(i.0).foregroundStyle(i.1); VStack(alignment: .leading, spacing: 2) { Text(n.title).font(.uiSubheadline.bold()); Text(n.body).small(); Text("Day \(n.day + 1), \(clock(n.minute))").font(.uiCaption2).foregroundStyle(Ink.text3) }; Spacer(minLength: 0) }.padding(12).card(Ink.panel2) } } } }
-
-struct MorePanel: View { @Environment(Game.self) private var game; @State private var parcel: URL?
-    var body: some View { @Bindable var game = game; let g = game.gym
-        PanelHead(title: g.name, sub: "Saved on this phone as you play")
-        Scroller { Button { game.panel = .news } label: { Label("Everything that’s happened", systemImage: "newspaper.fill") }.buttonStyle(Push(wide: true))
-            LookPicker(); VStack(spacing: 8) { Toggle("Sound", isOn: $game.soundOn); Toggle("Taps and buzzes", isOn: $game.hapticsOn) }.tint(Ink.good).font(.uiSubheadline.weight(.semibold)).padding(12).card(Ink.panel2)
-            VStack(alignment: .leading, spacing: 6) { Toggle("Unlimited money", isOn: Binding(get: { game.gym.unlimited }, set: { game.sim.gym.unlimited = $0; game.beat += 1 })).tint(Ink.warn).font(.uiSubheadline.weight(.semibold)); Text("Build whatever you like. You can turn it off again.").small() }.padding(12).card(Ink.panel2)
-            DisasterCard(); Heading("Getting around"); Text("Drag to move. Pinch to zoom. Twist two fingers to turn, or slide them up and down to tilt. Tap anybody or anything to see more.").small(); Button { game.world.orbit.home(game.view?.bounds.size ?? .zero); game.panel = nil } label: { Label("See the whole gym", systemImage: "arrow.up.left.and.arrow.down.right") }.buttonStyle(Push(wide: true))
-            Heading("Keep a copy"); Text("Send this gym to a friend, or keep it in Files.").small(); if let u = parcel { ShareLink(item: u) { Label("Send \(g.name)", systemImage: "square.and.arrow.up") }.buttonStyle(Push(wide: true)) }
-            Button { game.quit() } label: { Label("Save and go to the front page", systemImage: "door.left.hand.open") }.buttonStyle(Push(fill: Ink.accent, wide: true)).accessibilityIdentifier("quit")
-        }.task { parcel = game.copyToSend() } }
-}
 
 // ---------------------------------------------------------------- whatever you tapped
 struct Inspector: View { @Environment(Game.self) private var game; var pick: Pick
@@ -166,7 +112,7 @@ struct Inspector: View { @Environment(Game.self) private var game; var pick: Pic
         PanelHead(title: a.name, sub: who(a, p, w))
         Scroller { HStack(spacing: 14) { Face(look: a.look, size: 64); VStack(alignment: .leading, spacing: 5) { Text(a.task).font(.uiSubheadline.bold()); if let p { Text("Climbs around \(Grade.label(p.ability)) · \(a.sends) finished today").small(); Meter(value: a.happy, tint: Ink.mood(a.happy)) } else if let w { Text("\(TeamPanel.skill(w.skill)) · \(TeamPanel.mood(w.mood))").small(); Meter(value: 1 - w.tired, tint: Ink.sky).accessibilityLabel("Energy") } } }
             if let w { TraitList(traits: w.traits, long: true); if let f = game.gym.asks(w) { Text(f.text + ".").font(.uiFootnote.bold()).foregroundStyle(Ink.warn) } }
-            HStack { Button { game.follow.toggle(); let id = a.id, world = game.world; if game.follow { world.orbit.follow = { world.place(of: id) }; world.orbit.radius = min(world.orbit.radius, 9) } else { world.orbit.follow = nil }; game.tap() } label: { Label(game.follow ? "Stop following" : "Follow", systemImage: "eye.fill") }.buttonStyle(Push(fill: game.follow ? Ink.accent : Ink.panel3)); if w != nil { Button("Pay and training") { game.pick = nil; game.panel = .team }.buttonStyle(.push) } }
+            HStack { Button { game.follow.toggle(); let id = a.id, world = game.world; if game.follow { world.orbit.follow = { world.place(of: id) }; world.orbit.radius = min(world.orbit.radius, 9) } else { world.orbit.follow = nil }; game.tap() } label: { Label(game.follow ? "Stop following" : "Follow", systemImage: "eye.fill") }.buttonStyle(Push(fill: game.follow ? Ink.accent : Ink.panel3)); if w != nil { NavigationLink("Pay, hours and training", value: Page.worker(a.worker ?? 0)).buttonStyle(.push) } }
             if let c = a.climb { Text("On \(c.route.name), \(c.route.label)").font(.uiSubheadline.bold()); Meter(value: Double(c.step) / Double(max(1, c.route.moves.count)), tint: Ink.sky) }
             if let p, let r = game.sim.regular(p.id) { VStack(alignment: .leading, spacing: 5) { Text(r.line).small(); RegularMeter(r: r) }.padding(12).frame(maxWidth: .infinity, alignment: .leading).card(Ink.panel2) }
             if let b = a.bubble { Label("\(b.title). \(b.answer)", systemImage: b.symbol).font(.uiFootnote).foregroundStyle(Ink.warn) }; ForEach(Array(a.thoughts.suffix(3).reversed().enumerated()), id: \.offset) { Text("“\($0.element)”").small() } } }

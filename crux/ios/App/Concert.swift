@@ -39,7 +39,8 @@ struct NightsPanel: View { @Environment(Game.self) private var game; @State priv
             ForEach(g.bookings.filter { !$0.done && $0.id != game.sim.show?.booking }.sorted { $0.day < $1.day }) { b in if let n = NightDef.find(b.night) { booked(b, n, g) } }
             if let p = g.life.tv, !p.done { Label("\(Sim.channel) are filming here \(p.day == g.day ? "today" : "tomorrow") from midday", systemImage: "video.fill").font(.uiSubheadline.bold()).foregroundStyle(Ink.sky) }
             if let t = trouble { Text(t).font(.uiFootnote.bold()).foregroundStyle(Ink.warn) }
-            ForEach(NightDef.all) { n in card(n, g) }
+            Heading("Put something on"); ForEach(NightDef.all) { n in card(n, g) }
+            DisasterCard()
         } }
     private func booked(_ b: Booking, _ n: NightDef, _ g: Gym) -> some View { HStack { Label { VStack(alignment: .leading, spacing: 1) { Text(b.day == g.day ? "\(n.name) is today" : "\(n.name) on \(weekdays[b.day % 7]), day \(b.day + 1)").font(.uiSubheadline.bold()); Text("Doors at \(n.doors)").font(.uiCaption).foregroundStyle(Ink.text2) } } icon: { Sign("calendar.badge.checkmark").foregroundStyle(Ink.good) }; Spacer(); Button("Cancel") { game.sim.cancel(b.id); game.beat += 1; game.tap() }.buttonStyle(.risky).accessibilityLabel("Cancel \(n.name)") }.padding(12).card(Ink.panel2) }
     private func icon(_ n: NightDef) -> String { switch n.format { case "pop": "music.mic"; case "guest": "star.fill"; case "speed": "stopwatch.fill"; case "comp": "trophy.fill"; default: "party.popper.fill" } }
@@ -65,7 +66,7 @@ struct OnNow: View { @Environment(Game.self) private var game; let show: Show
 }
 /// The same, in a line under the clock.
 struct ShowChip: View { @Environment(Game.self) private var game
-    var body: some View { _ = game.beat; return Group { if let s = game.sim.show { Button { game.watchShow() } label: { HStack(spacing: 10) { Sign(s.act != nil ? "music.mic" : s.def.format == "party" ? "party.popper.fill" : "trophy.fill").foregroundStyle(Ink.warn); VStack(alignment: .leading, spacing: 1) { Text(s.name).font(.uiSubheadline.bold()); Text(s.now.isEmpty ? s.label : s.now).font(.uiCaption).foregroundStyle(Ink.text2).lineLimit(1) }; Spacer(minLength: 0); Text("Watch").font(.uiFootnote.bold()).foregroundStyle(Ink.sky) }.padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 44).frame(maxWidth: 340).card(Ink.panel.opacity(0.92)) }.buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("show-chip") } } }
+    var body: some View { _ = game.beat; return Group { if let s = game.sim.show { Button { game.watchShow() } label: { HStack(spacing: 10) { Sign(s.act != nil ? "music.mic" : s.def.format == "party" ? "party.popper.fill" : "trophy.fill").foregroundStyle(Ink.warn); VStack(alignment: .leading, spacing: 1) { Text(s.name).font(.uiSubheadline.bold()); Text(s.now.isEmpty ? s.label : s.now).font(.uiCaption).foregroundStyle(Ink.text2).lineLimit(1) }; Spacer(minLength: 0); Text("Watch").font(.uiFootnote.bold()).foregroundStyle(Ink.sky) }.padding(.horizontal, 12).padding(.vertical, 6).frame(minHeight: 44).frame(maxWidth: 340).pane(20) }.buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("show-chip") } } }
 }
 extension Game {
     /// Stand where the crowd is and look at the stage.

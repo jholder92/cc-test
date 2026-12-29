@@ -23,7 +23,7 @@ extension Font {
     static var uiCaption2: Font { Skin.pixel ? Skin.face(14.5, .caption2) : .caption2 }
 }
 /// A rectangle with two square steps out of each corner.
-struct Stepped: Shape { var step: CGFloat = 4
+struct Stepped: SwiftUI.Shape { var step: CGFloat = 4
     func path(in r: CGRect) -> Path { let s = step, x0 = r.minX, x1 = r.maxX, y0 = r.minY, y1 = r.maxY; var p = Path()
         let l: [CGPoint] = [CGPoint(x: x0 + 2 * s, y: y0), CGPoint(x: x1 - 2 * s, y: y0), CGPoint(x: x1 - 2 * s, y: y0 + s), CGPoint(x: x1 - s, y: y0 + s), CGPoint(x: x1 - s, y: y0 + 2 * s), CGPoint(x: x1, y: y0 + 2 * s), CGPoint(x: x1, y: y1 - 2 * s), CGPoint(x: x1 - s, y: y1 - 2 * s), CGPoint(x: x1 - s, y: y1 - s), CGPoint(x: x1 - 2 * s, y: y1 - s), CGPoint(x: x1 - 2 * s, y: y1), CGPoint(x: x0 + 2 * s, y: y1), CGPoint(x: x0 + 2 * s, y: y1 - s), CGPoint(x: x0 + s, y: y1 - s), CGPoint(x: x0 + s, y: y1 - 2 * s), CGPoint(x: x0, y: y1 - 2 * s), CGPoint(x: x0, y: y0 + 2 * s), CGPoint(x: x0 + s, y: y0 + 2 * s), CGPoint(x: x0 + s, y: y0 + s), CGPoint(x: x0 + 2 * s, y: y0 + s)]
         p.addLines(l); p.closeSubpath(); return p }
@@ -91,6 +91,6 @@ enum PixelArt {
 
 /// 3D or pixel art.
 struct LookPicker: View { @Environment(Game.self) private var game
-    private func one(_ t: String, _ on: Bool, _ px: Bool) -> some View { Button { if game.pixel != px { game.pixel = px }; game.tap() } label: { Text(t).font(.uiSubheadline.bold()).foregroundStyle(on ? Ink.deep : Color.white).frame(maxWidth: .infinity, minHeight: 44).background(on ? Color.white : Ink.panel3, in: Skin.shape(10)).contentShape(.rect) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier(px ? "look-pixel" : "look-3d") }
-    var body: some View { HStack(spacing: 8) { one("3D", !game.pixel, false); one("Pixel art", game.pixel, true) }.padding(8).card(Ink.panel2.opacity(0.95)).accessibilityElement(children: .contain).accessibilityLabel("Look") }
+    private func one(_ t: String, _ on: Bool, _ px: Bool) -> some View { Button { if game.pixel != px { game.pixel = px }; game.tap() } label: { Text(t).font(.uiSubheadline.bold()).foregroundStyle(on ? Ink.deep : Color.white).frame(maxWidth: .infinity, minHeight: 44).background(on ? Color.white : Ink.panel3, in: Skin.shape(14)).contentShape(.rect) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier(px ? "look-pixel" : "look-3d") }
+    var body: some View { HStack(spacing: 8) { one("3D", !game.pixel, false); one("Pixel art", game.pixel, true) }.padding(6).pane(20).accessibilityElement(children: .contain).accessibilityLabel("Look") }
 }

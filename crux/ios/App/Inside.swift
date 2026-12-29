@@ -183,7 +183,7 @@ struct Sketcher: View { @Environment(Game.self) private var game
                 else { Button { game.sketch?.looking.toggle(); game.tap() } label: { Label(s.looking ? "Draw" : "Move view", systemImage: s.looking ? "pencil" : "hand.raised.fill") }.buttonStyle(Push(fill: s.looking ? Ink.accent : Ink.panel3)).accessibilityIdentifier("look"); Spacer(minLength: 0)
                     if s.tool == .mark { Button("Save it") { game.copyRoom() }.buttonStyle(.go).disabled(s.a == nil) } else { Button { game.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.buttonStyle(.push).disabled(game.sim.canUndo == nil).accessibilityIdentifier("undo") } }
             }
-        }.padding(14).card(Ink.panel.opacity(0.97), r: 22) } }
+        }.padding(14).pane(22) } }
 }
 /// Takes back the last thing you did.
 struct UndoRow: View { @Environment(Game.self) private var game

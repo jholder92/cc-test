@@ -97,8 +97,8 @@ public struct FirstStep: Identifiable { public let id: String, label: String, ti
         FirstStep(id: "wall", label: "Build another wall", tip: "Build, then Walls. More climbing, happier people.", pay: 600),
         FirstStep(id: "s100", label: "See 100 routes finished", tip: "More walls means more climbing.", pay: 400),
         FirstStep(id: "class", label: "Start a beginners’ class", tip: "Hire an instructor, then turn classes on in Team.", pay: 400, late: true),
-        FirstStep(id: "course", label: "Send an instructor on the rope course", tip: "Hire an instructor, then open Grow.", pay: 500, late: true),
-        FirstStep(id: "roof", label: "Raise the roof", tip: "It’s in Grow. The frame will take it.", pay: 800, late: true),
+        FirstStep(id: "course", label: "Send an instructor on the rope course", tip: "Hire an instructor, then look for Courses in Team.", pay: 500, late: true),
+        FirstStep(id: "roof", label: "Raise the roof", tip: "Open Gym, then Headroom. The frame will take it.", pay: 800, late: true),
         FirstStep(id: "rope", label: "Open your first roped wall", tip: "Build, then Ropes. People will need a harness store too.", pay: 1000, late: true),
         FirstStep(id: "join", label: "Sign up 5 new members", tip: "Happy visitors join on their way out.", pay: 500, late: true),
     ]

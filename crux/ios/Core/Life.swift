@@ -197,7 +197,7 @@ extension Sim {
         var kinds = ["coach", "crew", "club"]; if gym.walls.contains(where: { w in !w.def.roped && w.routes.filter { $0.grade < 2.5 }.count > 1 }) { kinds.append("school") }; if !gym.providing("food").isEmpty || !gym.providing("pizza").isEmpty { kinds += ["feast", "feast"] }
         let kind = dice.pick(kinds.filter { $0 != gym.life.past.last?.kind }), d = ChallengeDef.of(kind), size: Double = Double(Sim.most) * (kind == "coach" ? 0.17 : 0.2) * dice.range(0.85, 1.15), n = Int(clamp(size.rounded(), 5, 12)), at: Double = kind == "club" ? 1050 : kind == "feast" ? 780 : kind == "school" ? 600 : dice.pick([660, 780, 870])
         let raw: Double = 350 + Double(n) * 45 + Double(gym.grade) * 150; gym.life.challenge = Challenge(id: gym.id(), kind: kind, day: day, minute: at, n: n, need: needed(kind, n), money: (raw / 50).rounded() * 50); gym.life.nextChallenge = day + dice.int(3, 5)
-        tell(.info, "Challenge: \(d.title)", "\(d.who) would like to come tomorrow. Have a look in Town and decide today.")
+        tell(.info, "Challenge: \(d.title)", "\(d.who) would like to come tomorrow. Tap the weather to have a look, and decide today.")
     }
     private func challengeTick() {
         guard var c = gym.life.challenge, c.day == gym.day, c.state == "booked" || c.state == "running" else { return }; let d = ChallengeDef.of(c.kind)
