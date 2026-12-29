@@ -15,19 +15,18 @@ enum Look {
     static let device = MTLCreateSystemDefaultDevice()
     private static func texture(_ f: MTLPixelFormat, _ w: Int, _ h: Int, mips: Bool = false) -> MTLTexture? { let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: max(1, w), height: max(1, h), mipmapped: mips); d.usage = .shaderRead; d.storageMode = .shared; return device?.makeTexture(descriptor: d) }
     static let crowd = 40
-    /// Row 0 and 1: each person's hips and chest. Row 2: how many there are, the open air, the sky's colours, how cloudy it is, and how much rain and snow is lying.
-    static let table = texture(.rgba32Float, crowd, 3), mirror = texture(.rgba16Float, LightField.around.w, LightField.around.h, mips: true)
+    /// Row 0 and 1: each person's hips and chest. Row 2: how many there are, the open air, the sky's colours, how cloudy it is, and how much rain and snow is lying. Row 3: the sizes of the room.
+    static let table = texture(.rgba32Float, crowd, 4), mirror = texture(.rgba16Float, LightField.around.w, LightField.around.h, mips: true)
     static private(set) var glow = room()
     private static func room() -> MTLTexture? { let g = LightField.grid; return texture(.rgba16Float, g.px * g.py, g.pz * 4) }
     /// Before anything is made for a new building, or one with a taller roof.
-    static func measure() { space = sizes(); glow = room() }
+    static func measure() { sizes = room5(); glow = room() }
     private static func plain(_ k: UIColor) -> UIImage { Picture.draw(4, 4) { c in c.setFillColor(k.cgColor); c.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) } }
     private static let white = plain(.white)
     private static func bind(_ m: SCNMaterial, _ t: MTLTexture?, _ name: String) { if let t { m.setValue(SCNMaterialProperty(contents: t), forKey: name) } }
-    /// Sizes that never change for one building.
-    private static var space = sizes()
-    private static func sizes() -> String { let g = LightField.grid, b = Gym.bounds, H = Content.shared.arch.height, e = LightField.eye; return words(["O": [g.x, g.y, g.z], "N": [Double(g.px), Double(g.py), Double(g.pz)], "A": [b.x0, 0, b.z0], "B": [b.x1, H + 1.5, b.z1], "E": [e.x, e.y, e.z]]) }
-    private static func words(_ v: [String: [Double]]) -> String { v.keys.sorted().map { k in "constant float3 gym\(k) = float3(" + v[k]!.map { String(format: "%.4f", $0) }.joined(separator: ", ") + ");" }.joined(separator: "\n") }
+    /// Where the lattice of light starts, how many points it has, and the room's corners and middle. They go in with the table, so that a room of any size uses the same shaders. Written into the shaders themselves, every extension meant making all of them again, which took longer than anything else.
+    static private(set) var sizes = room5()
+    private static func room5() -> [F4] { let g = LightField.grid, b = Gym.bounds, H = Content.shared.arch.height, e = LightField.eye; func q(_ x: Double, _ y: Double, _ z: Double) -> F4 { F4(Float(x), Float(y), Float(z), 0) }; return [q(g.x, g.y, g.z), q(Double(g.px), Double(g.py), Double(g.pz)), q(b.x0, 0, b.z0), q(b.x1, H + 1.5, b.z1), q(e.x, e.y, e.z)] }
     /// Half the size for the graphics chip. Slow enough to be worth doing away from the main thread.
     static func halves(_ p: [F4]) -> [SIMD4<Float16>] { var q = [SIMD4<Float16>](repeating: SIMD4<Float16>(), count: p.count); p.withUnsafeBufferPointer { a in q.withUnsafeMutableBufferPointer { b in for i in 0..<a.count { b[i] = SIMD4<Float16>(a[i]) } } }; return q }
     static func fill(_ t: MTLTexture?, _ q: [SIMD4<Float16>], level: Int = 0) { guard let t else { return }; let w = max(1, t.width >> level), h = max(1, t.height >> level); guard q.count >= w * h else { return }; q.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: level, withBytes: $0.baseAddress!, bytesPerRow: w * 8) } }
@@ -45,7 +44,7 @@ enum Look {
         if let k = m.diffuse.contents as? UIColor { m.diffuse.contents = plain(k); m.diffuse.mappingChannel = 0 }
         // these are filled in below, but only if SceneKit thinks there is something there to begin with
         m.selfIllumination.contents = UIColor(white: 0.5, alpha: 1)
-        m.shaderModifiers = [.surface: "#pragma arguments\ntexture2d<float> gymGlow;\ntexture2d<float> gymMirror;\ntexture2d<float> gymTable;\n#pragma declaration\n" + flags.joined(separator: "\n") + "\n" + space + noise + light + "\n#pragma body\n" + surface, .fragment: film]
+        m.shaderModifiers = [.surface: "#pragma arguments\ntexture2d<float> gymGlow;\ntexture2d<float> gymMirror;\ntexture2d<float> gymTable;\n#pragma declaration\n" + flags.joined(separator: "\n") + "\n" + noise + light + "\n#pragma body\n" + surface, .fragment: film]
         bind(m, glow, "gymGlow"); bind(m, mirror, "gymMirror"); bind(m, table, "gymTable")
     }
     static func sky() -> SCNMaterial { let m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = UIColor.white; m.isDoubleSided = true; m.writesToDepthBuffer = false; m.shaderModifiers = [.fragment: "#pragma arguments\ntexture2d<float> gymTable;\n#pragma declaration\n" + noise + "\n#pragma body\n" + heavens + film]; bind(m, table, "gymTable"); return m }
@@ -65,18 +64,18 @@ enum Look {
     constexpr sampler gymSoft(filter::linear, address::clamp_to_edge);
     constexpr sampler gymRound(filter::linear, mip_filter::linear, s_address::repeat, t_address::clamp_to_edge);
     /// one colour of the bounced light at a place in the lattice: x, y, z lean towards the light, w is how much there is
-    float4 gymAt(texture2d<float> t, float3 g, float channel) {
+    float4 gymAt(texture2d<float> t, float3 gymN, float3 g, float channel) {
       g = clamp(g, float3(0.0), gymN - 1.0); float low = min(floor(g.y), gymN.y - 2.0), k = g.y - low;
       float2 size = float2(gymN.x * gymN.y, gymN.z * 4.0), at = float2(low * gymN.x + g.x + 0.5, channel * gymN.z + g.z + 0.5);
       return mix(t.sample(gymSoft, at / size, level(0.0)), t.sample(gymSoft, (at + float2(gymN.x, 0.0)) / size, level(0.0)), k);
     }
     float3 gymAround(texture2d<float> t, float3 d, float l) { d = normalize(d); return t.sample(gymRound, float2(atan2(d.z, d.x) * 0.15915494 + 1.0, acos(clamp(d.y, -1.0, 1.0)) * 0.31830989), level(l)).rgb; }
     /// Follows a reflection through the room, half a metre or so at a time: the colour of what it meets, and how much of it was met.
-    float4 gymTrace(texture2d<float> t, float3 p, float3 d, float start) {
+    float4 gymTrace(texture2d<float> t, float3 gymO, float3 gymN, float3 p, float3 d, float start) {
       float4 got = float4(0.0); float far = 0.35 + 0.4 * start, pace = 0.45;
       for (int i = 0; i < 13; i++) {
         float3 g = (p + d * far - gymO) * 2.0 - 0.5; if (min(g.x, min(g.y, g.z)) < 0.0 || g.x > gymN.x - 1.0 || g.y > gymN.y - 1.0 || g.z > gymN.z - 1.0) break;
-        float4 c = gymAt(t, g, 3.0); c *= min(1.0, pace * 2.0); got += c * (1.0 - got.w); if (got.w > 0.96) break; far += pace; pace *= 1.13;
+        float4 c = gymAt(t, gymN, g, 3.0); c *= min(1.0, pace * 2.0); got += c * (1.0 - got.w); if (got.w > 0.96) break; far += pace; pace *= 1.13;
       }
       return got;
     }
@@ -97,6 +96,7 @@ enum Look {
 
     static let surface = """
 
+    float3 gymO = gymTable.read(uint2(0, 3)).xyz, gymN = gymTable.read(uint2(1, 3)).xyz, gymA = gymTable.read(uint2(2, 3)).xyz, gymB = gymTable.read(uint2(3, 3)).xyz, gymE = gymTable.read(uint2(4, 3)).xyz;
     float4x4 gI = scn_frame.inverseViewTransform; float3 gFlip = float3(1.0, 1.0, -1.0);
     // everything is worked out in the game's own floor plan, where z runs the other way
     float3 gP = (gI * float4(_surface.position, 1.0)).xyz * gFlip, gV = normalize((gI * float4(_surface.view, 0.0)).xyz * gFlip), gN = normalize((gI * float4(_surface.normal, 0.0)).xyz * gFlip), gG = normalize((gI * float4(_surface.geometryNormal, 0.0)).xyz * gFlip);
@@ -240,7 +240,7 @@ enum Look {
     #endif
     // ---- light that has been round the room
     float3 gW = gP + gN * 0.3 - gymO, gL = gW * 2.0, gOut = max(-gW, gW - (gymN - 1.0) * 0.5); float gFar = smoothstep(-2.5, 0.0, max(gOut.x, gOut.z));
-    float4 gr = gymAt(gymGlow, gL, 0.0), gg = gymAt(gymGlow, gL, 1.0), gb = gymAt(gymGlow, gL, 2.0);
+    float4 gr = gymAt(gymGlow, gymN, gL, 0.0), gg = gymAt(gymGlow, gymN, gL, 1.0), gb = gymAt(gymGlow, gymN, gL, 2.0);
     float3 gUp = gymTable.read(uint2(1, 2)).rgb, gDown = gymTable.read(uint2(2, 2)).rgb;
     // far overhead is a photo studio, where the pictures in the menus are taken
     if (gP.y > 250.0) { gFar = 1.0; gUp = float3(0.95, 0.93, 0.9); gDown = float3(0.5, 0.46, 0.42); }
@@ -255,7 +255,7 @@ enum Look {
     float gSeen = _surface.ambientOcclusion;
     #ifndef GYM_FOLK
     // things close together shut the light out between them
-    if (gFar < 1.0) { float3 near = gG * sign(dot(gG, gN) + 1e-5); float shut = gymAt(gymGlow, gL + near * 0.75 - 0.5, 3.0).w * 0.6 + gymAt(gymGlow, gL + near * 2.0 - 0.5, 3.0).w * 0.3; gSeen *= 1.0 - 0.75 * min(1.0, shut) * (1.0 - gFar); }
+    if (gFar < 1.0) { float3 near = gG * sign(dot(gG, gN) + 1e-5); float shut = gymAt(gymGlow, gymN, gL + near * 0.75 - 0.5, 3.0).w * 0.6 + gymAt(gymGlow, gymN, gL + near * 2.0 - 0.5, 3.0).w * 0.3; gSeen *= 1.0 - 0.75 * min(1.0, shut) * (1.0 - gFar); }
     #endif
     #ifndef GYM_FOLK
     if (gFar < 1.0) {
@@ -280,7 +280,7 @@ enum Look {
       gS = mix(gymAround(gymMirror, dir, gRo * 5.5) * keep, gS, max(gSoak, smoothstep(0.75, 1.0, gRo))); gClear = gymAround(gymMirror, dir, GYM_POLISH > 0.7 ? 2.6 : 0.4) * keep;
       // whatever is really in the way, traced through the room
       if (gFar < 1.0 && gRo < 0.62 && (GYM_POLISH > 0.25 || GYM_COAT > 0.25)) {
-        float4 met = gymTrace(gymGlow, gP + gG * sign(dot(gG, gN) + 1e-5) * 0.3, normalize(gB + gG * sign(dot(gG, gN) + 1e-5) * 0.04), gymHash(gP.xz * 61.0 + gP.y * 17.0)); met *= 1.0 - gFar;
+        float4 met = gymTrace(gymGlow, gymO, gymN, gP + gG * sign(dot(gG, gN) + 1e-5) * 0.3, normalize(gB + gG * sign(dot(gG, gN) + 1e-5) * 0.04), gymHash(gP.xz * 61.0 + gP.y * 17.0)); met *= 1.0 - gFar;
         gS = gS * (1.0 - met.w) + met.rgb; gClear = gClear * (1.0 - met.w) + met.rgb;
         // and people stand in the reflection too
         int many = int(gymTable.read(uint2(0, 2)).x); float past = 1.0; for (int i = 0; i < many; i++) { float4 a = gymTable.read(uint2(uint(i), 0)); float3 off = a.xyz - gP; float along = dot(off, gB); if (along < 0.0 || dot(off, off) > 20.0 || dot(off, off) - along * along > 1.6) continue; float3 b = gymTable.read(uint2(uint(i), 1)).xyz; past *= mix(gymShade(gP, gG, gB, a.xyz, b, a.w), 1.0, 0.35); }

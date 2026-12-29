@@ -5,22 +5,24 @@ import CoreText
 /// Which look the game is in. Views read it as they're made, and all of them are made again when it changes.
 enum Skin {
     nonisolated(unsafe) static var pixel = false
-    static func ready() { if let u = Bundle.main.url(forResource: "jersey15", withExtension: "ttf") { CTFontManagerRegisterFontsForURL(u as CFURL, .process, nil) } }
+    static func ready() { for f in ["jersey15", "paytone"] { if let u = Bundle.main.url(forResource: f, withExtension: "ttf") { CTFontManagerRegisterFontsForURL(u as CFURL, .process, nil) } }; Toy.warm() }
+    /// The round, heavy lettering of names and headings.
+    static func round(_ size: CGFloat, _ like: Font.TextStyle) -> Font { .custom("PaytoneOne-Regular", size: size, relativeTo: like) }
     static func face(_ size: CGFloat, _ like: Font.TextStyle) -> Font { .custom("Jersey15-Regular", size: size, relativeTo: like) }
     /// The outline of a card or a button: rounded, or with its corners cut in steps.
     static func shape(_ r: CGFloat) -> AnyShape { pixel ? AnyShape(Stepped(step: r > 12 ? 4 : 3)) : AnyShape(RoundedRectangle(cornerRadius: r)) }
 }
 /// The app's lettering, in whichever look it's in.
 extension Font {
-    static var uiTitle: Font { Skin.pixel ? Skin.face(31, .title) : .title }
-    static var uiTitle2: Font { Skin.pixel ? Skin.face(27, .title2) : .title2 }
-    static var uiTitle3: Font { Skin.pixel ? Skin.face(24, .title3) : .title3 }
-    static var uiHeadline: Font { Skin.pixel ? Skin.face(21, .headline) : .headline }
-    static var uiBody: Font { Skin.pixel ? Skin.face(20, .body) : .body }
-    static var uiSubheadline: Font { Skin.pixel ? Skin.face(18, .subheadline) : .subheadline }
-    static var uiFootnote: Font { Skin.pixel ? Skin.face(16.5, .footnote) : .footnote }
-    static var uiCaption: Font { Skin.pixel ? Skin.face(15.5, .caption) : .caption }
-    static var uiCaption2: Font { Skin.pixel ? Skin.face(14.5, .caption2) : .caption2 }
+    static var uiTitle: Font { Skin.pixel ? Skin.face(31, .title) : Skin.round(28, .title) }
+    static var uiTitle2: Font { Skin.pixel ? Skin.face(27, .title2) : Skin.round(21, .title2) }
+    static var uiTitle3: Font { Skin.pixel ? Skin.face(24, .title3) : Skin.round(18, .title3) }
+    static var uiHeadline: Font { Skin.pixel ? Skin.face(21, .headline) : .system(.headline, design: .rounded).weight(.bold) }
+    static var uiBody: Font { Skin.pixel ? Skin.face(20, .body) : .system(.body, design: .rounded) }
+    static var uiSubheadline: Font { Skin.pixel ? Skin.face(18, .subheadline) : .system(.subheadline, design: .rounded) }
+    static var uiFootnote: Font { Skin.pixel ? Skin.face(16.5, .footnote) : .system(.footnote, design: .rounded) }
+    static var uiCaption: Font { Skin.pixel ? Skin.face(15.5, .caption) : .system(.caption, design: .rounded) }
+    static var uiCaption2: Font { Skin.pixel ? Skin.face(14.5, .caption2) : .system(.caption2, design: .rounded) }
 }
 /// A rectangle with two square steps out of each corner.
 struct Stepped: SwiftUI.Shape { var step: CGFloat = 4

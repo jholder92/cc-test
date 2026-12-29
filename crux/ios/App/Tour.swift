@@ -30,6 +30,20 @@ enum Tour {
         if let d = NightDef.find("pop_act") { await on(150) { s.gym.minute > 430 && s.gym.minute < d.starts - 100 }; print("SHOT night", s.book(d, day: s.gym.day) ?? "booked"); await on(60) { s.show?.playing == true || s.show?.over == true }; say("pop act on"); g.watchShow(); await wait(6); say("watching"); await shot("192-watching"); await trial("show", "zoom"); await trial("show", "pan"); await count("show") }
         for i in ["local", "arch"] { g.start(name: "", site: i); await wait(1); for _ in 0..<60 where g.busy != nil { await wait(0.5) }; await on(5); await wait(4); say(i) }; await shot("193-last"); await count("end")
     }
+    /// Every menu, the lines that appear while something's on, and buying a lot of land at once.
+    @MainActor private static func menus(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
+        func ready() async { await wait(1); for _ in 0..<60 where g.busy != nil { await wait(0.5) }; await wait(3) }
+        func on(_ most: Int, _ ok: () -> Bool = { false }) async { for _ in 0..<most where !ok() { for _ in 0..<600 where !ok() { g.sim.tick(0.034) }; g.day = nil; g.sim.finishedDay = nil; g.celebrate = nil; g.sim.gym.life.show = false; await wait(0.01) } }
+        await shot("20-front"); g.start(name: "Test", site: "arch"); await ready(); await on(16); await wait(3); await shot("20-hud")
+        for p in [Panel.build, .team, .gym, .goals, .nights, .money, .wants, .settings] { g.panel = p; await wait(3); await shot("21-\(p.rawValue)") }
+        for t in [TownTab.today, .rules] { g.townTab = t; g.panel = .town; await wait(3); await shot("22-\(t)") }; g.panel = nil; await wait(1)
+        for k in ["Walls", "Food", "Decor"] { BuildPanel.last = k; g.panel = .build; await wait(3); await shot("23-\(k)"); g.panel = nil; await wait(1) }
+        g.begin("bench", wall: false); await wait(2); await shot("24-placing"); g.plan = nil; if let a = g.sim.agents.first { g.pick = .person(a.id); await wait(2); await shot("24-person"); g.pick = nil }; if let w = g.sim.gym.walls.first { g.pick = .wall(w.id); await wait(2); await shot("24-wall"); g.pick = nil }
+        g.day = DayBook(day: 3, visitors: 84, joined: 5, left: 1, sends: 212, income: ["Day passes": 1840], spent: ["Wages": 760], happy: 0.74); await wait(2); await shot("25-day"); g.day = nil; g.celebrate = Cheers(title: "One star!", text: "Everybody is talking about this place."); await wait(2); await shot("25-star"); g.celebrate = nil
+        g.start(name: "Big", site: "sandbox"); await ready(); let s = g.sim, o = g.world.orbit; s.gym.unlimited = true; o.radius = 34; await wait(2); await shot("26-floors")
+        if let d = NightDef.find("pop_act") { await on(150) { s.gym.minute > 430 && s.gym.minute < d.starts - 100 }; print("SHOT night", s.book(d, day: s.gym.day) ?? "booked"); await on(60) { s.show?.playing == true || s.show?.over == true }; await wait(1); await shot("27-on"); await wait(16); await shot("27-later"); g.panel = .nights; await wait(2); await shot("27-events"); g.panel = nil }
+        let l = Set(s.gym.everyPlot.map(\.i)); print("PLOTS \(l.count)"); let from = Date(); g.extend(l); await ready(); print("EXTENDED in \(Date().timeIntervalSince(from)) s"); fflush(stdout); o.home(g.view?.bounds.size ?? .zero); await wait(3); await shot("28-bigger")
+    }
     @MainActor static func run(_ g: Game) async {
         func wait(_ s: Double) async { let t = g.world.tick; try? await Task.sleep(for: .seconds(s)); for _ in 0..<40 where g.world.tick < t + 4 { try? await Task.sleep(for: .seconds(0.5)) } }
         // the picture is taken from outside; wait until it has been, so that each one shows what it says
@@ -41,6 +55,7 @@ enum Tour {
         if ProcessInfo.processInfo.arguments.contains("town") { await wait(5); await town(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("rex") { await wait(5); await rex(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("gigs") { await wait(5); await gigs(g, wait, shot); print("SHOT done"); fflush(stdout); return }
+        if ProcessInfo.processInfo.arguments.contains("menus") { await wait(5); await menus(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("memory") { await wait(5); await memory(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("sites") { await wait(5); await sites(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("rooms") { await wait(5); await rooms(g, wait, shot); print("SHOT done"); fflush(stdout); return }

@@ -33,6 +33,14 @@ extension PlayTests {
                 if ok { placed.insert(r.id); where_.append("\(site)/\(r.id)"); XCTAssertNil(s.undo()); same(s.gym, was) } else { print("no room", site, r.id, why) } } }
         print("placed", where_.count); XCTAssertEqual(Content.shared.rooms.map(\.id).filter { !placed.contains($0) }, [])
     }
+    /// Several plots at once, including ones that only join on to each other.
+    func testLandTogether() {
+        defer { Content.enter("arch") }
+        for site in Content.shared.gyms.map(\.id) { let s = rich(site), every = Set(s.gym.everyPlot.map(\.i)); if every.isEmpty { print(site, "no land"); continue }; let near = Set(s.gym.forSale.map(\.i)), far = every.subtracting(near), a = Gym.area; s.gym.money = 1e7
+            XCTAssertEqual(s.gym.joined(every), every); if let f = far.first { XCTAssertFalse(s.extend([f])); XCTAssertEqual(s.gym.joined([f]), []) }; XCTAssertFalse(s.extend([]))
+            let price: Double = s.gym.everyPlot.reduce(0) { $0 + $1.cost }, m = s.gym.money; XCTAssertTrue(s.extend(every)); XCTAssertEqual(m - s.gym.money, price, accuracy: 0.01); XCTAssertTrue(s.gym.forSale.isEmpty); XCTAssertGreaterThan(Gym.area, a)
+            for _ in 0..<3000 { s.tick(0.034) }; let g = Keep.open(try! JSONEncoder().encode(s.gym))!; Content.enter("arch"); let t = Sim(g); XCTAssertEqual(Set(t.gym.land), every); XCTAssertTrue(t.gym.forSale.isEmpty); print(site, "plots", every.count, "price", price) }
+    }
     func testMoreLand() {
         defer { Content.enter("arch") }
         for site in ["arch", "local"] { let s = rich(site), b = Gym.bounds, a = Gym.area, rent = s.gym.forSale; XCTAssertFalse(rent.isEmpty); let p = rent[1], m = s.gym.money; XCTAssertTrue(s.extend(p.i)); XCTAssertEqual(m - s.gym.money, p.cost); XCTAssertEqual(Gym.area, a + Double(p.size * p.size)); XCTAssertEqual(Gym.bounds.z0, b.z0 - Double(p.size)); XCTAssertTrue(Gym.owns(p.x, p.z)); XCTAssertNil(s.gym.objection(type: "sofa", wall: false, width: 0, x: p.x + 1, z: p.z + 1, rot: 0)); XCTAssertNotNil(s.nav.path(Double(p.x) + 1.5, Double(p.z) + 1.5, Gym.door.inside.x, Gym.door.inside.z))

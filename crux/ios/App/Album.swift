@@ -53,6 +53,6 @@ struct Scrapbook: View { @Environment(Game.self) private var game; @State privat
 /// The mood in the room. Fill it up and the mirrorball comes down.
 struct BuzzChip: View { @Environment(Game.self) private var game
     var body: some View { let g = game.gym, on = g.buzzing, m = g.mood
-        return Button { game.townTab = .today; game.panel = .town; game.pick = nil; game.tap() } label: { VStack(alignment: .leading, spacing: 5) { HStack(spacing: 5) { Sign(on ? "party.popper.fill" : "waveform").font(.uiCaption.bold()).foregroundStyle(on ? Ink.c(0xff8fd0) : Ink.sky); Text(on ? "Buzzing!" : "Buzz").font(.uiCaption.bold()) }; Meter(value: m, tint: on ? Ink.c(0xff8fd0) : Ink.sky).frame(width: 70) }.padding(.horizontal, 12).frame(minHeight: 44).pane(20) }
-            .buttonStyle(.plain).accessibilityLabel(on ? "The gym is buzzing" : "Buzz, \(Int(m * 100)) per cent").accessibilityIdentifier("buzz") }
+        return Chip(toy: on ? "party" : "ball") { game.townTab = .today; game.panel = .town; game.pick = nil; game.tap() } content: { Meter(value: m, tint: on ? Ink.c(0xff8fd0) : Ink.sky).frame(width: 40) }
+            .accessibilityLabel(on ? "The gym is buzzing" : "Buzz, \(Int(m * 100)) per cent").accessibilityIdentifier("buzz") }
 }

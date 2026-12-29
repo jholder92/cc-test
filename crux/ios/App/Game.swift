@@ -90,6 +90,9 @@ struct Cheers { var title: String, text: String }
     /// Which part of town you were last looking at, whether a decision is open in front of you, and what the loudspeaker is saying.
     var townTab = TownTab.today
     var asking = false
+    /// The show whose line has been put away, and the next thing to do that has.
+    var hushShow: Int?
+    var hushStep = ""
     var said: String?
     @ObservationIgnored private var words = 0
     func ask() { guard sim.gym.life.choice != nil else { return }; panel = nil; pick = nil; world.orbit.follow = nil; asking = true; tap() }
@@ -106,10 +109,10 @@ struct Cheers { var title: String, text: String }
     private func travel(_ address: String, _ say: String, _ go: @escaping () -> Void) {
         if world.address == address { go(); return }; if busy != nil { return }; busy = say; arrived = false; panel = nil; pick = nil; plan = nil; sketch = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [self] in
-            let was = world.orbit, same = address.hasPrefix(Content.here + "/"); leaving = true; warming += 1; world.retire(); view?.pointOfView = nil; view?.scene = nil; world.empty(); Picture.forget(); SCNTransaction.flush()
+            let was = world.orbit, same = address.hasPrefix(Content.here + "/"); leaving = true; warming += 1; world.retire(); view?.pointOfView = nil; view?.scene = nil; world.empty(); if !same { Picture.forget() }; SCNTransaction.flush()
             // the old building is only really gone once the graphics have caught up
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in
-                go(); world = same ? World(orbit: was) : World(); world.pixel = pixel; view?.scene = world.scene; view?.pointOfView = world.camera; leaving = false
+                go(); let from = CACurrentMediaTime(); world = same ? World(orbit: was) : World(); print("READY building after \(String(format: "%.1f", CACurrentMediaTime() - from)) s"); world.pixel = pixel; view?.scene = world.scene; view?.pointOfView = world.camera; leaving = false
                 if !same { look() }; arrived = true
             }
         }
@@ -117,7 +120,7 @@ struct Cheers { var title: String, text: String }
     /// Have the graphics chip get everything ready while the notice is still up, so that nothing catches the first time you look round.
     private func warm() {
         guard let v = view else { busy = nil; return }; let w = world; warming += 1; let turn = warming; let done = { [weak self] in guard let self, self.warming == turn else { return }; self.warming += 1; self.busy = nil }
-        v.prepare([w.scene]) { _ in DispatchQueue.main.async { done() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 15) { done() }
+        let from = CACurrentMediaTime(); v.prepare([w.scene]) { _ in DispatchQueue.main.async { print("READY graphics after \(String(format: "%.1f", CACurrentMediaTime() - from)) s"); done() } }; DispatchQueue.main.asyncAfter(deadline: .now() + 15) { done() }
     }
     /// The phone is running short of memory: let go of anything that can be made again.
     func lighten() { print("MEMORY short: \(Weight.line(self))"); if !leaving { world.lighten() }; MainActor.assumeIsolated { Shots.forget() } }

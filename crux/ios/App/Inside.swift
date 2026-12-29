@@ -105,9 +105,10 @@ extension Game {
     func undo() { if let no = sim.undo() { say(no); buzz(.warning) } else { sound.play("build"); buzz(.success) }; beat += 1 }
     func say(_ s: String) { suggest(s) }
     /// The builders come in: the back wall is opened up and the view is made again round it.
-    func extend(_ i: Int) {
-        guard let p = sim.gym.forSale.first(where: { $0.i == i }), sim.can(p.cost) else { buzz(.error); return }
-        rebuild(World.address(sim.gym.site, sim.gym.raised, sim.gym.land.count + 1), "Building the extension") { [self] in sim.extend(i) }
+    func extend(_ i: Int) { extend([i]) }
+    func extend(_ l: Set<Int>) {
+        let cost: Double = sim.gym.onSale(with: l).filter { l.contains($0.i) }.reduce(0) { $0 + $1.cost }; guard !l.isEmpty, sim.can(cost) else { buzz(.error); return }
+        rebuild(World.address(sim.gym.site, sim.gym.raised, sim.gym.land.count + l.count), "Building the extension") { [self] in sim.extend(l) }
     }
 }
 
@@ -150,23 +151,47 @@ struct Drawing: View { var room: RoomPlan
         for e in room.parts where e.kind != .door { let ex: Double = ox + Double(e.x) * k, ey: Double = oy + Double(e.z) * k, tx: Double = e.dir == 0 ? ex + k : ex, ty: Double = e.dir == 1 ? ey + k : ey; var p = Path(); p.move(to: CGPoint(x: ex, y: ey)); p.addLine(to: CGPoint(x: tx, y: ty)); c.stroke(p, with: .color(e.kind == .window ? Ink.sky : .white), lineWidth: 2.5) }
     }.accessibilityHidden(true) }
 }
-/// The plots, seen from above with the street at the bottom.
-struct Land: View { @Environment(Game.self) private var game; @State private var wanted: Int?
-    typealias Plot = (i: Int, x: Int, z: Int, size: Int, cost: Double)
-    var body: some View { let sale: [Plot] = game.gym.forSale, l = Content.shared.lot, n: Int = l.w / l.plot
-        let seen: [Int] = l.owned.indices.filter { l.owned[$0] } + sale.map(\.i), xs: [Int] = seen.map { $0 % n }, zs: [Int] = seen.map { $0 / n }
-        let across: [Int] = Array((xs.min() ?? 0)...(xs.max() ?? 0)), down: [Int] = Array((zs.min() ?? 0)...(zs.max() ?? 0))
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(spacing: 4) { ForEach(down, id: \.self) { z in HStack(spacing: 4) { ForEach(across, id: \.self) { x in square(z * n + x, sale) } } } }
-            HStack(spacing: 6) { Sign("door.left.hand.open"); Text("The street") }.font(.uiCaption).foregroundStyle(Ink.text2).frame(maxWidth: .infinity)
-            if let p = sale.first(where: { $0.i == wanted }) { Button("Build here: \(p.size * p.size) m² for \(pounds(p.cost))") { game.extend(p.i) }.buttonStyle(Push(fill: Ink.good, ink: Ink.deep, wide: true)).disabled(!game.sim.can(p.cost)).accessibilityIdentifier("buyland") }
+/// The plots, seen from above with the street at the bottom. Tap as many as you like, or slide a finger across them, then build them all in one go.
+struct Land: View { @Environment(Game.self) private var game; @State private var picked: Set<Int> = []; @State private var adding: Bool?; @State private var wide: CGFloat = 0
+    private static let gap: CGFloat = 4, tall: CGFloat = 44
+    /// Which columns and rows are worth showing.
+    private struct Plan { var across: [Int], down: [Int], n: Int, open: [Int: Double], cost: Double }
+    private var plan: Plan {
+        let g = game.gym, l = Content.shared.lot, n: Int = l.w / l.plot, every = g.everyPlot; let seen: [Int] = l.owned.indices.filter { l.owned[$0] } + every.map(\.i), xs: [Int] = seen.map { $0 % n }, zs: [Int] = every.map { $0.i / n }
+        var open: [Int: Double] = [:]; for p in every { open[p.i] = p.cost }; let cost: Double = picked.reduce(0) { $0 + (open[$1] ?? 0) }
+        return Plan(across: Array((xs.min() ?? 0)...(xs.max() ?? 0)), down: Array((zs.min() ?? 0)...((zs.max() ?? 0) + 1)), n: n, open: open, cost: cost)
+    }
+    var body: some View { let p = plan, side = Content.shared.lot.plot, room: Int = picked.count * side * side
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: Land.gap) { ForEach(p.down, id: \.self) { z in HStack(spacing: Land.gap) { ForEach(p.across, id: \.self) { x in square(z * p.n + x, p) } } } }
+                .background { GeometryReader { q in Color.clear.onAppear { wide = q.size.width }.onChange(of: q.size.width) { _, w in wide = w } } }
+                .contentShape(.rect).gesture(DragGesture(minimumDistance: 12).onChanged { d in slide(d.startLocation, p); slide(d.location, p) }.onEnded { _ in adding = nil })
+            HStack(spacing: 6) { Sign("door.left.hand.open"); Text("Your gym, then the street") }.font(.uiCaption).foregroundStyle(Ink.text2).frame(maxWidth: .infinity)
+            HStack(spacing: 8) {
+                Button("As much as I can afford") { most() }.buttonStyle(.push).accessibilityIdentifier("allplots"); Spacer(minLength: 0)
+                if !picked.isEmpty { Button("Clear") { picked = []; game.tap() }.buttonStyle(.push) }
+            }
+            Button(picked.isEmpty ? "Tap the plots you want" : "Build \(room) m² for \(pounds(p.cost))") { let l = picked; picked = []; game.extend(l) }.buttonStyle(Push(fill: Ink.go, ink: Ink.dark, wide: true)).disabled(picked.isEmpty || !game.sim.can(p.cost)).accessibilityIdentifier("buyland")
+            if !picked.isEmpty, !game.sim.can(p.cost) { Text("That’s more than you have at the moment.").small() }
         }.padding(12).card(Ink.panel2) }
-    @ViewBuilder private func square(_ i: Int, _ sale: [Plot]) -> some View {
-        if let p = sale.first(where: { $0.i == i }) { plot(p) } else { RoundedRectangle(cornerRadius: 8).fill(mine(i) ? Ink.accent.opacity(0.55) : Color.clear).frame(maxWidth: .infinity).frame(height: 26) }
+    @ViewBuilder private func square(_ i: Int, _ p: Plan) -> some View {
+        if let cost = p.open[i] { plot(i, cost) } else { RoundedRectangle(cornerRadius: 8).fill(mine(i) ? Ink.accent.opacity(0.55) : Color.clear).frame(maxWidth: .infinity).frame(height: Land.tall) }
     }
     private func mine(_ i: Int) -> Bool { let o = Content.shared.lot.owned; return o.indices.contains(i) && o[i] }
-    private func plot(_ p: Plot) -> some View { let on = wanted == p.i, ink: Color = on ? Ink.deep : game.sim.can(p.cost) ? Ink.good : Ink.warn
-        return Button { wanted = on ? nil : p.i; game.tap() } label: { Text(pounds(p.cost)).font(.uiCaption.bold()).minimumScaleFactor(0.6).lineLimit(1).foregroundStyle(ink).frame(maxWidth: .infinity, minHeight: 44).background(on ? Ink.good : Ink.panel3, in: .rect(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Ink.good.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))) }.buttonStyle(.plain).accessibilityLabel("Plot for \(pounds(p.cost))").accessibilityIdentifier("plot-\(p.i)")
+    private func plot(_ i: Int, _ cost: Double) -> some View { let on = picked.contains(i)
+        return Button { choose(i, !on); game.tap() } label: { Group { if on { Image(systemName: "checkmark").font(.uiCaption.bold()) } else { Text(pounds(cost)).font(.uiCaption.bold()).minimumScaleFactor(0.5).lineLimit(1) } }.foregroundStyle(on ? Ink.deep : Ink.good).frame(maxWidth: .infinity, minHeight: Land.tall).background(on ? Ink.good : Ink.panel3, in: .rect(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Ink.good.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))) }.buttonStyle(.plain).accessibilityLabel("Plot for \(pounds(cost))").accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("plot-\(i)")
+    }
+    /// A plot at the back brings along whatever lies between it and the gym. Leaving one out leaves out what was behind it.
+    private func choose(_ i: Int, _ on: Bool) {
+        let o = Content.shared.lot.owned, n = Content.shared.lot.w / Content.shared.lot.plot; if on { var k = i; while o.indices.contains(k), !o[k] { picked.insert(k); k += n } } else { picked.remove(i); picked = game.gym.joined(picked) }
+    }
+    private func slide(_ at: CGPoint, _ p: Plan) {
+        if wide <= 0 || at.x < 0 || at.y < 0 { return }; let step: CGFloat = (wide + Land.gap) / CGFloat(max(1, p.across.count)), x = Int(at.x / step), z = Int(at.y / (Land.tall + Land.gap)); guard p.across.indices.contains(x), p.down.indices.contains(z) else { return }
+        let i = p.down[z] * p.n + p.across[x]; if p.open[i] == nil { return }; let on = adding ?? !picked.contains(i); if adding == nil { adding = on }; if picked.contains(i) != on { choose(i, on); game.tap() }
+    }
+    /// Nearest and cheapest first.
+    private func most() {
+        var l: Set<Int> = [], cost = 0.0; while let q = game.gym.onSale(with: l).filter({ !l.contains($0.i) }).min(by: { $0.cost < $1.cost || $0.cost == $1.cost && $0.i > $1.i }), game.sim.can(cost + q.cost) { l.insert(q.i); cost += q.cost }; picked = l; game.tap()
     }
 }
 /// Controls while something is being drawn on the floor.
@@ -179,7 +204,7 @@ struct Sketcher: View { @Environment(Game.self) private var game
             if s.tool == .mark, s.a != nil { TextField("Name it", text: Binding { game.sketch?.name ?? "" } set: { game.sketch?.name = $0 }).font(.uiBody).padding(.horizontal, 12).frame(minHeight: 44).background(Ink.panel2, in: .rect(cornerRadius: 12)).submitLabel(.done) }
             HStack(spacing: 8) {
                 Button(s.tool.drawn ? "Done" : "Cancel") { game.stopDrawing() }.buttonStyle(.push).accessibilityIdentifier("donedrawing")
-                if case .room = s.tool { Button { game.turnRoom() } label: { Label("Turn", systemImage: "rotate.right.fill") }.buttonStyle(.push); Button("Build") { game.placeRoom() }.buttonStyle(Push(fill: Ink.good, ink: Ink.deep, wide: true)).disabled(s.trouble != nil).accessibilityIdentifier("placeroom") }
+                if case .room = s.tool { Button { game.turnRoom() } label: { Label("Turn", systemImage: "rotate.right.fill") }.buttonStyle(.push); Button("Build") { game.placeRoom() }.buttonStyle(Push(fill: Ink.go, ink: Ink.dark, wide: true)).disabled(s.trouble != nil).accessibilityIdentifier("placeroom") }
                 else { Button { game.sketch?.looking.toggle(); game.tap() } label: { Label(s.looking ? "Draw" : "Move view", systemImage: s.looking ? "pencil" : "hand.raised.fill") }.buttonStyle(Push(fill: s.looking ? Ink.accent : Ink.panel3)).accessibilityIdentifier("look"); Spacer(minLength: 0)
                     if s.tool == .mark { Button("Save it") { game.copyRoom() }.buttonStyle(.go).disabled(s.a == nil) } else { Button { game.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.buttonStyle(.push).disabled(game.sim.canUndo == nil).accessibilityIdentifier("undo") } }
             }

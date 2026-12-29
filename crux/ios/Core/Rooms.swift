@@ -43,12 +43,19 @@ public extension Gym {
     /// Go into this gym's building, as it has been altered.
     func enter() { Content.enter(site, raised: raised); Content.fit(self) }
     var parts: [Edge] { ownParts ?? Content.site(site).partitions }
+    typealias Plot = (i: Int, x: Int, z: Int, size: Int, cost: Double)
     /// Land next door that's for sale: where, and for how much.
-    var forSale: [(i: Int, x: Int, z: Int, size: Int, cost: Double)] {
-        let s = Content.site(site), l = Content.shared.lot, n = l.plot, W = l.w / n, first = s.lot.owned.firstIndex(of: true).map { $0 / W } ?? 0
-        // the street stays where it is, so a gym grows out of the back
-        return l.owned.indices.compactMap { i in let x = i % W, z = i / W; guard !l.owned[i], z < first, z + 1 < l.owned.count / W, l.owned[i + W] else { return nil }; return (i, x * n, z * n, n, s.landCost * (1 + 0.25 * Double(first - 1 - z))) }
+    var forSale: [Plot] { onSale(with: []) }
+    /// What could be bought if these plots were already yours. Land has to join on to something, and the street stays where it is, so a gym grows out of the back.
+    func onSale(with picked: Set<Int>) -> [Plot] {
+        let s = Content.site(site), l = Content.shared.lot, n = l.plot, W = l.w / n, first = s.lot.owned.firstIndex(of: true).map { $0 / W } ?? 0; var out: [Plot] = []
+        for i in l.owned.indices where !l.owned[i] { let x = i % W, z = i / W; if z >= first || i + W >= l.owned.count { continue }; if !l.owned[i + W] && !picked.contains(i + W) { continue }; let dear: Double = 1 + 0.25 * Double(first - 1 - z); out.append((i, x * n, z * n, n, s.landCost * dear)) }
+        return out
     }
+    /// These plots without any that no longer join on to the rest.
+    func joined(_ picked: Set<Int>) -> Set<Int> { var l = picked; while true { let ok = Set(onSale(with: l).map(\.i)), next = l.intersection(ok); if next == l { return l }; l = next } }
+    /// Every plot that could be yours one day, whether or not it joins on yet.
+    var everyPlot: [Plot] { onSale(with: joined(Set(Content.shared.lot.owned.indices))) }
     /// Why something can't stand among these, without asking whether people could still get about.
     internal func clash(x: Int, z: Int, x1: Int, z1: Int, except: Int? = nil) -> String? {
         for j in z..<z1 { for i in x..<x1 where !Gym.owns(i, j) { return "That’s outside the building" } }
@@ -161,10 +168,12 @@ public extension Sim {
         for var w in l.walls { w.id = gym.id(); ids.append(w.id); gym.walls.append(w); gym.jobs.append(w.id) }; for var o in l.objects { o.id = gym.id(); ids.append(o.id); gym.objects.append(o) }; if !parts.isEmpty { refit(Gym.joined(Content.shared.partitions, parts)) }; for f in l.floors { gym.floors[f.at] = f.kind }; changed.insert("parts"); relay()
         remember(name, l.cost, clear: { [unowned self] in ids.contains(where: onShow) ? "There’s a show on in front of it" : nil }) { [unowned self] in forget(ids); refit(Content.shared.partitions.filter { q in !parts.contains { $0.same(q) } }); for f in l.floors { gym.floors[f.at] = was[f.at] }; changed.insert("parts") }; return nil
     }
-    /// Build out on to some land behind the gym. The view has to be put together again afterwards.
-    @discardableResult func extend(_ i: Int) -> Bool {
-        guard let p = gym.forSale.first(where: { $0.i == i }), can(p.cost) else { return false }; spend("Building", p.cost); gym.land.append(i); Content.fit(gym); past = []; relay(); changed.insert("roof")
-        tell(.good, "Room to grow", "Another \(p.size * p.size) square metres out the back. The rent goes up a little to match."); return true
+    /// Build out on to some land behind the gym, as many plots at once as you like. The view has to be put together again afterwards.
+    @discardableResult func extend(_ i: Int) -> Bool { extend([i]) }
+    @discardableResult func extend(_ l: Set<Int>) -> Bool {
+        if l.isEmpty || gym.joined(l) != l { return false }; let p = gym.onSale(with: l).filter { l.contains($0.i) }, cost: Double = p.reduce(0) { $0 + $1.cost }; guard can(cost) else { return false }
+        spend("Building", cost); gym.land += p.map(\.i).sorted(by: >); Content.fit(gym); past = []; relay(); changed.insert("roof"); let more = p.reduce(0) { $0 + $1.size * $1.size }
+        tell(.good, "Room to grow", "Another \(more) square metres out the back. The rent goes up a little to match."); return true
     }
 }
 

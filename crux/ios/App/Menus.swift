@@ -1,49 +1,20 @@
 import SwiftUI
 
-// How the menus are put together. Anything that floats over the gym is glass; what's inside a menu is plain, so that it's easy to read.
-// There are five places to go, along the bottom: Build, Team, Gym, Events and Goals. Everything about running the place is one list, under Gym.
+// How the menus are put together. There are five places to go, along the bottom: Build, Team, Gym, Events and Goals. Each has its own colour. Everything about running the place is one page of big pictures, under Gym.
 
 /// Somewhere a menu can take you.
 enum Page: Hashable { case money, prices, wants, headroom, courses, better, prizes, news, timetable, hire(String), worker(Int), town(TownTab), settings, land }
 
-// ---------------------------------------------------------------- glass
-private struct Pane<C: View>: View { var r: CGFloat, touch: Bool, tint: Color?, content: C
-    var body: some View {
-        if Skin.pixel { content.background { Tile(fill: tint ?? Ink.panel, r: r) } } else { glass }
-    }
-    @ViewBuilder private var glass: some View { let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) { content.glassEffect(Glass.regular.tint(tint ?? Color.black.opacity(0.28)).interactive(touch), in: shape) } else { old(shape) }
-        #else
-        old(shape)
-        #endif
-    }
-    private func old(_ shape: RoundedRectangle) -> some View {
-        content.background { ZStack { shape.fill(.ultraThinMaterial); shape.fill(tint ?? Color.black.opacity(0.22)); shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.38), Color.white.opacity(0.06), Color.white.opacity(0.16)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1) }.shadow(color: .black.opacity(0.22), radius: 10, y: 4) }
-    }
-}
-/// Several pieces of glass near each other are drawn together, which is quicker and lets them run into one another.
-struct Panes<C: View>: View { @ViewBuilder var content: C
-    var body: some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) { GlassEffectContainer(spacing: 6) { content } } else { content }
-        #else
-        content
-        #endif
-    }
-}
+// ---------------------------------------------------------------- things that float over the gym
+private struct Pane<C: View>: View { var r: CGFloat, tint: Color?, content: C
+    var body: some View { content.background { Chunk(fill: tint ?? Ink.panel, r: r, lip: 4).opacity(0.96).shadow(color: .black.opacity(0.28), radius: 7, y: 4) } } }
 extension View {
-    /// Glass, for things that float over the gym. `touch`: it gives a little when you press it.
-    func pane(_ r: CGFloat = 20, touch: Bool = false, tint: Color? = nil) -> some View { Pane(r: r, touch: touch, tint: tint, content: self) }
+    /// For things that float over the gym.
+    func pane(_ r: CGFloat = 20, tint: Color? = nil) -> some View { Pane(r: r, tint: tint, content: self) }
     /// The menus slide up over this, unless the phone is on its side.
     func menus(wide: Bool) -> some View { Slide(wide: wide, content: self) }
-    /// A cross in the corner of every page of a menu.
-    func closer() -> some View { Closer(content: self) }
-}
-private struct Closer<C: View>: View { @Environment(Game.self) private var game; let content: C
-    var body: some View { clear.toolbar { ToolbarItem(placement: .topBarTrailing) { Button { game.shut() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(minWidth: 30, minHeight: 30) }.tint(.white).accessibilityLabel("Close").accessibilityIdentifier("close") } } }
-    /// Lets the glass behind the menu show through.
-    @ViewBuilder private var clear: some View { if #available(iOS 18.0, *) { content.containerBackground(Color.clear, for: .navigation) } else { content } }
+    /// Every page has its own top, in place of the system's.
+    func paged(_ b: Banner) -> some View { frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).toolbar(.hidden, for: .navigationBar).background { Paper().ignoresSafeArea() }.environment(\.banner, b) }
 }
 
 // ---------------------------------------------------------------- the sheet
@@ -51,8 +22,8 @@ private struct Closer<C: View>: View { @Environment(Game.self) private var game;
 struct Shell: View { @Environment(Game.self) private var game
     private var root: String { if let p = game.panel { return p.rawValue }; return "pick" }
     var body: some View {
-        NavigationStack { VStack(alignment: .leading, spacing: 0) { if let p = game.panel { PanelView(panel: p) } else if let k = game.pick { Inspector(pick: k) } }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).navigationBarTitleDisplayMode(.inline).closer()
-            .navigationDestination(for: Page.self) { p in VStack(alignment: .leading, spacing: 0) { PageView(page: p) }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).navigationBarTitleDisplayMode(.inline).closer() } }
+        NavigationStack { VStack(alignment: .leading, spacing: 0) { if let p = game.panel { PanelView(panel: p) } else if let k = game.pick { Inspector(pick: k) } }.paged(game.panel.map { $0 == .town ? game.townTab.banner : $0.banner } ?? game.pick?.banner ?? Banner())
+            .navigationDestination(for: Page.self) { p in VStack(alignment: .leading, spacing: 0) { PageView(page: p) }.paged(p.banner) } }
             .id(root).foregroundStyle(.white).tint(Ink.accent)
     }
 }
@@ -65,7 +36,7 @@ struct Slide<C: View>: View { @Environment(Game.self) private var game; var wide
             back(Shell()).environment(game).preferredColorScheme(.dark).presentationDetents([low, .large], selection: Binding(get: { tall == .large ? .large : low }, set: { tall = $0 })).presentationBackgroundInteraction(.enabled(upThrough: low)).presentationDragIndicator(.visible).presentationContentInteraction(.scrolls)
         }.onChange(of: game.panel) { tall = low }.onChange(of: game.pick) { tall = low }
     }
-    @ViewBuilder private func back(_ s: Shell) -> some View { if Skin.pixel { s.presentationBackground(Ink.deep) } else if #available(iOS 26.0, *) { s } else { s.presentationBackground(.regularMaterial) } }
+    private func back(_ s: Shell) -> some View { s.presentationBackground { Paper() }.presentationCornerRadius(28) }
 }
 
 struct PanelView: View { var panel: Panel
@@ -75,16 +46,12 @@ private struct TownRoot: View { @Environment(Game.self) private var game; var bo
 struct PageView: View { var page: Page
     var body: some View { switch page { case .money: MoneyPanel(); case .prices: PricesPanel(); case .wants: WantsPanel(); case .headroom: GrowPanel(part: 0); case .courses: GrowPanel(part: 1); case .better: GrowPanel(part: 2); case .prizes: PrizesPanel(); case .news: NewsPanel(); case .timetable: TimetablePanel(); case let .hire(r): HirePanel(role: r); case let .worker(i): WorkerPanel(id: i); case let .town(t): TownPanel(tab: t); case .settings: MorePanel(); case .land: LandPanel() } } }
 
-/// The name of a page, and a line under it if there's something to say.
-struct PanelHead: View { var title: String; var sub: String?
-    var body: some View { VStack(alignment: .leading, spacing: 0) { if let sub { Text(sub).small().padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading) } else { Color.clear.frame(height: 1) } }.navigationTitle(title) } }
-
 // ---------------------------------------------------------------- lists
-/// A plain iPhone list with our colours behind it.
+/// A list in our own colours.
 struct Plain<C: View>: View { @ViewBuilder var content: C
     var body: some View { List { content.listRowBackground(Ink.panel2).listRowSeparatorTint(Ink.line) }.listStyle(.insetGrouped).scrollContentBackground(.hidden).contentMargins(.top, 6, for: .scrollContent).environment(\.defaultMinListRowHeight, 50) } }
-/// A picture on a coloured square, like the ones in Settings.
-struct Badge: View { var icon: String, tint: Color; var body: some View { if Skin.pixel { Sign(icon).frame(width: 30, height: 30) } else { Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).frame(width: 30, height: 30).background(tint.gradient, in: .rect(cornerRadius: 7.5)).accessibilityHidden(true) } } }
+/// A toy, or a sign on a coloured square if there's no toy for it.
+struct Badge: View { var icon: String, tint: Color; var body: some View { if let t = Toy.of(icon) { Toy(t, 36) } else { Sign(icon).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background { Chunk(fill: tint, r: 10, lip: 2) }.accessibilityHidden(true) } } }
 struct Count: View { var n: Int; var body: some View { if n > 0 { Text("\(n)").font(.uiFootnote.bold()).monospacedDigit().foregroundStyle(.white).padding(.horizontal, 7).frame(minWidth: 22, minHeight: 22).background(Ink.badge, in: .capsule).accessibilityLabel("\(n) waiting") } } }
 /// One line of a menu that leads somewhere.
 struct Lead: View { var to: Page, icon: String, tint: Color, title: String, value: String = "", wants = 0
@@ -93,25 +60,21 @@ struct Lead: View { var to: Page, icon: String, tint: Color, title: String, valu
 }
 
 // ---------------------------------------------------------------- the gym
-/// Everything about running the place, in one list.
+/// Everything about running the place, on one page.
 struct GymPanel: View { @Environment(Game.self) private var game
     private func asked(_ g: Gym) -> String { let l = g.wants.filter { $0.value > 3 }.max { $0.value < $1.value }; return l.flatMap { Want(rawValue: $0.key)?.title } ?? "" }
-    var body: some View { let g = game.gym, l = g.life
+    private func money(_ g: Gym) -> [Tablet] { [Tablet(.money, "money", "Money", g.unlimited ? "No limit" : pounds(g.money)), Tablet(.prices, "tag", "Prices", "\(pounds(g.price("dayPass"))) day pass"), Tablet(.town(.sponsors), "sponsors", "Sponsors", g.life.deals.isEmpty ? "" : "\(g.life.deals.count) signed", wants: g.life.offers.count)] }
+    private func people(_ g: Gym) -> [Tablet] { let l = g.life; return [Tablet(.wants, "wants", "What people want", asked(g)), Tablet(.town(.talk), "feed", "What they’re saying"), Tablet(.town(.regulars), "heart", "Regulars", l.regulars.isEmpty ? "" : "\(l.regulars.filter { $0.done == nil }.count)")] }
+    private func place(_ g: Gym) -> [Tablet] { [Tablet(.land, "land", "Land and extensions", g.forSale.isEmpty ? "" : "For sale"), Tablet(.headroom, "roof", "Headroom", String(format: "%g m", Content.shared.arch.height)), Tablet(.better, "tools", "Improvements"), Tablet(.courses, "cap", "Courses"), Tablet(.town(.rules), "rules", "House rules and recipes", "\(g.life.rules.count) of \(HouseRule.slots(g.grade))")] + (g.nextSite.map { [Tablet(.headroom, "key", $0.site.arch.name, $0.deposit > 0 ? "Ready" : "Earn a star first")] } ?? []) }
+    private func town(_ g: Gym) -> [Tablet] { let l = g.life, n = (l.leak != nil ? 1 : 0) + (l.challenge?.state == "offer" ? 1 : 0); return [Tablet(.town(.today), Toy.of(l.now.symbol) ?? "fair", "Weather and today", "\(Int(g.outside.rounded()))°", wants: n), Tablet(.town(.rivals), "rivals", "Other gyms and awards"), Tablet(.news, "news", "News"), Tablet(.town(.photos), "album", "Photos", game.photos.isEmpty ? "" : "\(game.photos.count)"), Tablet(.prizes, "carabiner", "Golden carabiners", "\(g.biners)"), Tablet(.settings, "settings", "Settings")] }
+    var body: some View { let g = game.gym
         PanelHead(title: g.name)
-        Plain {
-            Section { face(g) }
-            Section("Money") { Lead(.money, "sterlingsign.circle.fill", .green, "Money", g.unlimited ? "No limit" : pounds(g.money)); Lead(.prices, "tag.fill", .teal, "Prices", "\(pounds(g.price("dayPass"))) day pass") }
-            Section("Visitors") { Lead(.wants, "bubble.left.fill", .orange, "What people want", asked(g)); Lead(.town(.talk), "quote.bubble.fill", .pink, "What they’re saying"); Lead(.town(.regulars), "heart.fill", .red, "Regulars", l.regulars.isEmpty ? "" : "\(l.regulars.filter { $0.done == nil }.count)"); Lead(.town(.rules), "list.bullet.clipboard.fill", .indigo, "House rules and recipes", "\(l.rules.count) of \(HouseRule.slots(g.grade))") }
-            Section("The building") { Lead(.headroom, "arrow.up.to.line", .blue, "Headroom", String(format: "%g m", Content.shared.arch.height)); Lead(.land, "square.dashed", .brown, "Land and extensions", g.forSale.isEmpty ? "" : "\(g.forSale.count) for sale"); Lead(.courses, "graduationcap.fill", .purple, "Courses"); Lead(.better, "wrench.and.screwdriver.fill", .gray, "Improvements"); if let n = g.nextSite { Lead(.headroom, "key.fill", .yellow, n.site.arch.name, n.deposit > 0 ? "Ready" : "Earn a star first") } }
-            Section("Around town") { Lead(.town(.today), l.now.symbol, .cyan, "Weather and today", "\(Int(g.outside.rounded()))°", wants: (l.leak != nil ? 1 : 0) + (l.challenge?.state == "offer" ? 1 : 0)); Lead(.town(.sponsors), "signature", .mint, "Sponsors", l.deals.isEmpty ? "" : "\(l.deals.count) signed", wants: l.offers.count); Lead(.town(.rivals), "building.2.fill", .orange, "Other gyms and awards") }
-            Section("Looking back") { Lead(.town(.photos), "photo.on.rectangle.angled", .pink, "Photos", game.photos.isEmpty ? "" : "\(game.photos.count)"); Lead(.news, "newspaper.fill", .gray, "News") }
-            Section { Lead(.settings, "gearshape.fill", .gray, "Settings") }
-        }
+        Scroller { face(g); Tablets("Money", money(g)); Tablets("People", people(g)); Tablets("The building", place(g)); Tablets("Around town", town(g)) }
     }
-    private func face(_ g: Gym) -> some View {
-        HStack(spacing: 0) { fact(String(format: "%.1f", g.rep), "Rating", "star.fill", Ink.warn); Divider(); fact("\(g.members)", "Members", "person.2.fill", Ink.sky); Divider(); fact("\(Int(g.mood * 100))%", g.buzzing ? "Buzzing" : "Buzz", "waveform", Ink.c(0xff8fd0)); Divider(); fact("\(game.sim.agents.filter { $0.worker == nil && !$0.hidden }.count)", "Here now", "figure.walk", Ink.good) }.frame(minHeight: 58).padding(.vertical, 4)
+    private func face(_ g: Gym) -> some View { let here = game.sim.agents.filter { $0.worker == nil && !$0.hidden }.count
+        return HStack(spacing: 0) { fact(String(format: "%.1f", g.rep), "Rating", "star"); fact("\(g.members)", "Members", "team"); fact("\(Int(g.mood * 100))%", g.buzzing ? "Buzzing" : "Buzz", g.buzzing ? "ball" : "buzz"); fact("\(here)", "Here now", "here") }.padding(.vertical, 10).padding(.horizontal, 4).card(Ink.panel2, r: 20)
     }
-    private func fact(_ n: String, _ t: String, _ i: String, _ c: Color) -> some View { VStack(spacing: 3) { Text(n).font(.uiTitle3.bold()).monospacedDigit(); HStack(spacing: 3) { Sign(i).foregroundStyle(c); Text(t).foregroundStyle(Ink.text2) }.font(.uiCaption2) }.frame(maxWidth: .infinity).accessibilityElement(children: .combine) }
+    private func fact(_ n: String, _ t: String, _ i: String) -> some View { VStack(spacing: 1) { Toy(i, 34); Text(n).font(.uiTitle3).monospacedDigit(); Text(t).font(.uiCaption2.weight(.medium)).foregroundStyle(Ink.text2) }.frame(maxWidth: .infinity).accessibilityElement(children: .combine) }
 }
 struct LandPanel: View { @Environment(Game.self) private var game
     var body: some View { PanelHead(title: "Land and extensions", sub: "Buy land behind the gym and the builders will put up an extension on it."); Scroller { if game.gym.forSale.isEmpty { Text("You own everything out the back.").small() } else { Land() } } } }
@@ -140,7 +103,7 @@ struct TeamPanel: View { @Environment(Game.self) private var game
             Section { Lead(.timetable, "calendar.badge.clock", .indigo, "Classes and route setting"); Lead(.courses, "graduationcap.fill", .purple, "Courses") }
         } }
     private func role(_ r: RoleDef, _ g: Gym) -> some View { let have = g.team.filter { $0.role == r.id }.count, asking = g.applicants.filter { $0.role == r.id }
-        return NavigationLink(value: Page.hire(r.id)) { HStack(spacing: 12) { if let a = asking.first { Face(look: "\(a.role)/\(a.look)", size: 40) } else { Badge(icon: "person.fill", tint: .gray) }; VStack(alignment: .leading, spacing: 2) { Text(r.name).font(.uiBody); Text(have == 0 ? "None yet" : "You have \(have)").font(.uiCaption).foregroundStyle(have == 0 ? Ink.warn : Ink.text2) }; Spacer(minLength: 6); Text(asking.isEmpty ? "Nobody today" : "\(asking.count) applying").font(.uiSubheadline).foregroundStyle(Ink.text2) } }.accessibilityIdentifier("role-\(r.id)") }
+        return NavigationLink(value: Page.hire(r.id)) { HStack(spacing: 12) { if let a = asking.first { Face(look: "\(a.role)/\(a.look)", size: 40) } else { Toy("faces", 40, dim: true) }; VStack(alignment: .leading, spacing: 2) { Text(r.name).font(.uiBody); Text(have == 0 ? "None yet" : "You have \(have)").font(.uiCaption).foregroundStyle(have == 0 ? Ink.warn : Ink.text2) }; Spacer(minLength: 6); Text(asking.isEmpty ? "Nobody today" : "\(asking.count) applying").font(.uiSubheadline).foregroundStyle(Ink.text2) } }.accessibilityIdentifier("role-\(r.id)") }
     static func skill(_ s: Double) -> String { s < 0.3 ? "Learning the ropes" : s < 0.5 ? "Capable" : s < 0.7 ? "Good at it" : s < 0.88 ? "Excellent" : "One of the best" }
     static func mood(_ s: Double) -> String { s < 0.3 ? "Thinking of leaving" : s < 0.5 ? "A bit fed up" : s < 0.75 ? "Settled" : "Loves it here" }
 }
@@ -168,7 +131,8 @@ struct TimetablePanel: View { @Environment(Game.self) private var game
 
 // ---------------------------------------------------------------- building
 struct BuildPanel: View { @Environment(Game.self) private var game; @State private var kind = BuildPanel.last; @State private var look = ""; @State private var all: [Ware] = []; static var last = "Suggested"
-    static let kinds: [(name: String, icon: String)] = [("Suggested", "sparkles"), ("Walls", "square.grid.3x3.fill"), ("Ropes", "arrow.up.and.down"), ("Training", "dumbbell.fill"), ("Comforts", "sofa.fill"), ("Desk", "person.text.rectangle.fill"), ("Food", "cup.and.saucer.fill"), ("Shop", "bag.fill"), ("Staff", "person.2.fill"), ("Decor", "leaf.fill"), ("Rooms", "square.split.bottomrightquarter.fill")]
+    static let kinds: [(name: String, icon: String, hue: Color)] = [("Suggested", "idea", Ink.navy), ("Walls", "wall", Ink.tangerine), ("Ropes", "ropes", Ink.ocean), ("Training", "dumbbell", Ink.sea), ("Comforts", "sofa", Ink.grape), ("Desk", "bell", Ink.ocean), ("Food", "coffee", Ink.rose), ("Shop", "bag", Ink.sea), ("Staff", "team", Ink.navy), ("Decor", "plant", Ink.grape), ("Rooms", "copy", Ink.leaf)]
+    static func hue(_ w: Ware) -> Color { kinds.first { w.shelves.contains($0.name) }?.hue ?? Ink.navy }
     static func shelf(_ cat: String) -> String { switch cat { case "Reception", "Changing": "Desk"; case "Hygiene", "Seating", "Spa", "Kids", "Events": "Comforts"; case "Café": "Food"; case "Retail": "Shop"; case "Safety": "Staff"; case "Extras": "Training"; case "Rewards": "Decor"; default: cat } }
     /// One thing on the shelves, wall or furniture.
     struct Ware: Identifiable { var id: String, name: String, desc: String, cost: Double, wall: Bool, shelves: Set<String>, lock: String? }
@@ -184,16 +148,17 @@ struct BuildPanel: View { @Environment(Game.self) private var game; @State priva
     private func stamp(_ g: Gym) -> String { "\(g.grade) \(g.raised) \(g.unlocks.count) \(g.walls.count) \(g.objects.count)" }
     var body: some View { let g = game.gym, seeking = !look.trimmingCharacters(in: .whitespaces).isEmpty
         PanelHead(title: "Build", sub: g.unlimited ? nil : "\(pounds(g.money)) to spend")
-        if !seeking { ScrollViewReader { r in ScrollView(.horizontal) { HStack(spacing: 8) { ForEach(BuildPanel.kinds, id: \.name) { k in shelfButton(k.name, k.icon).id(k.name) } }.padding(.horizontal, 16) }.scrollIndicators(.hidden).padding(.bottom, 8).onAppear { r.scrollTo(kind, anchor: .center) } } }
+        Finder(text: $look, hint: "Walls, benches, coffee…").padding(.horizontal, 14).padding(.bottom, 8)
+        if !seeking { ScrollViewReader { r in ScrollView(.horizontal) { HStack(spacing: 8) { ForEach(BuildPanel.kinds, id: \.name) { k in shelfButton(k.name, k.icon, k.hue).id(k.name) } }.padding(.horizontal, 14).padding(.vertical, 4) }.scrollIndicators(.hidden).padding(.bottom, 4).onAppear { r.scrollTo(kind, anchor: .center) } } }
         Scroller { if !seeking { UndoRow() }
             if seeking { let l = found(all); if l.isEmpty { Text("Nothing called that. Try a shorter word.").small() }; grid(l) }
             else if kind == "Suggested" { suggested(g, all) }
             else if kind == "Rooms" { RoomsShelf() }
             else { let l = all.filter { $0.shelves.contains(kind) }; grid(l.filter { $0.lock == nil }); let shut = l.filter { $0.lock != nil }; if !shut.isEmpty { Heading("Still to come"); grid(shut) } } }
-            .searchable(text: $look, placement: .navigationBarDrawer(displayMode: .always), prompt: "Walls, benches, coffee…").autocorrectionDisabled().onChange(of: stamp(g), initial: true) { all = wares(game.gym) }
+            .scrollDismissesKeyboard(.immediately).onChange(of: stamp(g), initial: true) { all = wares(game.gym) }
     }
-    private func shelfButton(_ n: String, _ i: String) -> some View { let on = kind == n
-        return Button { kind = n; BuildPanel.last = n; game.tick() } label: { HStack(spacing: 6) { Sign(i).font(.uiFootnote.weight(.semibold)); Text(n).font(.uiSubheadline.weight(.semibold)) }.foregroundStyle(on ? Ink.deep : Color.white).padding(.horizontal, 14).frame(minHeight: 44).background { if Skin.pixel { Tile(fill: on ? .white : Ink.panel3, r: 10) } else { Capsule().fill(on ? Color.white : Ink.panel3) } }.contentShape(.rect) }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("shelf-\(n)") }
+    private func shelfButton(_ n: String, _ i: String, _ hue: Color) -> some View { let on = kind == n
+        return Button { kind = n; BuildPanel.last = n; game.tick() } label: { VStack(spacing: 1) { Toy(i, 42); Text(n).font(.uiCaption2.bold()).lineLimit(1).minimumScaleFactor(0.8) }.foregroundStyle(.white).padding(.horizontal, 4).padding(.top, 5).padding(.bottom, 7).frame(width: 76).background { Chunk(fill: on ? hue : Ink.panel2, r: 17, lip: 3) }.overlay { if on { RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Ink.go, lineWidth: 2.5) } } }.buttonStyle(.squash).accessibilityLabel(n).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("shelf-\(n)") }
     @ViewBuilder private func suggested(_ g: Gym, _ all: [Ware]) -> some View { let l = answers(g, all), said = Set(l.map(\.ware.id))
         if !l.isEmpty { Heading("People are asking for"); pairs(l) }
         let owned = Set(g.walls.map(\.type) + g.objects.map(\.type)), open = all.filter { $0.lock == nil && !said.contains($0.id) }, fresh = open.filter { !owned.contains($0.id) }, more = open.filter { owned.contains($0.id) }
@@ -209,18 +174,22 @@ struct BuildPanel: View { @Environment(Game.self) private var game; @State priva
     }
     static let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
     private func grid(_ l: [Ware]) -> some View { LazyVGrid(columns: BuildPanel.columns, spacing: 12) { ForEach(l) { tile($0, why: nil) } } }
-    private func tile(_ w: Ware, why: String?) -> some View { BuildTile(id: w.id, name: w.name, price: w.wall ? "\(pounds(w.cost)) a metre" : pounds(w.cost), wall: w.wall, desc: why ?? w.desc, lock: w.lock, rich: game.sim.can(w.wall ? w.cost * 4 : w.cost)) }
+    private func tile(_ w: Ware, why: String?) -> some View { BuildTile(id: w.id, name: w.name, price: w.wall ? "\(pounds(w.cost)) a metre" : pounds(w.cost), wall: w.wall, desc: why ?? w.desc, lock: w.lock, hue: BuildPanel.hue(w), rich: game.sim.can(w.wall ? w.cost * 4 : w.cost)) }
 }
 /// One thing on the shelf. It knows only what it shows, so it's drawn again only when that changes and not every time the clock moves.
-struct BuildTile: View { @Environment(Game.self) private var game; var id: String, name: String, price: String, wall: Bool, desc: String, lock: String?, rich: Bool
+struct BuildTile: View { @Environment(Game.self) private var game; var id: String, name: String, price: String, wall: Bool, desc: String, lock: String?, hue: Color, rich: Bool
     var body: some View { let open = lock == nil
         Button { game.begin(id, wall: wall) } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Photo(name: (wall ? "wall_" : "shop_") + id).frame(maxWidth: .infinity).frame(height: 96).saturation(open ? 1 : 0).opacity(open ? 1 : 0.45).padding(.bottom, 4)
-                Text(name).font(.uiSubheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                if open { Text(price).font(.uiSubheadline).monospacedDigit().foregroundStyle(rich ? Ink.good : Ink.warn) }
-                Text(lock ?? desc).font(.uiCaption).foregroundStyle(Ink.text2).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .topLeading)
-            }.padding(12).card(Ink.panel2, r: 18).overlay(alignment: .topTrailing) { if !open { Sign("lock.fill").font(.uiFootnote).foregroundStyle(Ink.text2).padding(12) } }.contentShape(.rect)
-        }.buttonStyle(.plain).disabled(!open).accessibilityIdentifier("build-\(id)")
+            VStack(alignment: .leading, spacing: 2) {
+                art(open).padding(.bottom, 5)
+                Text(name).font(.uiSubheadline.bold()).lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 7)
+                Text(lock ?? desc).font(.uiCaption).foregroundStyle(Ink.text2).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .topLeading).padding(.horizontal, 7)
+            }.padding(5).padding(.bottom, 6).card(Ink.panel2, r: 21)
+        }.buttonStyle(.squash).disabled(!open).accessibilityElement(children: .combine).accessibilityIdentifier("build-\(id)")
+    }
+    private func art(_ open: Bool) -> some View {
+        Photo(name: (wall ? "wall_" : "shop_") + id).saturation(open ? 1 : 0).opacity(open ? 1 : 0.4).padding(8).frame(maxWidth: .infinity).frame(height: 112)
+            .background { RoundedRectangle(cornerRadius: 17, style: .continuous).fill(hue).overlay { RoundedRectangle(cornerRadius: 17, style: .continuous).fill(RadialGradient(colors: [Color.white.opacity(0.5), Color.white.opacity(0.08), Color.black.opacity(0.16)], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 4, endRadius: 110)) }.saturation(open ? 1 : 0.35) }
+            .overlay(alignment: .bottomLeading) { if open { Pill(price, rich ? Ink.go : Ink.c(0xc9d2ee)).padding(6) } }.overlay(alignment: .topTrailing) { if !open { Toy("lock", 32).padding(6) } }
     }
 }

@@ -16,6 +16,13 @@ def numbers():
             for k in ('nrm', 'rgh'):
                 if m.get(k): out.add((m[k], k))
     return out
+def shared():
+    'Surfaces the browser game has too. The app is given their names in Data/textures.txt, and copies them from there when it is built.'
+    seen = set()
+    for f in glob.glob(HERE + '/*.gym'):
+        d = zlib.decompress(open(f, 'rb').read(), -15); n = struct.unpack('<I', d[:4])[0]
+        for m in json.loads(d[4:4 + n])['materials'].values(): seen |= {m[k] for k in ('tex', 'nrm', 'rgh', 'glowTex') if m.get(k)}
+    names = sorted(n for n in seen if not os.path.exists(f'{HERE}/pics/{n}.webp')); open(HERE + '/textures.txt', 'w').write(chr(10).join(names) + chr(10)); return [f'{HERE}/../../public/tex/{n}.webp' for n in names]
 def light(v): return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
 def paper(v): return np.where(v <= 0.0031308, v * 12.92, 1.055 * np.maximum(v, 1e-9) ** (1 / 2.4) - 0.055)
 def one(job):
@@ -36,9 +43,9 @@ def one(job):
         if kind == 'nrm': v = a[..., :3] * 2 - 1; v /= np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-5); a = np.concatenate([v * 0.5 + 0.5, a[..., 3:]], -1)
         im = a; h, w = im.shape[:2]
     p = zlib.compressobj(9, zlib.DEFLATED, -15); body = p.compress(b''.join(out)) + p.flush()
-    with open(path[:-5] + '.pix', 'wb') as f: f.write(struct.pack('<5I', size[0], size[1], block, kind == 'colour', len(out)) + body)
+    with open(f'{HERE}/pics/{os.path.basename(path)[:-5]}.pix', 'wb') as f: f.write(struct.pack('<5I', size[0], size[1], block, kind == 'colour', len(out)) + body)
     return os.path.basename(path), sum(map(len, out)), len(body)
 if __name__ == '__main__':
-    kinds = dict(numbers()); want = set(sys.argv[1:]); jobs = [(f, kinds.get(os.path.basename(f)[:-5], 'colour')) for f in sorted(glob.glob(HERE + '/pics/*.webp')) if not want or os.path.basename(f)[:-5] in want]
+    kinds = dict(numbers()); want = set(sys.argv[1:]); jobs = [(f, kinds.get(os.path.basename(f)[:-5], 'colour')) for f in sorted(glob.glob(HERE + '/pics/*.webp') + shared()) if not want or os.path.basename(f)[:-5] in want]
     with Pool(3) as pool: r = list(pool.imap_unordered(one, jobs, 1))
     print(len(r), 'pictures,', sum(x[1] for x in r) // 1000000, 'MB in memory,', sum(x[2] for x in r) // 1000000, 'MB as files')

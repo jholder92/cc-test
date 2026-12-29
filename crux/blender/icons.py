@@ -6,7 +6,7 @@ import math, os, sys
 import bpy
 from mathutils import Euler, Vector
 
-OUT = sys.argv[1]; ONLY = sys.argv[2:]
+OUT = (sys.argv + ['.'])[1]; ONLY = sys.argv[2:]
 RED, ORANGE, YELLOW, GREEN, TEAL, SKY, BLUE, VIOLET, PINK = 'ff4b45', 'ff7a22', 'ffc21a', '2fc96b', '19bfae', '45b4ff', '2f6dff', '8a5cff', 'ff4b98'
 WHITE, CREAM, INK, SLATE, GREY, WOOD, GOLD, SKIN = 'ffffff', 'fff0d2', '2a3352', '5d6c94', 'c3cee2', 'd99a55', 'ffb514', 'f2b48c'
 mats = {}
@@ -271,7 +271,10 @@ def studio():
     lamp((-3, -4.5, 5), 3, 330, (1, 0.96, 0.9)); lamp((4.5, 1.5, 2.5), 2, 230, (0.75, 0.86, 1)); lamp((-4, 2.5, 0.5), 2, 130, (1, 0.72, 0.86))
     cam = bpy.data.cameras.new('c'); cam.lens = 85; o = bpy.data.objects.new('c', cam); d = Vector((-2.3, -7.2, 1.9)); o.location = d; o.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o); s.camera = o
 
-names = [k[2:] for k in list(globals()) if k.startswith('i_')]
-for n in ONLY or names:
-    bpy.ops.wm.read_factory_settings(use_empty=True); mats.clear(); font = None; studio(); globals()['i_' + n]()
-    bpy.context.scene.render.filepath = os.path.join(OUT, n + '.png'); bpy.ops.render.render(write_still=True); print('made', n, flush=True)
+def make(what, out, only, size=256):
+    """Draw every `i_` function in `what`, or only the ones named."""
+    global font
+    for n in only or [k[2:] for k in list(what) if k.startswith('i_')]:
+        bpy.ops.wm.read_factory_settings(use_empty=True); mats.clear(); font = None; studio(); r = bpy.context.scene.render; r.resolution_x = r.resolution_y = size; what['i_' + n]()
+        r.filepath = os.path.join(out, n + '.png'); bpy.ops.render.render(write_still=True); print('made', n, flush=True)
+if __name__ == '__main__': make(globals(), OUT, ONLY)

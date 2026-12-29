@@ -128,10 +128,10 @@ final class World {
     }
     /// Where people are, for the soft shadows under them, and the colours of the open air.
     private func tell(_ sim: Sim, _ eye: V3) {
-        var rows = [F4](repeating: F4(), count: Look.crowd * 3), near = sim.agents.compactMap { a in a.hidden ? nil : people[a.id].map { (a, $0) } }, crowd = 0; if near.count > Look.crowd { near.sort { ($0.1.at - orbit.look).length < ($1.1.at - orbit.look).length }; near = Array(near.prefix(Look.crowd)) }
+        var rows = [F4](repeating: F4(), count: Look.crowd * 4), near = sim.agents.compactMap { a in a.hidden ? nil : people[a.id].map { (a, $0) } }, crowd = 0; if near.count > Look.crowd { near.sort { ($0.1.at - orbit.look).length < ($1.1.at - orbit.look).length }; near = Array(near.prefix(Look.crowd)) }
         for (i, (a, f)) in near.enumerated() { let low = a.climb == nil ? max(0.25, f.hip.y - 0.6) : f.hip.y; rows[i] = F4(Float(f.hip.x), Float(low), Float(f.hip.z), 0.2); rows[Look.crowd + i] = F4(Float(f.chest.x), Float(f.chest.y), Float(f.chest.z), 0) }
         let big = rampage.bulk; if !big.isEmpty { let from = min(near.count, Look.crowd - big.count); for (i, q) in big.enumerated() { rows[from + i] = F4(Float(q.a.x), Float(q.a.y), Float(q.a.z), Float(q.r)); rows[Look.crowd + from + i] = F4(Float(q.b.x), Float(q.b.y), Float(q.b.z), 0) }; crowd = from + big.count } else { crowd = near.count }
-        let s = -toFloor.unit, o = Look.crowd * 2; rows[o].x = Float(crowd); for (i, c) in [hour.mood.up, hour.mood.down, hour.top, hour.haze, hour.glow].enumerated() { rows[o + 1 + i] = F4(c, 1) }; rows[o + 6] = F4(Float(s.x), Float(s.y), Float(s.z), Float(life.sky.x)); rows[o + 7] = F4(Float(life.sky.y), Float(life.sky.z), 0, 0); Look.fill(Look.table, rows, half: false)
+        let s = -toFloor.unit, o = Look.crowd * 2; rows[o].x = Float(crowd); for (i, c) in [hour.mood.up, hour.mood.down, hour.top, hour.haze, hour.glow].enumerated() { rows[o + 1 + i] = F4(c, 1) }; rows[o + 6] = F4(Float(s.x), Float(s.y), Float(s.z), Float(life.sky.x)); rows[o + 7] = F4(Float(life.sky.y), Float(life.sky.z), 0, 0); for (i, q) in Look.sizes.enumerated() { rows[Look.crowd * 3 + i] = q }; Look.fill(Look.table, rows, half: false)
     }
     /// The sun's shadows cover what you're looking at, so they get sharper as you come closer. They move in whole steps to keep their edges still.
     private func aim() {
@@ -341,7 +341,7 @@ final class World {
     }
     static func badge(_ symbol: String) -> SCNMaterial {
         let m = SCNMaterial(); m.lightingModel = .constant; m.diffuse.contents = Picture.draw(192, 222) { c in c.setShadow(offset: CGSize(width: 0, height: 4), blur: 8, color: UIColor(white: 0, alpha: 0.35).cgColor); let p = UIBezierPath(ovalIn: CGRect(x: 14, y: 10, width: 164, height: 164)); p.append({ let t = UIBezierPath(); t.move(to: CGPoint(x: 70, y: 162)); t.addLine(to: CGPoint(x: 96, y: 206)); t.addLine(to: CGPoint(x: 122, y: 162)); t.close(); return t }()); UIColor.white.setFill(); p.fill(); c.setShadow(offset: .zero, blur: 0, color: nil)
-            if let i = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 74, weight: .bold))?.withTintColor(UIColor(hex: "#e2533f"), renderingMode: .alwaysOriginal) { let k = min(1, 108 / max(i.size.width, i.size.height)), w = i.size.width * k, h = i.size.height * k; i.draw(in: CGRect(x: 96 - w / 2, y: 92 - h / 2, width: w, height: h)) } }
+            if !Skin.pixel, let n = Toy.of(symbol), let i = Toy.image(n) { i.draw(in: CGRect(x: 32, y: 28, width: 128, height: 128)) } else if let i = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 74, weight: .bold))?.withTintColor(UIColor(hex: "#e2533f"), renderingMode: .alwaysOriginal) { let k = min(1, 108 / max(i.size.width, i.size.height)), w = i.size.width * k, h = i.size.height * k; i.draw(in: CGRect(x: 96 - w / 2, y: 92 - h / 2, width: w, height: h)) } }
         m.blendMode = .alpha; m.readsFromDepthBuffer = false; m.writesToDepthBuffer = false; m.isDoubleSided = true; return m
     }
     func place(of id: Int) -> V3? { people[id]?.chest }
