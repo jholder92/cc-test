@@ -15,7 +15,7 @@ enum Look {
     static let device = MTLCreateSystemDefaultDevice()
     private static func texture(_ f: MTLPixelFormat, _ w: Int, _ h: Int, mips: Bool = false) -> MTLTexture? { let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: max(1, w), height: max(1, h), mipmapped: mips); d.usage = .shaderRead; d.storageMode = .shared; return device?.makeTexture(descriptor: d) }
     static let crowd = 40
-    /// Row 0 and 1: each person's hips and chest. Row 2: how many there are, the open air, and the sky's colours.
+    /// Row 0 and 1: each person's hips and chest. Row 2: how many there are, the open air, the sky's colours, how cloudy it is, and how much rain and snow is lying.
     static let table = texture(.rgba32Float, crowd, 3), mirror = texture(.rgba16Float, LightField.around.w, LightField.around.h, mips: true)
     static private(set) var glow = room()
     private static func room() -> MTLTexture? { let g = LightField.grid; return texture(.rgba16Float, g.px * g.py, g.pz * 3) }
@@ -209,6 +209,23 @@ enum Look {
         gN = normalize(gN - GYM_GRIT * gGrip * fade * (ax * (cx - c0) + ay * (cy - c0))); gC *= 1.0 - 0.16 * gGrip * fade * (0.5 - c0);
       }
     }
+    #ifndef GYM_FOLK
+    // ---- the weather, on whatever is out in it
+    float gSoak = 0.0, gPool = 0.0;
+    { float4 sky = gymTable.read(uint2(7, 2)); float3 past = max(gymA - gP, gP - gymB); float open = smoothstep(0.02, 0.25, max(past.y, max(past.x, past.z))) * step(gP.y, 200.0);
+      if (open > 0.0 && sky.x + sky.y > 0.001) {
+        float laid = smoothstep(0.9, 0.995, gG.y), low = gymNoise(gP.xz * 0.23 + 5.3) * 0.62 + gymNoise(gP.xz * 0.9 + 1.7) * 0.28 + gymNoise(gP.xz * 3.7) * 0.1, near = 1.0 - smoothstep(0.004, 0.03, length(fwidth(gP.xz)));
+        gSoak = sky.x * open * (0.45 + 0.55 * smoothstep(-0.1, 0.5, gG.y)); gPool = gSoak * laid * smoothstep(0.57, 0.68, low) * (1.0 - smoothstep(0.5, 1.2, gP.y));
+        // wet things are darker and richer; standing water is smooth, with rings where the drops land
+        float deep = 1.0 - gSoak * (0.42 + 0.16 * gPool); gC = pow(max(gC, float3(1e-4)), float3(1.0 + 0.16 * gSoak)) * deep; gRough = mix(gRough, 0.3, gSoak * (0.5 + 0.35 * laid)); gN = normalize(mix(gN, gG * sign(dot(gG, gN) + 1e-5), gPool)); gRough = mix(gRough, 0.09, gPool);
+        if (gPool > 0.01 && near > 0.0) { float2 q = gP.xz * 2.6, c = floor(q); float h = gymHash(c + 3.1), t = fract(scn_frame.time * (0.7 + 0.5 * h) + h * 7.0); float2 d = q - c - 0.3 - 0.4 * float2(gymHash(c + 8.8), gymHash(c + 17.2)); float r = length(d) + 1e-4, ring = sin((r - t * 0.34) * 62.0) * smoothstep(0.075, 0.0, abs(r - t * 0.34)) * (1.0 - t); gN = normalize(gN + float3(d.x / r, 0.0, d.y / r) * ring * 0.2 * near * gPool); }
+        // snow lies on whatever faces up, thinner where it's steep, and frost only catches the edges of things
+        float lie = gymNoise(gP.xz * 1.9 + 11.0) * 0.6 + gymNoise(gP.xz * 6.3 + gP.y) * 0.4, cover = open * smoothstep(1.13 - sky.y * 0.73, 1.24 - sky.y * 0.52, clamp(gN.y, 0.0, 1.0) * 0.82 + lie * 0.3) * min(1.0, sky.y * 1.15);
+        // people and cars wear it away underfoot, and what's left is soft and a little blue
+        float trod = gymNoise(gP.xz * float2(0.31, 0.37) + 21.0) * 0.6 + gymNoise(gP.xz * 1.15 + 4.0) * 0.28 + gymNoise(gP.xz * 5.1) * 0.12; cover *= 1.0 - laid * (1.0 - smoothstep(0.12, 0.3, gP.y)) * smoothstep(0.5, 0.63, trod) * 0.8;
+        gC = mix(gC, float3(0.5, 0.535, 0.59) * (0.86 + 0.24 * lie), cover); gRough = mix(gRough, 0.72, cover); gSoak *= 1.0 - cover; gPool *= 1.0 - cover;
+      } }
+    #endif
     // ---- light that has been round the room
     float3 gW = gP + gN * 0.3 - gymO, gL = gW * 2.0, gOut = max(-gW, gW - (gymN - 1.0) * 0.5); float gFar = smoothstep(-2.5, 0.0, max(gOut.x, gOut.z));
     float4 gr = gymAt(gymGlow, gL, 0.0), gg = gymAt(gymGlow, gL, 1.0), gb = gymAt(gymGlow, gL, 2.0);
@@ -242,7 +259,7 @@ enum Look {
       // indoors the picture is pinned to the walls of the room, so reflections line up with windows and lamps
       float in0 = step(max(max(gymA.x - gP.x, gP.x - gymB.x), max(gymA.z - gP.z, gP.z - gymB.z)), 0.0); float3 far = max((gymB - gP) / gB, (gymA - gP) / gB), hit = gP + gB * max(0.01, min(min(far.x, far.y), far.z)) - gymE, dir = mix(gB, hit, in0);
       float3 base = gymAround(gymMirror, dir, 5.5), keep = clamp((gS + 0.02) / (base + 0.02), float3(0.0), float3(3.0));
-      gS = mix(gymAround(gymMirror, dir, gRo * 5.5) * keep, gS, smoothstep(0.75, 1.0, gRo)); gClear = gymAround(gymMirror, dir, GYM_POLISH > 0.7 ? 2.6 : 0.4) * keep;
+      gS = mix(gymAround(gymMirror, dir, gRo * 5.5) * keep, gS, max(gSoak, smoothstep(0.75, 1.0, gRo))); gClear = gymAround(gymMirror, dir, GYM_POLISH > 0.7 ? 2.6 : 0.4) * keep;
     }
     #endif
     float4 gX = gRo * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04); float gA = min(gX.x * gX.x, exp2(-9.28 * gNV)) * gX.x + gX.y; float2 gAB = float2(-1.04, 1.04) * gA + gX.zw;
@@ -258,6 +275,9 @@ enum Look {
       // eyes and buckles have a crisp light in them
       gShine += gHard * gE * pow(max(0.0, dot(reflect(-gV, gN), normalize(float3(0.35, 1.0, 0.25)))), 60.0) * 0.5;
     }
+    #endif
+    #ifndef GYM_FOLK
+    gShine += gS * (0.03 * gSoak + 0.17 * gPool) * (0.35 + 0.65 * pow(1.0 - gNV, 2.0));
     #endif
     if (GYM_COAT > 0.0) { float c = GYM_COAT * (1.25 - gGrip) * (0.045 + 0.955 * pow(1.0 - gNV, 5.0)); gE *= 1.0 - c; gShine = gShine * (1.0 - c) + gClear * c; }
     #ifdef GYM_GLOWS
@@ -281,7 +301,7 @@ enum Look {
     float3 hV = normalize((scn_frame.inverseViewTransform * float4(normalize(_surface.position), 0.0)).xyz) * float3(1.0, 1.0, -1.0);
     { float3 top = gymTable.read(uint2(3, 2)).rgb, haze = gymTable.read(uint2(4, 2)).rgb, glow = gymTable.read(uint2(5, 2)).rgb, sun = gymTable.read(uint2(6, 2)).xyz; float cloud = gymTable.read(uint2(6, 2)).w, up = max(hV.y, 0.0), s = max(dot(hV, sun), 0.0);
       float3 c = mix(haze, top, pow(up, 0.6)); c += glow * (0.35 * pow(s, 6.0) + 1.6 * pow(s, 90.0)) * smoothstep(-0.02, 0.12, hV.y);
-      if (hV.y > 0.02) { float2 p = hV.xz / (hV.y + 0.18) * 1.7 + scn_frame.time * 0.004; float f = 0.5 * gymNoise(p) + 0.27 * gymNoise(p * 2.1 + 7.0) + 0.15 * gymNoise(p * 4.3 + 3.0) + 0.08 * gymNoise(p * 8.7), a = smoothstep(0.5, 0.78, f) * smoothstep(0.02, 0.3, hV.y) * cloud; c = mix(c, mix(haze * 1.12, float3(1.3) * max(haze.x, max(haze.y, haze.z)) + glow * 0.12, smoothstep(0.5, 0.9, f)), a); }
+      if (hV.y > 0.02) { float2 p = hV.xz / (hV.y + 0.18) * 1.7 + scn_frame.time * 0.004; float f = 0.5 * gymNoise(p) + 0.27 * gymNoise(p * 2.1 + 7.0) + 0.15 * gymNoise(p * 4.3 + 3.0) + 0.08 * gymNoise(p * 8.7), over = clamp(cloud - 1.0, 0.0, 1.0), a = smoothstep(0.5 - 0.5 * over, 0.78 - 0.42 * over, f) * smoothstep(0.02, 0.3, hV.y) * min(cloud, 1.0); c = mix(c, mix(haze * mix(1.12, 0.62, over), float3(1.3 - 0.32 * over) * max(haze.x, max(haze.y, haze.z)) + glow * 0.12, smoothstep(0.5 - 0.3 * over, 0.9, f)), a); }
       _output.color = float4(c, 1.0); }
 
     """

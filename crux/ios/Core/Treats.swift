@@ -75,7 +75,7 @@ extension Sim {
         case "softplay": return p.age < 11 ? 2.2 : 0
         case "taproom": return p.age >= 18 && gym.minute > 720 && a.turns > 1 && p.spend > 0.3 ? 0.55 + p.spend * 0.3 : 0
         case "cowork": return p.age > 19 && p.age < 60 ? (gym.minute < 1020 ? 0.5 : 0.12) : 0
-        case "recovery": return p.age > 17 && a.turns > 2 ? (p.pass == .member ? 0.6 : 0.3) : 0
+        case "recovery": return p.age > 17 && a.turns > 1 ? (p.pass == .member ? 0.9 : 0.5) : 0
         case "trophy": return 0.16
         case "spa_change": return p.age > 17 && p.age < 75 && !p.friend && a.turns > 1 && p.spend > 0.25 && !Sim.bathing.allSatisfy({ gym.providing($0).isEmpty }) ? 0.5 : 0
         default: return 0 }

@@ -12,7 +12,7 @@ struct Plan: Equatable { var type: String, wall: Bool, width: Int, color: String
 /// The gym as you see it.
 final class World {
     let scene = SCNScene(), camera = SCNNode(), orbit: Orbit, address = "\(Content.here)/\(Content.risen)", arch = Models(Content.here), shell: Models?, goods = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
-    private var street: Street!
+    private var street: Street!; private(set) var life: TownLife!
     private var hides: [(node: SCNNode, twin: SCNNode?, mask: Int)] = [], side = -1, walls: [Int: (key: String, node: SCNNode, holds: SCNNode, set: String)] = [:], things: [Int: (key: String, node: SCNNode)] = [:], people: [Int: Figure] = [:], dirt: [Int: SCNNode] = [:], plys: [String: SCNMaterial] = [:]
     private let sun = SCNNode(), ghost = SCNNode(), ring = SCNNode(), frame = SCNNode(), heavens = SCNNode(), dust: SCNMaterial; private var ghostKey = "", bubbles: [Int: (Want, SCNNode)] = [:], chalk: SCNParticleSystem, puffAt: [Int: Double] = [:], skyKey = -1
     var tick = 0
@@ -36,7 +36,7 @@ final class World {
             // Babylon keeps its axes in rows and z the other way round
             n.simdTransform = simd_float4x4(columns: (SIMD4(a[0], a[1], -a[2], 0), SIMD4(a[4], a[5], -a[6], 0), SIMD4(-a[8], -a[9], a[10], 0), SIMD4(a[12], a[13], -a[14], 1))); still.addChildNode(n); if p.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), p.mask)) }
         }
-        street = Street(arch.pack.head) { n, m in self.hides.append((n, nil, m)) }; scene.rootNode.addChildNode(street.root)
+        street = Street(arch.pack.head) { n, m in self.hides.append((n, nil, m)) }; scene.rootNode.addChildNode(street.root); life = TownLife(scene.rootNode, goods)
         let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .forward; l.shadowMapSize = CGSize(width: 4096, height: 4096); l.shadowSampleCount = 16; l.shadowRadius = 2.5; l.shadowBias = 1.5; l.automaticallyAdjustsShadowProjection = false; l.orthographicScale = 17; l.zNear = 5; l.zFar = 90; l.shadowColor = UIColor.black; sun.light = l; scene.rootNode.addChildNode(sun)
         let air = SCNSphere(radius: 380); air.segmentCount = 48; air.materials = [Look.sky()]; heavens.geometry = air; heavens.castsShadow = false; heavens.renderingOrder = -100; scene.rootNode.addChildNode(heavens); scene.fogStartDistance = 90; scene.fogEndDistance = 230
         let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = false; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
@@ -64,8 +64,8 @@ final class World {
     /// A soft warm glow that fades to nothing at all, so the square it's drawn on can never show.
     private let haloPaint: SCNMaterial = { let m = SCNMaterial(); m.lightingModel = .constant; m.blendMode = .alpha; m.writesToDepthBuffer = false; m.diffuse.contents = Picture.draw(64, 64) { c in let warm = { (a: CGFloat) in UIColor(red: 1, green: 0.85, blue: 0.6, alpha: a).cgColor }; let g = CGGradient(colorsSpace: nil, colors: [warm(0.55), warm(0.2), warm(0.06), warm(0)] as CFArray, locations: [0, 0.18, 0.5, 1])!; c.drawRadialGradient(g, startCenter: CGPoint(x: 32, y: 32), startRadius: 0, endCenter: CGPoint(x: 32, y: 32), endRadius: 31, options: []) }; return m }()
     /// Mix the light for the time of day.
-    private func light(_ minute: Double) {
-        let key = Int(minute / 4); if key == skyKey || mixing { return }; skyKey = key; hour = LightField.hour(minute); let h = hour, l = sun.light!
+    private func light(_ minute: Double, _ air: Weather) {
+        let key = Int(minute / 4) * 10 + (Weather.allCases.firstIndex(of: air) ?? 0); if key == skyKey || mixing { return }; skyKey = key; hour = LightField.hour(minute, air); let h = hour, l = sun.light!
         l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1500 * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); street.dark(max(h.night, h.golden * 0.35)); haloPaint.transparency = CGFloat(0.35 + 0.65 * max(h.night, h.golden * 0.6))
         guard let f = field else { return }; mixing = true
         let mix = { () -> [[F4]] in var w = LightField.around.w, y = LightField.around.h, out = [f.sheet(h.mood), f.surroundings(h.mood)]; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }; return out }
@@ -76,7 +76,7 @@ final class World {
     private func tell(_ sim: Sim, _ eye: V3) {
         var rows = [F4](repeating: F4(), count: Look.crowd * 3), near = sim.agents.compactMap { a in a.hidden ? nil : people[a.id].map { (a, $0) } }; if near.count > Look.crowd { near.sort { ($0.1.at - orbit.look).length < ($1.1.at - orbit.look).length }; near = Array(near.prefix(Look.crowd)) }
         for (i, (a, f)) in near.enumerated() { let low = a.climb == nil ? max(0.25, f.hip.y - 0.6) : f.hip.y; rows[i] = F4(Float(f.hip.x), Float(low), Float(f.hip.z), 0.2); rows[Look.crowd + i] = F4(Float(f.chest.x), Float(f.chest.y), Float(f.chest.z), 0) }
-        let s = -toFloor.unit, o = Look.crowd * 2; rows[o].x = Float(near.count); for (i, c) in [hour.mood.up, hour.mood.down, hour.top, hour.haze, hour.glow].enumerated() { rows[o + 1 + i] = F4(c, 1) }; rows[o + 6] = F4(Float(s.x), Float(s.y), Float(s.z), 0.8); Look.fill(Look.table, rows, half: false)
+        let s = -toFloor.unit, o = Look.crowd * 2; rows[o].x = Float(near.count); for (i, c) in [hour.mood.up, hour.mood.down, hour.top, hour.haze, hour.glow].enumerated() { rows[o + 1 + i] = F4(c, 1) }; rows[o + 6] = F4(Float(s.x), Float(s.y), Float(s.z), Float(life.sky.x)); rows[o + 7] = F4(Float(life.sky.y), Float(life.sky.z), 0, 0); Look.fill(Look.table, rows, half: false)
     }
     /// The sun's shadows cover what you're looking at, so they get sharper as you come closer. They move in whole steps to keep their edges still.
     private func aim() {
@@ -238,14 +238,14 @@ final class World {
     func update(_ sim: Sim, dt real: Double, gone dt: Double, size: CGSize) {
         tick += 1; orbit.update(real, size); camera.camera!.fieldOfView = CGFloat(orbit.fov * 180 / .pi); let aside = orbit.aside, eye = orbit.eye + aside, to = orbit.look + aside; camera.position = SCNVector3(Float(eye.x), Float(eye.y), Float(-eye.z)); camera.look(at: SCNVector3(Float(to.x), Float(to.y), Float(-to.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
         let k = Int((orbit.nowAlpha / (2 * .pi) * 16).rounded()), s = ((k % 16) + 16) % 16; if s != side { side = s; for (n, t, m) in hides { let gone = m >> s & 1 == 0; n.isHidden = gone; t?.isHidden = !gone } }
-        if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute); aim(); heavens.position = camera.position; street.update(real, eye); train(sim.gym)
+        if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute, sim.gym.life.now); aim(); heavens.position = camera.position; street.update(real, eye); train(sim.gym)
         var here = Set<Int>()
         for a in sim.agents { here.insert(a.id); if let f = people[a.id], f.swim != (a.swim && bathers != nil) { f.root.removeFromParentNode(); people[a.id] = nil }
             let f = people[a.id] ?? { let wet = a.swim ? bathers : nil, f = wet.map { Figure($0, look: "swim" + a.look, id: a.id, swim: true) } ?? Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); return f }(); if f.root.isHidden != a.hidden { f.root.isHidden = a.hidden }
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
-        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); stir(sim, dt, eye); tell(sim, eye)
+        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); stir(sim, dt, eye); life.update(sim, scene, dt: real, gone: dt, hour: hour) { [self] in people[$0]?.at }; tell(sim, eye)
     }
     private var faces: [Want: SCNMaterial] = [:]
     private func bubble(_ a: Agent, _ f: Figure, _ eye: V3) {
@@ -268,8 +268,8 @@ final class World {
         if plan == nil, case let .person(i) = pick, let f = people[i] { ring.isHidden = false; let y = max(0.03, f.at.y + 0.03); ring.position = SCNVector3(Float(f.at.x), Float(y), Float(-f.at.z)) } else { ring.isHidden = true }
         if key == shown { return }; shown = key; frame.isHidden = true; for (_, w) in walls { w.node.isHidden = false }; for (_, r) in rigs { r.node.isHidden = false }; for (_, t) in things { t.node.isHidden = false }
         if let p = plan { let gk = "\(p.type)/\(p.width)/\(p.color)"; if gk != ghostKey { ghostKey = gk; ghost.childNodes.forEach { $0.removeFromParentNode() }; let n = p.wall ? wallNode(p.type, p.width, p.color) : thingNode(p.type); n.enumerateChildNodes { q, _ in q.castsShadow = false }; n.name = "model"; ghost.addChildNode(n) }
-            let s = p.size; World.stand(ghost, p.wall ? Placement(x: Double(p.x), z: Double(p.z), rot: p.rot, w: Double(p.width), d: WallFrame(Content.wall(p.type), x: 0, z: 0, rot: 0, width: p.width).depth) : Placement(x: Double(p.x), z: Double(p.z), rot: p.rot, w: Double(Content.object(p.type).w), d: Double(Content.object(p.type).d))); ghost.isHidden = false; ghost.opacity = p.trouble == nil ? 0.92 : 0.5; outline(Double(p.x), Double(p.z), s.w, s.d, UIColor(hex: p.trouble == nil ? "#46dd8a" : "#ff6f66")); if let m = p.moving { walls[m]?.node.isHidden = true; rigs[m]?.node.isHidden = true; things[m]?.node.isHidden = true } }
-        else { ghost.isHidden = true; ghostKey = ""; ghost.childNodes.forEach { $0.removeFromParentNode() }
+            let s = p.size; World.stand(ghost, p.wall ? Placement(x: Double(p.x), z: Double(p.z), rot: p.rot, w: Double(p.width), d: WallFrame(Content.wall(p.type), x: 0, z: 0, rot: 0, width: p.width).depth) : Placement(x: Double(p.x), z: Double(p.z), rot: p.rot, w: Double(Content.object(p.type).w), d: Double(Content.object(p.type).d))); ghost.isHidden = false; ghost.opacity = p.trouble == nil ? 0.92 : 0.5; outline(Double(p.x), Double(p.z), s.w, s.d, UIColor(hex: p.trouble == nil ? "#46dd8a" : "#ff6f66")); if let m = p.moving { walls[m]?.node.isHidden = true; rigs[m]?.node.isHidden = true; things[m]?.node.isHidden = true }; life.lift(p.moving) }
+        else { life.lift(nil); ghost.isHidden = true; ghostKey = ""; ghost.childNodes.forEach { $0.removeFromParentNode() }
             if case let .object(i) = pick, let o = g.objects.first(where: { $0.id == i }) { let s = o.place.size; outline(Double(o.x), Double(o.z), s.w, s.d, UIColor(hex: "#6fc0ff")) } else if case let .wall(i) = pick, let w = g.walls.first(where: { $0.id == i }) { let s = Placement(x: 0, z: 0, rot: w.rot, w: Double(w.width), d: w.frame.depth).size; outline(Double(w.x), Double(w.z), s.w, s.d, UIColor(hex: "#6fc0ff")) } }
     }
     /// What's under a finger: whoever is nearest it, or the first thing its line of sight meets.

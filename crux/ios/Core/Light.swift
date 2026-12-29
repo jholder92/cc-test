@@ -155,14 +155,17 @@ public final class LightField {
 
     // ---------------------------------------------------------------- the time of day
     public struct Hour { public var mood: Mood, beam: F3, strong: Double, top: F3, haze: F3, glow: F3, night: Double, golden: Double }
-    public static func hour(_ minute: Double) -> Hour {
+    public static func hour(_ minute: Double, _ weather: Weather = .fair) -> Hour {
         let dawn: Double = 1 - smooth((minute - 400) / 160), dusk: Double = smooth((minute - 960) / 130), golden: Double = max(dawn, dusk), late: Double = smooth((minute - 1100) / 100), early: Double = 1 - smooth((minute - 330) / 70), night: Double = max(late, early)
         func L(_ a: F3, _ b: F3, _ c: F3) -> F3 { let d = a + (b - a) * Float(golden); return d + (c - d) * Float(night) }
         let warm = L(F3(1, 0.93, 0.8), F3(1, 0.68, 0.4), F3(0.55, 0.7, 1)), strong: Double = (1 - 0.1 * golden) * (1 - 0.92 * night), lampUp: Double = 0.2 * golden * (1 - night) + 0.42 * night, lamp = Float(0.3 + lampUp)
         let sky = L(F3(0.72, 0.72, 0.72), F3(0.7, 0.62, 0.57), F3(0.06, 0.085, 0.15)), sun: F3 = warm * Float(strong * 1.5)
         let up = L(F3(0.72, 0.8, 0.95), F3(0.6, 0.58, 0.66), F3(0.12, 0.16, 0.28)), down = L(F3(0.36, 0.35, 0.34), F3(0.36, 0.3, 0.26), F3(0.07, 0.07, 0.09))
         let top = L(F3(0.11, 0.28, 0.66), F3(0.19, 0.3, 0.56), F3(0.006, 0.012, 0.04)), haze = L(F3(0.58, 0.71, 0.85), F3(0.88, 0.68, 0.52), F3(0.03, 0.05, 0.105)), glow = L(F3(1, 0.9, 0.7), F3(1, 0.5, 0.2), F3(0.02, 0.03, 0.05))
-        return Hour(mood: Mood(sky: sky, sun: sun, lamps: F3(repeating: lamp), up: up, down: down), beam: warm, strong: strong, top: top, haze: haze, glow: glow, night: night, golden: golden)
+        // cloud takes the sun away, and the light that's left is cooler, flatter and comes from everywhere
+        let grey = max(0, weather.grey - 0.15) / 0.85, g = Float(grey), dull: Double = strong * (1 - 0.97 * smooth(grey)), hot: Float = weather == .heat ? 0.35 : 0, dim: Float = 1 - 0.2 * g * g; func flat(_ c: F3, _ k: Float) -> F3 { let l: Float = c.x * 0.3 + c.y * 0.55 + c.z * 0.15, tone = F3(0.95, 1, 1.07) * l; return c + (tone - c) * (g * k) }
+        let cloudSky: F3 = flat(sky, 0.9) * dim, sunny: F3 = sun * Float(dull / max(0.0001, strong)), cloudUp: F3 = flat(up, 0.85) * dim, cloudDown: F3 = flat(down, 0.6) * dim, lid: F3 = flat(top + (haze * 0.62 - top) * (g * 0.85), 0.8) * dim, far: F3 = (flat(haze, 0.75) + F3(0.1, 0.05, -0.05) * hot) * (1 - 0.14 * g), halo: F3 = glow * (1 - 0.94 * g), bulbs: Float = lamp + 0.16 * g * Float(1 - night), dusky = max(night, 0.32 * max(0, grey - 0.6) / 0.4)
+        return Hour(mood: Mood(sky: cloudSky, sun: sunny, lamps: F3(repeating: bulbs), up: cloudUp, down: cloudDown), beam: warm, strong: dull, top: lid, haze: far, glow: halo, night: dusky, golden: golden * (1 - 0.7 * grey))
     }
 }
 public extension Pack {

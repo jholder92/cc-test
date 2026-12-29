@@ -130,6 +130,28 @@ final class PictureTests: XCTestCase {
             x += W + 1 }
         for q in late { q() }; late = []; var all = Data(); all.append(contentsOf: withUnsafeBytes(of: count) { Array($0) }); all.append(out); try all.write(to: URL(fileURLWithPath: to + "/scene.bin"))
     }
+    /// One joint after another, the way the phone hangs them.
+    private struct Hang { var x = F3(1, 0, 0), y = F3(0, 1, 0), z = F3(0, 0, 1), at = F3()
+        func p(_ v: F3) -> F3 { x * v.x + y * v.y + z * v.z + at }; func n(_ v: F3) -> F3 { x * v.x + y * v.y + z * v.z }
+        /// SceneKit turns about z first, then y, then x.
+        func on(_ a: F3, _ e: (Double, Double, Double) = (0, 0, 0), _ k: Float = 1) -> Hang {
+            func r(_ v: F3) -> F3 { let cz = Float(cos(e.2)), sz = Float(sin(e.2)), cy = Float(cos(e.1)), sy = Float(sin(e.1)), cx = Float(cos(e.0)), sx = Float(sin(e.0)); var q = F3(v.x * cz - v.y * sz, v.x * sz + v.y * cz, v.z); q = F3(q.x * cy + q.z * sy, q.y, -q.x * sy + q.z * cy); return F3(q.x, q.y * cx - q.z * sx, q.y * sx + q.z * cx) }
+            return Hang(x: n(r(F3(1, 0, 0))) * k, y: n(r(F3(0, 1, 0))) * k, z: n(r(F3(0, 0, 1))) * k, at: p(a)) } }
+    private func pets() {
+        let k = PlayTests.pack("extras"); func draw(_ s: String, _ h: Hang) { for i in k.head.items![s] ?? [] { write(k, i, { h.p($0) }, { h.n($0) }) } }; func neg(_ v: V3) -> F3 { F3(Float(-v.x), Float(v.y), Float(-v.z)) }
+        for (j, stop) in [2.3, 30.0].enumerated() {
+            let l = LambWalk(10, 20); var t = 0.0; while t < stop { t += 1.0 / 60; let x = 10 + Double(j) * 2.2 + min(t, 2.6) * 1.0; _ = l.step(1.0 / 60, lead: V3(x, 0, 20 + t * 0.02), climbing: false, floor: { _, _ in 0 }) }
+            let q = l.look, n = Hang().on(F3(Float(15 + Double(j) * 1.3), 0, -18), (0, -0.7, 0)), b = n.on(F3(0, Float(q.drop), 0), (q.tip, 0, 0)), h = b.on(neg(LambWalk.neck), (-q.nod, q.turn, q.tilt)); print("lamb", q); draw("lamb~body", b); draw("lamb~head", h); draw("lamb~tail", b.on(neg(LambWalk.tail), (0, 0, q.wag)))
+            draw("lamb~ear0", h.on(neg(LambWalk.ear), (0, 0, -q.ears[0]))); draw("lamb~ear1", h.on(neg(V3(-LambWalk.ear.x, LambWalk.ear.y, LambWalk.ear.z)), (0, 0, q.ears[1])))
+            for i in 0..<4 { let a = b.on(neg(LambWalk.hips[i]), (-q.hips[i] - q.tip, 0, 0)); draw("lamb~thigh", a); draw("lamb~shin", a.on(F3(0, Float(-LambWalk.knee), 0), (-q.knees[i], 0, 0))) }
+        }
+        for j in 0..<3 {
+            let w = PenguinWalk(8, 5); var t = 0.0; while t < 200 { t += 1.0 / 60; w.step(1.0 / 60, []); if j == 1 && w.look.rock > 0.12 || j == 2 && w.look.lie > 1.3 || j == 0 && t > 0.5 { break } }
+            let q = w.look, n = Hang().on(F3(Float(14.8 + Double(j) * 1.1), Float(q.at.y), -20), (0, -0.5, 0), 1.1), b = n.on(F3(0, Float(q.rise), 0), (-q.lie, 0, q.rock)); print("penguin", q); draw("penguin~body", b); draw("penguin~wing0", b.on(neg(PenguinWalk.shoulder), (0, 0, -q.wings[0]))); draw("penguin~wing1", b.on(neg(V3(-PenguinWalk.shoulder.x, PenguinWalk.shoulder.y, 0)), (0, 0, q.wings[1])))
+            for i in 0..<2 { draw("penguin~foot", n.on(neg(q.feet[i]), (-q.toes, 0, 0))) }
+        }
+        draw("leak~puddle", Hang().on(F3(18.4, 0, -20), (0, 0, 0), 1.1)); draw("leak~bucket", Hang().on(F3(18.4, 0, -20))); draw("gym_cat~cat", Hang().on(F3(19.6, 0, -20)))
+    }
     private func chestOf(_ v: V3) -> String { String(format: "%.2f %.2f %.2f", v.x, v.y, v.z) }
 
     /// More walls and furniture, for a look at a gym that's been played for a while: type:x:z:rot[:width], ...
@@ -152,6 +174,9 @@ final class PictureTests: XCTestCase {
         for s in all0 where s.still != true { let (at, turn) = Town.stand(s), dx = s.at[0] - eye.x, dz = s.at[2] - eye.z, near = (dx * dx + dz * dz + eye.y * eye.y * 0.6).squareRoot() < Town.close(s.i); for i in town.head.items![near ? s.i : s.i + "~"] ?? [] { let m = town.head.meshes[i]; write(m.mat, town.points(m).map(at), town.normals(m).map(turn), Town.colours(m, town, tint: s.tint), m.uv.map { town.numbers($0, m.n * 2, Float.self) }, nil, town.triangles(m), mask: s.mask ?? 0xffff) } }
         let tints = Content.shared.holdColors.map { (h) -> F3 in let v = UInt32(h.value.dropFirst(), radix: 16)!; func l(_ b: UInt32) -> Float { Float(pow(Double(b & 255) / 255, 2.2)) }; return F3(l(v >> 16), l(v >> 8), l(v)) }, moulds = Moulds(PlayTests.pack("moulds"))
         for w in s.gym.walls { let (at, turn) = stand(Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)); let pad = Flooring.under(w.type, w.width, seed: w.width * 5 + w.type.count); write("pad", pad.p.map(at), pad.n.map(turn), pad.c.map { F4($0, 1) }, nil, pad.t, pad.i); let h = moulds.shape(w, tints: tints, small: env["GYM_FAR"] != nil, today: 9); print(w.type, "holds", (h?.i.count ?? 0) / 3, "triangles"); wall(walls, w, h, at, turn) }
+        if env["GYM_PETS"] != nil { pets() }
+        for (i, id) in (env["GYM_BRANDS"] ?? "").split(separator: ",").enumerated() { s.gym.life.deals.append(Deal(brand: String(id), since: i, until: 99, pay: 1)) }
+        for (id, b) in s.gym.banners { let w = s.gym.walls.first { $0.id == id }!, (at, turn) = stand(Placement(x: Double(w.x), z: Double(w.z), rot: w.rot, w: Double(w.width), d: w.frame.depth)), q = Banner.build(w, b.id, room: Content.shared.arch.height); write("f_oak", q.frame, at, turn); for f in q.faces { write(f.picture, f.shape, at, turn) } }
         for o in s.gym.objects { let (at, turn) = stand(o.place); let from = PictureTests.from(o.type); for i in from.head.items![o.type] ?? [] { write(from, i, at, turn) }
             for q in Oddments.parts(o.type) { let far = q.name.hasSuffix("curtain") ? F3(0.17, 1, 1) : F3(1, 1, 1), to = F3(Float(Double(o.def.w) - q.at.x), Float(q.at.y), Float(-q.at.z)); for i in from.head.items![q.name]! { write(from, i, { at($0 * far + to) }, turn) } } }
         // people
@@ -173,9 +198,9 @@ final class PictureTests: XCTestCase {
         func windows(_ k: Pack) -> [LightField.Box] { var l: [LightField.Box] = []; for q in k.head.fixed! where (q.tall ?? tall) == tall { let m = k.head.meshes[q.mesh]; if m.mat == "glass" { l += k.panes(m) } }; return l }
         let glass: [LightField.Box] = windows(arch) + (shell.map(windows) ?? []), dir = arch.head.sun!.dir, f = LightField(s.gym, openings: glass, sun: V3(dir[0], dir[1], dir[2])); print("panes", glass.count, "lamps", f.lamps.count)
         for (name, mins) in [("day", 720.0), ("gold", 1050), ("night", 1290)] {
-            let h = LightField.hour(mins), sheet = f.sheet(h.mood); var pics = [f.surroundings(h.mood)], w = LightField.around.w, y = LightField.around.h; while w > 1 { pics.append(LightField.softer(pics.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }
+            let air = Weather(rawValue: env["GYM_SKY"] ?? "") ?? .fair, h = LightField.hour(mins, air), sheet = f.sheet(h.mood); var pics = [f.surroundings(h.mood)], w = LightField.around.w, y = LightField.around.h; while w > 1 { pics.append(LightField.softer(pics.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }
             out = Data(); add([Int32(f.sheet.w), Int32(f.sheet.h), Int32(LightField.around.w), Int32(LightField.around.h), Int32(pics.count), Int32(crowd.count)]); add(sheet); for p in pics { add(p) }; for c in crowd { add(c) }
-            func three(_ v: F3) { add([v.x, v.y, v.z]) }; three(h.mood.up); three(h.mood.down); three(h.top); three(h.haze); three(h.glow); three(h.beam * Float(h.strong)); add(dir.map(Float.init)); try out.write(to: URL(fileURLWithPath: to + "/light_\(name).bin"))
+            func three(_ v: F3) { add([v.x, v.y, v.z]) }; three(h.mood.up); three(h.mood.down); three(h.top); three(h.haze); three(h.glow); three(h.beam * Float(h.strong)); add(dir.map(Float.init)); add([Float(air.cloud), Float(air.wet), Float(air.white)]); try out.write(to: URL(fileURLWithPath: to + "/light_\(name).bin"))
         }
         let e = f.eye, b = Gym.bounds; try "\(f.x0) \(f.y0) \(f.z0) \(f.px) \(f.py) \(f.pz) \(b.x0) 0 \(b.z0) \(b.x1) \(Content.shared.arch.height + 1.5) \(b.z1) \(e.x) \(e.y) \(e.z)".write(toFile: to + "/space.txt", atomically: true, encoding: .utf8)
     }

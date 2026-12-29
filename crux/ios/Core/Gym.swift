@@ -8,6 +8,8 @@ public struct PlacedObject: Codable, Identifiable, Equatable { public var id: In
 public struct PlacedWall: Codable, Identifiable { public var id: Int, type: String, x: Int, z: Int, rot: Int, width: Int, color: String, bought: Int, routes: [Route] = [], condition = 1.0, volumes: [Volume]? = nil
     /// Adjustable boards: how far over one is, where it's on its way to, and where you've said it should stay.
     public var lean: Double? = nil, toward: Double? = nil, locked: Double? = nil
+    /// Shut until this day.
+    public var closed: Int? = nil
     public var def: WallDef { Content.wall(type) }
     public var frame: WallFrame { WallFrame(def, x: x, z: z, rot: rot, width: width, volumes: volumes ?? [], lean: lean) }
     public var lanes: Int { max(1, Int(((Double(width) - (def.landing == nil ? 0 : Drop.walk)) / def.laneWidth).rounded(.down))) }
@@ -40,6 +42,8 @@ public struct Gym: Codable {
     public var site = "arch", raised = 0, unlocks: [String] = [], goodWeeks = 0
     /// Golden carabiners in hand, and whether there's yoga in the mornings.
     public var biners = 0, yoga = false
+    /// The weather, the neighbours and everything else going on around the gym.
+    public var life = Life()
     public mutating func id() -> Int { next += 1; return next }
     public var members: Int { people.reduce(0) { $0 + ($1.pass == .member ? 1 : 0) } }
     public var clean: Double { clamp(1 - floor * 0.75 - min(0.35, dirt.reduce(0) { $0 + $1.amount } * 0.02), 0, 1) }

@@ -258,7 +258,9 @@ RAYS = None
 def finish(b, floor=True, reach=.42):
     """joins each material's pieces, and darkens the places light has trouble getting to"""
     out = {m: dict(p=np.concatenate([q[0] for q in l]), n=np.concatenate([q[1] for q in l]), uv=np.concatenate([q[2] for q in l]), c=np.concatenate([q[3] for q in l]), i=np.concatenate([q[4] + o for q, o in zip(l, np.cumsum([0] + [len(q[0]) for q in l]))])) for m, l in b.parts.items()}
-    solid = [q for m, q in out.items() if m not in ('glass', 'sticker', 'glow') and not MATS[m]['d'].get('cut') and not MATS[m]['d'].get('unlit') and MATS[m]['d'].get('alpha', 1) == 1]; P = np.concatenate([q['p'] for q in solid]); I = np.concatenate([q['i'] + o for q, o in zip(solid, np.cumsum([0] + [len(q['p']) for q in solid]))])
+    solid = [q for m, q in out.items() if m not in ('glass', 'sticker', 'glow') and not MATS[m]['d'].get('cut') and not MATS[m]['d'].get('unlit') and MATS[m]['d'].get('alpha', 1) == 1]
+    if not solid: return out
+    P = np.concatenate([q['p'] for q in solid]); I = np.concatenate([q['i'] + o for q, o in zip(solid, np.cumsum([0] + [len(q['p']) for q in solid]))])
     if floor: k = len(P); P = np.vstack([P, [(-3, -.002, -3), (9, -.002, -3), (9, -.002, 6), (-3, -.002, 6)]]); I = np.vstack([I, [(k, k + 1, k + 2), (k, k + 2, k + 3)]])
     T = BVHTree.FromPolygons([Vector(v) for v in P], I.tolist(), all_triangles=True); N = 8 if b.far else 14; g = np.arange(N) + .5; z = np.sqrt(1 - g / N); a = g * 2.39996; r = np.sqrt(g / N); D = np.stack([r * np.cos(a), r * np.sin(a), z], 1)
     for m, q in out.items():

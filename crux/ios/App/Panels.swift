@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 
 struct PanelView: View { var panel: Panel
-    var body: some View { switch panel { case .build: BuildPanel(); case .team: TeamPanel(); case .grow: GrowPanel(); case .wants: WantsPanel(); case .goals: GoalsPanel(); case .money: MoneyPanel(); case .nights: NightsPanel(); case .news: NewsPanel(); case .settings: MorePanel() } } }
+    var body: some View { switch panel { case .build: BuildPanel(); case .team: TeamPanel(); case .grow: GrowPanel(); case .wants: WantsPanel(); case .goals: GoalsPanel(); case .money: MoneyPanel(); case .nights: NightsPanel(); case .news: NewsPanel(); case .town: TownPanel(); case .settings: MorePanel() } } }
 
 struct Scroller<C: View>: View { @Environment(Game.self) private var game; @ViewBuilder var content: C; var body: some View { ScrollView { VStack(alignment: .leading, spacing: 10) { content }.padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading).onGeometryChange(for: Double.self) { Double($0.size.height) } action: { if game.panel == nil, abs($0 - game.tall) > 1 { game.tall = $0 } } }.scrollIndicators(.hidden) } }
 
@@ -110,7 +110,7 @@ struct GoalsPanel: View { @Environment(Game.self) private var game
             if let n = g.nextGrade { Heading("Inspection: \(n.name)"); Text(n.blurb).small(); VStack(spacing: 10) { ForEach(Array(n.checks.enumerated()), id: \.offset) { check($0.element, g, star: false) } }.padding(12).card(Ink.panel2)
                 Button(n.checks.allSatisfy { g.met($0) } ? "Call the inspector, \(pounds(n.fee))" : "Inspection, \(pounds(n.fee))") { if !game.sim.inspect() { game.buzz(.error) }; game.beat += 1 }.buttonStyle(Push(fill: Ink.good, ink: Ink.deep, wide: true)).disabled(!n.checks.allSatisfy { g.met($0) } || !game.sim.can(n.fee)).accessibilityIdentifier("inspect")
                 if !n.opens.isEmpty { Text("Opens up").font(.footnote.bold()); Text(n.opens.joined(separator: ", ")).small() } }
-            prizes(g)
+            prizes(g); perks(g)
             if let m = g.nextSite, m.deposit > 0 { Button { game.panel = .grow } label: { Label("\(m.site.arch.name) is ready for you", systemImage: "key.fill") }.buttonStyle(Push(wide: true)) }
         } }
 }
@@ -181,6 +181,7 @@ struct Inspector: View { @Environment(Game.self) private var game; var pick: Pic
         Scroller { HStack(spacing: 14) { Face(look: a.look, size: 64); VStack(alignment: .leading, spacing: 5) { Text(a.task).font(.subheadline.bold()); if let p { Text("Climbs around \(Grade.label(p.ability)) · \(a.sends) finished today").small(); Meter(value: a.happy, tint: Ink.mood(a.happy)) } else if let w { Text("\(TeamPanel.skill(w.skill)) · \(TeamPanel.mood(w.mood))").small() } } }
             HStack { Button { game.follow.toggle(); let id = a.id, world = game.world; if game.follow { world.orbit.follow = { world.place(of: id) }; world.orbit.radius = min(world.orbit.radius, 9) } else { world.orbit.follow = nil }; game.tap() } label: { Label(game.follow ? "Stop following" : "Follow", systemImage: "eye.fill") }.buttonStyle(Push(fill: game.follow ? Ink.accent : Ink.panel3)); if w != nil { Button("Pay and training") { game.pick = nil; game.panel = .team }.buttonStyle(.push) } }
             if let c = a.climb { Text("On \(c.route.name), \(c.route.label)").font(.subheadline.bold()); Meter(value: Double(c.step) / Double(max(1, c.route.moves.count)), tint: Ink.sky) }
+            if let p, let r = game.sim.regular(p.id) { VStack(alignment: .leading, spacing: 5) { Text(r.line).small(); RegularMeter(r: r) }.padding(12).frame(maxWidth: .infinity, alignment: .leading).card(Ink.panel2) }
             if let b = a.bubble { Label("\(b.title). \(b.answer)", systemImage: b.symbol).font(.footnote).foregroundStyle(Ink.warn) }; ForEach(Array(a.thoughts.suffix(3).reversed().enumerated()), id: \.offset) { Text("“\($0.element)”").small() } } }
     @ViewBuilder private func object(_ o: PlacedObject) -> some View { let g = game.sim.gym, day = o.bought == g.day
         PanelHead(title: o.def.name, sub: o.broken ? "Out of order" : o.condition < 0.6 ? "Getting worn" : "In good shape")
@@ -195,7 +196,7 @@ struct AnglePicker: View { @Environment(Game.self) private var game; var wall: P
     var body: some View { VStack(alignment: .leading, spacing: 8) { Heading("How steep"); Wrap { pick("They choose", nil); ForEach(Array(stride(from: lo, through: hi, by: 5)), id: \.self) { n in pick("\(n)°", Double(n)) } } } }
 }
 struct WallCard: View { @Environment(Game.self) private var game; var wall: PlacedWall; @State private var trouble: String?
-    private func state(_ g: Gym, _ waiting: Bool, _ age: Int) -> String { if waiting { return g.team.contains { $0.role == "setter" } ? "On the setter’s list" : "Waiting for a setter" }; if wall.routes.isEmpty { return "No holds yet" }; if wall.def.tilts != nil { return "Leaning \(Int(wall.angle.rounded()))°" }; if wall.def.wild { return wall.def.ice ? "Froze over last night" : "Solid rock, more or less" }; if wall.def.fixed { return "Ready to climb" }; return age < 1 ? "Set today" : "Set \(age) day\(age == 1 ? "" : "s") ago" }
+    private func state(_ g: Gym, _ waiting: Bool, _ age: Int) -> String { if let d = wall.closed { return "Shut until \(weekdays[max(0, d) % 7])" }; if waiting { return g.team.contains { $0.role == "setter" } ? "On the setter’s list" : "Waiting for a setter" }; if wall.routes.isEmpty { return "No holds yet" }; if wall.def.tilts != nil { return "Leaning \(Int(wall.angle.rounded()))°" }; if wall.def.wild { return wall.def.ice ? "Froze over last night" : "Solid rock, more or less" }; if wall.def.fixed { return "Ready to climb" }; return age < 1 ? "Set today" : "Set \(age) day\(age == 1 ? "" : "s") ago" }
     var body: some View { let g = game.sim.gym, waiting = g.jobs.contains(wall.id), fee = game.sim.moveFee(wall.id), age = g.day - wall.age
         PanelHead(title: wall.def.name, sub: "\(wall.width) m wide · \(state(g, waiting, age))")
         Scroller { if let t = trouble { Text(t).font(.footnote.bold()).foregroundStyle(Ink.warn) }

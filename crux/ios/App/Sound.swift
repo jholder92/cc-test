@@ -28,6 +28,11 @@ final class Sound {
         make("splash", 1.6, [hiss(0, 0.1, 0.9, 0.35), hiss(0.09, 0.32, 0.5, 0.16), hiss(0.3, 0.42, 0.2, 0.4)])
         // the motor in an adjustable board
         make("motor", 3.4, [{ (t: Double) -> Double in let on: Double = min(1, t / 0.25) * min(1, max(0, 3.2 - t) / 0.4), a: Double = sin(2 * Double.pi * 96 * t), b: Double = sin(2 * Double.pi * 193 * t + 0.4 * sin(2 * Double.pi * 11 * t)), c: Double = sin(2 * Double.pi * 388 * t); return on * (0.05 * a + 0.03 * b + 0.008 * c) }])
+        // the loudspeaker about to say something, a cat being stroked, and a lamb with an opinion
+        make("chime", 1.5, [note(784, 0, 0.26, 0.11), note(1047, 0.16, 0.34, 0.11)])
+        make("purr", 1.9, [{ (t: Double) -> Double in let breath: Double = 0.55 + 0.45 * sin(2 * Double.pi * 0.8 * t), beat: Double = pow(max(0, sin(2 * Double.pi * 25 * t)), 3), tone: Double = sin(2 * Double.pi * 74 * t) + 0.5 * sin(2 * Double.pi * 148 * t), ends: Double = min(1, t / 0.2) * min(1, max(0, 1.8 - t) / 0.5); return 0.24 * breath * beat * tone * ends }])
+        make("baa", 0.75, [{ (t: Double) -> Double in let f: Double = 430 - 70 * t, shake: Double = 0.62 + 0.38 * sin(2 * Double.pi * 11 * t), a: Double = 2 * Double.pi * f * t, tone: Double = sin(a) + 0.55 * sin(2 * a) + 0.42 * sin(3 * a) + 0.2 * sin(4 * a), ends: Double = min(1, t / 0.05) * min(1, max(0, 0.72 - t) / 0.2); return 0.075 * tone * shake * ends }])
+        var e = Dice(8); make("crowd", 2.2, (0..<34).map { i in let at: Double = 0.03 + Double(i) * 0.05 + e.range(0, 0.04), loud: Double = 0.34 * (1 - Double(i) / 48); return hiss(at, 0.011, loud, 0.45) })
         // a few friendly claps rather than a crowd
         var d = Dice(3); make("cheer", 1.3, (0..<13).map { i in let at: Double = 0.05 + Double(i) * 0.075 + d.range(0, 0.04); return hiss(at, 0.011, 0.42, 0.45) })
     }

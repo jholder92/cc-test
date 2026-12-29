@@ -2,7 +2,7 @@ import SwiftUI
 import SceneKit
 import Observation
 
-enum Panel: String, Identifiable { case build, team, grow, wants, goals, money, nights, news, settings; var id: String { rawValue } }
+enum Panel: String, Identifiable { case build, team, grow, wants, goals, money, nights, news, town, settings; var id: String { rawValue } }
 
 /// Gyms on this phone. Each has its own file and its own spare copy, and both are part of the phone's backup.
 enum Shelf {
@@ -61,6 +61,14 @@ struct Cheers { var title: String, text: String }
 
     init() { try! Content.load(try! Data(contentsOf: Bundle.main.url(forResource: "content", withExtension: "json")!)); Keep.warm(); world = World(); var g = Gym.arch(seed: 7, name: "Demo"); g.minute = 1080; sim = Sim(g); sound.on = soundOn; gyms = Shelf.all(); for _ in 0..<1200 { sim.tick(0.05) }; sim.sounds = []; sim.pops = []; world.orbit.drift = 0.035; for e in gyms { reach(e.site, e.stars) } }
     var gym: Gym { _ = beat; return sim.gym }
+    /// Which part of town you were last looking at, whether a decision is open in front of you, and what the loudspeaker is saying.
+    var townTab = TownTab.today, asking = false, said: String?; @ObservationIgnored private var words = 0
+    func ask() { guard sim.gym.life.choice != nil else { return }; panel = nil; pick = nil; world.orbit.follow = nil; asking = true; tap() }
+    func decide(_ key: String) { sim.answer(key); asking = false; beat += 1; sound.play("build"); buzz(.success); keep() }
+    private func speak() {
+        if let s = sim.speaker { sim.speaker = nil; words += 1; let n = words; said = s; UIAccessibility.post(notification: .announcement, argument: s); DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) { [weak self] in if self?.words == n { self?.said = nil } } }
+        if sim.changed.contains("choice") { sim.changed.remove("choice"); sound.play("chime"); buzz(.warning); beat += 1 }; if asking, sim.gym.life.choice == nil { asking = false }; sim.changed.remove("life")
+    }
 
     // ---------------------------------------------------------------- starting and stopping
     /// Going to another building takes a moment, so say so before getting on with it.
@@ -81,7 +89,7 @@ struct Cheers { var title: String, text: String }
         }
     }
     func resume(_ e: Shelf.Entry) { guard let g = Shelf.open(e.id) else { return }; travel("\(g.site)/\(g.raised)", "Opening \(g.name)") { [self] in open(g, id: e.id) } }
-    private func open(_ g: Gym, id: String) { self.id = id; sim = Sim(g); sim.changed.formUnion(["walls", "objects", "dirt"]); playing = true; paused = false; speed = 1; panel = nil; pick = nil; plan = nil; news = []; day = nil; celebrate = nil; look(); beat += 1; tap() }
+    private func open(_ g: Gym, id: String) { self.id = id; sim = Sim(g); sim.changed.formUnion(["walls", "objects", "dirt"]); playing = true; paused = false; speed = 1; panel = nil; pick = nil; plan = nil; news = []; day = nil; celebrate = nil; asking = false; said = nil; townTab = .today; look(); beat += 1; tap() }
     /// The roof goes up, and the room is made again with it.
     func raise() {
         guard let r = sim.gym.nextRoof, sim.can(r.cost) else { buzz(.error); return }
@@ -99,9 +107,9 @@ struct Cheers { var title: String, text: String }
 
     // ---------------------------------------------------------------- every frame
     func frame(_ real: Double, _ size: CGSize) {
-        let dt = min(0.1, real), go = paused || day != nil || celebrate != nil || busy != nil ? 0 : dt * Double(playing ? [1, 2, 4][speed - 1] : 1)
+        let dt = min(0.1, real), go = paused || day != nil || celebrate != nil || busy != nil || asking || playing && sim.gym.life.show ? 0 : dt * Double(playing ? [1, 2, 4][speed - 1] : 1)
         if go > 0 { var left = go; while left > 1e-6 { let h = min(left, 0.034); sim.tick(h); left -= h } }
-        let open = playing && plan == nil && (panel != nil || pick != nil), w = Double(max(1, size.width)), h = Double(max(1, size.height)); world.orbit.cover = !open ? (0, 0) : w > h ? (392 / w, 0) : (0, min(0.62, (sheet(h) + 30) / h)); if playing { hear(); settle(dt) } else { sim.sounds = []; sim.pops = []; sim.finishedDay = nil }
+        let open = playing && plan == nil && (panel != nil || pick != nil), w = Double(max(1, size.width)), h = Double(max(1, size.height)); world.orbit.cover = !open ? (0, 0) : w > h ? (392 / w, 0) : (0, min(0.62, (sheet(h) + 30) / h)); if playing { hear(); settle(dt) } else { sim.sounds = []; sim.pops = []; sim.finishedDay = nil; sim.speaker = nil }
         SCNTransaction.animationDuration = 0; world.update(sim, dt: dt, gone: go, size: size); world.show(playing ? pick : nil, playing ? plan : nil, sim.gym); if arrived, world.tick > 3 { arrived = false; busy = nil }
     }
     private func hear() {
@@ -110,7 +118,7 @@ struct Cheers { var title: String, text: String }
         if !sim.changed.isDisjoint(with: ["star", "won", "grade"]) { reach(sim.gym.site, sim.gym.stars.count)
             if sim.changed.contains("won") { celebrate = won() } else if sim.changed.contains("grade") { celebrate = graded() }; sound.play("star"); buzz(.success); sim.changed.subtract(["star", "won", "grade"]) }
         if sim.changed.contains("notes") { sim.changed.remove("notes"); if let n = sim.gym.notes.last, n.id != news.last?.id { news = Array((news + [n]).suffix(2)); let id = n.id; DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in self?.news.removeAll { $0.id == id } }; if n.kind == .goal { sound.play("goal") } } }
-        sim.changed.remove("team")
+        sim.changed.remove("team"); speak()
     }
     private func won() -> Cheers {
         var t = "Thank you for playing. You can carry on here for as long as you like; more gyms are on their way to the app."
@@ -136,7 +144,7 @@ struct Cheers { var title: String, text: String }
     // ---------------------------------------------------------------- fingers
     func touch(_ p: CGPoint) {
         guard playing, let v = view else { return }; if var q = plan { if let g = world.ground(p, v) { q = centred(q, g.x, g.z); plan = q; tick() }; return }
-        if panel != nil { shut(); return }; let k = world.pick(p, v, sim); pick = k; follow = false; world.orbit.follow = nil; if k != nil { tap() }
+        if panel != nil { shut(); return }; if let f = world.life.find(p, v, sim) { switch f { case .cat: sim.pet(); buzz(.success); case .leak: if sim.gym.life.choice?.kind == "leak" { ask() } else { townTab = .today; panel = .town; tap() } }; return }; let k = world.pick(p, v, sim); pick = k; follow = false; world.orbit.follow = nil; if k != nil { tap() }
     }
     /// Put away whichever menu or card is open.
     func shut() { panel = nil; pick = nil; follow = false; world.orbit.follow = nil; tap() }
