@@ -32,6 +32,7 @@ final class Models {
     let pack: Pack; private var paints: [String: SCNMaterial] = [:], made: [Int: SCNGeometry] = [:]
     init(_ name: String) { pack = Models.open(name) }
     private static var read: [String: Pack] = [:]
+    static func forget(_ name: String) { read[name] = nil }
     /// The buildings are let go of when you leave them; everything else is used in all of them.
     static func open(_ name: String) -> Pack { if let p = read[name] { return p }; let p = unpack(name); if !["arch", "local", "shed"].contains(name) { read[name] = p }; return p }
     /// Read something big without holding anything up, and say when it's here.
@@ -75,7 +76,9 @@ final class Models {
 
 /// Furniture and plants.
 final class Things {
-    private let packs = [Models("fitout"), Models("extras"), Models("scans")]
+    private var packs = [Models("fitout"), Models("extras"), Models("scans")]
+    /// Something that wasn't needed until now.
+    func add(_ m: Models) { if !packs.contains(where: { $0.pack === m.pack }) { packs.append(m) } }
     var kit: Models { packs[0] }
     func parts(_ type: String) -> [(models: Models, mesh: Int)] { for p in packs { if let l = p.pack.head.items?[type] { return l.map { (p, $0) } } }; return [] }
 }

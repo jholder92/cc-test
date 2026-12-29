@@ -51,7 +51,7 @@ public struct Content: Codable {
     public struct Door: Codable { public var x: Int, z: Int, side: Int }
     public struct StartWall: Codable { public var type: String, x: Int, z: Int, rot: Int, width: Int, color: String }
     public struct StartObject: Codable { public var type: String, x: Int, z: Int, rot: Int }
-    public var objects: [ObjectDef], walls: [WallDef], roles: [RoleDef], grades: [GymGrade], women: [String], men: [String], surnames: [String], arch: Arch, lot: Lot, partitions: [Edge], prices: [String: Double], startWalls: [StartWall], startObjects: [StartObject], gyms: [Site], courses: [Course], improvements: [Improvement], prizes: [Prize], palettes: [Tint], holdColors: [Tint]
+    public var objects: [ObjectDef], walls: [WallDef], roles: [RoleDef], grades: [GymGrade], women: [String], men: [String], surnames: [String], arch: Arch, lot: Lot, partitions: [Edge], prices: [String: Double], startWalls: [StartWall], startObjects: [StartObject], gyms: [Site], courses: [Course], improvements: [Improvement], prizes: [Prize], palettes: [Tint], holdColors: [Tint], nights: [NightDef], guests: [Star], acts: [PopAct]
 
     public internal(set) static var shared: Content! = nil
     private static var object: [String: ObjectDef] = [:], wall: [String: WallDef] = [:], role: [String: RoleDef] = [:]
@@ -98,13 +98,5 @@ public struct FirstStep: Identifiable { public let id: String, label: String, ti
         FirstStep(id: "roof", label: "Raise the roof", tip: "It’s in Grow. The frame will take it.", pay: 800, late: true),
         FirstStep(id: "rope", label: "Open your first roped wall", tip: "Build, then Ropes. People will need a harness store too.", pay: 1000, late: true),
         FirstStep(id: "join", label: "Sign up 5 new members", tip: "Happy visitors join on their way out.", pay: 500, late: true),
-    ]
-}
-
-/// Nights you can put on once you're a proper bouldering gym.
-public struct NightDef: Identifiable { public let id: String, name: String, desc: String, cost: Double, ticket: Double, crowd: Int, rep: Double, big: Bool
-    public static let all = [
-        NightDef(id: "social", name: "Social Climbing Night", desc: "Music, snacks and a fun circuit. Good for new faces.", cost: 600, ticket: 12, crowd: 22, rep: 0.05, big: false),
-        NightDef(id: "comp", name: "Local Bouldering Comp", desc: "Everybody has a go at everything, and the best climber takes the trophy home. Needs a setter.", cost: 2500, ticket: 18, crowd: 34, rep: 0.18, big: true),
     ]
 }

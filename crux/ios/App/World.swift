@@ -12,7 +12,7 @@ struct Plan: Equatable { var type: String, wall: Bool, width: Int, color: String
 /// The gym as you see it.
 final class World {
     let scene = SCNScene(), camera = SCNNode(), orbit: Orbit, address = "\(Content.here)/\(Content.risen)", arch = Models(Content.here), shell: Models?, goods = Things(), shapes = Models("walls"), cast = Cast(), holds: HoldMaker
-    private var street: Street!; private(set) var life: TownLife!, havoc: Havoc!, rampage: Rampage!
+    private var street: Street!; private(set) var life: TownLife!, havoc: Havoc!, rampage: Rampage!, gig: Gig!
     private var hides: [(node: SCNNode, twin: SCNNode?, mask: Int)] = [], side = -1, walls: [Int: (key: String, node: SCNNode, holds: SCNNode, set: String)] = [:], things: [Int: (key: String, node: SCNNode)] = [:], people: [Int: Figure] = [:], dirt: [Int: SCNNode] = [:], plys: [String: SCNMaterial] = [:]
     private let sun = SCNNode(), ghost = SCNNode(), ring = SCNNode(), frame = SCNNode(), heavens = SCNNode(), dust: SCNMaterial; private var ghostKey = "", bubbles: [Int: (Want, SCNNode)] = [:], chalk: SCNParticleSystem, puffAt: [Int: Double] = [:], skyKey = -1
     var tick = 0
@@ -36,7 +36,7 @@ final class World {
             // Babylon keeps its axes in rows and z the other way round
             n.simdTransform = simd_float4x4(columns: (SIMD4(a[0], a[1], -a[2], 0), SIMD4(a[4], a[5], -a[6], 0), SIMD4(-a[8], -a[9], a[10], 0), SIMD4(a[12], a[13], -a[14], 1))); still.addChildNode(n); if p.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), p.mask)) }
         }
-        street = Street(arch.pack.head) { n, m in self.hides.append((n, nil, m)) }; scene.rootNode.addChildNode(street.root); life = TownLife(scene.rootNode, goods); havoc = Havoc(scene.rootNode, goods, holds); rampage = Rampage(scene.rootNode, goods)
+        street = Street(arch.pack.head) { n, m in self.hides.append((n, nil, m)) }; scene.rootNode.addChildNode(street.root); life = TownLife(scene.rootNode, goods); havoc = Havoc(scene.rootNode, goods, holds); rampage = Rampage(scene.rootNode, goods); gig = Gig(scene.rootNode)
         let l = SCNLight(); l.type = .directional; l.castsShadow = true; l.shadowMode = .forward; l.shadowMapSize = CGSize(width: 4096, height: 4096); l.shadowSampleCount = 16; l.shadowRadius = 2.5; l.shadowBias = 1.5; l.automaticallyAdjustsShadowProjection = false; l.orthographicScale = 17; l.zNear = 5; l.zFar = 90; l.shadowColor = UIColor.black; sun.light = l; scene.rootNode.addChildNode(sun)
         let air = SCNSphere(radius: 380); air.segmentCount = 48; air.materials = [Look.sky()]; heavens.geometry = air; heavens.castsShadow = false; heavens.renderingOrder = -100; scene.rootNode.addChildNode(heavens); scene.fogStartDistance = 90; scene.fogEndDistance = 230
         let c = SCNCamera(); c.zNear = 0.4; c.zFar = 420; c.wantsHDR = false; c.projectionDirection = .vertical; camera.camera = c; scene.rootNode.addChildNode(camera)
@@ -175,7 +175,7 @@ final class World {
         if boards.count > 0 { for id in boards.keys where walls[id] == nil { boards[id] = nil } }
     }
     /// People in swimming things, fetched once there's somewhere to wear them.
-    private var bathers: Cast?, fetching = false, movers: [Int: [(node: SCNNode, name: String, n: Int)]] = [:]
+    private var bathers: Cast?, fetching = false, stars: Cast?, calling = false, movers: [Int: [(node: SCNNode, name: String, n: Int)]] = [:]
     /// Fish swim, the cat breathes, the mirrorball turns, and curtains are pulled across and back.
     private func stir(_ sim: Sim, _ dt: Double, _ eye: V3) {
         for (id, l) in movers { guard let first = l.first, let home = things[id]?.node else { movers[id] = nil; continue }; let near = (spot(home.position) - V3(eye.x, eye.y, -eye.z)).length < 34, kind = first.name; if !near && kind != "spa_change~curtain" { continue }
@@ -242,12 +242,17 @@ final class World {
         if field == nil || !sim.changed.isDisjoint(with: ["walls", "objects"]) || stale && !working { stale = false; relight(sim.gym) }; if !sim.changed.isDisjoint(with: ["walls", "objects", "day"]) { sync(sim.gym, quiet: tick < 5) }; if sim.changed.contains("dirt") || tick < 5 { syncDirt(sim.gym, sim.nav) }; sim.changed.subtract(["walls", "objects", "dirt", "day"]); light(sim.gym.minute, sim.gym.life.now); aim(); heavens.position = camera.position; street.road(LizardShow.road(sim)); street.update(real, eye); train(sim.gym)
         if today != sim.gym.theme { today = sim.gym.theme; for a in sim.agents { people[a.id]?.change(sim.costume(a), goods) }; if today == nil { cast.undress() } }
         var here = Set<Int>()
-        for a in sim.agents { here.insert(a.id); if let f = people[a.id], f.swim != (a.swim && bathers != nil) { f.root.removeFromParentNode(); people[a.id] = nil }
-            let f = people[a.id] ?? { let wet = a.swim ? bathers : nil, f = wet.map { Figure($0, look: "swim" + a.look, id: a.id, swim: true) } ?? Figure(cast, look: a.look, id: a.id); people[a.id] = f; scene.rootNode.addChildNode(f.root); f.change(sim.costume(a), goods); return f }(); if f.root.isHidden != a.hidden { f.root.isHidden = a.hidden }
+        for a in sim.agents { here.insert(a.id); let wet = a.swim ? bathers : nil, famous = stars?.has(a.look) == true ? stars : nil, from: Cast = wet ?? famous ?? cast, look = wet == nil ? a.look : "swim" + a.look; if let f = people[a.id], f.cast !== from || f.look != look { f.root.removeFromParentNode(); people[a.id] = nil }
+            let f = people[a.id] ?? { let f = Figure(from, look: look, id: a.id, swim: wet != nil); people[a.id] = f; scene.rootNode.addChildNode(f.root); f.change(sim.costume(a), goods); return f }(); if f.root.isHidden != a.hidden { f.root.isHidden = a.hidden }
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
-        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); stir(sim, dt, eye); life.update(sim, scene, dt: real, gone: dt, hour: hour) { [self] in people[$0]?.at }; havoc.update(sim, scene, gone: dt); rampage.update(sim, dt, people); tell(sim, eye)
+        for (id, f) in people where !here.contains(id) { f.root.removeFromParentNode(); people[id] = nil; bubbles[id]?.1.removeFromParentNode(); bubbles[id] = nil; puffAt[id] = nil }; ropes(sim, dt, eye); land(sim, dt, eye); play(sim, dt, eye); part(sim, dt); stir(sim, dt, eye); life.update(sim, scene, dt: real, gone: dt, hour: hour) { [self] in people[$0]?.at }; havoc.update(sim, scene, gone: dt); rampage.update(sim, dt, people); famous(sim); gig.update(sim, goods, real, dt) { [self] in people[$0].map { $0.chest } }; tell(sim, eye)
+    }
+    /// Well-known faces are read a while before they're due, and let go of afterwards.
+    private func famous(_ sim: Sim) {
+        let g = sim.gym, soon = sim.show != nil || g.bookings.contains { b in !b.done && b.day == g.day && (NightDef.find(b.night).map { ($0.guest != nil || $0.format == "pop") && g.minute > $0.starts - 90 } ?? false) }
+        if soon, !calling { calling = true; Models.fetch("stars") { [weak self] in guard let self else { return }; self.stars = Cast("stars", like: self.cast) } } else if !soon, stars != nil, !sim.agents.contains(where: { $0.part == "star" || $0.part == "band" }) { stars = nil; calling = false; Models.forget("stars") }
     }
     /// Something heavy has just put its foot down.
     private var shook = 0.0

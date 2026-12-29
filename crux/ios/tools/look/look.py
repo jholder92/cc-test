@@ -13,7 +13,7 @@ def prepare():
     fin = {m: {k: float(v) for k, v in re.findall(r'(macro|polish|coat|grit): ([\d.]+)', a)} | {'folk': 'folk: true' in a, 'mould': 'mould: true' in a, 'pad': False, 'leaf': 'leaf: true' in a} for m, a in re.findall(r'"([^"]+)": Finish\((.*?)\)', s.split('static let all')[1].split('\n')[0])}
     fin['hold'] = {'coat': .8, 'grit': .5, 'mould': True}; fin['pad'] = {'macro': .1, 'pad': True}
     v = [float(x) for x in open(f'{D}/space.txt').read().split()]; space = '\n'.join(f'static const float3 gym{k}({v[3*i]}f, {v[3*i+1]}f, {v[3*i+2]}f);' for i, k in enumerate('ONABE'))
-    mats = {}; [mats.update(head(n)['materials']) for n in ('people', 'props', 'scans', 'fitout', 'clips', 'drops', 'extras', 'extras_try', 'fitout_try', 'lizard', 'town', 'town_try', 'walls', 'shed', 'local', 'arch') if os.path.exists(f'{IOS}/Data/{n}.gym')]; mats['hold'] = {'rough': .5}; mats['pad'] = {'rough': .5}; mats['ply'] = {'rough': .85, 'two': True}; mats['cord'] = {'rough': .8, 'color': [.62, .43, .2]}; mats.setdefault('fabric', {'rough': .78})
+    mats = {}; [mats.update(head(n)['materials']) for n in ('people', 'props', 'scans', 'fitout', 'clips', 'drops', 'extras', 'extras_try', 'fitout_try', 'lizard', 'gig', 'stars', 'town', 'town_try', 'walls', 'shed', 'local', 'arch') if os.path.exists(f'{IOS}/Data/{n}.gym')]; mats['hold'] = {'rough': .5}; mats['pad'] = {'rough': .5}; mats['ply'] = {'rough': .85, 'two': True}; mats['cord'] = {'rough': .8, 'color': [.62, .43, .2]}; mats.setdefault('fabric', {'rough': .78})
     names = set(); d = open(f'{D}/scene.bin', 'rb').read(); at = 4
     for _ in range(struct.unpack('<I', d[:4])[0]):
         l = struct.unpack_from('<I', d, at)[0]; names.add(d[at + 4:at + 4 + l].decode()); at += 4 + l; nv, ni, c, uv, t, _m = struct.unpack_from('<6I', d, at); at += 24 + nv * 24 + c * nv * 16 + uv * nv * 8 + t * nv * 24 + ni * 4
@@ -25,7 +25,7 @@ def prepare():
             if not p: sys.exit('no picture ' + n)
             im = Image.open(p).convert('RGBA'); open(f'{D}/tex/{n}.bin', 'wb').write(struct.pack('<2i', *im.size) + np.asarray(im).tobytes())
         return tex.index((n, colour))
-    mats.setdefault('arcade', {'color': [1, 1, 1], 'unlit': True, 'cut': True, 'two': True}); mats.setdefault('glint', {'color': [1, 1, 1], 'unlit': True, 'cut': True, 'two': True, 'tex': 'glint'}); mats.setdefault('stink', {'color': [1, 1, 1], 'unlit': True}); [mats.setdefault(k, {'color': [1, 1, 1], 'unlit': True, 'cut': True, 'two': True, 'tex': k}) for k in ('streaks', 'haze')]; mats.setdefault('board light', {'color': [1, 1, 1], 'unlit': True})
+    mats.setdefault('arcade', {'color': [1, 1, 1], 'unlit': True, 'cut': True, 'two': True}); mats.setdefault('glint', {'color': [1, 1, 1], 'unlit': True, 'cut': True, 'two': True, 'tex': 'glint'}); mats.setdefault('stink', {'color': [1, 1, 1], 'unlit': True}); [mats.setdefault(k, {'color': [1, 1, 1], 'unlit': True, 'cut': True, 'two': True, 'tex': k}) for k in ('streaks', 'haze')]; mats.setdefault('beam', {'color': [1, 1, 1], 'unlit': True, 'cut': True, 'two': True}); mats.setdefault('bunting', {'color': [1, 1, 1], 'rough': .9, 'two': True}); mats.setdefault('balloon', {'color': [1, 1, 1], 'rough': .25}); mats.setdefault('board light', {'color': [1, 1, 1], 'unlit': True})
     for n in names:
         if re.match('(brand|slogan)_', n): mats[n] = {'rough': .62, 'tex': n}
     for n in sorted(names):

@@ -102,7 +102,7 @@ extension Happening {
         if how == "hawk" { s.spend("Repairs", 280); s.tell(.info, "The pigeon has reconsidered", "The hawk’s name was Susan. Several people asked for a photo with her.") } else if how == "shirt" { s.spend("Odds and ends", 160); s.earn("Shop", 420); s.boost("pigeon", "Everyone loves the pigeon", 12, 1.05); s.tell(.good, "The pigeon shirts sold out", "It has been named Crimpy. It has not commented.") } else { s.mess(0.12) } })
 
     /// The light-hearted ones come first; the business waits until the third day, and nothing unkind happens in the first week.
-    static let light = [cat, mystery, dare, ring, mic, lamb, pit, duck, freezer, penguin, score, board, gradewar, lawyers, fleece, steal, tripod, oat, van, advice, powder, record, mats, flakes]
+    static let light = [cat, mystery, dare, ring, mic, lamb, pit, duck, freezer, penguin, score, board, gradewar, lawyers, fleece, steal, tripod, oat, van, advice, powder, record, mats, flakes, tv]
     static let business = [clash, payround, poach, energy, competitor, creator, supplier, school, pigeon]
     static func of(_ id: String) -> Happening? { (light + business).first { $0.id == id } }
 }

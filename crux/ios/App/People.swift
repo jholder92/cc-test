@@ -14,6 +14,7 @@ final class Cast {
         if let s = look.firstIndex(of: "/") { let r = String(look[..<s]), n = Int(look[look.index(after: s)...]) ?? 0; if let l = byTag[r] { return l[n % l.count] }; let l = byTag[["cafe": "reception", "chef": "maintenance", "retail": "instructor"][r] ?? "reception"]!; return l[n % l.count] }
         if let l = byTag[look] { return l[0] }; let word = look.prefix { $0.isLetter }, n = Int(look.dropFirst(word.count)) ?? 0, l = byTag[String(word)] ?? byTag["man"] ?? [0]; return l[n % l.count]
     }
+    func has(_ look: String) -> Bool { byTag[look] != nil }
     func human(_ i: Int) -> Pack.Human { models.pack.head.people![i] }
     /// How big a helmet has to be to go over somebody's hair, if any would.
     func lid(_ i: Int) -> Double? { if let l = lids[i] { return l > 0 ? l : nil }; let l = models.pack.lid(human(i)) ?? 0; lids[i] = l; return l > 0 ? l : nil }
@@ -59,11 +60,11 @@ final class Cast {
 
 /// One person in the room.
 final class Figure {
-    let root = SCNNode(), cast: Cast, who: Int, human: Pack.Human, seed: Double, swim: Bool; private(set) var bones: [SCNNode] = []; private var bodies: [Int: SCNNode] = [:], worn = -1, held: [SCNNode] = [], heldClip = ""
+    let root = SCNNode(), cast: Cast, look: String, who: Int, human: Pack.Human, seed: Double, swim: Bool; private(set) var bones: [SCNNode] = []; private var bodies: [Int: SCNNode] = [:], worn = -1, held: [SCNNode] = [], heldClip = ""
     private var now = Pose(), old = Pose(), blend = 1.0, clip = "", frame = 0.0, climb: ClimbPose?, climbing: Climb?, belay: BelayPose?, belaying: Climb?, harness: SCNNode?, slide = V3(), yaw = 0.0, first = true, brow = V3(), blinkAt = 1.0, mouth = 0.0, wantY = 0.0
     private(set) var at = V3(), hip = V3(), chest = V3(), chalk = 0.0
     init(_ c: Cast, look: String, id: Int, swim: Bool = false) {
-        cast = c; self.swim = swim; who = c.index(look); human = c.human(who); seed = Double(id % 97) + 0.31; let p = Cast.spots(human)
+        cast = c; self.look = look; self.swim = swim; who = c.index(look); human = c.human(who); seed = Double(id % 97) + 0.31; let p = Cast.spots(human)
         for b in 0..<p.count { let n = SCNNode(); bones.append(n); let up = b == 0 ? -1 : b < 20 ? Body.parent[b] : human.extra[b - 20].parent; let q = up < 0 ? p[b] : p[b] - p[up]; n.position = vec(q); if up < 0 { root.addChildNode(n) } else { bones[up].addChildNode(n) } }
         brow = spot(bones[28].position); if bones.count > 31 { bones[31].scale = SCNVector3(0.001, 0.001, 0.001) }; blinkAt = 1 + seed.truncatingRemainder(dividingBy: 3); wear(false, full: false)
     }
@@ -107,7 +108,8 @@ final class Figure {
             let name = a.speed > 0.05 ? a.gait ?? (a.speed > 0.85 ? "walk" : "stroll") : a.clip == "walk" ? "idle0" : a.clip
             if name != clip { old = now; blend = 0; if name != "walk" && name != "stroll" || !(clip == "walk" || clip == "stroll") { frame = name == "walk" || name == "stroll" ? 0 : seed * 7 }; if cast.moves.clips[name]?.loop == false { frame = 0 }; clip = name; hold(name, a.variant) }
             if let c = cast.moves.clips[name] { frame += c.stride.map { a.speed * dt / ($0 * human.scale) * Double(c.frames) } ?? c.fps * dt }
-            cast.moves.pose(name, at: frame, into: &to); to.pelvis = to.pelvis * human.scale; if name.hasPrefix("sit") || name == "shoes0" || name == "eat0" || name == "strength2" || name == "desk0" || name == "recover0" || name == "plunge0" { to.pelvis.y += a.seat - 0.45 * human.scale }
+            if let b = a.beat, let c = cast.moves.clips[name] { frame = b * c.fps }
+            cast.moves.pose(name, at: frame, into: &to); to.pelvis = to.pelvis * human.scale; if name.hasPrefix("sit") || name == "shoes0" || name == "eat0" || name == "strength2" || name == "desk0" || name == "recover0" || name == "plunge0" || name == "drums0" { to.pelvis.y += a.seat - 0.45 * human.scale }
             to.grip = Figure.grips[String(name.prefix { !$0.isNumber })] ?? (0.32, 0.32); place = V3(a.x, a.y, a.z); face = a.yaw
         }
         // turning and changing activity both take a moment
@@ -123,7 +125,7 @@ final class Figure {
     func swallowed(_ s: LizardShow.Spot) { let p = s.phone, k = Float(s.size); root.position = vec(p.at); root.orientation = SCNQuaternion(Float(p.turn.x), Float(p.turn.y), Float(p.turn.z), Float(p.turn.w)); root.scale = SCNVector3(k, k, k); bones[2].scale = SCNVector3(0.001, 0.001, 0.001) }
     private func turned(_ p: V3) -> V3 { let c = cos(yaw), s = sin(yaw), z = -p.z; return V3(p.x * c + z * s, p.y, -p.x * s + z * c) }
     private func world(_ p: V3) -> V3 { at + turned(p) }
-    static let grips: [String: (Double, Double)] = ["walk": (0.42, 0.42), "stroll": (0.42, 0.42), "sit": (0.3, 0.3), "talk": (0.22, 0.22), "phone": (0.3, 0.62), "drink": (0.34, 0.66), "hang": (0.62, 0.62), "pullup": (0.95, 0.95), "strength": (0.9, 0.9), "slack": (0.1, 0.1), "tread": (0.6, 0.6), "ring": (0.3, 0.9), "clean": (0.95, 0.95), "instruct": (0.12, 0.12), "cheer": (0.5, 0.5), "setting": (0.4, 0.9), "inspect": (0.7, 0.55), "eat": (0.4, 0.6), "shoes": (0.6, 0.6), "wave": (0.3, 0.02), "dangle": (0.12, 0.12), "chant": (0.86, 0.86), "march": (0.86, 0.86), "floorsit": (0.86, 0.4), "spray": (0.8, 0.8), "suitidle": (0.8, 0.8), "suitwalk": (0.8, 0.8), "aim": (0.75, 0.75), "gunidle": (0.75, 0.75), "gunwalk": (0.75, 0.75), "run": (0.35, 0.35), "cower": (0.4, 0.4), "haul": (0.95, 0.95)]
+    static let grips: [String: (Double, Double)] = ["walk": (0.42, 0.42), "stroll": (0.42, 0.42), "sit": (0.3, 0.3), "talk": (0.22, 0.22), "phone": (0.3, 0.62), "drink": (0.34, 0.66), "hang": (0.62, 0.62), "pullup": (0.95, 0.95), "strength": (0.9, 0.9), "slack": (0.1, 0.1), "tread": (0.6, 0.6), "ring": (0.3, 0.9), "clean": (0.95, 0.95), "instruct": (0.12, 0.12), "cheer": (0.5, 0.5), "setting": (0.4, 0.9), "inspect": (0.7, 0.55), "eat": (0.4, 0.6), "shoes": (0.6, 0.6), "wave": (0.3, 0.02), "dangle": (0.12, 0.12), "chant": (0.86, 0.86), "march": (0.86, 0.86), "floorsit": (0.86, 0.4), "spray": (0.8, 0.8), "suitidle": (0.8, 0.8), "suitwalk": (0.8, 0.8), "aim": (0.75, 0.75), "gunidle": (0.75, 0.75), "gunwalk": (0.75, 0.75), "run": (0.35, 0.35), "cower": (0.4, 0.4), "haul": (0.95, 0.95), "sing": (0.3, 0.95), "bow": (0.4, 0.4), "bowmic": (0.4, 0.95), "guitar": (0.62, 0.5), "bowaxe": (0.62, 0.5), "axeidle": (0.8, 0.8), "axewalk": (0.8, 0.8), "axewave": (0.8, 0.2), "bigsuit": (0.35, 0.35), "routine": (0.2, 0.2), "drums": (0.92, 0.92), "dance": (0.45, 0.45), "podium": (0.7, 0.7), "sign": (0.6, 0.75), "selfie": (0.3, 0.62), "film": (0.75, 0.75), "filmwalk": (0.75, 0.75), "boom": (0.95, 0.95), "boomwalk": (0.95, 0.95), "highfive": (0.05, 0.05)]
 
     /// Blinking, glancing, talking and fingers: only worth doing when you're close enough to see.
     private func express(_ a: Agent, _ time: Double, _ dt: Double) {
@@ -131,14 +133,14 @@ final class Figure {
         for i in 0..<2 { let g = i == 0 ? now.grip.0 : now.grip.1, d = i == 0 ? 1.0 : -1.0; turn(20 + 2 * i, 0, 0, 1, d * (g * 1.35 - 0.04)); turn(21 + 2 * i, 0, 0, 1, d * (0.08 + g * 1.45)); turn(24 + i, 0.35, 0, 0.94, d * (g * 0.75 - 0.1)) }
         if time > blinkAt { blinkAt = time + 1.6 + (seed * 7.3 + time * 1.7).truncatingRemainder(dividingBy: 1) * 3.8 }; let since = blinkAt - time, open = since < 0.18 ? smooth(abs(since - 0.07) / 0.09) : 1
         turn(26, 1, 0, 0, (1 - open) * 1.02 + 0.02); let gx = sin(time * 0.37 + seed * 3) * sin(time * 0.83 + seed) * 0.3, gy = sin(time * 0.29 + seed * 5) * 0.09; for b in [29, 30] { bones[b].eulerAngles = SCNVector3(Float(-gy), Float(-gx), 0) }
-        let speaking = clip.hasPrefix("talk") && Int(time / 2.4 + seed) % 2 == 0 || clip == "instruct0" || clip == "present0", glad = a.cheer > 0 || clip == "cheer0", m = speaking ? max(0, sin(time * 13 + seed) * 0.5 + sin(time * 8.3) * 0.4 + 0.2) : glad ? 0.95 : 0; mouth = damp(mouth, m, 18, dt)
+        let singing = clip == "sing0" || clip == "guitar2" || clip == "bigsuit0", speaking = singing || clip.hasPrefix("talk") && Int(time / 2.4 + seed) % 2 == 0 || clip == "instruct0" || clip == "present0", glad = a.cheer > 0 || clip == "cheer0" || clip == "podium0" || clip.hasPrefix("dance"), m = singing ? max(0, sin((a.beat ?? 0) * 6.2832) * 0.45 + sin((a.beat ?? 0) * 2.3) * 0.35 + 0.35) : speaking ? max(0, sin(time * 13 + seed) * 0.5 + sin(time * 8.3) * 0.4 + 0.2) : glad ? 0.95 : 0; mouth = damp(mouth, m, 18, dt)
         let wide = mouth > 0.1, o = min(1, mouth); bones[27].scale = wide ? SCNVector3(0.001, 0.001, 0.001) : SCNVector3(1, Float(1 + o), 1); bones[31].scale = wide ? SCNVector3(Float(speaking ? 0.62 + o * 0.12 : 0.72 + o * 0.28), Float(0.16 + 0.84 * o), 1) : SCNVector3(0.001, 0.001, 0.001)
         bones[28].position = vec(brow + V3(0, glad ? 0.004 : speaking ? sin(time * 1.3) * 0.003 : 0, 0))
     }
     /// Phones, mugs, mops and drills, following the hand as they were animated.
     private func hold(_ name: String, _ which: Int = 0) {
         held.forEach { $0.removeFromParentNode() }; held = []; heldClip = name; guard let c = cast.moves.clips[name] else { return }
-        for h in c.held { let n: SCNNode; if let l = goods?.parts("held~" + Pack.held(h.src, which)), !l.isEmpty { n = SCNNode(); for (from, i) in l { n.addChildNode(SCNNode(geometry: from.shape(i))) } } else if let i = cast.props.pack.head.props?[h.src] { n = SCNNode(geometry: cast.props.shape(i)) } else { continue }; n.scale = SCNVector3(h.size[0], h.size[1], h.size[2]); root.addChildNode(n); held.append(n) }; carry()
+        for h in c.held { let n: SCNNode; if let l = goods?.parts("held~" + Pack.held(h.src, which)), !l.isEmpty { n = SCNNode(); for (from, i) in l { n.addChildNode(SCNNode(geometry: from.shape(i))) } } else if let i = cast.props.pack.head.props?[Pack.held(h.src, which)] ?? cast.props.pack.head.props?[h.src] { n = SCNNode(geometry: cast.props.shape(i)) } else { continue }; n.scale = SCNVector3(h.size[0], h.size[1], h.size[2]); root.addChildNode(n); held.append(n) }; carry()
     }
     private func carry() {
         guard let c = cast.moves.clips[heldClip] else { return }; let n = Double(c.frames), t = c.loop ? frame - (frame / n).rounded(.down) * n : min(frame, n - 1.001), i = max(0, min(c.frames - 1, Int(t))) * 7, j = (Int(t) + 1) % c.frames * 7, k = Float(t - t.rounded(.down)), s = Float(human.scale)

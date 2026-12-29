@@ -120,7 +120,7 @@ struct Cheers { var title: String, text: String }
     func moveOn() { guard let n = sim.gym.nextSite, n.deposit > 0 else { return }; keep(wait: true); start(name: "", site: n.site.id, extra: n.deposit) }
     private func reach(_ site: String, _ stars: Int) { guard stars > 0, let i = Content.shared.gyms.firstIndex(where: { $0.id == site }) else { return }; let n = min(i + 1, Content.shared.gyms.count - 1); if n > reached { reached = n } }
     func keep(wait: Bool = false) { guard playing, let id else { return }; sinceSave = 0; Shelf.save(sim.saved, id, wait: wait) }
-    func quit() { drop(); keep(wait: true); playing = false; panel = nil; pick = nil; plan = nil; gyms = Shelf.all(); world.orbit.home(view?.bounds.size ?? CGSize(width: 390, height: 844)); world.orbit.drift = 0.035 }
+    func quit() { drop(); sound.band(-1, going: false, away: 0, at: 0); keep(wait: true); playing = false; panel = nil; pick = nil; plan = nil; gyms = Shelf.all(); world.orbit.home(view?.bounds.size ?? CGSize(width: 390, height: 844)); world.orbit.drift = 0.035 }
     func delete(_ e: Shelf.Entry) { Shelf.delete(e.id); Album.forget(e.id); gyms = Shelf.all() }
     /// Take in a gym sent from another phone.
     func bring(_ u: URL) { let ok = u.startAccessingSecurityScopedResource(); defer { if ok { u.stopAccessingSecurityScopedResource() } }; if let g = Shelf.read(u) { let id = UUID().uuidString; Shelf.save(g, id, wait: true); gyms = Shelf.all() } }
@@ -139,7 +139,13 @@ struct Cheers { var title: String, text: String }
         if !sim.changed.isDisjoint(with: ["star", "won", "grade"]) { reach(sim.gym.site, sim.gym.stars.count)
             if sim.changed.contains("won") { celebrate = won() } else if sim.changed.contains("grade") { celebrate = graded() }; sound.play("star"); buzz(.success); sim.changed.subtract(["star", "won", "grade"]) }
         if sim.changed.contains("notes") { sim.changed.remove("notes"); if let n = sim.gym.notes.last, n.id != news.last?.id { news = Array((news + [n]).suffix(2)); let id = n.id; DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in self?.news.removeAll { $0.id == id } }; if n.kind == .goal { sound.play("goal") } } }
-        sim.changed.remove("team"); speak(); if let m = sim.moment { sim.moment = nil; remember(m) }
+        sim.changed.remove("team"); perform(); speak(); if let m = sim.moment { sim.moment = nil; remember(m) }
+    }
+    /// Whatever the band is playing, as loud as it would be from here.
+    private func perform() {
+        if sim.changed.contains("show") { sim.changed.remove("show"); beat += 1 }; sim.changed.remove("song"); sim.changed.remove("look"); guard let s = sim.show, let a = s.act, let v = s.venue else { sound.band(-1, going: false, away: 0, at: 0); return }
+        if s.phase == "doors" || s.phase == "welcome" || s.phase == "songs" { sound.rehearse(a) }; let eye = world.orbit.look, still = paused || day != nil || celebrate != nil || busy != nil || asking || sim.gym.life.show
+        sound.band(s.playing ? s.song : -1, going: !still, away: hypot(v.x - eye.x, v.z - eye.z) + world.orbit.radius * 0.5, at: s.beat)
     }
     private func won() -> Cheers {
         var t = "Thank you for playing. You can carry on here for as long as you like; more gyms are on their way to the app."

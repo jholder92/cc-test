@@ -47,11 +47,11 @@ extension Sim {
             a.todo += start; s.call(m, to: c, for: a); s.together(a, c, w.id, r.id) })]
     }
     /// Tie in once the person holding the rope is in place.
-    private func together(_ a: Agent, _ c: Climb, _ wall: Int, _ route: Int) {
+    func together(_ a: Agent, _ c: Climb, _ wall: Int, _ route: Int) {
         a.todo.append(.wait("idle\(a.id % 4)", 40, { _, _ in c.ready || c.over }, { s, a, ok in guard ok, c.ready, !c.over else { c.over = true; s.free(a); return }; a.todo.insert(s.mount(c, wall, route), at: 0) }))
     }
     /// Ask somebody over to belay.
-    private func call(_ b: Agent, to c: Climb, for a: Agent) {
+    func call(_ b: Agent, to c: Climb, for a: Agent) {
         let f = c.frame, u = clamp(c.route.middle + 0.62, 0.35, f.shape.width - 0.3), q = f.stand(u, f.front(u) + (c.kind == .lead ? 1.5 : 1.15)), name = a.name.split(separator: " ").first.map(String.init) ?? a.name
         // whatever they were in the middle of stops, but they still get up out of their chair
         if b.task == "Swapping over" { } else if b.task == "Waiting for a belay partner" || b.worker != nil { b.todo = [] } else if !b.todo.isEmpty { b.todo.removeFirst() }; b.path = []; c.partner = b.id; b.belays = c

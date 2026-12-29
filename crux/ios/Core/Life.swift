@@ -59,6 +59,8 @@ public struct Life: Codable {
     public var bonds: [Bond] = []
     /// Big disasters: when the last one was, and what it left behind.
     public var wreck = Wreck()
+    /// A nature programme that has asked to film here.
+    public var tv: Programme? = nil
     public var now: Weather { weather.first ?? .fair }
     public func rule(_ id: String) -> Bool { rules.contains { $0.id == id } }
 }

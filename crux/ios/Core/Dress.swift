@@ -17,7 +17,7 @@ public struct Costume: Hashable {
 public extension Sim {
     /// Dressed for the day: neon, a moustache, a bobble hat, or hi-vis for the children on a school trip.
     func costume(_ a: Agent) -> Costume {
-        var c = Costume(); if a.swim { return c }; if a.part != nil { if a.part == "suit" { c = .suit } else if a.part == "recovery" { c = .recovery }; return c }; let n = abs(a.person ?? a.id &* 7 &+ 3), p = person(a.person); if let i = a.person, pupils.contains(i) { c.top = "#d9ef2e"; c.strips = true }
+        var c = Costume(); if a.swim { return c }; if let o = a.outfit { return o }; if a.part != nil { if a.part == "suit" { c = .suit } else if a.part == "recovery" { c = .recovery }; return c }; let n = abs(a.person ?? a.id &* 7 &+ 3), p = person(a.person); if let i = a.person, pupils.contains(i) { c.top = "#d9ef2e"; c.strips = true }
         switch gym.theme {
         // friends come in their own jackets, whatever day it is; everybody else has one outfit for each body, so there are never many to keep
         case .neon: if p?.friend != true, !c.strips, a.worker == nil { let q = Costume.neon, k = a.look.utf8.reduce(0) { $0 &* 7 &+ Int($1) } & 0xffff; c.top = q[k % 5]; c.bottom = q[(k / 5 % 4 + k + 1) % 5] }; if n % 2 == 0, p?.friend != true, a.worker == nil { c.hat = "wear~band\((n / 2 + 2) % 5)" }
@@ -50,7 +50,7 @@ public extension Pack {
     }
     /// Where something goes on a head, from the head's own joint, and how much bigger it has to be for this one.
     /// The better model of something in somebody's hands. Everybody brings their own placard.
-    static func held(_ n: String, _ who: Int) -> String { n == "placard" ? "placard\(who % 6)" : n }
+    static func held(_ n: String, _ who: Int) -> String { n == "placard" ? "placard\(who % 6)" : n == "guitar" ? "guitar\(who % 8)" : n == "strap0" ? "strap\(who % 8)" : n }
     func hat(_ h: Human) -> (at: V3, k: V3) { let s = h.scale, k = min(1.12, max(0.98, (lid(h) ?? 1.1) * 0.97)) * s; return (V3(0, (Pack.brow.up + 0.034) * s, (Pack.brow.back + 0.004) * s), V3(k, k, k)) }
     /// A sweatband, taken in until it sits on the forehead and goes round the hair.
     func band(_ h: Human) -> (at: V3, k: V3) {

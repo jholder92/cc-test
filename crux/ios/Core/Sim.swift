@@ -5,6 +5,7 @@ public final class Climb {
     public enum Phase { case chalkup, approach, mount, pause, move, chalk, top, fall, jump, land, clipin, clipout, tiein, check, untie, clip, hang, take, lower, touch
         /// Both feet on the floor.
         public var grounded: Bool { switch self { case .chalkup, .approach, .clipin, .clipout, .tiein, .check, .untie, .touch: true; default: false } }
+        var hurried: Bool { switch self { case .move, .pause, .chalk, .clip, .chalkup, .approach, .mount: true; default: false } }
         /// All their weight on the rope.
         public var loaded: Bool { self == .hang || self == .take || self == .lower } }
     public enum Kind { case free, auto, top, lead }
@@ -18,6 +19,8 @@ public final class Climb {
     /// Somebody shouted. Either they stick it, or they get a move or two further than they would have.
     func rally(_ saved: Bool) { shouted = true; shaky = false; failAt = saved ? -1 : min(max(step + 2, failAt + 1), max(0, route.moves.count - 1)); if phase == .pause { t = dur } }
     var ready = false, swaps = 0, late = 0.0
+    /// Part of a show: can't fall off, in more or less of a hurry than usual, on a wall that's shut to everybody else, and waiting for the horn.
+    var sure = false, haste = 1.0, onShow = false, waiting = false
     /// Come down now, by whichever way is quickest, and don't start again.
     func bail() { attempt = max(attempt, most); topped = false; switch phase { case .fall, .jump, .land, .take, .hang, .lower, .touch, .clipout, .untie: return; default: break }; if phase.grounded { if tied { go(kind == .auto ? .clipout : .untie, 4) } else { over = true } } else if kind == .free { leap(.jump, 2) } else { rope = max(1, hands - 0.5); go(.take, 0.6) } }
     /// Going all the way down, into whatever is waiting there, and when they'll hit it.
@@ -28,11 +31,11 @@ public final class Climb {
     var hands: Double { let c = route.contacts(step); return max(route.holds[max(0, c[0])].s, route.holds[max(0, c[1])].s) }
     var over = false, most = 2, tired = 0.0, condition = 1.0
     init(wall: PlacedWall, route: Route, ability: Double) { self.wall = wall.id; frame = wall.frame; self.route = route; self.ability = ability; condition = wall.condition; kind = ["autobelay": .auto, "toprope": .top, "lead": .lead][wall.def.discipline] ?? .free; effort = clamp((route.grade - ability + 3) / 5, 0.05, 1) }
-    func go(_ p: Phase, _ d: Double) { phase = p; t = 0; dur = d }
+    func go(_ p: Phase, _ d: Double) { phase = p; t = 0; dur = p.hurried ? d * haste : d }
     /// Where the hands will finally come off, if they do.
     func plan(_ dice: inout Dice) {
         step = 0; failAt = -1; clips = 0; shaky = false; shouted = false; let pulls = max(1, route.moves.filter { $0.limb < 2 }.count), share = rungs ? 1 : 0.84 * Double(route.moves.count) / Double(pulls)
-        for (i, m) in route.moves.enumerated() where m.limb < 2 { let p = route.odds(ability: ability + Double(attempt) * 0.25 + boost, crux: m.crux, tired: tired + Double(i) / Double(max(8, route.moves.count)) * 0.25, condition: condition); if dice.roll() > pow(p, share) { failAt = i; break } }
+        if sure { return }; for (i, m) in route.moves.enumerated() where m.limb < 2 { let p = route.odds(ability: ability + Double(attempt) * 0.25 + boost, crux: m.crux, tired: tired + Double(i) / Double(max(8, route.moves.count)) * 0.25, condition: condition); if dice.roll() > pow(p, share) { failAt = i; break } }
         // nobody pushes their luck until the rope is through a couple of draws
         if kind == .lead, failAt >= 0 { var seen = 0, i = 0; while i < route.moves.count && seen < 2 { if route.moves[i].clip != nil { seen += 1 }; i += 1 }; failAt = max(failAt, min(i + 1, route.moves.count - 1)); while failAt < route.moves.count - 1 && route.moves[failAt].limb > 1 { failAt += 1 } }
     }
@@ -43,7 +46,7 @@ public final class Climb {
         t += dt; if phase == .lower { down(dt, &dice); return }; if phase == .clip, t >= dur * 0.72, step > 0, let c = route.moves[step - 1].clip { clips = max(clips, c + 1) }; guard t >= dur || (phase == .move && failAt == step && t >= dur * 0.85) else { return }
         switch phase {
         case .chalkup: go(.approach, dice.range(1.4, 2.6))
-        case .approach: plan(&dice); go(.mount, 0.9)
+        case .approach: if waiting { t = dur; return }; plan(&dice); go(.mount, 0.9)
         case .mount: think(&dice)
         case .pause: shaky = false; if rungs { go(.move, dice.range(0.66, 0.8)); return }; let m = route.moves[step]; go(.move, (m.dyno ? 0.85 : clamp(1.3 - (ability - route.grade) * 0.045, 0.85, 1.65)) * dice.range(0.9, 1.15) * (m.limb > 1 ? 0.5 : 1))
         case .move:
@@ -69,7 +72,7 @@ public final class Climb {
 }
 
 public final class Agent: Identifiable {
-    public let id: Int, name: String, look: String
+    public let id: Int, name: String; public internal(set) var look: String
     public internal(set) var x: Double, z: Double, y = 0.0, yaw = 0.0, speed = 0.0, clip = "idle0", clipT = 0.0, seat = 0.45, task = "", climbing = false, climb: Climb?, bubble: Want?, cheer = 0.0, thoughts: [String] = [], person: Int?, worker: Int?
     public internal(set) var happy = 0.62, visible = true
     var todo: [Act] = [], path: [(Double, Double)] = [], stuck = 0.0, bubbleT = 0.0, hold: String?, pace = 1.3
@@ -91,13 +94,15 @@ public final class Agent: Identifiable {
     public internal(set) var part: String?, variant = 0
     /// Carrying a dart gun.
     public internal(set) var armed = false
+    /// What they're carrying to work: "axe" for a guitar, "film" or "boom". What they're wearing, if somebody chose it for them. How far through a movement they should be, when there's a beat to keep to.
+    public internal(set) var kit: String?, outfit: Costume?, beat: Double?
     /// Something that can't wait. What they were doing carries on afterwards, from where they were.
     var flight: [Act] = [], home: (Double, Double, Double)?
     var doing: Act? { get { flight.first ?? todo.first } set { guard let n = newValue else { return }; if !flight.isEmpty { flight[0] = n } else if !todo.isEmpty { todo[0] = n } } }
     /// Running, rather than walking somewhere.
     public internal(set) var rush = false
     /// How they walk just now, if it isn't in the ordinary way: running for it, or with something in their hands.
-    public var gait: String? { rush ? "run\(id % 3)" : part == "protest" ? "march" : part == "suit" ? "suitwalk" : armed ? "gunwalk" : nil }
+    public var gait: String? { rush ? "run\(id % 3)" : part == "protest" ? "march" : part == "suit" ? "suitwalk" : armed ? "gunwalk" : kit.map { $0 + "walk" } }
     init(id: Int, name: String, look: String, x: Double, z: Double) { self.id = id; self.name = name; self.look = look; self.x = x; self.z = z }
     func face(_ px: Double, _ pz: Double) { if hypot(px - x, pz - z) > 0.05 { yaw = atan2(px - x, pz - z) } }
 }
@@ -130,6 +135,10 @@ public final class Sim {
     public internal(set) var pigeon: Pigeon?, gold: Gold?; public var moment: Moment?; var goldWall = 0, snapped = -99.0, pupils = Set<Int>()
     /// The disaster that's happening, and the choice it has put to you.
     public internal(set) var trouble: Trouble?, crisis: Crisis?
+    /// Whatever is on tonight, and anybody filming.
+    public internal(set) var show: Show?; var shoot: Shoot?
+    /// Ask for a certain act next time.
+    public var nextAct: String?
     var invited = Set<Int>(), nextWords = 0.0, petted = -99.0
     var arrivals: [(minute: Double, people: [Person], night: Bool, lesson: Bool, yoga: Bool)] = [], taken: [String: Int] = [:], lines: [Int: [Int]] = [:], lastMinute = -1, nextID = 1, wantCool: [String: Double] = [:], dice: Dice, setting: [Int: Int] = [:]
     static let open = 420.0, shut = 1350.0, shopProfit: [String: Double] = ["shop_shelf": 32, "shop_harness": 21, "shop_chalk": 6, "shop_clothes": 14]
@@ -162,12 +171,12 @@ public final class Sim {
     }
     public func move(_ id: Int, x: Int, z: Int, rot: Int) -> Bool {
         if let i = gym.objects.firstIndex(where: { $0.id == id }) { let o = gym.objects[i]; guard gym.objection(type: o.type, wall: false, width: 0, x: x, z: z, rot: rot, except: id) == nil else { return false }; shoo(id); gym.objects[i].x = x; gym.objects[i].z = z; gym.objects[i].rot = rot; relay(); return true }
-        if let i = gym.walls.firstIndex(where: { $0.id == id }) { let w = gym.walls[i], fee = moveFee(id); guard can(fee), gym.objection(type: w.type, wall: true, width: w.width, x: x, z: z, rot: rot, except: id) == nil else { return false }; spend("Building", fee); shoo(id); gym.walls[i].x = x; gym.walls[i].z = z; gym.walls[i].rot = rot; relay(); return true }
+        if onShow(id) { return false }; if let i = gym.walls.firstIndex(where: { $0.id == id }) { let w = gym.walls[i], fee = moveFee(id); guard can(fee), gym.objection(type: w.type, wall: true, width: w.width, x: x, z: z, rot: rot, except: id) == nil else { return false }; spend("Building", fee); shoo(id); gym.walls[i].x = x; gym.walls[i].z = z; gym.walls[i].rot = rot; relay(); return true }
         return false
     }
     /// Furniture moves for nothing. A wall is free on its first day, then a small charge.
     public func moveFee(_ id: Int) -> Double { guard let w = gym.walls.first(where: { $0.id == id }), w.bought != gym.day else { return 0 }; return (gym.cost(type: w.type, wall: true, width: w.width) * 0.15).rounded() }
-    public func sell(_ id: Int) { let r = gym.refund(id); shoo(id); gym.objects.removeAll { $0.id == id }; gym.walls.removeAll { $0.id == id }; gym.jobs.removeAll { $0 == id }; gym.money += r; gym.today.income["Sold", default: 0] += r; relay() }
+    public func sell(_ id: Int) { if onShow(id) { tell(.warn, "Not tonight", "There’s a show on in front of it."); return }; let r = gym.refund(id); shoo(id); gym.objects.removeAll { $0.id == id }; gym.walls.removeAll { $0.id == id }; gym.jobs.removeAll { $0 == id }; gym.money += r; gym.today.income["Sold", default: 0] += r; relay() }
     public func paint(_ id: Int, _ c: String) { if let i = gym.walls.firstIndex(where: { $0.id == id }) { gym.walls[i].color = c; changed.insert("walls") } }
     public func setCost(_ w: PlacedWall) -> Double { Double(w.lanes * 2) * 20 }
     public func reset(_ id: Int) -> String? {
@@ -178,11 +187,10 @@ public final class Sim {
     public func fire(_ id: Int) { gym.team.removeAll { $0.id == id }; if let a = agents.first(where: { $0.worker == id }) { goHome(a) }; if gym.team.allSatisfy({ $0.role != "instructor" }) { gym.classes = false } }
     public func borrow(_ n: Double) { gym.loan += n; gym.money += n }
     public func repay(_ n: Double) { let k = min(n, gym.loan, max(0, gym.money)); gym.loan -= k; gym.money -= k }
-    public func book(_ n: NightDef, day: Int) -> String? { if gym.bookings.contains(where: { $0.day == day && !$0.done }) { return "There’s already something on that night" }; if n.id == "comp" && !gym.team.contains(where: { $0.role == "setter" }) { return "You need a setter first" }; guard can(n.cost) else { return "Not enough money" }; spend("Nights", n.cost); gym.bookings.append(Booking(id: gym.id(), night: n.id, day: day)); return nil }
     public func inspect() -> Bool { guard let g = gym.nextGrade, g.checks.allSatisfy({ gym.met($0) }), can(g.fee) else { return false }; spend("Inspection", g.fee); gym.grade = g.n; gym.rep = min(5, gym.rep + 0.25); give(1); tell(.goal, "You’re a \(g.name) now", "There’s a golden carabiner for you, and new things to build."); gym.refreshApplicants(); changed.insert("grade"); return true }
 
     private func shoo(_ id: Int) { for a in agents { if a.belays?.wall == id { a.belays = nil; a.todo = []; a.path = [] }; if a.climb?.wall == id || a.hold?.hasPrefix("\(id)/") == true { a.hidden = false; a.lift = nil; drawn = drawn.filter { !$0.hasPrefix("\(id)/") }; let c = a.climb; a.climb = nil; free(a); a.todo = []; a.path = []; if let c { let p = c.frame.stand(c.route.at, 1.4); a.x = p.x; a.z = p.z } } }; setting[id] = nil; lines[id] = nil }
-    private func relay() { gym.layOut(nav); plans += 1; changed.insert("walls"); changed.insert("objects"); for a in agents where a.climb == nil { a.path = []; if !nav.open(a.x, a.z) && a.hold == nil { let d = Gym.door.inside; if let p = nav.path(a.x, a.z, d.x, d.z)?.first { a.x = p.0; a.z = p.1 } } } }
+    func relay() { gym.layOut(nav); keepClear(); plans += 1; changed.insert("walls"); changed.insert("objects"); for a in agents where a.climb == nil { a.path = []; if !nav.open(a.x, a.z) && a.hold == nil { let d = Gym.door.inside; if let k = nav.nearest(a.x, a.z) { let m = nav.mid(k); if hypot(m.0 - a.x, m.1 - a.z) < 1.5 { a.x = m.0; a.z = m.1; continue } }; if let p = nav.path(a.x, a.z, d.x, d.z)?.first { a.x = p.0; a.z = p.1 } } } }
 
     // ---------------------------------------------------------------- the day
     /// How many people drop in on a day like today, and why.
@@ -193,7 +201,7 @@ public final class Sim {
     }
     private func minute(from: Double) -> Double? { let p = gym.day % 7 >= 5 ? Sim.weekend : Sim.weekday; var h: [Int] = [], w: [Double] = []; for i in 7..<22 { let lo = max(from, Double(i) * 60), hi = min(Double(i + 1) * 60, Sim.shut - 75); if hi > lo { h.append(i); w.append(p[i] * (hi - lo) / 60) } }; if h.isEmpty { return nil }; let i = dice.pick(h, weights: w); return clamp(Double(i) * 60 + dice.range(0, 60), from, Sim.shut - 75) }
     func startDay(fresh: Bool) {
-        back(); agents = []; trouble = nil; crisis = nil; drawn = []; taken = [:]; lines = [:]; arrivals = []; setting = [:]; lastMinute = Int(gym.minute); let from = max(Sim.open, gym.minute)
+        back(); agents = []; trouble = nil; show?.script.stop(); show = nil; shoot = nil; Gym.stage = []; gym.layOut(nav); crisis = nil; drawn = []; taken = [:]; lines = [:]; arrivals = []; setting = [:]; lastMinute = Int(gym.minute); let from = max(Sim.open, gym.minute)
         if fresh { gym.today = DayBook(day: gym.day); gym.sat = 0; gym.satN = 0; for i in gym.walls.indices { for j in gym.walls[i].routes.indices { gym.walls[i].routes[j].triesToday = 0 } }
             if gym.autoSet, let w = gym.walls.filter({ !gym.jobs.contains($0.id) && !$0.routes.isEmpty && !$0.def.fixed && !$0.def.wild && gym.day - $0.age > 12 }).min(by: { $0.age < $1.age }) { _ = reset(w.id) } }
         for w in gym.team where w.away < 0 && w.due(max(gym.minute, Sim.open)) { arrive(w, inside: gym.minute > Sim.open - 9) }
@@ -207,7 +215,7 @@ public final class Sim {
             arrivals.append((m, party, false, false, false)) }
         if gym.classes, gym.team.contains(where: { $0.role == "instructor" }), gym.day % 7 != 6, from < 1080 { let k = Int((clamp(0.3 + gym.rep * 0.14, 0.2, 1) * 6 * dice.range(0.8, 1.1)).rounded()); for _ in 0..<max(2, k) { let p = Gym.person(&gym, &dice, able: dice.range(0, 1.6)); gym.people.append(p); arrivals.append((1080 - dice.range(4, 18), [p], false, true, false)) } }
         if teachesYoga, from < Sim.yogaStarts - 30 { let k = Int((clamp(0.3 + gym.rep * 0.14, 0.2, 1) * 5 * dice.range(0.8, 1.1)).rounded()); for _ in 0..<max(2, min(5, k)) { let p = Gym.person(&gym, &dice, able: dice.range(1, 5)); gym.people.append(p); arrivals.append((Sim.yogaStarts - dice.range(6, 24), [p], false, false, true)) } }
-        if let b = gym.bookings.first(where: { $0.day == gym.day && !$0.done }), let d = NightDef.all.first(where: { $0.id == b.night }), from < 1110 { tell(.info, "Tonight: \(d.name)", "Doors at half past six."); for _ in 0..<Int(Double(d.crowd) * clamp(0.6 + gym.rep * 0.12, 0.6, 1.2)) { let p = Gym.person(&gym, &dice); gym.people.append(p); arrivals.append((1110 + dice.range(0, 55), [p], true, false, false)) } }
+        quieten()
         arrivals.sort { $0.minute < $1.minute }
         if gym.people.count > 700 { let due = Set(arrivals.flatMap { $0.people.map(\.id) }), today = gym.day; gym.people = gym.people.filter { p in p.pass == .member || p.friend || today - p.last < 30 || due.contains(p.id) } }
     }
@@ -258,17 +266,16 @@ public final class Sim {
         time += dt; gym.minute += dt
         if Int(gym.minute) != lastMinute { lastMinute = Int(gym.minute); everyMinute() }
         var i = 0; while i < agents.count { step(agents[i], dt); i += 1 }
-        stepTrouble(dt); tilt(dt); apart(dt); agents.removeAll { !$0.visible }; visitorsNow = agents.reduce(0) { $0 + ($1.person != nil ? 1 : 0) }
+        stepTrouble(dt); stepShow(dt); stepShoot(); tilt(dt); apart(dt); agents.removeAll { !$0.visible }; visitorsNow = agents.reduce(0) { $0 + ($1.person != nil ? 1 : 0) }
         if gym.minute >= Sim.shut + 25 || (gym.minute >= Sim.shut - 10 && visitorsNow == 0 && trouble == nil) { endDay() }
     }
     private func everyMinute() {
         while let a = arrivals.first, a.minute <= gym.minute { arrivals.removeFirst(); if visitorsNow + a.people.count > Sim.most { if a.people.contains(where: { invited.contains($0.id) }), isOpen { arrivals.append((gym.minute + 4, a.people, a.night, a.lesson, a.yoga)); arrivals.sort { $0.minute < $1.minute }; continue }; gym.wants[Want.space.rawValue, default: 0] += 1; continue }; let party = nextID; for p in a.people { enter(p, night: a.night, lesson: a.lesson, yoga: a.yoga, party: party) } }
-        if Int(gym.minute) == Int(Sim.shut) - 45 { for a in agents where a.person != nil { a.left = 0 } }
+        if Int(gym.minute) == Int(Sim.shut) - 45 { for a in agents where a.person != nil && !(a.night && show != nil) { a.left = 0 } }
         for (k, l) in lines { let here = l.filter { id in agent(id)?.task == "Checking in" }; lines[k] = here
             // the line moved while they were on their way to the end of it
             for (n, id) in here.enumerated() { if let a = agent(id), a.place != n, case .walk = a.todo.first { line(a, k, patience: max(6, a.waitUntil - time)) } } }
-        goals(); lifeTick(); clockIn(); disasterTick()
-        if let b = gym.bookings.firstIndex(where: { $0.day == gym.day && !$0.done }), gym.minute > 1290, let d = NightDef.all.first(where: { $0.id == gym.bookings[b].night }) { gym.bookings[b].done = true; if d.big { gym.bigNights += 1; give(1) }; gym.rep = min(5, gym.rep + d.rep); let best = agents.filter { $0.night }.max { $0.sends < $1.sends }; tell(.good, "\(d.name): what a night", d.id == "comp" ? "\(best?.name ?? "Ash") won it, and everybody is talking about your gym." : "People stayed late and made friends."); for a in agents where a.person != nil && a.climb == nil { a.cheer = 4 } }
+        goals(); lifeTick(); clockIn(); disasterTick(); nightTick(); filmTick()
     }
     public var stepsNow: [FirstStep] { gym.steps.prefix(3).compactMap { id in FirstStep.all.first { $0.id == id } } }
     /// What a week of ordinary trading made, leaving out money put into the gym or got back from selling bits of it.
@@ -287,11 +294,11 @@ public final class Sim {
     func want(_ a: Agent, _ w: Want, _ cost: Double) { a.bubble = w; a.bubbleT = 6; a.happy -= cost; let k = "\(a.id)/\(w.rawValue)"; if wantCool[k].map({ time - $0 > 90 }) ?? true { wantCool[k] = time; gym.wants[w.rawValue, default: 0] += 1; a.thoughts.insert(w.title, at: 0); if a.thoughts.count > 4 { a.thoughts.removeLast() } } }
     func note(_ a: Agent, _ s: String) { if a.thoughts.first != s { a.thoughts.insert(s, at: 0); if a.thoughts.count > 4 { a.thoughts.removeLast() } } }
     func free(_ a: Agent) { if let h = a.hold { if taken[h] == a.id { taken[h] = nil }; a.hold = nil } }
-    private func enter(_ p: Person, night: Bool, lesson: Bool, yoga: Bool, party: Int) {
+    @discardableResult func enter(_ p: Person, night: Bool, lesson: Bool, yoga: Bool, party: Int) -> Agent {
         let d = Gym.door, side = dice.chance(0.5) ? 1.0 : -1.0, a = Agent(id: nextID, name: p.name, look: p.look, x: d.outside.x + side * dice.range(4, 9), z: d.outside.z + dice.range(-0.2, 0.9)); nextID += 1; a.person = p.id; a.party = party; a.yaw = -side * .pi / 2; a.pace = dice.range(1.1, 1.45); a.night = night; a.lesson = lesson; a.stretching = yoga; a.first = p.visits == 0; a.task = "Arriving"; a.guest = invited.contains(p.id); a.pupil = pupils.contains(p.id)
         if gym.life.visit == gym.day, gym.life.critic == nil, gym.life.draft == nil, gym.minute > 600, p.age >= 22, !night, !lesson, !yoga, !a.guest, !p.friend { gym.life.critic = p.id }
         a.energy = 0.6 + p.fitness * 0.4; a.thirst = dice.range(0, 0.3); a.bladder = dice.range(0, 0.4); a.hunger = dice.range(0, 0.4); a.left = night ? 150 : lesson ? 100 : p.pass == .member ? dice.range(120, 210) : dice.range(95, 165)
-        a.todo = [.walk(d.outside.x + dice.range(-0.4, 0.4), d.outside.z - 0.6, 0.5), .walk(d.inside.x + dice.range(-0.4, 0.4), d.inside.z, 0.5), .run { $0.checkIn($1) }]; agents.append(a); gym.today.visitors += 1; gym.totalVisitors += 1
+        a.todo = [.walk(d.outside.x + dice.range(-0.4, 0.4), d.outside.z - 0.6, 0.5), .walk(d.inside.x + dice.range(-0.4, 0.4), d.inside.z, 0.5), .run { $0.checkIn($1) }]; agents.append(a); gym.today.visitors += 1; gym.totalVisitors += 1; return a
     }
 
     private func step(_ a: Agent, _ dt: Double) {
@@ -324,7 +331,7 @@ public final class Sim {
     private func next(_ a: Agent) { if !a.flight.isEmpty { a.flight.removeFirst() } else if !a.todo.isEmpty { a.todo.removeFirst() }; a.path = [] }
     /// People walking don't go through each other.
     private func apart(_ dt: Double) {
-        for i in agents.indices { let a = agents[i]; guard a.speed > 0.1 else { continue }; for b in agents where b !== a && b.climb == nil && b.held == nil { let dx = a.x - b.x, dz = a.z - b.z, d = hypot(dx, dz); if d < 0.5 && d > 1e-4 { let k = (0.5 - d) * min(1, dt * 5), side = b.speed > 0.1 ? 1.0 : 0.9, nx = a.x + (dx / d * side - dz / d * 0.7) * k, nz = a.z + (dz / d * side + dx / d * 0.7) * k; if nav.clear(a.x, a.z, nx, nz, wide: 0) && nav.open(nx, nz) { a.x = nx; a.z = nz } } } }
+        for i in agents.indices { let a = agents[i]; guard a.speed > 0.1 else { continue }; if case .glide = a.doing { continue }; for b in agents where b !== a && b.climb == nil && b.held == nil { let dx = a.x - b.x, dz = a.z - b.z, d = hypot(dx, dz); if d < 0.5 && d > 1e-4 { let k = (0.5 - d) * min(1, dt * 5), side = b.speed > 0.1 ? 1.0 : 0.9, nx = a.x + (dx / d * side - dz / d * 0.7) * k, nz = a.z + (dz / d * side + dx / d * 0.7) * k; if nav.clear(a.x, a.z, nx, nz, wide: 0) && nav.open(nx, nz) { a.x = nx; a.z = nz } } } }
     }
 
     // ---------------------------------------------------------------- visitors
@@ -350,6 +357,7 @@ public final class Sim {
         let s = o.spot(stands[0]); var x = s.x, z = s.z, dx = -sin(s.yaw), dz = -cos(s.yaw); for _ in stands.count...n { var tries = 0; while tries < 4 && !nav.clear(x, z, x + dx * 0.8, z + dz * 0.8, wide: 0.15) { (dx, dz) = (dz, -dx); tries += 1 }; if tries < 4 { x += dx * 0.8; z += dz * 0.8 } }; return (x, z)
     }
     func checkIn(_ a: Agent) {
+        if a.night { a.paid = true; return }
         let known = (person(a.person).map { $0.pass == .member || $0.visits > 0 } ?? false) && !a.night && !a.lesson && !a.stretching, all = gym.providing("checkin"), desks = all + (known || all.isEmpty ? gym.providing("checkin_self") : []); guard let o = desks.min(by: { (lines[$0.id]?.count ?? 0) < (lines[$1.id]?.count ?? 0) }) else { want(a, .queue, 0.2); a.happy -= 0.2; leave(a); return }
         lines[o.id, default: []].append(a.id); a.task = "Checking in"; line(a, o.id, patience: 45 + (person(a.person)?.patience ?? 0.5) * 60)
     }
@@ -365,16 +373,16 @@ public final class Sim {
     }
     private func paid(_ a: Agent) {
         guard let p = person(a.person) else { leave(a); return }; a.paid = true; guestDid(a, "in"); if let c = gym.life.challenge, c.kind == "feast", a.guest { a.hunger = 0.95 }
-        if a.night, let b = gym.bookings.first(where: { $0.day == gym.day }), let d = NightDef.all.first(where: { $0.id == b.night }) { earn("Nights", d.ticket, at: a) } else if a.lesson || a.stretching { earn("Classes", gym.price("classIntro"), at: a) } else if p.pass != .member { earn("Day passes", gym.passShare(p, first: a.first) * gym.price("dayPass"), at: a) }; sound("till", a)
+        if a.lesson || a.stretching { earn("Classes", gym.price("classIntro"), at: a) } else if p.pass != .member { earn("Day passes", gym.passShare(p, first: a.first) * gym.price("dayPass"), at: a) }; sound("till", a)
         if !p.shoes { if let (o, i) = spot("shoehire", near: a) { use(a, o, i, clip: "browse0", secs: 7, task: "Hiring shoes") { s, a in a.rented = true; s.earn("Shoe hire", s.gym.price("shoeHire"), at: a) } } else if gym.providing("shoehire").isEmpty { want(a, .shoes, 0.1) } else if let o = gym.providing("shoehire").first { let q = o.spot(0); a.todo = [.walk(q.x - sin(q.yaw) * 1.1, q.z - cos(q.yaw) * 1.1, 0.4), .wait("idle1", 25, { s, a in s.spot("shoehire", near: a) != nil }, { s, a, ok in if ok, let (o, i) = s.spot("shoehire", near: a) { s.use(a, o, i, clip: "browse0", secs: 6, task: "Hiring shoes") { s, a in a.rented = true; s.earn("Shoe hire", s.gym.price("shoeHire"), at: a) } } else { s.want(a, .shoes, 0.04) }; s.change(a, climbing: true) })]; a.task = "Waiting for hire shoes"; return } }
         change(a, climbing: true)
     }
-    private func change(_ a: Agent, climbing: Bool) {
+    func change(_ a: Agent, climbing: Bool) {
         if let (o, i) = spot("change", near: a) ?? spot("seat", near: a, kind: "sit") { use(a, o, i, clip: "shoes0", secs: 6, task: climbing ? "Putting climbing shoes on" : "Changing shoes") { _, a in a.climbing = climbing } }
         else { if climbing { want(a, .seat, 0.03) }; a.todo += [.pose("idle2", 3), .run { _, a in a.climbing = climbing }] }
     }
     private func decide(_ a: Agent) {
-        guard let p = person(a.person) else { a.visible = false; return }; if a.leaving { return }; if soak(a) { return }; if a.cheer > 0 { a.todo = [.pose("cheer0", 3)]; return }
+        guard let p = person(a.person) else { a.visible = false; return }; if a.leaving { return }; if soak(a) { return }; if a.night, let S = show, nightOut(S, a, p) { return }; if a.cheer > 0 { a.todo = [.pose("cheer0", 3)]; return }
         if a.left <= 0 || a.energy < 0.12 { if unwind(a, p, ["taproom": 0.5, "recovery": 0.5, "spa_change": 0.45]) { return }; leave(a); return }
         if a.stretching { stretch(a); if !a.todo.isEmpty { return } }
         if a.lesson && gym.minute < 1115 { lesson(a); return }
@@ -430,7 +438,7 @@ public final class Sim {
     func rest(_ a: Agent, _ p: Person) -> Bool {
         if dice.chance(0.3), let (o, i) = spot("play", near: a) { use(a, o, i, clip: "mime0", secs: 16, task: "Playing") { _, a in a.happy += 0.02; a.energy = min(1, a.energy + 0.05) }; return true }
         if let (o, i) = spot("seat", near: a, kind: "sit") { let c = ["sit0", "sit1", "sit2"][a.id % 3]; use(a, o, i, clip: c, secs: dice.range(12, 24), task: "Having a rest") { s, a in if s.agents.contains(where: { $0 !== a && $0.person != nil && $0.speed < 0.1 && hypot($0.x - a.x, $0.z - a.z) < 1.8 }) { s.did(a.person, "people", 1) }; a.energy = min(1, a.energy + 0.1); a.happy += 0.012 }; return true }
-        if gym.providing("seat").isEmpty { want(a, .seat, 0.02) }; guard let w = gym.walls.randomElement(using: &dice) else { return false }; let f = w.frame, q = f.stand(dice.range(0.5, Double(w.width) - 0.5), f.depth - f.base + dice.range(0.3, 0.8)); guard nav.open(q.x, q.z) else { return false }
+        if gym.providing("seat").isEmpty { want(a, .seat, 0.02) }; guard let w = gym.walls.randomElement(using: &dice) else { return false }; let f = w.frame, q = f.stand(dice.range(0.5, Double(w.width) - 0.5), f.depth - f.base + dice.range(0.3, 0.8)); guard nav.open(q.x, q.z), !Gym.stage.contains(where: { hypot($0.x - q.x, $0.z - q.z) < $0.r + 0.3 }), !agents.contains(where: { b in b !== a && b.climb == nil && (hypot(b.x - q.x, b.z - q.z) < 0.6 || b.path.last.map { hypot($0.0 - q.x, $0.1 - q.z) < 0.6 } ?? false) }) else { return false }
         let b = f.stand(Double(w.width) / 2); a.task = "Watching"; a.todo = [.walk(q.x, q.z, 0.4), .run { _, a in a.face(b.x, b.z) }, .pose("spectate0", dice.range(8, 14)), .run { _, a in a.energy = min(1, a.energy + 0.06) }]; return true
     }
     private func climb(_ a: Agent, _ p: Person) {
@@ -444,10 +452,10 @@ public final class Sim {
         a.todo = [.walk(b.x, b.z, 0.1), .slip(b.x, b.z, f.facing, 0.3)]; a.todo.append(mount(c, w.id, r.id))
     }
     /// Step up and go, unless the wall has been sold or reset in the meantime.
-    func mount(_ c: Climb, _ wall: Int, _ route: Int) -> Act { let w = (id: wall, 0), r = (id: route, 0); return .run { s, a in guard s.gym.walls.contains(where: { $0.id == w.id && !s.blocked($0) && $0.routes.contains { $0.id == r.id && $0.broken == nil } }) else { c.over = true; s.free(a); return }; a.climb = c; a.todo.insert(.climb(c), at: 0); if let i = s.gym.walls.firstIndex(where: { $0.id == w.id }), let j = s.gym.walls[i].routes.firstIndex(where: { $0.id == r.id }) { s.gym.walls[i].routes[j].tries += 1; s.gym.walls[i].routes[j].triesToday += 1 } }
+    func mount(_ c: Climb, _ wall: Int, _ route: Int) -> Act { let w = (id: wall, 0), r = (id: route, 0); return .run { s, a in guard s.gym.walls.contains(where: { $0.id == w.id && (c.onShow || !s.blocked($0)) && $0.routes.contains { $0.id == r.id && $0.broken == nil } }) else { c.over = true; s.free(a); return }; a.climb = c; a.todo.insert(.climb(c), at: 0); if let i = s.gym.walls.firstIndex(where: { $0.id == w.id }), let j = s.gym.walls[i].routes.firstIndex(where: { $0.id == r.id }) { s.gym.walls[i].routes[j].tries += 1; s.gym.walls[i].routes[j].triesToday += 1 } }
     }
     private func climbed(_ a: Agent, _ c: Climb) {
-        free(a); a.done.insert(c.route.id); let b = c.frame.stand(c.route.at, c.kind == .auto ? Rig.Gate.near : c.kind == .free ? 1.1 : 0.62), hard = c.route.grade - c.ability; a.x = b.x; a.z = b.z; if c.drops { landed(a, c) }; a.energy -= (0.035 + c.effort * 0.07) * (c.kind == .free ? 1 : 1.5); a.missed = 0; guestDid(a, "climb"); if c.topped { did(a.person, "grade", c.route.grade) }
+        scored(a, c); free(a); a.done.insert(c.route.id); let b = c.frame.stand(c.route.at, c.kind == .auto ? Rig.Gate.near : c.kind == .free ? 1.1 : 0.62), hard = c.route.grade - c.ability; a.x = b.x; a.z = b.z; if c.drops { landed(a, c) }; a.energy -= (0.035 + c.effort * 0.07) * (c.kind == .free ? 1 : 1.5); a.missed = 0; guestDid(a, "climb"); if c.topped { did(a.person, "grade", c.route.grade) }
         if c.kind == .top, a.guest == false, gym.team.contains(where: { $0.role == "instructor" }), dice.chance(0.3) { did(a.person, "lead", 1) }; if c.kind == .top || c.kind == .lead, dice.chance(0.5) { did(a.person, "people", 1) }
         guard let i = gym.walls.firstIndex(where: { $0.id == c.wall }) else { return }; gym.walls[i].condition = max(0.3, gym.walls[i].condition - 0.0002)
         if let j = gym.walls[i].routes.firstIndex(where: { $0.id == c.route.id }) { gym.walls[i].routes[j].wear = min(1, gym.walls[i].routes[j].wear + 0.0025 * scrubbed); if c.topped { gym.walls[i].routes[j].sends += 1 } }

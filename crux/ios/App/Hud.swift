@@ -5,7 +5,7 @@ struct Hud: View {
     var body: some View {
         GeometryReader { g in let wide = g.size.width > g.size.height
             ZStack {
-                VStack(spacing: 8) { TopBar(wide: wide); if game.panel == nil && game.plan == nil && game.pick == nil { HStack(alignment: .top, spacing: 8) { Nudge().frame(maxWidth: 340); Spacer(minLength: 0); VStack(alignment: .trailing, spacing: 8) { TownChip(); BuzzChip() } }; TroubleChip(); Speaker() }; Spacer(minLength: 0)
+                VStack(spacing: 8) { TopBar(wide: wide); if game.panel == nil && game.plan == nil && game.pick == nil { HStack(alignment: .top, spacing: 8) { Nudge().frame(maxWidth: 340); Spacer(minLength: 0); VStack(alignment: .trailing, spacing: 8) { TownChip(); BuzzChip() } }; TroubleChip(); ShowChip(); Speaker() }; Spacer(minLength: 0)
                     if game.panel == nil && game.plan == nil && game.pick == nil { if let h = game.hint { Text(h).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).padding(.horizontal, 14).padding(.vertical, 10).card(Ink.panel.opacity(0.95), r: 14).allowsHitTesting(false).transition(.opacity) }; Feed(); Asking() }
                     if game.plan != nil { Placer().frame(maxWidth: 480) } else if game.panel == nil && game.pick == nil { Dock() }
                 }.padding(.horizontal, 10).padding(.vertical, 6)

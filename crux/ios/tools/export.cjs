@@ -100,9 +100,15 @@ const inPage = async () => {
     add('woman', 8, { female: true, age: 26 }); add('man', 8, { female: false, age: 29 }); add('girl', 1, { female: true, age: 9 }); add('boy', 1, { female: false, age: 10 }); add('olderwoman', 1, { female: true, age: 57 }); add('olderman', 1, { female: false, age: 58 });
     for (const r of ['reception', 'setter', 'cleaner', 'instructor', 'maintenance']) for (const f of r === 'reception' || r === 'setter' ? [true, false] : [r !== 'maintenance']) add(r, 1, { female: f, age: 31, staffColor: G.ROLE_BY_ID[r].color });
     for (const id of ['puffer', 'flight']) cast.push({ tag: id, ap: A.friendAppearance(id, false), female: false, age: 30 }); }
-  if (wanted.includes('people')) {
+  // the famous climbers, in their jackets and ready to climb, and whoever is out front with each band
+  const stars = []; if (wanted.includes('stars')) {
+    await (await imp('character/starParts')).loadStars();
+    for (const id of ['honnyoung', 'caldbad']) stars.push({ tag: id + '_out', ap: A.guestAppearance(id, true), age: 38 }); for (const id of ['honnyoung', 'topbo', 'caldbad']) stars.push({ tag: id, ap: A.guestAppearance(id, false), age: 38 });
+    for (const id of ['woodworker', 'wontiams', 'nosea', 'lessissey', 'squirrel0', 'squirrel1', 'squirrel2', 'squirrel3', 'gallaghim', 'freeze']) { const ap = A.guestAppearance(id); stars.push({ tag: id, ap, female: ap.body.female, age: ap.body.age }); }
+  }
+  for (const [part, them] of [['people', cast], ['stars', stars]]) if (wanted.includes(part)) {
     const pack = new Pack(), people = [];
-    for (const c of cast) {
+    for (const c of them) {
       const g = H.buildHuman(c.ap), near = H.shod(g, false), climb = H.shod(g, true), joined = thin.pieces(g.positions, g.indices, false), cell = thin.CELLS[0] * g.layout.scaleY * 1.35;
       // street shoes and climbing shoes, each with fewer triangles for far away (i, i2) and all of them for close up (i3, i4)
       const less = (I) => thin.sparse(g.positions, I, joined, cell);
@@ -113,7 +119,7 @@ const inPage = async () => {
       people.push({ tag: c.tag, female: !!c.female, age: c.age, mesh, height: c.ap.body.height, scale: g.layout.scaleY, joints: g.layout.joints.map(xyz), extra: g.extra.map((e) => ({ parent: e.parent, pos: xyz(e.pos) })), tips: [g.layout.handTipL, g.layout.handTipR, g.layout.toeL, g.layout.toeR, g.layout.headTop].map(xyz), full: near.length / 3, few: pack.meshes[mesh].k / 3 });
       void own;
     }
-    out.people = pack.done({ people }); out.log = people.map((p) => `${p.tag} ${pack.meshes[p.mesh].n}v ${p.full}->${p.few}t`).join('; ');
+    out[part] = pack.done({ people }); out.log = people.map((p) => `${p.tag} ${pack.meshes[p.mesh].n}v ${p.full}->${p.few}t`).join('; ');
   }
 
   // the same grown-ups dressed for the spa, with bare feet and rather fewer triangles
@@ -138,7 +144,18 @@ const inPage = async () => {
     const layout = H.buildHuman(ap).layout, world = { wall: () => undefined, agent: () => undefined, time: 0 };
     const LIST = [['idle', 0, 6], ['idle', 1, 6], ['idle', 2, 6], ['idle', 3, 6], ['sit', 0, 6], ['sit', 1, 6], ['sit', 2, 6], ['sit', 10, 8], ['talk', 0, 6], ['talk', 1, 6], ['talk', 2, 6], ['talk', 10, 6], ['phone', 0, 6, 'phone'], ['drink', 0, 5, 'cup'], ['stretch', 0, 6], ['stretch', 1, 6], ['stretch', 2, 6], ['stretch', 3, 6], ['shoes', 0, 6], ['deskStaff', 0, 6], ['deskStaff', 1, 6], ['desk', 0, 5], ['clean', 0, 5, 'mop'], ['setting', 0, 5, 'drill'], ['inspect', 0, 6, 'clipboard'], ['cheer', 0, 4], ['spectate', 0, 6], ['eat', 0, 6], ['matsit', 0, 6], ['hang', 0, 7], ['pullup', 0, 6], ['dangle', 0, 4.8], ['pullup', 1, 6], ['strength', 0, 6], ['strength', 1, 6], ['strength', 2, 5], ['slack', 0, 8], ['tread', 0, 4.7], ['ring', 0, 4.2], ['mime', 0, 6], ['recover', 0, 5], ['wave', 0, 4], ['highfive', 0, 2], ['selfie', 0, 5, 'phone'], ['browse', 0, 6], ['wash', 0, 4], ['fill', 0, 4], ['instruct', 0, 6], ['present', 0, 5], ['yoga', 0, 28], ['ladder', 0, 4.8], ['slide', 0, 4], ['plunge', 0, 6],
       // disasters: protesters with placards, people in yellow suits, people with dart guns, and everybody else
-      ['chant', 0, 6.1, 'placard'], ['matsit', 0, 6, 'placard', 'floorsit0'], ['aim', 0, 4, 'sprayer', 'spray0'], ['idle', 0, 6, 'sprayer', 'suitidle0'], ['aim', 0, 4, 'dartgun', 'aim0'], ['idle', 1, 6, 'dartgun', 'gunidle0'], ['cower', 0, 5], ['munched', 0, 3], ['haul', 0, 4]];
+      ['chant', 0, 6.1, 'placard'], ['matsit', 0, 6, 'placard', 'floorsit0'], ['aim', 0, 4, 'sprayer', 'spray0'], ['idle', 0, 6, 'sprayer', 'suitidle0'], ['aim', 0, 4, 'dartgun', 'aim0'], ['idle', 1, 6, 'dartgun', 'gunidle0'], ['cower', 0, 5], ['munched', 0, 3], ['haul', 0, 4],
+      // on stage and in front of it. Everything danced or played is sampled at 120 beats a minute, a whole number of bars long
+      ['sing', 0, 16, 'mic'], ['bow', 0, 4.6, 'mic', 'bowmic0'], ['bow', 0, 4.6], ['bow', 0, 4.6, 'guitar', 'bowaxe0'], ['guitar', 0, 16, 'guitar'], ['guitar', 1, 16, 'guitar'], ['guitar', 2, 16, 'guitar'], ['idle', 0, 6, 'guitar', 'axeidle0'], ['wave', 0, 4, 'guitar', 'axewave0'], ['bigsuit', 0, 26], ['routine', 0, 16], ['drums', 0, 8, 'sticks'], ['dance', 0, 8], ['dance', 1, 8], ['dance', 2, 8], ['dance', 3, 8], ['dance', 4, 8],
+      ['podium', 0, 6, 'trophy'], ['podium', 1, 5.7], ['podium', 2, 5.7], ['sign', 0, 6], ['selfie', 1, 5], ['film', 0, 6, 'camera'], ['boom', 0, 6, 'boom'], ['spectate', 1, 6], ['spectate', 2, 6], ['spectate', 3, 6]];
+    const TEMPO = 120, BEATS = new Set(['sing', 'guitar', 'bigsuit', 'routine', 'drums', 'dance']), { AXES, axeKey } = await imp('content/acts'), starKits = await imp('character/starParts'); await starKits.loadStars();
+    const straps = [], axe0 = axeKey(AXES[0]); gearMod.guitar(sc, axe0);
+    // whichever way somebody dances, all five are wanted: look for a person who does each one for long enough
+    const dancer = (v) => { for (let q = 0.01; q < 27; q += 0.013) { const n = q * 5.3, late = (q % 1) * 0.12; if ([4.9, 23].every((b) => (Math.floor(q * 7) + Math.floor((b + late + n * 4) / 24)) % 5 === v)) return q; } throw new Error('nobody dances ' + v); };
+    // a guitar strap laid over whoever wears it: their own coat, or an ordinary shirt
+    { const K = await imp('character/stagePoses'), { B } = await imp('character/skeletonDef'), WHO = { 4: 'squirrel0', 5: 'squirrel1', 3: 'squirrel2', 6: 'gallaghim' }, V = (await imp('util/math')).V3;
+      AXES.forEach((axe, k) => { const body = H.buildHuman(WHO[k] ? A.guestAppearance(WHO[k]) : A.backingAppearance('player', 31, 0x808080)), s = body.layout.scaleY, on = new Uint8Array(body.positions.length / 3); for (let i = 0; i < on.length; i++) { let q = 0; for (let j = 1; j < 4; j++) if (body.boneW[4 * i + j] > body.boneW[4 * i + q]) q = j; const b = body.boneIdx[4 * i + q]; on[i] = b >= B.pelvis && b <= B.chest ? 1 : 0; }
+        const out = new V().copy(K.SLUNG.pos).scale(s); if (WHO[k] === 'squirrel2' || WHO[k] === 'gallaghim') out.z += 0.03 * s; const pin = (p) => p.clone().scale(s).applyQ(K.SLUNG.rot).add(out), [h, t] = gearMod.PINS[axe[0]], m = gearMod.strapFor(sc, 'strap' + k, body.positions, on, body.layout.joints[B.chest], s, pin(h), pin(t)); straps.push([m, s]); }); }
     const quat = (q) => [-q.x, -q.y, q.z, q.w]; // turned round with everything else
     const record = (name, frames, m, loop) => {
       const F = frames.length, B = 20, q = new Int16Array(F * B * 4), root = new Float32Array(F * 3); let prev = null;
@@ -147,10 +164,10 @@ const inPage = async () => {
       clips.push({ name, frames: F, fps: FPS, loop, q: pack.put(q), p: pack.put(root), held });
     };
     const V3 = (await imp('util/math')).V3, Q = (await imp('util/math')).Q;
-    const snap = (m) => { const g = new Map(); for (const [key, p] of m.gear) if (p.on && gearSet[p.src]) { const v = new V3(), q = new Q(); m.gearAt(p, v, q); g.set(key, { src: p.src, size: p.size, at: [v.x, v.y, -v.z, ...quat(q)] }); } return { q: m.rig.local.map(quat).map((a) => [...a]), p: [m.rig.pelvisPos.x, m.rig.pelvisPos.y, -m.rig.pelvisPos.z], g }; };
-    const agent = (anim, animVar, carry) => ({ id: 2, kind: 'customer', x: 0, z: 0, y: 0, yaw: 0, vx: 0, vz: 0, speed: 0, maxSpeed: 1.3, anim, animVar, animT: 0, seatH: 0.45, look: null, climb: null, carry: carry || 'none', shoes: 'street', harness: false, chalk: false, talking: -1, bubble: null, bubbleT: 0, visible: true, ai: {} });
+    const snap = (m) => { const g = new Map(); if (m.axe) { const v = new V3(), q = new Q(), p = m.gear.get('axe'); if (p?.on && m.playing) { m.gearAt({ ...p, pos: new V3(), rot: new Q() }, v, q); g.set('strap', { src: 'strap0', size: [1, 1, 1], at: [v.x, v.y, -v.z, ...quat(q)] }); } } for (const [key, p] of m.gear) if (p.on && gearSet[p.src]) { const v = new V3(), q = new Q(); m.gearAt(p, v, q); g.set(key, { src: key === 'axe' ? 'guitar' : p.src, size: p.size, at: [v.x, v.y, -v.z, ...quat(q)] }); } return { q: m.rig.local.map(quat).map((a) => [...a]), p: [m.rig.pelvisPos.x, m.rig.pelvisPos.y, -m.rig.pelvisPos.z], g }; };
+    const agent = (anim, animVar, carry) => ({ id: 2, kind: 'customer', x: 0, z: 0, y: 0, yaw: 0, vx: 0, vz: 0, speed: 0, maxSpeed: 1.3, anim, animVar, animT: 0, seatH: 0.45, look: null, climb: null, carry: carry || 'none', shoes: 'street', harness: false, chalk: false, talking: -1, bubble: null, bubbleT: 0, visible: true, tempo: TEMPO, ai: {} });
     for (const [anim, v, sec, carry, called] of LIST) {
-      const m = new Mover(ap, 2, layout), a = agent(anim, v, carry), dt = 1 / 60; let t = 0; const step = () => { t += dt; a.animT = t; world.time = t; m.update(dt, a, world); };
+      const m = new Mover(ap, 2, layout), a = agent(anim, v, carry), dt = 1 / 60; if (anim === 'dance') m.seed = dancer(v); if (carry === 'guitar') { m.axe = axe0; m.playing = anim === 'guitar' || anim === 'bow'; } let t = 0; const step = () => { t += dt; a.animT = t; world.time = t; m.update(dt, a, world); };
       const lead = anim === 'highfive' ? 1 : 150, ease = anim === 'highfive' ? 0 : 0.6; for (let i = 0; i < lead; i++) step();
       const fr = [snap(m)], total = Math.round((sec + ease) * FPS); for (let i = 1; i < total; i++) { step(); step(); step(); fr.push(snap(m)); }
       // the end is eased into the beginning so it goes round without a jump
@@ -158,13 +175,15 @@ const inPage = async () => {
       record(called || anim + v, fr.slice(0, n), m, anim !== 'highfive');
     }
     // walking: one full stride, by where the legs are rather than by the clock
-    for (const [name, speed, anim = 'walk', carry, id = 2] of [['walk', 1.25], ['stroll', 0.7], ['march', 1.45, 'walk', 'placard'], ['suitwalk', 2, 'walk', 'sprayer'], ['gunwalk', 1.5, 'walk', 'dartgun'], ['run0', 2.9, 'flee', undefined, 2], ['run1', 2.9, 'flee', undefined, 3], ['run2', 2.9, 'flee', undefined, 4]]) {
-      const m = new Mover(ap, id, layout), a = agent(anim, 0, carry), dt = 1 / 240, seen = []; let t = 0; a.maxSpeed = speed;
+    for (const [name, speed, anim = 'walk', carry, id = 2] of [['walk', 1.25], ['stroll', 0.7], ['march', 1.45, 'walk', 'placard'], ['suitwalk', 2, 'walk', 'sprayer'], ['gunwalk', 1.5, 'walk', 'dartgun'], ['axewalk', 1.25, 'walk', 'guitar'], ['filmwalk', 1.25, 'walk', 'camera'], ['boomwalk', 1.25, 'walk', 'boom'], ['run0', 2.9, 'flee', undefined, 2], ['run1', 2.9, 'flee', undefined, 3], ['run2', 2.9, 'flee', undefined, 4]]) {
+      const m = new Mover(ap, id, layout), a = agent(anim, 0, carry), dt = 1 / 240, seen = []; if (carry === 'guitar') m.axe = axe0; let t = 0; a.maxSpeed = speed;
       for (let i = 0; i < 240 * 6; i++) { t += dt; a.animT = t; world.time = t; a.z += speed * dt; a.speed = a.vz = speed; m.update(dt, a, world); if (i > 240 * 3) seen.push({ ph: m.phase, f: snap(m), z: a.z }); }
       let from = seen.findIndex((s, i) => i && s.ph < seen[i - 1].ph), to = seen.findIndex((s, i) => i > from + 5 && s.ph < seen[i - 1].ph); const F = 24, fr = []; for (let k = 0; k < F; k++) { const w = (k / F) * Math.PI * 2; let best = seen[from]; for (let i = from; i < to; i++) if (Math.abs(seen[i].ph - w) < Math.abs(best.ph - w)) best = seen[i]; fr.push(best.f); }
       record(name, fr, m, true); clips[clips.length - 1].stride = +(seen[to].z - seen[from].z).toFixed(4);
     }
-    for (const src of Object.keys(props)) { const g = gearSet[src], mesh = pack.mesh(src, await material(pack, g.material), shape(g, null, g.material)); props[src] = mesh; }
+    for (const [m, s] of straps) { for (const k of ['position']) { const p = m.getVerticesData(k); for (let i = 0; i < p.length; i++) p[i] /= s; m.updateVerticesData ? m.setVerticesData(k, p) : 0; } props[m.name] = pack.mesh(m.name, await material(pack, m.material), shape(m, null, m.material)); }
+    delete props.guitar;
+    for (const src of Object.keys(props)) { if (typeof props[src] === 'number' && src.startsWith('strap')) continue; const g = gearSet[src], mesh = pack.mesh(src, await material(pack, g.material), shape(g, null, g.material)); props[src] = mesh; }
     for (const src of ['chalk', 'chalkBelt', 'cup', 'phone']) if (gearSet[src] && props[src] === undefined) props[src] = pack.mesh(src, await material(pack, gearSet[src].material), shape(gearSet[src], null, gearSet[src].material));
     out.clips = pack.done({ clips, props, standard: layout.scaleY }); out.gear = Object.keys(gearSet).join(' ');
   }
@@ -280,7 +299,7 @@ const inPage = async () => {
 
   // ---------------------------------------------------------------- the rules: names, prices, sizes
   if (wanted.includes('content')) {
-    const GR = await imp('content/growth'), C = await imp('sim/create'), L = await imp('sim/layout'), F = await imp('climbing/wallFrame'), T = await imp('content/town'), { st } = C.newGame('arch', { seed: 7 }), clean = (o) => JSON.parse(JSON.stringify(o));
+    const GR = await imp('content/growth'), C = await imp('sim/create'), L = await imp('sim/layout'), F = await imp('climbing/wallFrame'), T = await imp('content/town'), ACT = await imp('content/acts'), SO = await imp('content/songs'), hex6 = (n) => '#' + n.toString(16).padStart(6, '0'), { st } = C.newGame('arch', { seed: 7 }), clean = (o) => JSON.parse(JSON.stringify(o));
     const site = (id) => { const { st } = C.newGame(id, { seed: 7 }), s = G.SCENARIO_BY_ID[id], has = new Set(objs.map((o) => o.id)); return {
       id, sub: s.subtitle, grade: s.grade, unlocks: s.unlocks, roof: s.roof ?? [], arch: { money: s.money, rep: s.rep, members: s.members, difficulty: s.difficulty, objectives: s.objectives, catchment: s.catchment, demand: s.marketDemand, abilityMix: s.abilityMix, name: s.name, desc: s.desc, height: st.lot.height, rent: st.lot.rentPerM2 },
       lot: { w: st.lot.w, h: st.lot.h, plot: st.lot.plotSize, owned: st.lot.owned, entrance: st.lot.entrance }, partitions: st.partitions, team: st.staff.map((p) => ({ role: p.role, skill: +p.skill.toFixed(2) })),
@@ -289,22 +308,22 @@ const inPage = async () => {
       objects: objs.map(({ sells, ...d }) => ({ ...d, sells: sells && { item: sells.item.id ?? sells.item.name ?? 'thing', name: sells.item.name, price: sells.item.price, slots: sells.slots } })),
       walls: W.WALL_TYPES.filter((d) => WALLS[d.id]).map((d) => ({ ...d, widths: WALLS[d.id], foot: WALLS[d.id].map((w) => F.wallFootprint(d.id, w).d) })),
       roles: G.ROLES, grades: GR.GYM_GRADES, women: G.FIRST_NAMES_F, men: G.FIRST_NAMES_M, surnames: G.LAST_NAMES, traits: G.STAFF_TRAITS,
-      ...site('arch'), gyms: ['arch', 'local'].map(site), courses: GR.COURSES.filter((c) => ['c_rope', 'c_lead', 'c_grade'].includes(c.id)), improvements: GR.IMPROVEMENTS, prizes: T.PRIZES.map(({ id, cost, object }) => ({ id, cost, object })), prices: st.prices, palettes: W.WALL_PALETTES, holdColors: W.HOLD_COLORS, start: C.STEPS,
+      ...site('arch'), gyms: ['arch', 'local'].map(site), courses: GR.COURSES.filter((c) => ['c_rope', 'c_lead', 'c_grade'].includes(c.id)), improvements: GR.IMPROVEMENTS, prizes: T.PRIZES.map(({ id, cost, object }) => ({ id, cost, object })), nights: G.EVENT_TYPES.map(({ duration, format, ...d }) => ({ ...d, format: format ?? 'party' })), guests: Object.values(G.GUESTS), acts: ACT.POP_ACTS.map(({ players, color, ...a }) => ({ ...a, color: hex6(color), players: players.map(({ axe, ...q }) => ({ ...q, axe: axe && ACT.AXES.findIndex((x) => ACT.axeKey(x) === ACT.axeKey(axe)) })), set: SO.SONGS[a.id] })), prices: st.prices, palettes: W.WALL_PALETTES, holdColors: W.HOLD_COLORS, start: C.STEPS,
     });
     void L;
   }
   out.pictures = pictures; return out;
 };
 (async () => {
-  const b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'swim', 'clips', 'props', 'walls', 'arch', 'local'].filter(want);
+  const b = await chromium.launch({ args: ['--disable-dev-shm-usage'] }), p = await b.newPage({ viewport: { width: 320, height: 240 } }), all = ['content', 'people', 'stars', 'swim', 'clips', 'props', 'walls', 'arch', 'local'].filter(want);
   p.on('pageerror', (e) => console.log('page:', e.message.slice(0, 200)));
   await p.addInitScript(() => { window.__fine = 2; }); await p.addInitScript(() => localStorage.setItem('crux.settings', JSON.stringify({ look: '3d', quality: 'low', picked: true })));
-  await p.goto((process.env.GYM_SITE || 'http://localhost:5173') + '/?unlock'); const alone = all.every((x) => x === 'people' || x === 'swim'); // people are built without a gym round them
+  await p.goto((process.env.GYM_SITE || 'http://localhost:5173') + '/?unlock'); const alone = all.every((x) => x === 'people' || x === 'stars' || x === 'swim'); // people are built without a gym round them
   if (alone) await p.locator('.scard h3').first().waitFor(); else { await p.locator('.scard h3', { hasText: all.includes('local') ? 'Local Wall' : 'Railway' }).first().click(); await p.click('text=Open the doors'); }
   if (!alone) await p.waitForFunction(() => window.__sim && window.__view && !document.querySelector('.loading'), null, { timeout: 100000 });
   if (process.env.GYM_FOLIAGE) await p.evaluate((t) => { window.__leaves = JSON.parse(t); }, fs.readFileSync(process.env.GYM_FOLIAGE, 'utf8'));
   const r = await p.evaluate(`(${inPage.toString().replace('WANT', JSON.stringify(all))})()`); await b.close(); fs.mkdirSync(path.join(OUT, 'pics'), { recursive: true });
-  for (const k of ['people', 'swim', 'clips', 'props', 'walls', 'arch', 'local']) if (r[k]) {
+  for (const k of ['people', 'stars', 'swim', 'clips', 'props', 'walls', 'arch', 'local']) if (r[k]) {
     const head = Buffer.from(JSON.stringify(r[k].head)), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), size = Buffer.alloc(4); size.writeUInt32LE(head.length + pad.length); const raw = Buffer.concat([size, head, pad, Buffer.from(r[k].blob, 'base64')]), z = zlib.deflateRawSync(raw, { level: 9 });
     fs.writeFileSync(path.join(OUT, k + '.gym'), z); console.log(k, r[k].head.meshes.length, 'meshes', (raw.length / 1e6).toFixed(1) + ' MB ->', (z.length / 1e6).toFixed(1) + ' MB;', r[k].head.meshes.reduce((s, m) => s + m.k / 3, 0), 'triangles');
   }

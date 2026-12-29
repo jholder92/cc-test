@@ -15,6 +15,7 @@ enum Tour {
         if ProcessInfo.processInfo.arguments.contains("extras") { await wait(5); await extras(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("town") { await wait(5); await town(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("rex") { await wait(5); await rex(g, wait, shot); print("SHOT done"); fflush(stdout); return }
+        if ProcessInfo.processInfo.arguments.contains("gigs") { await wait(5); await gigs(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("havoc") { await wait(5); await havoc(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("play") { await wait(5); await play(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         let o = g.world.orbit; await wait(5); await shot("01-front"); g.start(name: "The Railway Arch"); await wait(4); await shot("02-morning")
@@ -137,6 +138,17 @@ enum Tour {
         await until(60) { r.lorry.map { $0.v == 0 } ?? false }; if let l = r.lorry { await see(l.x + 2, l.z - 1, 1, 11, 1.15, 0.9, "126-lorry") }; await until(60) { r.darts.count > 2 }; await see(r.x, r.z, 1, 7, 1.2, atan2(cos(r.yaw), sin(r.yaw)) + 0.9, "127-darts", 0.3)
         await until(90) { r.stage == .haul && r.z > 30 }; await see(r.x, r.z + 2, 1, 9, 1.1, -0.6, "128-haul"); await until(90) { r.stage == .load }; await until(6) { false }; await see(r.x - 2, r.z + 1, 1, 10, 1.1, 0.9, "129-ramp"); await until(120) { r.stage == .away }; await see(r.x, r.z, 1, 11, 1.15, 0.9, "130-away")
         await until(60) { s.trouble == nil }; if let w = s.brokenWalls.first { await see(Double(w.x) + 1, Double(w.z) + 1, 1, 7, 1.2, 1.2, "131-holes") }
+    }
+    /// The big nights: a band, a well-known climber, a competition and a speed knock-out, and the menu they're booked from.
+    @MainActor private static func gigs(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
+        g.start(name: "The Railway Arch"); await wait(4); let o = g.world.orbit, s = g.sim; s.gym.unlimited = true; for c in Content.shared.courses { s.gym.unlocks += c.gives }; for q in Content.shared.grades { s.gym.unlocks += q.gives }; s.gym.grade = 5
+        func tidy() { g.day = nil; s.finishedDay = nil; g.celebrate = nil; s.gym.life.choice = nil; g.asking = false; g.facing = false; s.gym.life.show = false }
+        func until(_ most: Double, _ ok: () -> Bool) async { g.paused = true; var t = 0.0; while t < most, !ok() { for _ in 0..<60 where !ok() { s.tick(0.034); t += 0.034 }; await wait(0.004) }; tidy() }
+        await wait(3); await shot("132-opening-day"); o.follow = nil; o.x = Gym.door.outside.x; o.z = Gym.door.outside.z; o.radius = 9; o.beta = 1.3; await wait(2); await shot("133-balloons")
+        g.panel = .nights; await wait(2); await shot("134-menu"); g.panel = nil
+        let nights: [(String, String, String?, Double)] = [("pop_act", "songs", "squirrels", 9), ("guest_topbo", "photos", nil, 8), ("bloc_local", "podium", nil, 12), ("speed_night", "race", nil, 4)]
+        for (n, q) in nights.enumerated() { guard let d = NightDef.find(q.0) else { continue }; await until(1500) { s.gym.minute > 430 && s.gym.minute < d.starts - 100 }; s.nextAct = q.2; print("SHOT night", s.book(d, day: s.gym.day) ?? "booked"); await until(1200) { s.show?.phase == q.1 || s.show?.over == true }; await until(q.3) { false }; if s.show?.playing == true { await wait(4) }
+            g.watchShow(); g.paused = false; await wait(2.5); await shot("\(135 + n * 3)-\(q.0)"); if let S = s.show, let v = S.venue { let p = v.at(0, 0.3); o.x = p.x; o.z = p.z; o.radius = 5.5; o.beta = 1.25; o.alpha = atan2(v.nz, v.nx) - 0.3; await wait(2.5); await shot("\(136 + n * 3)-\(q.0)-close") }; if n == 0 { g.panel = .nights; await wait(1.5); await shot("137-on-now"); g.panel = nil }; await until(400) { s.show == nil } }
     }
     @discardableResult private static func put(_ s: Sim, _ t: String, _ wall: Bool, _ wide: Int) -> Bool {
         let b = Gym.bounds

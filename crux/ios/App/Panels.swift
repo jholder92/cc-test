@@ -140,16 +140,6 @@ struct MoneyPanel: View { @Environment(Game.self) private var game
     private func verdict(_ g: Gym) -> String { let d = g.price("dayPass") / (14 * (0.85 + g.rep * 0.08)); return d > 1.25 ? "Your day pass is dear for a gym like this, and it’s keeping people away." : d < 0.8 ? "Your day pass is a bargain. You could ask for more." : "Your day pass is about right for a gym like this." }
 }
 
-// ---------------------------------------------------------------- nights
-struct NightsPanel: View { @Environment(Game.self) private var game; @State private var trouble: String?
-    var body: some View { let g = game.gym, open = g.has("r_events")
-        PanelHead(title: "Events")
-        Scroller { if !open { Label("Pass your inspection to put on events.", systemImage: "lock.fill").font(.subheadline).foregroundStyle(Ink.text2) }
-            ForEach(g.bookings.filter { !$0.done }) { b in if let n = NightDef.all.first(where: { $0.id == b.night }) { Label(b.day == g.day ? "\(n.name) is tonight" : "\(n.name) on \(weekdays[b.day % 7]), day \(b.day + 1)", systemImage: "calendar.badge.checkmark").font(.subheadline.bold()).foregroundStyle(Ink.good) } }
-            if let t = trouble { Text(t).font(.footnote.bold()).foregroundStyle(Ink.warn) }
-            ForEach(NightDef.all) { n in VStack(alignment: .leading, spacing: 8) { HStack { Text(n.name).font(.headline); Spacer(); Text(pounds(n.cost)).font(.headline).monospacedDigit() }; Text(n.desc).small(); Text("About \(n.crowd) people at \(pounds(n.ticket)) each.").font(.caption).foregroundStyle(Ink.text3); Wrap { ForEach(1..<5) { d in Button("\(weekdays[(g.day + d) % 7]), day \(g.day + d + 1)") { trouble = game.sim.book(n, day: game.sim.gym.day + d); if trouble == nil { game.buzz(.success); game.sound.play("goal") }; game.beat += 1 }.buttonStyle(.push).disabled(!open || !game.sim.can(n.cost)) } } }.padding(12).card(Ink.panel2) } } }
-}
-
 struct NewsPanel: View { @Environment(Game.self) private var game
     var body: some View { PanelHead(title: "News"); Scroller { ForEach(game.gym.notes.reversed()) { n in let i = Feed.icon(n.kind); HStack(alignment: .top, spacing: 10) { Image(systemName: i.0).foregroundStyle(i.1); VStack(alignment: .leading, spacing: 2) { Text(n.title).font(.subheadline.bold()); Text(n.body).small(); Text("Day \(n.day + 1), \(clock(n.minute))").font(.caption2).foregroundStyle(Ink.text3) }; Spacer(minLength: 0) }.padding(12).card(Ink.panel2) } } } }
 
@@ -171,7 +161,7 @@ struct Inspector: View { @Environment(Game.self) private var game; var pick: Pic
         case let .person(i): if let a = game.sim.agent(i) { person(a) }
         case let .object(i): if let o = g.objects.first(where: { $0.id == i }) { object(o) }
         case let .wall(i): if let w = g.walls.first(where: { $0.id == i }) { WallCard(wall: w) } } }
-    private func who(_ a: Agent, _ p: Person?, _ w: Worker?) -> String? { if let w { return Content.role(w.role).name }; guard let p else { return a.part == "suit" ? "Shoe specialist" : a.part == "recovery" ? Sim.recovery : a.part != nil ? "\(Sim.campaign)" : nil }; if p.friend { return "A regular, and a friend" }; if p.pass == .member { return "Member, \(p.visits) visits" }; if a.lesson { return "Here for the beginners’ class" }; return p.visits > 0 ? "Been here \(p.visits) time\(p.visits == 1 ? "" : "s") before" : "First visit" }
+    private func who(_ a: Agent, _ p: Person?, _ w: Worker?) -> String? { if let w { return Content.role(w.role).name }; guard let p else { return a.part == "suit" ? "Shoe specialist" : a.part == "recovery" ? Sim.recovery : a.part == "star" ? "Tonight’s guest" : a.part == "band" ? game.sim.show?.act?.name ?? "With the band" : a.part == "film" ? "With the film crew" : a.part != nil ? "\(Sim.campaign)" : nil }; if p.friend { return "A regular, and a friend" }; if p.pass == .member { return "Member, \(p.visits) visits" }; if a.night, p.pass != .member { return "Here for the event" }; if a.lesson { return "Here for the beginners’ class" }; return p.visits > 0 ? "Been here \(p.visits) time\(p.visits == 1 ? "" : "s") before" : "First visit" }
     @ViewBuilder private func person(_ a: Agent) -> some View { let p = game.sim.person(a.person), w = game.sim.gym.team.first { $0.id == a.worker }
         PanelHead(title: a.name, sub: who(a, p, w))
         Scroller { HStack(spacing: 14) { Face(look: a.look, size: 64); VStack(alignment: .leading, spacing: 5) { Text(a.task).font(.subheadline.bold()); if let p { Text("Climbs around \(Grade.label(p.ability)) · \(a.sends) finished today").small(); Meter(value: a.happy, tint: Ink.mood(a.happy)) } else if let w { Text("\(TeamPanel.skill(w.skill)) · \(TeamPanel.mood(w.mood))").small(); Meter(value: 1 - w.tired, tint: Ink.sky).accessibilityLabel("Energy") } } }

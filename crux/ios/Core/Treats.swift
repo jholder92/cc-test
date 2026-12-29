@@ -100,7 +100,7 @@ extension Sim {
     /// Into a cubicle, out again in swimming things, hot, then cold, then flat out. Whatever happens, dressed again before anything else.
     private func spa(_ a: Agent, _ p: Person) {
         var l: [String] = []; for _ in 0..<(dice.chance(0.3) ? 2 : 1) { l.append("sauna"); if dice.chance(0.7) { l.append("plunge") } }; if dice.chance(0.65) || gym.providing("sauna").isEmpty { l.append("lounge") }
-        change(a, swim: true, tries: 6, then: l)
+        kitChange(a, swim: true, tries: 6, then: l)
     }
     /// The next part of a spa visit, or back to the cubicle when it's over. Says whether there was anything to do.
     func soak(_ a: Agent) -> Bool {
@@ -109,13 +109,13 @@ extension Sim {
             let hot = what == "sauna"; use(a, o, i, clip: hot ? "sit0" : "recover0", secs: dice.range(12, 20), task: hot ? "In the sauna" : "Lying down, being warm") { s, a in
                 a.happy += hot ? 0.035 : 0.03; a.energy = min(1, a.energy + 0.08); if s.dice.chance(0.45) { s.note(a, hot ? s.dice.pick(["The sauna is the best bit.", "I am a loaf of bread."]) : s.dice.pick(["I may live here now.", "I came to climb. I have mostly laid down.", "Cucumber water. Look at me."])) } }
             return true }
-        a.soaks = []; change(a, swim: false, tries: 12, then: []); return true
+        a.soaks = []; kitChange(a, swim: false, tries: 12, then: []); return true
     }
     /// Swap clothes behind a drawn curtain. Nobody is ever shown part-way.
-    private func change(_ a: Agent, swim: Bool, tries: Int, then soaks: [String]) {
+    private func kitChange(_ a: Agent, swim: Bool, tries: Int, then soaks: [String]) {
         guard let (o, i) = spot("spachange", near: a) else {
             if gym.providing("spachange").isEmpty || tries == 0 { a.swim = false; a.soaks = []; a.todo = [.pose("idle1", 1)]; return }
-            a.task = "Waiting for a cubicle"; a.todo = [.pose("idle\(a.id % 4)", 3), .run { s, a in s.change(a, swim: swim, tries: tries - 1, then: soaks) }]; return
+            a.task = "Waiting for a cubicle"; a.todo = [.pose("idle\(a.id % 4)", 3), .run { s, a in s.kitChange(a, swim: swim, tries: tries - 1, then: soaks) }]; return
         }
         let key = "\(o.id)/\(i)", s = o.spot(i), d = o.def.spots[i], out = way(o, d.x, 0, 2.3); free(a); taken[key] = a.id; a.hold = key; a.task = swim ? "Getting changed for the spa" : "Getting dressed"
         a.todo = [.walk(out.0, out.2, 0.15), .slip(s.x, s.z, s.yaw + .pi, 0.7), .slip(s.x, s.z, s.yaw, 0.3), .run { s, _ in s.drawn.insert(key) }, .pose("idle0", 1), .run { _, a in a.hidden = true }, .pose("idle0", dice.range(4, 7)),

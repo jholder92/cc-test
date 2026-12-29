@@ -81,15 +81,32 @@ final class Sound {
         // a few friendly claps rather than a crowd
         var d = Dice(3); make("cheer", 1.3, (0..<13).map { i in let at: Double = 0.05 + Double(i) * 0.075 + d.range(0, 0.04); return hiss(at, 0.011, 0.42, 0.45) })
     }
+    // ---------------------------------------------------------------- live music
+    // only touched on `line`
+    private var tunes: [Int: AVAudioPlayer] = [:], playing = -1, whose = ""
+    private var wanted: (song: Int, go: Bool, loud: Float) = (-1, false, 0)
+    /// Work out tonight's songs while people are still coming in. It takes a second or so, a long way off the main thread.
+    func rehearse(_ act: PopAct) {
+        line.async { [self] in guard whose != act.id else { return }; whose = act.id; tunes = [:]; playing = -1; let high = ["woodworker", "wontiams", "nosea"].contains(act.id)
+            DispatchQueue.global(qos: .utility).async { for (i, s) in act.set.enumerated() { let d = Sound.wave(Players.play(s, high: high, secs: 25), Int(Players.rate)); self.line.async { [self] in if whose == act.id, let p = try? AVAudioPlayer(data: d) { p.prepareToPlay(); tunes[i] = p } } } } }
+    }
+    /// `song`: which one, or -1 for none. `at`: how far through it they are.
+    func band(_ song: Int, going: Bool, away: Double, at: Double) {
+        let loud = on ? Float(clamp(1 / (1 + max(0, away - 6) * 0.055), 0.08, 1)) * 0.85 : 0; if wanted.song == song, wanted.go == going, abs(wanted.loud - loud) < 0.03 { return }; wanted = (song, going, loud)
+        line.async { [self] in
+            if playing != song { if let p = tunes[playing] { p.setVolume(0, fadeDuration: 0.5); line.asyncAfter(deadline: .now() + 0.6) { [self] in if playing != song || song < 0 { p.stop() } } }; playing = song; if let p = tunes[song], going { p.currentTime = min(at, max(0, p.duration - 0.1)); p.volume = loud; p.play() }; return }
+            guard let p = tunes[song] else { playing = -1; return }; if going { p.setVolume(loud, fadeDuration: 0.2); if !p.isPlaying, at < p.duration - 0.3 { p.currentTime = max(0, at); p.play() } } else { p.pause() }
+        }
+    }
     private func make(_ n: String, _ secs: Double, _ parts: [(Double) -> Double]) {
         let count = Int(secs * 44100); var beats = [Int16](repeating: 0, count: count)
         for i in 0..<count { let t = Double(i) / 44100, fade = min(1, (secs - t) / 0.02); let v: Double = parts.reduce(0) { $0 + $1(t) } * fade; beats[i] = Int16(clamp(v, -0.95, 0.95) * 32767) }
-        clips[n] = Sound.wave(beats)
+        clips[n] = Sound.wave(beats, 44100)
     }
     /// The plainest kind of sound file: a short header, then the numbers.
-    private static func wave(_ beats: [Int16]) -> Data {
+    private static func wave(_ beats: [Int16], _ rate: Int) -> Data {
         var d = Data(); func word(_ s: String) { d.append(contentsOf: Array(s.utf8)) }; func long(_ n: Int) { withUnsafeBytes(of: UInt32(n).littleEndian) { d.append(contentsOf: $0) } }; func short(_ n: Int) { withUnsafeBytes(of: UInt16(n).littleEndian) { d.append(contentsOf: $0) } }
-        let size = beats.count * 2; word("RIFF"); long(36 + size); word("WAVE"); word("fmt "); long(16); short(1); short(1); long(44100); long(88200); short(2); short(16); word("data"); long(size); beats.withUnsafeBytes { d.append(contentsOf: $0) }; return d
+        let size = beats.count * 2; word("RIFF"); long(36 + size); word("WAVE"); word("fmt "); long(16); short(1); short(1); long(rate); long(rate * 2); short(2); short(16); word("data"); long(size); beats.withUnsafeBytes { d.append(contentsOf: $0) }; return d
     }
     func play(_ n: String, away: Double = 0) {
         guard on else { return }; let now = CACurrentMediaTime(), quiet = Float(clamp(1 / (1 + away * 0.07), 0, 1)) * 0.9; if now - (last[n] ?? 0) < (away > 0 ? 0.12 : 0.03) { return }; last[n] = now

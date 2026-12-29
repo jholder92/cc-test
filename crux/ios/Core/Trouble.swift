@@ -93,7 +93,7 @@ public extension Sim {
     /// What a call-out costs a gym this size.
     func callOut(_ k: Double = 1) -> Double { round50(k * (500 + Double(gym.walls.count) * 90 + Double(gym.objects.count) * 12 + gym.rep * 260)) }
     /// Nobody can climb this one for now.
-    func blocked(_ w: PlacedWall) -> Bool { trouble?.shut.contains(w.id) == true }
+    func blocked(_ w: PlacedWall) -> Bool { trouble?.shut.contains(w.id) == true || show?.shut.contains(w.id) == true }
 }
 func round50(_ n: Double) -> Double { (n / 50).rounded() * 50 }
 

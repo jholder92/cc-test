@@ -35,7 +35,11 @@ extension Person { func roped(_ dice: inout Dice) -> Person { var p = self; guar
 public struct DayBook: Codable, Identifiable { public var day = 0, visitors = 0, joined = 0, left = 0, sends = 0, income: [String: Double] = [:], spent: [String: Double] = [:], happy = 0.0, members = 0, rep = 0.0, money = 0.0
     public var id: Int { day }; public var takings: Double { income.values.reduce(0, +) }; public var costs: Double { spent.values.reduce(0, +) } }
 public struct Note: Codable, Identifiable { public enum Kind: String, Codable { case good, info, warn, bad, goal }; public var id: Int, kind: Kind, title: String, body: String, day: Int, minute: Double, x: Double?, z: Double? }
-public struct Booking: Codable, Identifiable { public var id: Int, night: String, day: Int, done = false }
+public struct Booking: Codable, Identifiable { public var id: Int, night: String, day: Int, done = false
+    /// Which wall to hold it at, and whether the tickets have been counted up yet.
+    public var wall: Int? = nil, paid = false, filmed = false }
+/// What you've put on before: the last day each was held, and which acts have already been.
+public struct NightBook: Codable { public var last: [String: Int] = [:], acts: [String] = [] }
 public struct Dirt: Codable, Identifiable { public var id: Int, x: Double, z: Double, amount: Double }
 
 /// Everything about a gym that has to be remembered.
@@ -50,7 +54,9 @@ public struct Gym: Codable {
     /// Golden carabiners in hand, and whether there's yoga in the mornings.
     public var biners = 0, yoga = false
     /// The weather, the neighbours and everything else going on around the gym.
-    public var life = Life()
+    public var life = Life(), nights = NightBook()
+    /// The stage, while there is one: nothing can be built on it.
+    static var stage: [(x: Double, z: Double, r: Double)] = []
     public mutating func id() -> Int { next += 1; return next }
     public var members: Int { people.reduce(0) { $0 + ($1.pass == .member ? 1 : 0) } }
     public var clean: Double { clamp(1 - floor * 0.75 - min(0.35, dirt.reduce(0) { $0 + $1.amount } * 0.02), 0, 1) }
@@ -127,6 +133,7 @@ public struct Gym: Codable {
         for j in z..<z1 { for i in x..<x1 where !Gym.owns(i, j) { return "That’s outside the building" } }
         for r in rects(except: except) where Double(x) < r.x1 - 0.01 && Double(x1) > r.x0 + 0.01 && Double(z) < r.z1 - 0.01 && Double(z1) > r.z0 + 0.01 { return "Something is in the way" }
         for e in Content.shared.partitions { if e.dir == 0 ? (e.x >= x && e.x < x1 && e.z > z && e.z < z1) : (e.z >= z && e.z < z1 && e.x > x && e.x < x1) { return "There’s a wall in the way" } }
+        for s in Gym.stage where hypot(max(Double(x) - s.x, 0, s.x - Double(x1)), max(Double(z) - s.z, 0, s.z - Double(z1))) < s.r { return "The stage is there tonight" }
         let door = Gym.door.inside; if Double(x) < door.x + 1 && Double(x1) > door.x - 1 && Double(z1) > door.z - 0.5 { return "Keep the front door clear" }
         for e in Content.shared.partitions where e.door == true { let cx = Double(e.x) + (e.dir == 0 ? 0.5 : 0), cz = Double(e.z) + (e.dir == 1 ? 0.5 : 0); if Double(x) < cx + 0.7 && Double(x1) > cx - 0.7 && Double(z) < cz + 0.7 && Double(z1) > cz - 0.7 { return "That would block a doorway" } }
         var g = self; if let e = except { g.objects.removeAll { $0.id == e }; g.walls.removeAll { $0.id == e } }
