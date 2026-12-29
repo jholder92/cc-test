@@ -24,6 +24,11 @@ def paint_drops():
     for px, py in pts: dx, dy = np.abs((wx - px + .5) % 1 - .5), np.abs((wy - py + .5) % 1 - .5); t = np.hypot(dx, dy); s = np.where(t < q, q, np.minimum(s, t)); q = np.minimum(q, t)
     web = np.exp(-(s - q) / .016) * .9 + np.exp(-(s - q) / .06) * .35
     a = np.array([22, 128, 146.])[None, None] * (each * (.72 + .28 * joint))[..., None] * .8 + web[..., None] * np.array([92, 104, 92.]); save('d_pool', Image.fromarray(np.clip(a, 0, 255).astype('u1')), 1024)
+    # sandstone: grains, a few pits and faint beds. The colour comes from the game
+    h = fuzz(1024, 81, (1, .8, .5), (3, 3, .7), (14, 6, .9), (60, 9, .8)); r = np.random.default_rng(8); y, x = np.mgrid[0:1024, 0:1024]
+    for px, py, s in zip(r.integers(0, 1024, 150), r.integers(0, 1024, 150), r.uniform(3, 11, 150)):
+        X = (np.arange(px - 40, px + 40)) % 1024; Y = (np.arange(py - 40, py + 40)) % 1024; q = np.hypot(*np.meshgrid(np.arange(-40, 40), np.arange(-40, 40) * 1.5)); h[np.ix_(Y, X)] -= 3.4 * np.exp(-(q / s) ** 2)
+    save('d_rock', Image.fromarray(np.clip(214 + h * 11, 60, 255).astype('u1')).convert('RGB'), 1024); save('d_rock_n', bumps(h, .16), 1024)
     surface('print', 1, .55, tex='d_print')
 
 def shown(d, w, h, im): pass
@@ -132,4 +137,4 @@ if __name__ == '__main__':
             for m in ('print', 'sticker'):
                 if m in a: a['d_' + m] = a.pop(m); MATS['d_' + m] = MATS[m]
         print(n, *write(n, q[1], *done[2 * k:2 * k + 2]))
-    a = np.asarray(PRINTS.im).copy(); a[a[..., 3] == 0] = (255, 255, 255, 0); Image.fromarray(a).save(f'{PICS}/d_print.webp', quality=90, method=6); [PACK.materials.__setitem__(n, dict(rough=r, metal=0, alpha=1, color=[1, 1, 1], bump=1, two=False, **q)) for n, r, q in (('d_foam', .95, {}), ('d_skin', .42, dict(tex='d_bag')), ('d_water', .06, dict(tex='d_pool')))]; PACK.save('drops'); print(round(time.time() - t0, 1), 's')
+    a = np.asarray(PRINTS.im).copy(); a[a[..., 3] == 0] = (255, 255, 255, 0); Image.fromarray(a).save(f'{PICS}/d_print.webp', quality=90, method=6); [PACK.materials.__setitem__(n, dict(dict(rough=r, metal=0, alpha=1, color=[1, 1, 1], bump=1, two=False), **q)) for n, r, q in (('d_rock', .93, dict(tex='d_rock', nrm='d_rock_n', bump=1.2)), ('d_foam', .95, {}), ('d_skin', .42, dict(tex='d_bag')), ('d_water', .06, dict(tex='d_pool')))]; PACK.save('drops'); print(round(time.time() - t0, 1), 's')

@@ -211,10 +211,10 @@ public struct RouteSetter {
         let shape = WallShape(def, width: Double(width), volumes: volumes), from = def.landing == nil ? 0 : Drop.walk, room = Double(width) - from, strips = max(1, Int((room / def.laneWidth).rounded(.down))), lane = room / Double(strips); var out: [Route] = [], color = dice.int(0, palette - 1)
         let bands: [(Double, Double)] = [(0, 2.5), (2.5, 5), (5, 8), (8, 11.5), (11.5, 16)]
         for i in 0..<strips {
-            var taken: [Hold] = []; let lines = def.group == "Kids" || def.fixed || lane < 1.4 ? 1 : 2
+            var taken: [Hold] = []; let lines = def.group == "Kids" || def.fixed || Rock.special(def) || lane < 1.4 ? 1 : 2
             for n in 0..<lines {
                 let band = dice.pick(bands, weights: want), lo = def.gradeRange[0], hi = def.gradeRange[1], grade = clamp(dice.range(band.0, band.1), lo, hi), shift = lines == 1 ? 0 : (n == 0 ? -1 : 1) * lane * 0.17
-                var s = RouteSetter(def: def, shape: shape, left: from + Double(i) * lane, right: from + Double(i + 1) * lane, grade: grade, taken: taken, shift: shift); if def.style == "board" { s.layout = Boards.layout(def, width: Double(width)).map(\.hold) }; let plan = def.style == "rungs" ? (moves: [], start: []) : s.set(&dice)
+                var s = RouteSetter(def: def, shape: shape, left: from + Double(i) * lane, right: from + Double(i + 1) * lane, grade: grade, taken: taken, shift: shift); if def.style == "board" { s.layout = Boards.layout(def, width: Double(width)).map(\.hold) }; var plan: (moves: [Move], start: [Int]) = ([], []); if Rock.special(def) { let l = Rock.line(def, shape, s.left, s.right, grade, &dice); s.holds = l.holds; plan = (l.moves, l.start) } else if def.style != "rungs" { plan = s.set(&dice) }
                 color = (color + dice.int(1, 3)) % palette; if out.last?.color == color { color = (color + 1) % palette }
                 out.append(Route(id: id(), name: name(&dice), lane: i, left: s.left, right: s.right, at: (s.left + s.right) / 2 + shift, grade: grade, color: color, setter: setter, day: day, quality: clamp(0.35 + skill * 0.45 + dice.range(-0.08, 0.18), 0.05, 1), holds: s.holds, moves: plan.moves, start: plan.start)); if def.style == "rungs" { Boards.ladder(&out[out.count - 1]) }; if def.roped { out[out.count - 1].rig(shape, lead: def.discipline == "lead") }; taken += s.holds
             }

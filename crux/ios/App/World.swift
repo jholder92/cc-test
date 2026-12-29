@@ -108,12 +108,14 @@ final class World {
             let l = LandingWork(w.frame, d), top = SCNNode(geometry: surface(l.sheet, d)); top.name = "landing"; top.castsShadow = d != .pool; n.addChildNode(top); if let u = l.under { let q = SCNNode(geometry: surface(u, d)); q.castsShadow = false; n.addChildNode(q) }
             if let at = l.duckAt { let q = SCNNode(); q.name = "duck"; q.position = SCNVector3(at.x, at.y, at.z); for i in drops.pack.head.items!["duck"]! { q.addChildNode(SCNNode(geometry: drops.shape(i))) }; n.addChildNode(q) }
         }
+        if w.def.style == "crack" { let key = "rock/\(type)/\(width)", g = floors[key] ?? { let g = rock(Rock.face(w.def, width)); g.levelsOfDetail = [SCNLevelOfDetail(geometry: rock(Rock.face(w.def, width, fine: false)), worldSpaceDistance: 24)]; floors[key] = g; return g }(); n.addChildNode(SCNNode(geometry: g)) }
         if w.def.game == true {
             let top = SCNNode(geometry: glow(Arcade(w).sheet())); top.name = "arcade"; top.castsShadow = false; top.renderingOrder = 20; n.addChildNode(top)
             let q = SCNNode(); q.position = SCNVector3(Float(width) / 2, Float(w.frame.shape.height), Float(-w.frame.base)); for i in drops.pack.head.items!["projector"] ?? [] { q.addChildNode(SCNNode(geometry: drops.shape(i))) }; n.addChildNode(q)
         }
         return n
     }
+    private func rock(_ s: Shape) -> SCNGeometry { let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source(s.n, .normal), Models.source(s.c, .color), Models.source2(s.t)], elements: [Models.element(s.i)]); g.materials = [drops.paint("d_rock")]; return g }
     private func glow(_ s: Arcade.Sheet) -> SCNGeometry { let g = SCNGeometry(sources: [Models.source(s.p, .vertex), Models.source4(s.c, .color)], elements: [Models.element(s.i)]); g.materials = [light2D]; return g }
     /// The projector wall plays on, and whoever's climbing it scores with whatever their hands come near.
     private func play(_ sim: Sim, _ dt: Double, _ eye: V3) {

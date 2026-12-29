@@ -21,7 +21,7 @@ public struct Moulds {
 
     /// In the wall's own space, before it is stood in the room. `today` is for how much chalk has built up.
     public func shape(_ w: PlacedWall, tints: [F3], only: Int? = nil, small: Bool = false, today: Int = 0) -> Shape? {
-        let sh = w.upright, W = Double(w.width), base = w.frame.base; var o = Shape()
+        if Rock.special(w.def) { return nil }; let sh = w.upright, W = Double(w.width), base = w.frame.base; var o = Shape()
         if only == nil { let bare = WallShape(w.def, width: W); for v in w.volumes ?? [] { v.build(into: &o) { q in let p = bare.point(q.x, q.y), n = bare.outward(q.x, q.y), a = p + n * q.z; return F3(Float(W - a.x), Float(a.y), Float(-(base + a.z))) } } }
         o.t = [Float](repeating: 0, count: o.p.count * 2)
         // the wall is drawn mirrored: u runs right to left across its own floor plan

@@ -1941,6 +1941,45 @@
    ]
   },
   {
+   "id": "r_crack",
+   "name": "Crack Wall",
+   "discipline": "toprope",
+   "group": "Show-stoppers",
+   "profile": [
+    {
+     "len": 8.4,
+     "angle": 0
+    }
+   ],
+   "minW": 4,
+   "maxW": 12,
+   "defW": 6,
+   "fallZone": 3,
+   "costPerM": 6400,
+   "upkeepPerM": 2.6,
+   "laneWidth": 2,
+   "appeal": 1.5,
+   "gradeRange": [
+    2,
+    14
+   ],
+   "unlock": "r_crack",
+   "style": "crack",
+   "desc": "Sculpted rock split by finger, hand and fist cracks. There are no holds at all: you wedge your hands in and trust them. Beloved by people who own tape gloves.",
+   "widths": [
+    4,
+    6,
+    8,
+    10
+   ],
+   "foot": [
+    4,
+    4,
+    4,
+    4
+   ]
+  },
+  {
    "id": "b_game",
    "name": "Projector Game Wall",
    "discipline": "boulder",

@@ -25,6 +25,7 @@ final class PictureTests: XCTestCase {
 
     /// A whole wall with its holds: `at` and `turn` stand it in the room.
     private func wall(_ walls: Pack, _ w: PlacedWall, _ holds: Shape?, _ at: @escaping (F3) -> F3, _ turn: @escaping (F3) -> F3, shadows: Bool = true, bare: Bool = false, seen: ([F3]) -> Void = { _ in }) {
+        if w.def.style == "crack" { let s = Rock.face(w.def, w.width); write("d_rock", s.p.map(at), s.n.map(turn), s.c.map { F4($0, 1) }, s.t, nil, s.i); seen(s.p.map(at)) }
         if w.def.game == true { let k = PlayTests.pack("drops"), g = Arcade(w), to = F3(Float(w.width) / 2, Float(w.frame.shape.height), Float(-w.frame.base)); for i in k.head.items!["projector"] ?? [] { write(k, i, { at($0 + to) }, turn) }; if ProcessInfo.processInfo.environment["GYM_GHOSTS"] != nil { g.step(46, []); for _ in 0..<40 { g.step(0.05, []) } } else { g.step(0.3, [(2, 2.4)]); g.step(0.3, []) }; late.append { [self] in let s = g.sheet(); write("arcade", s.p.map(at), s.p.map { _ in turn(F3(0, 0, -1)) }, s.c, nil, nil, s.i) } }
         if let d = w.def.drop, !bare { landing(w, LandingWork(w.frame, d), at, turn, seen: seen) }
         for q in Boards.pieces(w) { let c = Float(cos(q.turn)), s = Float(sin(q.turn)), a = F3(Float(q.at.x), Float(q.at.y), Float(q.at.z)), b = F3(Float(q.slide.x), Float(q.slide.y), Float(q.slide.z)); func tip(_ v: F3) -> F3 { F3(v.x, v.y * c - v.z * s, v.y * s + v.z * c) }; let put: (F3) -> F3 = { at(tip($0 + b) + a) }, face: (F3) -> F3 = { turn(tip($0)) }
