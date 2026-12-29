@@ -30,6 +30,18 @@ for f in sorted(glob.glob('App/*.swift') + glob.glob('Core/*.swift')):
                 if k: n[(bool(st.group(1)), k.group(1))] += 1
         for (_, k), c in n.items():
             if c > 1: print(f'{f}: {m.group(1)}.{k} is declared {c} times'); bad = 1
+# two things of the same name side by side
+tops = collections.defaultdict(list)
+for f in sorted(glob.glob('App/*.swift') + glob.glob('Core/*.swift')):
+    s = clean(open(f).read()); d = 0; flat = ''
+    for ch in s:
+        if ch in '{([': d += 1
+        if d == 0 or ch == '\n': flat += ch
+        if ch in '})]': d -= 1; flat += ' '
+    for m in re.finditer(r'(?:^|[\s;])(public\s+|private\s+|fileprivate\s+|final\s+|indirect\s+)*(?:class|struct|enum|actor|protocol|typealias)\s+(\w+)', flat):
+        if 'private' not in m.group(0): tops[m.group(2)].append(f)
+for k, l in tops.items():
+    if len(l) > 1: print(f'{k} is the name of things in {l}'); bad = 1
 # something private to one file, used by an extension in another
 owned = {}; whole = {f: clean(open(f).read()) for f in glob.glob('App/*.swift') + glob.glob('Core/*.swift')}
 for f, s in whole.items():

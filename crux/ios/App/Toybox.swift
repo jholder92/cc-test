@@ -61,21 +61,21 @@ struct Pill: View { var text: String, fill = Ink.go, ink = Ink.dark
 
 // ---------------------------------------------------------------- where you are
 /// The colour and the toy at the top of a page, and whether there's a page to go back to.
-struct Banner { var hue = Ink.navy, toy = "gym", back = false }
-private struct BannerKey: EnvironmentKey { static var defaultValue: Banner { Banner() } }
-extension EnvironmentValues { var banner: Banner { get { self[BannerKey.self] } set { self[BannerKey.self] = newValue } } }
+struct Marquee { var hue = Ink.navy, toy = "gym", back = false }
+private struct MarqueeKey: EnvironmentKey { static var defaultValue: Marquee { Marquee() } }
+extension EnvironmentValues { var banner: Marquee { get { self[MarqueeKey.self] } set { self[MarqueeKey.self] = newValue } } }
 
 extension Panel {
-    var banner: Banner { switch self { case .build: Banner(hue: Ink.sea, toy: "build"); case .team: Banner(hue: Ink.grape, toy: "team"); case .gym: Banner(hue: Ink.ocean, toy: "gym"); case .grow: Banner(hue: Ink.ocean, toy: "roof"); case .wants: Banner(hue: Ink.rose, toy: "wants"); case .goals: Banner(hue: Ink.leaf, toy: "goals"); case .money: Banner(hue: Ink.leaf, toy: "money"); case .nights: Banner(hue: Ink.tangerine, toy: "events"); case .news: Banner(hue: Ink.navy, toy: "news"); case .town: Banner(hue: Ink.ocean, toy: "fair"); case .settings: Banner(hue: Ink.navy, toy: "settings") } }
+    var banner: Marquee { switch self { case .build: Marquee(hue: Ink.sea, toy: "build"); case .team: Marquee(hue: Ink.grape, toy: "team"); case .gym: Marquee(hue: Ink.ocean, toy: "gym"); case .grow: Marquee(hue: Ink.ocean, toy: "roof"); case .wants: Marquee(hue: Ink.rose, toy: "wants"); case .goals: Marquee(hue: Ink.leaf, toy: "goals"); case .money: Marquee(hue: Ink.leaf, toy: "money"); case .nights: Marquee(hue: Ink.tangerine, toy: "events"); case .news: Marquee(hue: Ink.navy, toy: "news"); case .town: Marquee(hue: Ink.ocean, toy: "fair"); case .settings: Marquee(hue: Ink.navy, toy: "settings") } }
 }
-extension TownTab { var banner: Banner { switch self { case .today: Banner(hue: Ink.ocean, toy: "fair"); case .talk: Banner(hue: Ink.rose, toy: "feed"); case .sponsors: Banner(hue: Ink.leaf, toy: "sponsors"); case .rules: Banner(hue: Ink.sea, toy: "rules"); case .rivals: Banner(hue: Ink.tangerine, toy: "rivals"); case .regulars: Banner(hue: Ink.rose, toy: "heart"); case .photos: Banner(hue: Ink.grape, toy: "album") } } }
+extension TownTab { var banner: Marquee { switch self { case .today: Marquee(hue: Ink.ocean, toy: "fair"); case .talk: Marquee(hue: Ink.rose, toy: "feed"); case .sponsors: Marquee(hue: Ink.leaf, toy: "sponsors"); case .rules: Marquee(hue: Ink.sea, toy: "rules"); case .rivals: Marquee(hue: Ink.tangerine, toy: "rivals"); case .regulars: Marquee(hue: Ink.rose, toy: "heart"); case .photos: Marquee(hue: Ink.grape, toy: "album") } } }
 extension Page {
-    var banner: Banner { var b: Banner
-        switch self { case .money: b = Panel.money.banner; case .prices: b = Banner(hue: Ink.leaf, toy: "tag"); case .wants: b = Panel.wants.banner; case .headroom: b = Panel.grow.banner; case .courses: b = Banner(hue: Ink.grape, toy: "cap"); case .better: b = Banner(hue: Ink.sea, toy: "tools"); case .prizes: b = Banner(hue: Ink.tangerine, toy: "carabiner"); case .news: b = Panel.news.banner
-        case .timetable: b = Banner(hue: Ink.grape, toy: "today"); case .hire: b = Banner(hue: Ink.grape, toy: "faces"); case .worker: b = Panel.team.banner; case let .town(t): b = t.banner; case .settings: b = Panel.settings.banner; case .land: b = Banner(hue: Ink.sea, toy: "land") }
+    var banner: Marquee { var b: Marquee
+        switch self { case .money: b = Panel.money.banner; case .prices: b = Marquee(hue: Ink.leaf, toy: "tag"); case .wants: b = Panel.wants.banner; case .headroom: b = Panel.grow.banner; case .courses: b = Marquee(hue: Ink.grape, toy: "cap"); case .better: b = Marquee(hue: Ink.sea, toy: "tools"); case .prizes: b = Marquee(hue: Ink.tangerine, toy: "carabiner"); case .news: b = Panel.news.banner
+        case .timetable: b = Marquee(hue: Ink.grape, toy: "today"); case .hire: b = Marquee(hue: Ink.grape, toy: "faces"); case .worker: b = Panel.team.banner; case let .town(t): b = t.banner; case .settings: b = Panel.settings.banner; case .land: b = Marquee(hue: Ink.sea, toy: "land") }
         b.back = true; return b }
 }
-extension Pick { var banner: Banner { switch self { case .person: Banner(hue: Ink.grape, toy: "team"); case .object: Banner(hue: Ink.sea, toy: "sofa"); case .wall: Banner(hue: Ink.tangerine, toy: "wall") } } }
+extension Pick { var banner: Marquee { switch self { case .person: Marquee(hue: Ink.grape, toy: "team"); case .object: Marquee(hue: Ink.sea, toy: "sofa"); case .wall: Marquee(hue: Ink.tangerine, toy: "wall") } } }
 
 /// The top of a page: what it's called, the way back, and the way out.
 struct PanelHead: View { @Environment(Game.self) private var game; @Environment(\.banner) private var banner; @Environment(\.dismiss) private var dismiss; var title: String; var sub: String?

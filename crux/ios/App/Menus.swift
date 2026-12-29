@@ -14,7 +14,7 @@ extension View {
     /// The menus slide up over this, unless the phone is on its side.
     func menus(wide: Bool) -> some View { Slide(wide: wide, content: self) }
     /// Every page has its own top, in place of the system's.
-    func paged(_ b: Banner) -> some View { frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).toolbar(.hidden, for: .navigationBar).background { Paper().ignoresSafeArea() }.environment(\.banner, b) }
+    func paged(_ b: Marquee) -> some View { frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).toolbar(.hidden, for: .navigationBar).background { Paper().ignoresSafeArea() }.environment(\.banner, b) }
 }
 
 // ---------------------------------------------------------------- the sheet
@@ -22,7 +22,7 @@ extension View {
 struct Shell: View { @Environment(Game.self) private var game
     private var root: String { if let p = game.panel { return p.rawValue }; return "pick" }
     var body: some View {
-        NavigationStack { VStack(alignment: .leading, spacing: 0) { if let p = game.panel { PanelView(panel: p) } else if let k = game.pick { Inspector(pick: k) } }.paged(game.panel.map { $0 == .town ? game.townTab.banner : $0.banner } ?? game.pick?.banner ?? Banner())
+        NavigationStack { VStack(alignment: .leading, spacing: 0) { if let p = game.panel { PanelView(panel: p) } else if let k = game.pick { Inspector(pick: k) } }.paged(game.panel.map { $0 == .town ? game.townTab.banner : $0.banner } ?? game.pick?.banner ?? Marquee())
             .navigationDestination(for: Page.self) { p in VStack(alignment: .leading, spacing: 0) { PageView(page: p) }.paged(p.banner) } }
             .id(root).foregroundStyle(.white).tint(Ink.accent)
     }
