@@ -119,6 +119,8 @@ final class Figure {
         if near { express(a, time, dt) }; if !held.isEmpty { carry() }
     }
     private var slideFrom = false
+    /// Head first, on the way down. Everything above the waist is already out of sight, so it's tucked away.
+    func swallowed(_ s: LizardShow.Spot) { let p = s.phone, k = Float(s.size); root.position = vec(p.at); root.orientation = SCNQuaternion(Float(p.turn.x), Float(p.turn.y), Float(p.turn.z), Float(p.turn.w)); root.scale = SCNVector3(k, k, k); bones[2].scale = SCNVector3(0.001, 0.001, 0.001) }
     private func turned(_ p: V3) -> V3 { let c = cos(yaw), s = sin(yaw), z = -p.z; return V3(p.x * c + z * s, p.y, -p.x * s + z * c) }
     private func world(_ p: V3) -> V3 { at + turned(p) }
     static let grips: [String: (Double, Double)] = ["walk": (0.42, 0.42), "stroll": (0.42, 0.42), "sit": (0.3, 0.3), "talk": (0.22, 0.22), "phone": (0.3, 0.62), "drink": (0.34, 0.66), "hang": (0.62, 0.62), "pullup": (0.95, 0.95), "strength": (0.9, 0.9), "slack": (0.1, 0.1), "tread": (0.6, 0.6), "ring": (0.3, 0.9), "clean": (0.95, 0.95), "instruct": (0.12, 0.12), "cheer": (0.5, 0.5), "setting": (0.4, 0.9), "inspect": (0.7, 0.55), "eat": (0.4, 0.6), "shoes": (0.6, 0.6), "wave": (0.3, 0.02), "dangle": (0.12, 0.12), "chant": (0.86, 0.86), "march": (0.86, 0.86), "floorsit": (0.86, 0.4), "spray": (0.8, 0.8), "suitidle": (0.8, 0.8), "suitwalk": (0.8, 0.8), "aim": (0.75, 0.75), "gunidle": (0.75, 0.75), "gunwalk": (0.75, 0.75), "run": (0.35, 0.35), "cower": (0.4, 0.4), "haul": (0.95, 0.95)]

@@ -10,6 +10,8 @@ public struct PlacedWall: Codable, Identifiable { public var id: Int, type: Stri
     public var lean: Double? = nil, toward: Double? = nil, locked: Double? = nil
     /// Every hold has left.
     public var bare: Bool? = nil
+    /// Holes something with a lot of teeth has left.
+    public var bites: [Bite]? = nil
     /// Shut until this day.
     public var closed: Int? = nil
     public var def: WallDef { Content.wall(type) }

@@ -5,7 +5,7 @@ import Foundation
 public enum Disaster: String, CaseIterable, Codable, Identifiable { case rex, oil, holds, nado, stink
     public var id: String { rawValue }
     /// The ones that can happen so far.
-    public static let ready: [Disaster] = [.oil, .holds, .nado, .stink]
+    public static let ready: [Disaster] = allCases
     public var name: String { switch self { case .rex: "T. rex attack"; case .oil: "\(Sim.campaign) protest"; case .holds: "Great Hold Migration"; case .nado: "Chalknado"; case .stink: "Shoe Stink Epidemic" } }
     public var icon: String { switch self { case .rex: "lizard.fill"; case .oil: "megaphone.fill"; case .holds: "figure.run"; case .nado: "tornado"; case .stink: "nose.fill" } }
 }
@@ -49,12 +49,13 @@ final class Script {
     static func once(_ f: @escaping () -> Void) -> (Double) -> Bool { { _ in f(); return true } }
 }
 /// Something people run away from.
-struct Menace { var x: Double, z: Double, alarm = false, near = 6.0, what: String }
+struct Menace { var x: Double, z: Double, alarm = false, near = 6.0, what: String, prey = -1, all = false }
 
 /// Everything about the one that's on. Nothing here is saved: load a game and it has gone.
 public final class Trouble {
     public let kind: Disaster; public internal(set) var t = 0.0, note: String, x: Double, z: Double, shut = Set<Int>(), runners: [Runner] = [], twister: Twister?, clouds: [Cloud] = [], crew: [Int] = [], puffs: [Puff] = [], done = false
     var scripts: [Script] = [], over = false, menace: Menace?, verdict: String?, came = 0, count = 0
+    public internal(set) var rex: Lizard?; var rexScript: Script?, clearance: Clearance?, laid = -1
     init(_ k: Disaster, _ note: String, _ x: Double, _ z: Double) { kind = k; self.note = note; self.x = x; self.z = z }
     func puff(_ k: Puff.Kind, _ x: Double, _ y: Double, _ z: Double, _ dx: Double = 0, _ dz: Double = 0, _ tints: [F3] = []) { count += 1; puffs.append(Puff(n: count, kind: k, at: V3(x, y, z), dx: dx, dz: dz, tints: tints)); if puffs.count > 40 { puffs.removeFirst() } }
     func run(_ l: [(Double) -> Bool]) { scripts.append(Script(l)) }
@@ -86,7 +87,7 @@ public extension Sim {
     }
     /// Start one now. Says why not, if it can't.
     @discardableResult func setOff(_ d: Disaster) -> String? {
-        if let n = notNow(d) { return n }; crisis = nil; let ok: Bool; switch d { case .rex: ok = false; case .oil: ok = startOil(); case .holds: ok = startHolds(); case .nado: ok = startNado(); case .stink: ok = startStink() }
+        if let n = notNow(d) { return n }; crisis = nil; let ok: Bool; switch d { case .rex: ok = startRex(); case .oil: ok = startOil(); case .holds: ok = startHolds(); case .nado: ok = startNado(); case .stink: ok = startStink() }
         guard ok else { return "There isn’t room for it here" }; gym.life.wreck.had.append(d.rawValue); if gym.life.wreck.had.count > 2 { gym.life.wreck.had.removeFirst() }; gym.life.wreck.last = gym.day; gym.life.wreck.count += 1; changed.insert("trouble"); return nil
     }
     /// What a call-out costs a gym this size.
@@ -116,7 +117,7 @@ extension Sim {
     func planDisaster() {
         mend(); gym.life.wreck.minute = 0; let w = gym.life.wreck; if w.stink > 0 || gym.day < 12 || gym.day - w.last < 20 { return }
         if gym.bookings.contains(where: { $0.day == gym.day && !$0.done }) || gym.life.challenge?.day == gym.day || !dice.chance(0.06) { return }
-        let l = Disaster.allCases.filter { $0 != .rex && !w.had.contains($0.rawValue) && never($0) == nil && ($0 != .oil || gym.walls.count > 2 && !gym.sponsored("pantagonia")) }; guard !l.isEmpty else { return }
+        let l = Disaster.allCases.filter { !w.had.contains($0.rawValue) && never($0) == nil && ($0 != .oil || gym.walls.count > 2 && !gym.sponsored("pantagonia")) }; guard !l.isEmpty else { return }
         gym.life.wreck.next = dice.pick(l).rawValue; gym.life.wreck.minute = dice.range(630, 990).rounded()
     }
     func disasterTick() {
@@ -125,8 +126,8 @@ extension Sim {
         guard let d = Disaster(rawValue: w.next), visitorsNow >= 5, gym.life.choice == nil, notNow(d) == nil else { return }; gym.life.wreck.minute = 0; setOff(d)
     }
     func stepTrouble(_ dt: Double) {
-        guard let T = trouble else { return }; T.t += dt; for s in T.scripts where s.step(dt) { T.scripts.removeAll { $0 === s } }
-        if let m = T.menace, m.alarm { for a in agents where a.flight.isEmpty && startled(a) && hypot(a.x - m.x, a.z - m.z) < m.near { flee(a) } }
+        guard let T = trouble else { return }; T.t += dt; stepRex(T, dt); for s in T.scripts where s.step(dt) { T.scripts.removeAll { $0 === s } }
+        if let m = T.menace, m.alarm { for a in agents where a.flight.isEmpty && startled(a) && (m.all || hypot(a.x - m.x, a.z - m.z) < m.near) { flee(a) } }
         if T.over { T.scripts.forEach { $0.stop() }; T.scripts = []; trouble = nil; changed.insert("trouble"); if crisis?.id == T.kind, !T.done { settle(T.kind) } }
     }
 
@@ -155,7 +156,7 @@ extension Sim {
         if mid, a.home == nil { a.home = (x, z, yaw) }; if let b = a.home { homeward(a, b) }
     }
     /// Back to where they were, and exactly how they were facing.
-    private func homeward(_ a: Agent, _ b: (Double, Double, Double)) { if a.flight.count > 3 { a.flight.removeLast(a.flight.count - 3) }; a.flight += [.walk(b.0, b.1, 0.3), .slip(b.0, b.1, b.2, 0.4), .run { _, a in a.home = nil }] }
+    func homeward(_ a: Agent, _ b: (Double, Double, Double)) { if a.flight.count > 3 { a.flight.removeLast(a.flight.count - 3) }; a.flight += [.walk(b.0, b.1, 0.3), .slip(b.0, b.1, b.2, 0.4), .run { _, a in a.home = nil }] }
     /// People whose hair fits under a hood.
     static let short = ["man0", "man2", "man5", "man6", "man7", "reception/0", "setter/0", "cleaner/0"]
     func bring(_ part: String, _ name: String, _ x: Double, _ z: Double, pace: Double) -> Agent {
@@ -165,7 +166,7 @@ extension Sim {
     func gone(_ T: Trouble) -> Bool { !agents.contains { T.crew.contains($0.id) } }
     /// In a line down the pavement.
     func queueUp(_ i: Int) -> (Double, Double) { let d = Gym.door.outside; return (d.x + 4 + Double(i) * 0.75, d.z + (i % 2 == 0 ? 0.55 : -0.25)) }
-    private func begin(_ k: Disaster, _ note: String, _ x: Double, _ z: Double) -> Trouble { let T = Trouble(k, note, x, z); trouble = T; return T }
+    func begin(_ k: Disaster, _ note: String, _ x: Double, _ z: Double) -> Trouble { let T = Trouble(k, note, x, z); trouble = T; return T }
 
     // ---------------------------------------------------------------- Just Halt Oil
     var plantCost: Double { round50(900 + Double(gym.walls.reduce(0) { $0 + $1.lanes }) * 42) }

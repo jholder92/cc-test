@@ -2,20 +2,22 @@ import Foundation
 
 /// What somebody has on today besides their own clothes.
 public struct Costume: Hashable {
-    public var top: String? = nil, bottom: String? = nil, strips = false, whole = false, hat: String? = nil, tash: String? = nil
+    public var top: String? = nil, bottom: String? = nil, strips = false, whole = false, bare = false, hat: String? = nil, tash: String? = nil
     public init() {}
     /// Their clothes are a different colour, so they need a body of their own.
-    public var dyed: Costume { var c = Costume(); c.top = top; c.bottom = bottom; c.strips = strips; c.whole = whole; return c }
+    public var dyed: Costume { var c = Costume(); c.top = top; c.bottom = bottom; c.strips = strips; c.whole = whole; c.bare = bare; return c }
     public var plain: Bool { top == nil && bottom == nil }
     /// What the shoe people wear.
     public static let suit: Costume = { var c = Costume(); c.top = "#f2c21c"; c.bottom = "#f2c21c"; c.whole = true; c.hat = "wear~hood"; return c }()
+    /// Big Lizard Recovery: teal overalls and an orange cap.
+    public static let recovery: Costume = { var c = Costume(); c.top = "#1f8f8a"; c.bottom = "#1b5d62"; c.whole = true; c.bare = true; c.hat = "wear~cap"; return c }()
     static let neon = ["#e8f03c", "#ff5fa8", "#35e0c8", "#ff8a2a", "#7cf04a"]
 }
 
 public extension Sim {
     /// Dressed for the day: neon, a moustache, a bobble hat, or hi-vis for the children on a school trip.
     func costume(_ a: Agent) -> Costume {
-        var c = Costume(); if a.swim { return c }; if a.part != nil { if a.part == "suit" { c = .suit }; return c }; let n = abs(a.person ?? a.id &* 7 &+ 3), p = person(a.person); if let i = a.person, pupils.contains(i) { c.top = "#d9ef2e"; c.strips = true }
+        var c = Costume(); if a.swim { return c }; if a.part != nil { if a.part == "suit" { c = .suit } else if a.part == "recovery" { c = .recovery }; return c }; let n = abs(a.person ?? a.id &* 7 &+ 3), p = person(a.person); if let i = a.person, pupils.contains(i) { c.top = "#d9ef2e"; c.strips = true }
         switch gym.theme {
         // friends come in their own jackets, whatever day it is; everybody else has one outfit for each body, so there are never many to keep
         case .neon: if p?.friend != true, !c.strips, a.worker == nil { let q = Costume.neon, k = a.look.utf8.reduce(0) { $0 &* 7 &+ Int($1) } & 0xffff; c.top = q[k % 5]; c.bottom = q[(k / 5 % 4 + k + 1) % 5] }; if n % 2 == 0, p?.friend != true, a.worker == nil { c.hat = "wear~band\((n / 2 + 2) % 5)" }
@@ -36,8 +38,10 @@ public extension Pack {
         let mean = sum.map { $0 / max(1, $0.w) }; func far(_ a: SIMD4<Float>, _ b: SIMD4<Float>) -> Float { let d = a - b, p = a / (a.x + a.y + a.z + 0.02), q = b / (b.x + b.y + b.z + 0.02), h = p - q; return d.x * d.x + d.y * d.y + d.z * d.z + 0.6 * (h.x * h.x + h.y * h.y + h.z * h.z) }
         func light(_ s: String) -> SIMD3<Float> { let v = UInt32(s.dropFirst(), radix: 16) ?? 0; func l(_ q: UInt32) -> Float { pow(Float(q & 255) / 255, 2.2) }; return SIMD3(l(v >> 16), l(v >> 8), l(v)) }
         // a suit that covers everything below the neck, with rubber gloves and boots
-        if c.whole, let on = c.top.map(light) { let neck = Float(h.joints[5][1]) + 0.02 * Float(h.scale), rubber = light("#2f8f5b"); for i in 0..<m.n where p[i].y < neck { var b = 0, w: UInt8 = 0; for j in 0..<4 where bw[4 * i + j] > w { w = bw[4 * i + j]; b = Int(bi[4 * i + j]) }; if b == 5 || b > 25 && bi[4 * i] != 5 && (26...31).contains(b) { continue }
-            let hand = [9, 13].contains(b) || (20...25).contains(b), foot = p[i].y < 0.13 * Float(h.scale); let to = hand || foot ? rubber : on, y = p[i].y / Float(h.scale), fold: Float = 0.94 + 0.06 * sin(y * 46 + p[i].x * 21) * sin(y * 17 + 2); k[i] = SIMD4(to.x * fold, to.y * fold, to.z * fold, k[i].w) }; return k }
+        if c.whole, let on = c.top.map(light) { let neck = Float(h.joints[5][1]) + 0.02 * Float(h.scale), rubber = light("#2f8f5b"), boot = light("#3a2d24"), legs = c.bottom.map(light) ?? on, tall = Float(h.scale), waist = Float(h.joints[1][1]) + 0.05 * tall; for i in 0..<m.n where p[i].y < neck { var b = 0, w: UInt8 = 0; for j in 0..<4 where bw[4 * i + j] > w { w = bw[4 * i + j]; b = Int(bi[4 * i + j]) }; if b == 5 || b > 25 && bi[4 * i] != 5 && (26...31).contains(b) { continue }
+            let hand = [9, 13].contains(b) || (20...25).contains(b), foot = p[i].y < 0.13 * tall; if c.bare && hand { continue }
+            let arm = [6, 7, 8, 10, 11, 12].contains(b), over = p[i].y - waist
+            let to = c.bare ? (foot ? boot : arm || over > 0 ? on : legs) : hand || foot ? rubber : on, y = p[i].y / Float(h.scale), fold: Float = 0.94 + 0.06 * sin(y * 46 + p[i].x * 21) * sin(y * 17 + 2); k[i] = SIMD4(to.x * fold, to.y * fold, to.z * fold, k[i].w) }; return k }
         let want = [nil, c.top.map(light), c.bottom.map(light)], hip = Float(h.joints[1][1]), s = Float(h.scale), grey = SIMD3<Float>(0.62, 0.65, 0.68)
         for i in 0..<m.n where half[i] > 0 { let q = half[i] == 3 ? (far(k[i], mean[1]) <= far(k[i], mean[2]) ? 1 : 2) : Int(half[i]); guard var to = want[q] else { continue }; let lum = (k[i].x + k[i].y + k[i].z) / max(0.03, mean[q].x + mean[q].y + mean[q].z)
             if c.strips, q == 1 { let y = (p[i].y - hip) / s, x = abs(p[i].x) / s, soft: (Float) -> Float = { min(1, max(0, 0.5 - $0 / 0.012)) }, on = max(soft(abs(y - 0.12) - 0.024), y < 0.245 ? 0 : max(soft(abs(y - 0.265) - 0.024), y > 0.26 ? soft(abs(x - 0.095) - 0.021) : 0)); to += (grey - to) * on }

@@ -48,13 +48,21 @@ public enum Town {
 
 /// The cars going by.
 public struct Traffic {
-    public let lanes: [Lane]; public private(set) var at: [Double]
-    public init(_ l: [Lane]) { lanes = l; at = l.map { $0.from + ($0.to - $0.from) * $0.start } }
+    public let lanes: [Lane]; public private(set) var at: [Double]; private var pace: [Double]
+    /// A stretch of road that's shut, and things standing in it. Cars that are already there drive on out; the rest wait their turn.
+    public var shut: (line: ClosedRange<Double>, x: ClosedRange<Double>)?, dangers: [(x: Double, z: Double)] = []
+    public init(_ l: [Lane]) { lanes = l; at = l.map { $0.from + ($0.to - $0.from) * $0.start }; pace = l.map(\.speed) }
     public mutating func step(_ dt: Double) {
-        for i in lanes.indices { let c = lanes[i]
+        for i in lanes.indices { let c = lanes[i]; var clear = 1e9
             // the side road gives way to anything about to cross in front of it
             if !c.along { let wait = lanes.indices.contains { j in let o = lanes[j]; if !o.along { return false }; let gap = (o.line - at[i]) * c.dir, away = (c.line - at[j]) * o.dir; return gap > 3.5 && gap < 6.5 && away > -5 && away < 16 }; if wait { continue } }
-            at[i] += c.dir * c.speed * dt; if at[i] > c.to { at[i] = c.from }; if at[i] < c.from { at[i] = c.to } }
+            if let s = shut, c.along, s.line.contains(c.line) {
+                let edge = c.dir > 0 ? s.x.lowerBound : s.x.upperBound, gap = (edge - at[i]) * c.dir; if gap > 0 { clear = gap }
+                for d in dangers where abs(d.z - c.line) < 3 { let g = (d.x - at[i]) * c.dir - 9; if g > -7 { clear = min(clear, g) } }
+                for j in lanes.indices where j != i && lanes[j].along && lanes[j].line == c.line { let g = (at[j] - at[i]) * c.dir - 7.5; if g > -5 { clear = min(clear, g) } }
+            }
+            let most = clear > 1e8 ? c.speed : min(c.speed, max(0, clear) * 0.9); pace[i] = most < pace[i] ? max(most, pace[i] - 14 * dt) : min(most, pace[i] + 3 * dt); if clear <= 0 { pace[i] = 0 }
+            at[i] += c.dir * pace[i] * dt; if at[i] > c.to { at[i] = c.from }; if at[i] < c.from { at[i] = c.to } }
     }
     public func spot(_ i: Int) -> (x: Double, z: Double) { let c = lanes[i]; return c.along ? (at[i], c.line) : (c.line, at[i]) }
 }

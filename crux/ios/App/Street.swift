@@ -32,6 +32,8 @@ final class Street {
         guard let t = tint, mat.hasPrefix("t_carbody") else { return models.shape(i) }; let key = "\(i)/\(t)"; if let g = painted[key] { return g }
         let g = models.shape(i).copy() as! SCNGeometry; let pk = mat + t; let p = paints[pk] ?? { let p = models.paint(mat).copy() as! SCNMaterial, l = Town.light(t); p.multiply.contents = UIColor(light: Double(l.x), Double(l.y), Double(l.z)); Look.dress(p, Finish.all[mat] ?? Finish(), tint: true); paints[pk] = p; return p }(); g.materials = [p]; painted[key] = g; return g
     }
+    /// A bit of road that's shut, and what's in the way on it.
+    func road(_ q: (shut: (line: ClosedRange<Double>, x: ClosedRange<Double>), dangers: [(x: Double, z: Double)])?) { traffic.shut = q?.shut; traffic.dangers = q?.dangers ?? [] }
     private func move(_ dt: Double) { traffic.step(dt); for (i, c) in cars.enumerated() { let p = traffic.spot(i); c.node.position = SCNVector3(Float(p.x), down, Float(-p.z)) } }
     /// Lights come on indoors and along the pavements as it gets dark.
     func dark(_ night: Double) {

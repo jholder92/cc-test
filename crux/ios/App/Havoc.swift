@@ -65,11 +65,13 @@ struct TroubleChip: View { @Environment(Game.self) private var game
 /// What to do about it. The gym carries on behind this, so it leaves the top of the screen clear.
 struct CrisisCard: View { @Environment(Game.self) private var game; var crisis: Crisis
     var body: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 12) {
+        ViewThatFits(in: .vertical) { inside; ScrollView { inside }.scrollBounceBehavior(.basedOnSize) }.frame(maxWidth: 440, maxHeight: 460).fixedSize(horizontal: false, vertical: true).card(Ink.panel, r: 24).shadow(radius: 24).padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).transition(.move(edge: .bottom).combined(with: .opacity)) }
+    private var inside: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) { Image(systemName: crisis.id.icon).font(.title3).foregroundStyle(Ink.deep).frame(width: 40, height: 40).background(crisis.id.tint, in: .circle).accessibilityHidden(true); Text(crisis.title).font(.title3.bold()).fixedSize(horizontal: false, vertical: true).padding(.top, 6).accessibilityAddTraits(.isHeader); Spacer(minLength: 4); Button { game.facing = false; game.tap() } label: { Image(systemName: "xmark").font(.body.bold()).foregroundStyle(Ink.deep).frame(width: 44, height: 44).background(.white, in: .circle) }.buttonStyle(.plain).accessibilityLabel("Close and keep watching").accessibilityIdentifier("crisis-close") }
             Text(crisis.body).font(.subheadline).foregroundStyle(Ink.text2).fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 8) { ForEach(0..<crisis.picks.count, id: \.self) { i in row(i, crisis.picks[i]) } }
-        }.padding(16) }.scrollBounceBehavior(.basedOnSize).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 440, maxHeight: 460).card(Ink.panel, r: 24).shadow(radius: 24).padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }.padding(16) }
     private func row(_ i: Int, _ p: Crisis.Pick) -> some View { let no: String? = p.no ?? (p.cost > 0 && !game.sim.can(p.cost) ? "You can’t afford this yet." : nil)
         return Button { game.settle(i) } label: { HStack(spacing: 10) { VStack(alignment: .leading, spacing: 2) { Text(p.label).font(.subheadline.bold()); Text(no ?? p.detail).font(.caption).foregroundStyle(no == nil ? Ink.text2 : Ink.warn) }; Spacer(minLength: 0); if p.cost > 0 { Text(pounds(p.cost)).font(.subheadline.bold()).monospacedDigit().foregroundStyle(Ink.deep).padding(.horizontal, 10).padding(.vertical, 5).background(crisis.id.tint, in: .capsule) } }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 5).card(Ink.panel3, r: 14).contentShape(.rect).opacity(no == nil ? 1 : 0.6) }.buttonStyle(.plain).disabled(no != nil).accessibilityIdentifier("crisis-\(i)") }
 }

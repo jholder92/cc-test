@@ -420,6 +420,20 @@ for k_, (wool_, bob_) in enumerate(KNIT):
         rng = np.random.default_rng(3); v = rng.normal(size=(70, 3)); v /= np.linalg.norm(v, axis=1)[:, None]
         def pom(t, a): d = np.stack([np.sin(t) * np.cos(a), np.cos(t), np.sin(t) * np.sin(a)], -1); near = (d[..., None, :] * v).sum(-1).max(-1); r = .05 + .011 * np.clip((near - .9) / .1, 0, 1); return d * r[..., None] + np.array([0, .222, 0])
         b.skin('fleece', pom, (0.001, 3.1406, 26 if not b.far else 7), (0, 6.283, 52 if not b.far else 12), c, around=True, mid=(0, .222, 0))
+@thing('wear~cap', 0, 0)
+def cap(b):
+    """a work cap with a proper curved peak: six stitched panels, a button on top, and a patch. The front is at +z"""
+    O, D, n = '#f08a3c', '#c96a24', 120 if not b.far else 28; m = math.pi / 2
+    def crown(t, a): r = 1 - .012 * np.exp(-((np.cos(a * 3)) / .06) ** 2) * (not b.far); q = np.where(t < 1.35, np.sin(np.minimum(t, 1.35)), .976 + (t - 1.35) * .06); y = np.where(t < 1.35, .19 * np.cos(np.minimum(t, 1.35)) + .012, .0537 - (t - 1.35) * .2); return np.stack([.17 * r * q * np.cos(a), y, .187 * r * q * np.sin(a)], -1)
+    b.skin('canvas', crown, (.001, 1.62, 26 if not b.far else 8), (0, 6.2832, n), O, around=True, mid=(0, 0, 0)); b.rod('canvas', (0, .199, 0), (0, .209, 0), .011, D, n=18, bev=.004)
+    # the peak: out in a curve, dipping at both sides
+    def peak(t, a): x = np.sin(a) * 1.0; out = .03 + .098 * t * np.cos(a * .92) ** .7; return np.stack([(.166 + .008 * t) * x, .006 - .02 * t - .075 * x ** 2 * (.35 + .65 * t), .186 * np.sqrt(np.clip(1 - (x * .985) ** 2, 0, 1)) + out - .03], -1)
+    for d in (0, -.005): b.skin('canvas', lambda t, a, d=d: peak(t, a) + np.array([0, d, 0]), (0, 1, 12 if not b.far else 4), (-1.25, 1.25, 40 if not b.far else 12), O if d == 0 else D, mid=(0, .3 if d else -.3, .2))
+    if b.far: return
+    e = [peak(np.array([1.]), np.array([a]))[0] - np.array([0, .0025, 0]) for a in np.linspace(-1.25, 1.25, 25)]; b.tube('canvas', e, .0042, O, n=8, smooth=2)
+    for k in (.35, .6, .84): b.tube('canvas', [peak(np.array([k]), np.array([a]))[0] + np.array([0, .0006, 0]) for a in np.linspace(-1.1, 1.1, 21)], .0011, D, n=5, smooth=2)
+    # a teal patch with a pale lizard's tail on it
+    with b.at(0, .088, .176, pitch=-.5): b.rod('canvas', (0, 0, -.012), (0, 0, .007), .036, '#1f6f69', n=30, bev=.003); b.tube('canvas', [(-.018, -.012, .0085), (-.004, -.017, .0085), (.012, -.008, .0085), (.008, .006, .0085), (-.006, .004, .0085), (-.004, .015, .0085), (.014, .018, .0085)], .0032, '#f4e6c4', n=6, smooth=4)
 for k_, c_ in enumerate(('#e8f03c', '#ff5fa8', '#35e0c8', '#ff8a2a', '#7cf04a')):
     @thing(f'wear~band{k_}', 0, 0)
     def band(b, c=c_):

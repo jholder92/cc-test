@@ -53,6 +53,31 @@ final class Sound {
         make("spray", 0.55, [breath(0.8) { (t: Double) -> Double in let on: Double = min(1, t / 0.03), off: Double = min(1, max(0, 0.5 - t) / 0.12); return on * off * 0.085 }])
         make("squelch", 0.5, [voice(150, 0, 0.13, 0.12, bend: -70), voice(95, 0.12, 0.16, 0.13, bend: 150), hiss(0.02, 0.05, 0.5, 0.09)]); make("pop", 0.16, [voice(330, 0, 0.09, 0.1, bend: 420)]); make("puff", 0.5, [hiss(0, 0.13, 0.7, 0.07)])
         var chant: [(Double) -> Double] = []; for (k, at) in [0.0, 0.42, 0.84, 1.26].enumerated() { let long: Double = k == 3 ? 0.62 : 0.33, tune: Double = [1.0, 1.0, 1.12, 0.94][k], bend: Double = k == 3 ? -30 : 12; for (i, p) in [146.0, 175.0, 220.0, 262.0, 330.0].enumerated() { chant.append(voice(p * tune, at + Double(i) * 0.012, long, 0.038, bend: bend)) } }; make("chant", 2.2, chant)
+        // ---------- the T. rex, and the people who come to fetch it. A phone's speaker can't do the bottom of any of this, so each has something higher up to go with it
+        func low(_ a: Double, _ b: Double, _ at: Double, _ long: Double, _ loud: Double) -> (Double) -> Double {
+            let k: Double = log(b / a) / (long * 0.8), edge: Double = min(0.012, long * 0.2)
+            return { (t: Double) -> Double in let q = t - at; if q < 0 || q > long * 1.1 { return 0 }; let m = min(q, long * 0.8), turns: Double = a * (exp(k * m) - 1) / k + max(0, q - m) * b, w: Double = 2 * Double.pi * turns, tone: Double = sin(w) + 0.45 * sin(2 * w) + 0.3 * sin(3 * w) + 0.16 * sin(5 * w); return tone * exp(-q * 3 / long) * min(1, q / edge) * loud }
+        }
+        // something with a throat: a rough tone sliding through four pitches, rattling as it goes, and opening its mouth part of the way through
+        func throat(_ f: [Double], _ at: Double, _ long: Double, _ loud: Double, rattle: Double, open: Double) -> (Double) -> Double {
+            var turn = 0.0, last = at, y = 0.0, v = 0.0
+            return { (t: Double) -> Double in let q = (t - at) / long; if q < 0 || q > 1 { last = t; return 0 }; let dt = max(0, t - last); last = t
+                let i = q < 0.22 ? 0 : q < 0.65 ? 1 : 2, a = [0, 0.22, 0.65][i], b = [0.22, 0.65, 1][i], pitch: Double = f[i] * pow(f[i + 1] / f[i], (q - a) / (b - a)), shake: Double = sin(2 * Double.pi * rattle * t)
+                turn += (pitch + f[1] * 0.07 * shake) * dt; let saw: Double = 2 * (turn - turn.rounded(.down)) - 1, rough: Double = saw * (0.68 + 0.32 * shake)
+                let mouth: Double = open * (q < 0.3 ? 0.6 + 3 * q : 1.5 - (q - 0.3) / 0.7), w: Double = min(0.9, 2 * Double.pi * mouth * dt); v += w * (rough - y - 0.45 * v); y += w * v
+                return y * min(1, q * long / min(0.09, long * 0.2)) * min(1, (1 - q) / 0.4) * loud }
+        }
+        var g = Dice(77)
+        make("rumble", 0.95, [low(46, 34, 0, 0.75, 0.42), low(92, 68, 0.02, 0.6, 0.16), hiss(0, 0.2, 1.1, 0.02)] + (0..<5).map { i in note(1900 + Double(i) * 410, 0.08 + Double(i) * 0.07 + g.range(0, 0.03), 0.05, 0.012, soft: 0.002) })
+        make("stomp", 0.55, [low(74, 31, 0, 0.36, 0.5), low(148, 62, 0, 0.2, 0.2), hiss(0, 0.07, 1.3, 0.035), hiss(0.02, 0.03, 0.22, 0.2)])
+        make("roar", 2, [throat([92, 128, 118, 58], 0, 1.75, 0.34, rattle: 27, open: 620), throat([139, 201, 176, 80], 0.02, 1.65, 0.2, rattle: 34, open: 980), throat([231, 330, 296, 130], 0.05, 1.4, 0.08, rattle: 41, open: 1500), low(58, 36, 0, 1.6, 0.14), breath(0.11) { (t: Double) -> Double in let q: Double = min(1, t / 1.8); return sin(Double.pi * pow(q, 0.6)) * 0.42 }])
+        make("groan", 1.9, [throat([84, 78, 60, 34], 0, 1.75, 0.4, rattle: 11, open: 480)]); make("scream", 0.8, [throat([760, 1026, 973, 684], 0, 0.62, 0.075, rattle: 7, open: 2100), throat([690, 890, 870, 600], 0.11, 0.6, 0.05, rattle: 6, open: 1900)])
+        make("crunch", 0.55, (0..<9).map { i in hiss(Double(i) * 0.03 + g.range(0, 0.03), 0.028, 0.95 - Double(i) * 0.08, g.range(0.12, 0.5)) } + [low(130, 60, 0, 0.18, 0.3), hiss(0.28, 0.05, 0.3, 0.3)])
+        make("chomp", 0.35, [low(190, 70, 0, 0.15, 0.36), hiss(0, 0.03, 0.9, 0.08), hiss(0.012, 0.012, 0.35, 0.4)]); make("gulp", 0.5, [voice(150, 0, 0.14, 0.12, bend: 210), voice(250, 0.16, 0.2, 0.15, bend: -170)])
+        make("burp", 0.95, [throat([96, 118, 88, 62], 0, 0.82, 0.42, rattle: 31, open: 460)]); make("dart", 0.3, [hiss(0, 0.028, 0.7, 0.28), hiss(0.02, 0.05, 0.12, 0.8), low(260, 120, 0, 0.09, 0.14)])
+        make("flump", 1, [low(66, 26, 0, 0.7, 0.62), low(132, 60, 0, 0.35, 0.2), hiss(0, 0.16, 1.5, 0.04), hiss(0.07, 0.13, 0.22, 0.2)]); make("heave", 0.62, [118.0, 149, 172].enumerated().map { i, f in throat([f, f * 1.12, f, f * 0.78], Double(i) * 0.024, 0.5, 0.13, rattle: 5, open: 760) } + [hiss(0.1, 0.12, 0.25, 0.05)])
+        make("scrape", 0.8, [breath(0.09) { (t: Double) -> Double in let q: Double = min(1, t / 0.75); return sin(Double.pi * q) * (0.8 + 0.2 * sin(t * 130)) * 0.5 }]); make("winch", 1, (0..<10).map { i in hiss(Double(i) * 0.085, 0.008, 0.3, 0.45) } + [throat([104, 112, 112, 108], 0, 0.95, 0.11, rattle: 22, open: 620)])
+        make("brakes", 1.3, [throat([1480, 1420, 1390, 1310], 0, 0.75, 0.035, rattle: 14, open: 2600), breath(0.75) { (t: Double) -> Double in let q = t - 0.72; return q < 0 ? 0 : min(1, q / 0.02) * exp(-q * 7) * 0.2 }]); make("horn", 0.8, [311.0, 392, 466].map { f in voice(f, 0, 0.62, 0.055, bend: 0) })
         // a few friendly claps rather than a crowd
         var d = Dice(3); make("cheer", 1.3, (0..<13).map { i in let at: Double = 0.05 + Double(i) * 0.075 + d.range(0, 0.04); return hiss(at, 0.011, 0.42, 0.45) })
     }

@@ -14,6 +14,7 @@ enum Tour {
         if ProcessInfo.processInfo.arguments.contains("fun") { await wait(5); await fun(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("extras") { await wait(5); await extras(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("town") { await wait(5); await town(g, wait, shot); print("SHOT done"); fflush(stdout); return }
+        if ProcessInfo.processInfo.arguments.contains("rex") { await wait(5); await rex(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("havoc") { await wait(5); await havoc(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("play") { await wait(5); await play(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         let o = g.world.orbit; await wait(5); await shot("01-front"); g.start(name: "The Railway Arch"); await wait(4); await shot("02-morning")
@@ -117,12 +118,25 @@ enum Tour {
         g.start(name: "The Railway Arch"); await wait(4); let o = g.world.orbit, s = g.sim; s.gym.unlimited = true; func tidy() { g.day = nil; s.finishedDay = nil; g.celebrate = nil; s.gym.life.choice = nil; g.asking = false }
         func run(_ t: Double) async { g.paused = true; for _ in 0..<Int(t / 6.8) + 1 { for _ in 0..<200 { s.tick(0.034) }; await wait(0.02) }; tidy() }
         func look(_ x: Double, _ z: Double, _ r: Double, _ b: Double, _ a: Double = -1.2) { o.follow = nil; o.x = x; o.z = z; o.radius = r; o.beta = b; o.alpha = a }
-        for (n, d) in Disaster.ready.enumerated() {
+        for (n, d) in Disaster.ready.filter({ $0 != .rex }).enumerated() {
             for _ in 0..<40 { if s.notNow(d) == nil, s.visitorsNow > 4 { break }; await run(60) }; for i in s.gym.objects.indices { s.gym.objects[i].broken = false }; for w in s.gym.walls where w.routes.contains(where: { $0.broken != nil }) { s.newRoutes(w.id, by: nil, quiet: true) }
             print("SHOT trouble", d.rawValue, s.setOff(d) ?? "started"); await run(d == .holds ? 17 : d == .nado ? 13 : 36); guard let t = s.trouble else { continue }; g.facing = false; look(t.x, t.z, 9, 1.15); g.paused = false; await wait(1.5); g.facing = false; await wait(1.5); await shot("\(100 + n * 4)-\(d.rawValue)"); look(t.x, t.z, 4.5, 1.25, 1.9); await wait(2); await shot("\(101 + n * 4)-\(d.rawValue)-close")
             for _ in 0..<40 where s.crisis == nil { await run(6) }; if s.crisis != nil { g.face(); await wait(2); await shot("\(102 + n * 4)-\(d.rawValue)-card"); g.settle(0); if d == .stink { await run(16); if let a = s.agents.first(where: { $0.part == "suit" }) { look(a.x, a.z, 5, 1.25); g.paused = false; await wait(2); await shot("\(103 + n * 4)-stink-crew") } } }; for _ in 0..<40 where s.trouble != nil { await run(20) }
         }
         g.panel = .settings; await wait(2); await shot("119-buttons"); g.panel = nil
+    }
+    /// The T. rex from the road to the back of a lorry.
+    @MainActor private static func rex(_ g: Game, _ wait: (Double) async -> Void, _ shot: (String) async -> Void) async {
+        g.start(name: "The Railway Arch"); await wait(4); let o = g.world.orbit, s = g.sim; s.gym.unlimited = true; func tidy() { g.day = nil; s.finishedDay = nil; g.celebrate = nil; s.gym.life.choice = nil; g.asking = false; g.facing = false }
+        func until(_ most: Double, _ ok: () -> Bool) async { g.paused = true; var t = 0.0; while t < most, !ok() { for _ in 0..<12 where !ok() { s.tick(0.034); t += 0.034 }; await wait(0.004) }; tidy() }
+        func see(_ x: Double, _ z: Double, _ y: Double, _ r: Double, _ b: Double, _ a: Double, _ name: String, _ secs: Double = 0.9) async { o.follow = nil; o.x = x; o.z = z; o.radius = r; o.beta = b; o.alpha = a; _ = y; g.paused = true; await wait(1.4); g.paused = false; await wait(secs); tidy(); await shot(name) }
+        for _ in 0..<30 { if s.notNow(.rex) == nil, s.visitorsNow > 7 { break }; await until(60) { false } }; print("SHOT trouble", s.setOff(.rex) ?? "started"); guard let r = s.trouble?.rex else { return }; await wait(2)
+        await until(9) { r.speed > 4 }; await see(r.x - 3, r.z, 1, 9, 1.2, -0.9, "120-road"); await until(30) { r.act == .roar }; await see(r.x, r.z - 2, 1, 7, 1.25, -1.1, "121-roar"); await until(30) { r.duck > 0.6 }; await see(r.x, r.z - 1, 1, 7, 1.15, -1.2, "122-door", 0.4)
+        await until(40) { s.crisis != nil }; g.face(); await wait(2); await shot("123-card"); g.facing = false; await until(60) { r.act == .gulp }; await see(r.x + sin(r.yaw) * 1.5, r.z + cos(r.yaw) * 1.5, 2, 6, 1.35, atan2(cos(r.yaw), sin(r.yaw)) + 0.8, "124-gulp", 0.5)
+        await until(60) { r.act == .bite && r.actT > 0.3 }; await see(r.x + sin(r.yaw) * 1.5, r.z + cos(r.yaw) * 1.5, 2, 6, 1.2, atan2(cos(r.yaw), sin(r.yaw)) + 2.4, "125-bite", 0.6); if s.crisis != nil { g.settle(0) }
+        await until(60) { r.lorry.map { $0.v == 0 } ?? false }; if let l = r.lorry { await see(l.x + 2, l.z - 1, 1, 11, 1.15, 0.9, "126-lorry") }; await until(60) { r.darts.count > 2 }; await see(r.x, r.z, 1, 7, 1.2, atan2(cos(r.yaw), sin(r.yaw)) + 0.9, "127-darts", 0.3)
+        await until(90) { r.stage == .haul && r.z > 30 }; await see(r.x, r.z + 2, 1, 9, 1.1, -0.6, "128-haul"); await until(90) { r.stage == .load }; await until(6) { false }; await see(r.x - 2, r.z + 1, 1, 10, 1.1, 0.9, "129-ramp"); await until(120) { r.stage == .away }; await see(r.x, r.z, 1, 11, 1.15, 0.9, "130-away")
+        await until(60) { s.trouble == nil }; if let w = s.brokenWalls.first { await see(Double(w.x) + 1, Double(w.z) + 1, 1, 7, 1.2, 1.2, "131-holes") }
     }
     @discardableResult private static func put(_ s: Sim, _ t: String, _ wall: Bool, _ wide: Int) -> Bool {
         let b = Gym.bounds

@@ -2,3 +2,4 @@ node_modules
 dist
 __pycache__/
 ios/Data/*_try.gym
+ios/Data/*.part
