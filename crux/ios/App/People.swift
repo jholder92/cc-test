@@ -100,12 +100,19 @@ final class Figure {
     }
     /// Street or climbing shoes, and all the detail or enough for far away.
     func wear(_ climbing: Bool, full: Bool) {
-        let k = (climbing ? 1 : 0) + (full ? 2 : 0); if k == worn { return }; worn = k; rested = 0; if bodies[k] == nil { let n = cast.dress(who, bones: bones, climbing: climbing, full: full, coat: coat); bodies[k] = n; root.addChildNode(n) }; for (i, n) in bodies { n.isHidden = i != k }
+        let k = (climbing ? 1 : 0) + (full ? 2 : 0); if k == worn { return }; worn = k; rested = 0; if bodies[k] == nil { let n = cast.dress(who, bones: bones, climbing: climbing, full: full, coat: coat); tint(n); bodies[k] = n; root.addChildNode(n) }; for (i, n) in bodies { n.isHidden = i != k }
         if k > 1 { shed(5 - k) }
     }
     /// Each detailed body takes several megabytes of its own to move about, so nobody keeps one they aren't using.
     private func shed(_ i: Int) { guard let n = bodies.removeValue(forKey: i) else { return }; Figure.off(n) }
     private static func off(_ n: SCNNode) { n.removeFromParentNode(); n.skinner = nil; n.geometry = nil }
+    /// Everybody in their own colours, so that nobody meets their double in the queue.
+    var hue = 0 { didSet { bodies.values.forEach(tint) } }
+    private func tint(_ n: SCNNode) {
+        #if os(WASI)
+        n.dye = outfit.plain ? Int32(hue) : 0
+        #endif
+    }
     private var rested = 0
     /// Gone home.
     func leave() { root.removeFromParentNode(); bodies.values.forEach(Figure.off); bodies = [:]; if let h = harness { Figure.off(h); harness = nil }; worn = -1; coat = nil }

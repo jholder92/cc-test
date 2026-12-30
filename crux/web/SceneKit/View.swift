@@ -100,7 +100,7 @@ public final class SCNView: UIView {
         if sum != 0, n.castsShadow, !(blends && !paint.hidden), r < 40 { if k != nil || n.calm < 20 || whole.body.moving { if r < 14 { cast(n, whole, paint, w, mid, r, &stirring, all: false, 0..<SCNView.glowers.count) } } else { if SCNView.houses < SCNView.glowers.count, r < 6 { cast(n, whole, paint, w, mid, r, &stirring, all: false, SCNView.houses..<SCNView.glowers.count) };  sum = (sum ^ UInt64(UInt(bitPattern: ObjectIdentifier(n)) &+ UInt(whole.body.id))) &* 1099511628211 } }
         if seen == 0 { return }; var g = whole; if let l = whole.levelsOfDetail { for q in l { if Double(away) >= Double(q.worldSpaceDistance), let h = q.geometry { g = h } } }; if g.body.points == 0 { return }
         if !g.body.sent { g.body.send() }; if paint.dirty { send(paint) }
-        var skin: Int32 = -1; if let k { skin = pose(k); w = .one }
+        var skin: Int32 = -1; if let k { skin = pose(k) | n.dye << 20; w = .one }
         let a = SIMD3(w.columns.0.x, w.columns.0.y, w.columns.0.z), b = SIMD3(w.columns.1.x, w.columns.1.y, w.columns.1.z), c = SIMD3(w.columns.2.x, w.columns.2.y, w.columns.2.z), flip = simd_dot(simd_cross(a, b), c) < 0
         let pass: UInt64 = paint.hidden ? 0 : paint.overlay ? 2 : blends ? 1 : 0, key: UInt64 = pass << 62 | (pass == 0 ? UInt64(UInt32(bitPattern: paint.id) & 0xfffff) << 40 | UInt64(UInt32(bitPattern: g.body.id) & 0xffffff) << 8 | (flip ? 1 : 0) : UInt64(max(0, min(1000, n.renderingOrder + 200))) << 50 | UInt64(max(0, 100_000_000 - Int(away * 1000))) << 8)
         places.append(w); draws.append(Draw(key: key, mesh: g.body.id, mat: paint.id, at: Int32(places.count - 1), skin: skin, seen: seen, flip: flip, shade: shade, far: away, order: Int32(pass)))

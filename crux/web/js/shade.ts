@@ -15,7 +15,7 @@ struct Stood { p: vec3f, n: vec3f }
 fn stand(q: Inst, p: vec3f, n: vec3f) -> Stood { let v = vec4f(p, 1.0); let c0 = vec3f(q.a.x, q.b.x, q.c.x); let c1 = vec3f(q.a.y, q.b.y, q.c.y); let c2 = vec3f(q.a.z, q.b.z, q.c.z);
   // a squashed shape faces the other way about
   return Stood(vec3f(dot(q.a, v), dot(q.b, v), dot(q.c, v)), cross(c1, c2) * n.x + cross(c2, c0) * n.y + cross(c0, c1) * n.z); }
-fn bent(q: Inst, p: vec3f, n: vec3f, w: Vwide) -> Stood { if (q.skin < 0) { return stand(q, p, n); } let s = max(1e-5, w.bw.x + w.bw.y + w.bw.z + w.bw.w); var o = vec3f(0.0); var m = vec3f(0.0); for (var k = 0; k < 4; k++) { let f = w.bw[k] / s; if (f > 0.0) { let i = q.skin + i32(w.bi[k]); o += bone(i, vec4f(p, 1.0)) * f; m += bone(i, vec4f(n, 0.0)) * f; } } return Stood(o, m); }
+fn bent(q: Inst, p: vec3f, n: vec3f, w: Vwide) -> Stood { if (q.skin < 0) { return stand(q, p, n); } let s = max(1e-5, w.bw.x + w.bw.y + w.bw.z + w.bw.w); var o = vec3f(0.0); var m = vec3f(0.0); for (var k = 0; k < 4; k++) { let f = w.bw[k] / s; if (f > 0.0) { let i = (q.skin & 0xfffff) + i32(w.bi[k]); o += bone(i, vec4f(p, 1.0)) * f; m += bone(i, vec4f(n, 0.0)) * f; } } return Stood(o, m); }
 fn hash2(p: vec2f) -> f32 { var q = fract(vec3f(p.x, p.y, p.x) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn noise(p: vec2f) -> f32 { let i = floor(p); var f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2f(1.0, 0.0)), f.x), mix(hash2(i + vec2f(0.0, 1.0)), hash2(i + vec2f(1.0, 1.0)), f.x), f.y); }
 fn sq(v: f32) -> f32 { return v * v; }
@@ -168,7 +168,7 @@ fn shine(L: vec3f, N: vec3f, V: vec3f, col: vec3f, C: vec3f, rough: f32, metal: 
   var rough = m.rough; if (m.flags.w != 0u) { rough *= textureSample(tRough, tile, v.uv).g; } var metal = m.metal; let MACRO = m.finA.x; let POLISH = m.finA.y; let COAT = m.finA.z; let GRIT = m.finA.w; let THIN = m.finB.x;
   var skin = 0.0; var hair = 0.0; var hard = 0.0; var cloth = 0.0; var comb = 0.0; var strand = 0.5; var lay = vec3f(0.0, 1.0, 0.0);
   if (FOLK) {
-    let R = vec3f(v.uv, v.u1.x); skin = clamp(v.u1.y, 0.0, 1.0); hair = clamp(v.u2.x, 0.0, 1.0); hard = clamp(v.u2.y, 0.0, 1.0); cloth = clamp(1.0 - skin - hair - hard, 0.0, 1.0); comb = step(1.5, v.u2.x); let wov = floor(max(0.0, -v.u1.y) + 0.5); let art = floor(max(0.0, -v.u2.x) + 0.5); let edge = v.u2.y; let sew0 = (1.0 - clamp(select(edge - 1.0, -edge, edge < 0.0), 0.0, 1.0)) * 0.016; var H = 0.0;
+    let dye = (insts[v.i].skin >> 20u) & 255; let R = vec3f(v.uv, v.u1.x); skin = clamp(v.u1.y, 0.0, 1.0); hair = clamp(v.u2.x, 0.0, 1.0); hard = clamp(v.u2.y, 0.0, 1.0); cloth = clamp(1.0 - skin - hair - hard, 0.0, 1.0); comb = step(1.5, v.u2.x); if (dye > 0) { C = theirs(C, f32(dye), cloth, skin, hair); } let wov = floor(max(0.0, -v.u1.y) + 0.5); let art = floor(max(0.0, -v.u2.x) + 0.5); let edge = v.u2.y; let sew0 = (1.0 - clamp(select(edge - 1.0, -edge, edge < 0.0), 0.0, 1.0)) * 0.016; var H = 0.0;
     let pix = length(fwidth(R)); let fine = 1.0 - smoothstep(0.0012, 0.003, pix); let q = vec2f(R.x * 8.0 + R.z * 5.0, R.y * 9.0 + R.x * 3.0); let w = vec2f(R.x * 0.8 + R.z * 0.6, R.y); let fold = noise(q + 3.7) * 0.65 + noise(q * 2.1 + 9.2) * 0.35; let close = 1.0 - smoothstep(0.0003, 0.0011, pix); let mid = 1.0 - smoothstep(0.0008, 0.0035, pix);
     if (art > 0.5) {
       let lum = dot(C, vec3f(0.3, 0.55, 0.15)); var so = max(0.0006, pix * 0.7); let ink = select(vec3f(0.74, 0.68, 0.56), vec3f(0.018, 0.024, 0.045), lum > 0.16); let warm = select(vec3f(0.78, 0.27, 0.05), ink, C.r > C.b * 2.2); var on = 0.0; var hot = 0.0; let body = step(abs(R.x), 0.17);
@@ -248,6 +248,9 @@ fn shine(L: vec3f, N: vec3f, V: vec3f, col: vec3f, C: vec3f, rough: f32, metal: 
   return finish(vec4f(c, alpha), P, flags);
 }
 fn thrownAt(at: vec4f) -> vec3f { let d = 1.0 / at.w; let q = at.xy / 4.0 - 0.5; let b = floor(q); let f = q - b; let s = vec2i(textureDimensions(thrown)); var t = vec3f(0.0); var k = 0.0; for (var i = 0; i < 4; i++) { let o = vec2f(f32(i & 1), f32(i >> 1)); let a = textureLoad(thrown, clamp(vec2i(b + o), vec2i(0), s - 1), 0); let w = (abs(1.0 - o.x - f.x) + 1e-3) * (abs(1.0 - o.y - f.y) + 1e-3) * max(0.003, 1.0 - abs(a.a - d) / (0.05 * d + 0.03)); t += a.rgb * w; k += w; } return t / k; }
+/// Everybody's own colours: their clothes turned round the colour wheel, lighter or darker, brighter or more washed out, and a little variety in skin and hair.
+fn theirs(c: vec3f, who: f32, cloth: f32, skin: f32, hair: f32) -> vec3f { let a = hash2(vec2f(who, 3.7)); let b = hash2(vec2f(who, 11.3)); let d = hash2(vec2f(who, 23.9)); let t = a * 6.2832; let k = vec3f(0.57735); let turned = max(vec3f(0.0), c * cos(t) + cross(k, c) * sin(t) + k * dot(k, c) * (1.0 - cos(t))); let lum = dot(turned, vec3f(0.2126, 0.7152, 0.0722)); let worn = mix(vec3f(lum), turned, 0.5 + 0.45 * b) * mix(0.6, 1.35, d);
+  return mix(c, worn, cloth) * mix(vec3f(1.0), mix(vec3f(0.8, 0.76, 0.73), vec3f(1.1, 1.12, 1.12), b), skin) * mix(1.0, mix(0.6, 1.7, a), hair); }
 fn finish(c0: vec4f, P: vec3f, flags: u32) -> vec4f { let d = length(P * vec3f(1.0, 1.0, -1.0) - g.eye.xyz); let f = clamp((d - g.range.x) / max(1.0, g.range.y - g.range.x), 0.0, 1.0); let how = (flags >> 2u) & 3u; var c = c0; if (P.y < 200.0) { if (how == 2u) { c = vec4f(c.rgb * (1.0 - f), c.a); } else if (how != 3u) { c = vec4f(mix(c.rgb, g.fog.rgb, f), c.a); } } if (how == 0u) { return vec4f(c.rgb, 1.0); } if (how == 3u) { return vec4f(mix(vec3f(1.0), c.rgb, c.a), 1.0); } return vec4f(c.rgb * c.a, select(c.a, 0.0, how == 2u)); }
 /// Steps along a reflection across the picture, looking for the first thing in its way.
 fn glance(p: vec3f, d: vec3f, ro: f32, odd: f32) -> vec4f {
@@ -409,5 +412,7 @@ struct Dot { p: vec4f, c: vec4f, k: vec4f }
 @group(1) @binding(6) var<storage, read> dots: array<Dot>;
 struct Pout { @builtin(position) at: vec4f, @location(0) uv: vec2f, @location(1) c: vec4f, @location(2) @interpolate(flat) add: f32 }
 @vertex fn puff(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Pout { let d = dots[n]; var corner = array<vec2f, 6>(vec2f(-1.0, -1.0), vec2f(1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0)); let q = corner[i]; let cs = cos(d.k.x); let sn = sin(d.k.x); let e = vec2f(cs * q.x - sn * q.y, sn * q.x + cs * q.y) * d.p.w * 0.5; let right = vec3f(g.view[0].x, g.view[1].x, g.view[2].x); let up = vec3f(g.view[0].y, g.view[1].y, g.view[2].y); return Pout(g.clip * vec4f(d.p.xyz + right * e.x + up * e.y, 1.0), q * 0.5 + 0.5, d.c, d.k.z); }
-@fragment fn puffs(v: Pout) -> @location(0) vec4f { let c = textureSample(tex, tile, v.uv) * v.c; return vec4f(c.rgb * c.a, c.a * (1.0 - v.add)); }
+@group(1) @binding(7) var deep: texture_depth_multisampled_2d;
+/// Dust thins out where it meets the floor or somebody's leg, instead of being cut off there.
+@fragment fn puffs(v: Pout) -> @location(0) vec4f { let z = textureLoad(deep, vec2i(v.at.xy), 0); let behind = g.range.z * g.range.w / (z * (g.range.w - g.range.z) + g.range.z) - 1.0 / v.at.w; var c = textureSample(tex, tile, v.uv) * v.c; c.a *= smoothstep(0.0, 0.45, behind); return vec4f(c.rgb * c.a, c.a * (1.0 - v.add)); }
 `;

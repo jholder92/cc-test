@@ -3,6 +3,8 @@ import UIKit
 
 public final class SCNNode {
     public var name: String?, light: SCNLight?, camera: SCNCamera?, castsShadow = true, renderingOrder = 0, constraints: [SCNConstraint]?, skinner: SCNSkinner?
+    /// Whose clothes these are: a number that gives everybody their own colours (js/shade.ts, `theirs`). Nought leaves them as they were made.
+    public var dye: Int32 = 0
     public var geometry: SCNGeometry?, isHidden = false, opacity: CGFloat = 1
     public private(set) var childNodes: [SCNNode] = []; public private(set) unowned(unsafe) var parent: SCNNode?
     // where it is: turned one of three ways, whichever was said last

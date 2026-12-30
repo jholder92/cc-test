@@ -324,7 +324,7 @@ final class World {
         for a in sim.agents { here.insert(a.id); let wet = a.swim ? bathers : nil, famous = stars?.has(a.look) == true ? stars : nil, from: Cast = wet ?? famous ?? cast, look = wet == nil ? a.look : "swim" + a.look; if let f = people[a.id], f.cast !== from || f.look != look { f.leave(); people[a.id] = nil }
             // a crowd coming in together is spread over a few pictures, so that none of them takes too long
             if people[a.id] == nil, tick > 5 { made += 1; if made > 2 { continue } }
-            let f = people[a.id] ?? { let f = Figure(from, look: look, id: a.id, swim: wet != nil); people[a.id] = f; scene.rootNode.addChildNode(f.root); f.change(sim.costume(a), goods); return f }(); if f.root.isHidden != a.hidden { f.root.isHidden = a.hidden }
+            let f = people[a.id] ?? { let f = Figure(from, look: look, id: a.id, swim: wet != nil); people[a.id] = f; scene.rootNode.addChildNode(f.root); f.change(sim.costume(a), goods); if !a.look.contains("/"), ["woman", "man", "girl", "boy", "older"].contains(where: a.look.hasPrefix) { let n = a.person ?? a.id; f.hue = n % 6 == 0 ? 0 : n * 37 % 251 + 1 }; return f }(); if f.root.isHidden != a.hidden { f.root.isHidden = a.hidden }
             let far = (V3(a.x, 1, a.z) - eye).length; let mate = a.belays.flatMap { c in sim.agents.first { $0.climb === c } }.flatMap { people[$0.id]?.hip }; f.update(a, time: sim.time, dt: dt, far: far, fine: closeUp.contains(a.id), mate: mate); f.buckle(a.harness && far < 40, goods.kit.paint("f_canvas"));
             if f.chalk > 0.6, sim.time > puffAt[a.id, default: 0] { puffAt[a.id] = sim.time + 0.55; scene.addParticleSystem(chalk, transform: SCNMatrix4MakeTranslation(Float(f.chest.x), Float(f.chest.y - 0.35), Float(-f.chest.z))) }
             bubble(a, f, eye) }
@@ -412,7 +412,8 @@ final class Orbit {
     func zoom(_ k: Double) { radius = clamp(radius / k, 3.2, 70) }
     func tilt(_ d: Double) { beta = clamp(beta + d, 0.2, 1.42) }
     func update(_ dt: Double, _ size: CGSize) {
-        fov = lens(size); nowAspect = Double(size.width / max(1, size.height)); nowCover = (damp(nowCover.0, cover.0, 9, dt), damp(nowCover.1, cover.1, 9, dt)); if let f = follow { if let p = f() { x = p.x; z = p.z; nowY = damp(nowY, p.y, 5, dt) } else { follow = nil } } else { nowY = damp(nowY, 0.4 + clamp((radius - 8) / 12, 0, 1) * 1.6, 5, dt) }
+        // from far off, the middle of the room; closer, the floor in front of you; right up close, faces
+        fov = lens(size); nowAspect = Double(size.width / max(1, size.height)); nowCover = (damp(nowCover.0, cover.0, 9, dt), damp(nowCover.1, cover.1, 9, dt)); if let f = follow { if let p = f() { x = p.x; z = p.z; nowY = damp(nowY, p.y, 5, dt) } else { follow = nil } } else { nowY = damp(nowY, 0.4 + clamp((radius - 8) / 12, 0, 1) * 1.6 + clamp((7 - radius) / 3.2, 0, 1) * 0.95, 5, dt) }
         if abs(fling.0) + abs(fling.1) > 12 { pan(fling.0 * dt, fling.1 * dt, Double(max(1, size.height))); let e = exp(-4.2 * dt); fling = (fling.0 * e, fling.1 * e) }; if !pixel { alpha += drift * dt }; let turned = pixel ? corner : alpha, leant = pixel ? Double.pi / 3 : beta
         if !set { set = true; nowAlpha = turned; nowBeta = leant; nowRadius = radius; nowX = x; nowZ = z }; let r = 13.0; nowAlpha = damp(nowAlpha, turned, r, dt); nowBeta = damp(nowBeta, leant, r, dt); nowRadius = damp(nowRadius, radius, r, dt); nowX = damp(nowX, x, r, dt); nowZ = damp(nowZ, z, r, dt)
     }
