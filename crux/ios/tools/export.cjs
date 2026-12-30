@@ -334,6 +334,8 @@ const inPage = async () => {
     const head = Buffer.from(JSON.stringify(r[k].head)), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), size = Buffer.alloc(4); size.writeUInt32LE(head.length + pad.length); const raw = Buffer.concat([size, head, pad, Buffer.from(r[k].blob, 'base64')]), z = zlib.deflateRawSync(raw, { level: 9 });
     fs.writeFileSync(path.join(OUT, k + '.gym'), z); console.log(k, r[k].head.meshes.length, 'meshes', (raw.length / 1e6).toFixed(1) + ' MB ->', (z.length / 1e6).toFixed(1) + ' MB;', r[k].head.meshes.reduce((s, m) => s + m.k / 3, 0), 'triangles');
   }
+  // lighter bodies whose seams stay joined
+  { const folk = ['people', 'stars', 'swim'].filter((k) => r[k]); if (folk.length) require('child_process').execFileSync('node', [path.join(__dirname, 'fewer.mjs'), ...folk], { stdio: 'inherit', env: { ...process.env, GYM_DATA: OUT, GYM_OUT: OUT } }); }
   if (r.content) fs.writeFileSync(path.join(OUT, 'content.json'), JSON.stringify(r.content, null, 1));
   for (const [n, u] of Object.entries(r.pictures)) fs.writeFileSync(path.join(OUT, 'pics', n + '.webp'), Buffer.from(u.split(',')[1], 'base64'));
   for (const k of ['log', 'miss', 'gear']) if (r[k]) console.log(k + ':', r[k]);
