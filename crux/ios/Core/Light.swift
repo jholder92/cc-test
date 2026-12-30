@@ -157,14 +157,14 @@ public final class LightField {
     /// Everything seen from the middle of the room, all the way round, for shiny things to reflect. Rows go from straight up to straight down.
     public static let around = (w: 256, h: 128); public var eye: V3 { LightField.eye }; public static var eye: V3 { let b = Gym.bounds; return V3((b.x0 + b.x1) / 2, 1.9, (b.z0 + b.z1) / 2) }
     private var view: [Int32] = []
-    public func surroundings(_ m: Mood) -> [F4] {
-        let W = LightField.around.w, H = LightField.around.h, me = eye, e = (me - V3(x0, y0, z0)) / LightField.cell; var out = [F4](repeating: F4(), count: W * H)
+    public func surroundings(_ m: Mood, _ rows: Range<Int> = 0..<LightField.around.h) -> [F4] {
+        let W = LightField.around.w, H = LightField.around.h, me = eye, e = (me - V3(x0, y0, z0)) / LightField.cell; var out = [F4](repeating: F4(), count: W * rows.count)
         func way(_ x: Int, _ y: Int) -> V3 { let t = (Double(y) + 0.5) / Double(H) * .pi, a = (Double(x) + 0.5) / Double(W) * 2 * .pi; return V3(cos(a) * sin(t), cos(t), sin(a) * sin(t)) }
         if view.isEmpty { var at = e; block.withUnsafeBufferPointer { V in for up in 0..<20 { let p = e + V3(0, Double(up), 0); if V[(Int(p.z) * ny + Int(p.y)) * nx + Int(p.x)] == 0 { at = p; break } }; view = (0..<W * H).map { march(V.baseAddress!, at.x, at.y, at.z, way($0 % W, $0 / W)) } } }
-        for i in 0..<W * H { let d = way(i % W, i / W); var c: F3
+        for i in rows.lowerBound * W..<rows.upperBound * W { let d = way(i % W, i / W); var c: F3
             if view[i] < 0 { c = LightField.openSky(d) * m.sky * 1.1 } else { let (p, n) = middle(view[i]), at = p * LightField.cell + V3(x0, y0, z0), a = paints[Int(block[Int(view[i]) / 6])], s = max(0, n.dot(toSun)), lit = block.withUnsafeBufferPointer { V in s > 0 && march(V.baseAddress!, p.x, p.y, p.z, toSun) < 0 }; c = a * (light(at, n, m) + m.sun * Float(lit ? s : 0)) }
             for l in lamps { let q = l.at - me, r = q.length, k = d.dot(q / r); if k > 0.99 { let edge: Double = cos(0.16 / r), w = Float(smooth((k - edge) / (1 - edge) + 0.5)), bright: F3 = l.tint * m.lamps; c += bright * (w * 22) } }
-            out[i] = F4(c, 1) }
+            out[i - rows.lowerBound * W] = F4(c, 1) }
         return out
     }
     /// The next picture down: half the size and twice as soft.

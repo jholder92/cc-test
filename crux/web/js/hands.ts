@@ -11,7 +11,7 @@ export function hands(c: HTMLElement, go: Point) {
     if (mode === 'maybe' && Math.hypot(p.x - p.x0, p.y - p.y0) > (e.pointerType === 'mouse' ? 4 : 8)) { stop(); mode = 'drag'; go(0, p.x0, p.y0); go(1, p.x, p.y, p.x - p.x0, p.y - p.y0); when = e.timeStamp; speed = [0, 0]; }
     else if (mode === 'drag') { go(1, p.x, p.y, dx, dy); const dt = Math.max(1, e.timeStamp - when) / 1000; when = e.timeStamp; const k = Math.min(1, dt * 18); speed = [speed[0] + (dx / dt - speed[0]) * k, speed[1] + (dy / dt - speed[1]) * k]; }
     else if (mode === 'held') go(8, p.x, p.y);
-    else if (mode === 'look') { go(4, 0, 0, dx * 0.006, 0); go(5, 0, 0, -dy * 0.004); }
+    else if (mode === 'look') { /* what's nearest you goes with the mouse */ go(4, 0, 0, -dx * 0.006, 0); go(5, 0, 0, -dy * 0.004); }
     else if (mode === 'two' && on.size === 2) { const t = two(); if (spread > 0) go(3, t.x, t.y, t.d / spread); let a = t.a - turn; if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; go(4, 0, 0, a, 0); const my = t.y - mid[1], mx = t.x - mid[0]; if (Math.abs(my) > Math.abs(mx) && Math.abs(t.d - spread) < Math.abs(my)) go(5, 0, 0, -my * 0.004); spread = t.d; turn = t.a; mid = [t.x, t.y]; } });
   const up = (e: PointerEvent) => { const p = on.get(e.pointerId); if (!p) return; on.delete(e.pointerId); stop(); const quiet = e.type === 'pointercancel'; if (mode === 'maybe' && !quiet) go(6, p.x, p.y); else if (mode === 'drag') { const old = e.timeStamp - when > 90; go(quiet ? 10 : 2, p.x, p.y, old ? 0 : speed[0], old ? 0 : speed[1]); } else if (mode === 'held') go(9, p.x, p.y); else if (mode === 'look' || mode === 'two') go(4, 0, 0, 0, 1); mode = on.size ? 'rest' : ''; };
   c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);

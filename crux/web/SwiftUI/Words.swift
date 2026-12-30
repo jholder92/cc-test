@@ -35,7 +35,11 @@ final class TextNode: Node { let s: String, f: Font, w: Font.Weight?, ink: AnySh
         if cut, let room { let i = out.count - 1; var t = Substring(out[i].0); while t.count > 1, TextNode.long(t + "…", font) > room { t = t.dropLast() }; let q = String(t).trimmingCharacters(in: .whitespaces) + "…"; if out[i].1 > room + 0.5 || out.count == most { out[i] = (q, min(room, TextNode.long(q[...], font))) } }
         return Laid(lines: out.map(\.0), wide: min(out.map(\.1).max() ?? 0, room ?? .infinity), cut: cut) }
     private func high(_ k: CGFloat) -> CGFloat { (f.size * k * 1.21).rounded(.up) }
-    private func best(_ p: Offer) -> (Laid, CGFloat) {
+    /// The same words in the same room always break the same way, and most words on the page don't change from one moment to the next.
+    private struct Asked: Hashable { let s: String, f: Font, w: Font.Weight?, x: CGFloat, y: CGFloat, lines: Int, least: CGFloat }
+    private static var known: [Asked: (Laid, CGFloat)] = [:]
+    private func best(_ p: Offer) -> (Laid, CGFloat) { let q = Asked(s: s, f: f, w: w, x: p.width ?? -1, y: p.height ?? -1, lines: e.lines ?? -1, least: e.least); if let b = TextNode.known[q] { return b }; let b = find(p); if TextNode.known.count > 3000 { TextNode.known = [:] }; TextNode.known[q] = b; return b }
+    private func find(_ p: Offer) -> (Laid, CGFloat) {
         var k: CGFloat = 1; let room = p.width == .infinity ? nil : p.width; while true { var most = e.lines; if let h = p.height, h != .infinity { let n = max(1, Int((h + 2) / high(k))); most = min(most ?? n, n) }; let l = lay(room, most, k); if !l.cut || k <= e.least + 0.001 { return (l, k) }; k = max(e.least, k - 0.05) } }
     override func measure(_ p: Offer) -> CGSize { let (l, k) = best(p); return CGSize(width: l.wide.rounded(.up), height: high(k) * CGFloat(max(l.lines.count, e.reserve))) }
     override func set(_ r: CGRect, _ o: Out) { let (l, k) = best(Offer(width: r.width + 0.6, height: r.height + 0.6)), a = e.align

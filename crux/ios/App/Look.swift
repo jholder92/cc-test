@@ -5,6 +5,8 @@ import UIKit
 /// The game's own shading, added to what SceneKit does: light that has bounced round the room, soft shadows under people, reflections, skin, hair and cloth, and a film-like finish.
 /// The words between the ``` marks are Metal. tools/look draws pictures with the very same words on a computer without a Mac.
 enum Look {
+    /// Four short floats, as the graphics chip wants its light.
+    typealias Half = SIMD4<Float16>
     static let device = MTLCreateSystemDefaultDevice()
     private static func texture(_ f: MTLPixelFormat, _ w: Int, _ h: Int, mips: Bool = false) -> MTLTexture? { let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: max(1, w), height: max(1, h), mipmapped: mips); d.usage = .shaderRead; d.storageMode = .shared; return device?.makeTexture(descriptor: d) }
     static let crowd = 40

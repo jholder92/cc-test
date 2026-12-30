@@ -44,6 +44,11 @@ enum Tour {
         if let d = NightDef.find("pop_act") { await on(150) { s.gym.minute > 430 && s.gym.minute < d.starts - 100 }; print("SHOT night", s.book(d, day: s.gym.day) ?? "booked"); await on(60) { s.show?.playing == true || s.show?.over == true }; await wait(1); await shot("27-on"); await wait(16); await shot("27-later"); s.gym.life.weather[0] = .rain; s.gym.minute = max(s.gym.minute, 1180); await wait(5); await shot("27-wet-evening"); g.panel = .nights; await wait(2); await shot("27-events"); g.panel = nil }
         let l = Set(s.gym.everyPlot.map(\.i)); print("PLOTS \(l.count)"); let from = Date(); g.extend(l); await ready(); print("EXTENDED in \(Date().timeIntervalSince(from)) s"); fflush(stdout); o.home(g.view?.bounds.size ?? .zero); await wait(3); await shot("28-bigger")
     }
+    /// The same room at noon and on a wet evening, with everything lit by its own lamps.
+    @MainActor static func evening(_ g: Game, _ wait: @escaping (Double) async -> Void, _ shot: @escaping (String) async -> Void) async {
+        for (i, site) in ["sandbox", "local"].enumerated() { g.start(name: "Evening", site: site); for _ in 0..<120 where !g.playing || g.world.tick < 30 { await wait(0.5) }; let s = g.sim; s.gym.unlimited = true; g.world.orbit.radius = 20
+            s.gym.life.weather[0] = .sunny; s.gym.minute = 720; await wait(4); await shot("30-noon-\(i)"); s.gym.life.weather[0] = .rain; s.gym.minute = 1180; await wait(8); await shot("30-wet-evening-\(i)"); s.gym.minute = 1290; await wait(6); await shot("30-late-\(i)") }
+    }
     @MainActor static func run(_ g: Game) async {
         func wait(_ s: Double) async { let t = g.world.tick; try? await Task.sleep(for: .seconds(s)); for _ in 0..<40 where g.world.tick < t + 4 { try? await Task.sleep(for: .seconds(0.5)) } }
         // the picture is taken from outside; wait until it has been, so that each one shows what it says
@@ -56,6 +61,7 @@ enum Tour {
         if ProcessInfo.processInfo.arguments.contains("rex") { await wait(5); await rex(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("gigs") { await wait(5); await gigs(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("menus") { await wait(5); await menus(g, wait, shot); print("SHOT done"); fflush(stdout); return }
+        if ProcessInfo.processInfo.arguments.contains("evening") { await wait(5); await evening(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("memory") { await wait(5); await memory(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("sites") { await wait(5); await sites(g, wait, shot); print("SHOT done"); fflush(stdout); return }
         if ProcessInfo.processInfo.arguments.contains("rooms") { await wait(5); await rooms(g, wait, shot); print("SHOT done"); fflush(stdout); return }

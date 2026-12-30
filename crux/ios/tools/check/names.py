@@ -5,7 +5,8 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); 
 # a Mac won't build two files of the same name, even in different folders
 for n, k in collections.Counter(os.path.basename(f) for f in glob.glob('App/*.swift') + glob.glob('Core/*.swift')).items():
     if k > 1: print(f'{n} is the name of {k} files'); bad = 1
-def clean(s): return re.sub(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/', lambda m: '""' + '\n' * m.group().count('\n'), s)
+# where the browser version differs, the phone's half is the one after #else
+def clean(s): s = re.sub(r'#if os\(WASI\)\n(?:(?!#endif)[\s\S])*?(?=[ \t]*#else|[ \t]*#endif)', lambda m: '\n' * m.group().count('\n'), s); return re.sub(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/', lambda m: '""' + '\n' * m.group().count('\n'), s)
 def close(s, i):
     d = 0
     for j in range(i, len(s)):

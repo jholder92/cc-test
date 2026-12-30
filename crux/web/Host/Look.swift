@@ -27,8 +27,13 @@ enum Look {
         let f = l.flatMap { q -> [Float] in [Float(q.at.x), Float(q.at.y), Float(-q.at.z), Float(q.power), q.tint.x, q.tint.y, q.tint.z, Float(q.tight)] }; f.withUnsafeBytes { js_fill(3, Int32(n), $0.baseAddress, Int32(f.count * 4), Int32(l.count), 1) }
     }
     static func lit(_ m: F3) { SCNView.glowing = SIMD3(m.x, m.y, m.z) }
-    static func halves(_ p: [F4]) -> [SIMD4<Float16>] { p.map { SIMD4<Float16>($0) } }
-    static func fill(_ t: MTLTexture?, _ q: [SIMD4<Float16>], level: Int = 0) { guard let t = t as? Sheet else { return }; let w = max(1, t.width >> level), h = max(1, t.height >> level), g = LightField.grid; guard q.count >= w * h else { return }; q.withUnsafeBytes { js_fill(t.which, Int32(level), $0.baseAddress, Int32(w * h * 8), t.which == 2 ? Int32(g.px) : Int32(w), t.which == 2 ? Int32(g.py) : Int32(h)) } }
+    /// Rounded to short numbers four at a time: a browser has no quick way to do it one by one. Light is never below nothing.
+    static func halves(_ p: [F4]) -> [Half] { p.map { v in
+        let q = v.clamped(lowerBound: F4(repeating: 0), upperBound: F4(repeating: 65000)), b = SIMD4<UInt32>(q.x.bitPattern, q.y.bitPattern, q.z.bitPattern, q.w.bitPattern) &+ 0x1000, low: SIMD4<UInt32> = SIMD4(repeating: 0x3880_0000)
+        return Half(truncatingIfNeeded: ((b &- 0x3800_0000) &>> 13).replacing(with: 0, where: b .< low)) } }
+    /// The same bits as four short floats; as those, the compiler would unpack and repack every one.
+    typealias Half = SIMD4<UInt16>
+    static func fill(_ t: MTLTexture?, _ q: [Half], level: Int = 0) { guard let t = t as? Sheet else { return }; let w = max(1, t.width >> level), h = max(1, t.height >> level), g = LightField.grid; guard q.count >= w * h else { return }; q.withUnsafeBytes { js_fill(t.which, Int32(level), $0.baseAddress, Int32(w * h * 8), t.which == 2 ? Int32(g.px) : Int32(w), t.which == 2 ? Int32(g.py) : Int32(h)) } }
     static func fill(_ t: MTLTexture?, _ p: [F4], level: Int = 0, half: Bool = true) { guard let t = t as? Sheet else { return }; if half { fill(t, halves(p), level: level); return }; p.withUnsafeBytes { js_fill(t.which, Int32(level), $0.baseAddress, Int32(p.count * 16), Int32(t.width), Int32(t.height)) } }
     static func dress(_ m: SCNMaterial, _ f: Finish, glows: Bool = false, tint: Bool = false) {
         var s: SCNMaterial.Sort = .dressed; if m.lightingModel == .constant { m.sort = s; return }

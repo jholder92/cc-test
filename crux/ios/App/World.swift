@@ -144,8 +144,15 @@ final class World {
         Look.lit(Look.hushed ? h.mood.lamps / 0.45 : h.mood.lamps)
         #endif
         guard let f = field else { return }; mixing = true
-        let mix = { () -> [[SIMD4<Float16>]] in var w = LightField.around.w, y = LightField.around.h, out = [f.sheet(h.mood), f.surroundings(h.mood)]; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }; return out.map(Look.halves) }
-        let show = { [self] (p: [[SIMD4<Float16>]]) in if over { return }; mixing = false; Look.fill(Look.glow, p[0]); for (i, q) in p.dropFirst().enumerated() { Look.fill(Look.mirror, q, level: i) } }
+        let mix = { () -> [[Look.Half]] in var w = LightField.around.w, y = LightField.around.h, out = [f.sheet(h.mood), f.surroundings(h.mood)]; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }; return out.map(Look.halves) }
+        let show = { [self] (p: [[Look.Half]]) in if over { return }; mixing = false; Look.fill(Look.glow, p[0]); for (i, q) in p.dropFirst().enumerated() { Look.fill(Look.mirror, q, level: i) } }
+        #if os(WASI)
+        // a page does everything in one place, so this is shared out over a dozen pictures
+        if tick >= 5 { let W = LightField.around.w, H = LightField.around.h; var out: [[F4]] = [], all: [F4] = []; bench.async { out.append(f.sheet(h.mood)) }
+            for y in stride(from: 0, to: H, by: 12) { bench.async { all += f.surroundings(h.mood, y..<min(H, y + 12)) } }
+            bench.async { out.append(all); all = []; var w = W, y = H; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) } }
+            bench.async { let p = out.map(Look.halves); DispatchQueue.main.async { show(p) } }; return }
+        #endif
         if tick < 5 { show(mix()) } else { bench.async { let p = mix(); DispatchQueue.main.async { show(p) } } }
     }
     /// Where people are, for the soft shadows under them, and the colours of the open air.
@@ -336,9 +343,15 @@ final class World {
     }
     /// Whoever is close enough to be drawn in every detail and is in the picture, one more at a time so that moving about stays smooth. Performers come first, from further off.
     private var closeUp = Set<Int>()
+    /// How near somebody has to be to be drawn in full detail, and how many can be at once.
+    #if os(WASI)
+    private static let nearby = 9.5, nearest = 20
+    #else
+    private static let nearby = 13.5, nearest = 40
+    #endif
     private func choose(_ sim: Sim, _ eye: V3, _ ahead: V3, _ size: CGSize) {
-        if tick % 3 != 0 { return }; let left = Weight.left, short = left > 0 && left < 500, most = short ? 16 : 40, way = ahead.unit, right = V3(way.z, 0, -way.x).unit, up = way.cross(right), tall = tan(orbit.fov / 2), wide = tall * Double(size.width / max(1, size.height)); var l: [(id: Int, far: Double)] = []
-        for a in sim.agents where !a.hidden { let was = closeUp.contains(a.id), d = V3(a.x, a.y + 1, a.z) - eye, far = d.length, star = a.part == "star" || a.part == "band", reach = star ? 26.0 : 13.5; if far > (was ? reach + 1.5 : reach) { continue }; let along = d.dot(way), room = was ? 2.4 : 1.6; if abs(d.dot(right)) > along * wide + room || abs(d.dot(up)) > along * tall + room { continue }; l.append((a.id, star ? 0 : was ? far - 1.5 : far)) }
+        if tick % 3 != 0 { return }; let left = Weight.left, short = left > 0 && left < 500, most = short ? 16 : World.nearest, way = ahead.unit, right = V3(way.z, 0, -way.x).unit, up = way.cross(right), tall = tan(orbit.fov / 2), wide = tall * Double(size.width / max(1, size.height)); var l: [(id: Int, far: Double)] = []
+        for a in sim.agents where !a.hidden { let was = closeUp.contains(a.id), d = V3(a.x, a.y + 1, a.z) - eye, far = d.length, star = a.part == "star" || a.part == "band", reach = star ? 26.0 : World.nearby; if far > (was ? reach + 1.5 : reach) { continue }; let along = d.dot(way), room = was ? 2.4 : 1.6; if abs(d.dot(right)) > along * wide + room || abs(d.dot(up)) > along * tall + room { continue }; l.append((a.id, star ? 0 : was ? far - 1.5 : far)) }
         l.sort { $0.far < $1.far }; var next = Set<Int>(), fresh = 0; for q in l.prefix(most) { if !closeUp.contains(q.id) { if fresh > 0 { continue }; fresh += 1 }; next.insert(q.id) }; closeUp = next
         if tick % 120 == 0 { for c in [cast, bathers, stars].compactMap({ $0 }) { c.tidy(short ? 4 : 10) } }
     }
@@ -396,6 +409,12 @@ final class World {
 
 /// The camera: circles a point on the floor.
 final class Orbit {
+    /// How closely the view keeps up with your hand. A mouse shows up any lag more than a finger does.
+    #if os(WASI)
+    private static let quick = 22.0
+    #else
+    private static let quick = 13.0
+    #endif
     var x = 16.0, z = 18.0, alpha = 2.32, beta = 1.02, radius = 34.0, fov = 0.5, follow: (() -> V3?)?, drift = 0.0
     /// How much of the screen a menu covers, from the right and from the bottom. What you're looking at moves over to stay in view.
     var cover = (0.0, 0.0); private var nowCover = (0.0, 0.0), nowAspect = 1.0
@@ -415,7 +434,7 @@ final class Orbit {
         // from far off, the middle of the room; closer, the floor in front of you; right up close, faces
         fov = lens(size); nowAspect = Double(size.width / max(1, size.height)); nowCover = (damp(nowCover.0, cover.0, 9, dt), damp(nowCover.1, cover.1, 9, dt)); if let f = follow { if let p = f() { x = p.x; z = p.z; nowY = damp(nowY, p.y, 5, dt) } else { follow = nil } } else { nowY = damp(nowY, 0.4 + clamp((radius - 8) / 12, 0, 1) * 1.6 + clamp((7 - radius) / 3.2, 0, 1) * 0.95, 5, dt) }
         if abs(fling.0) + abs(fling.1) > 12 { pan(fling.0 * dt, fling.1 * dt, Double(max(1, size.height))); let e = exp(-4.2 * dt); fling = (fling.0 * e, fling.1 * e) }; if !pixel { alpha += drift * dt }; let turned = pixel ? corner : alpha, leant = pixel ? Double.pi / 3 : beta
-        if !set { set = true; nowAlpha = turned; nowBeta = leant; nowRadius = radius; nowX = x; nowZ = z }; let r = 13.0; nowAlpha = damp(nowAlpha, turned, r, dt); nowBeta = damp(nowBeta, leant, r, dt); nowRadius = damp(nowRadius, radius, r, dt); nowX = damp(nowX, x, r, dt); nowZ = damp(nowZ, z, r, dt)
+        if !set { set = true; nowAlpha = turned; nowBeta = leant; nowRadius = radius; nowX = x; nowZ = z }; nowAlpha = damp(nowAlpha, turned, Orbit.quick, dt); nowBeta = damp(nowBeta, leant, Orbit.quick, dt); nowRadius = damp(nowRadius, radius, Orbit.quick, dt); nowX = damp(nowX, x, follow == nil ? Orbit.quick : 13, dt); nowZ = damp(nowZ, z, follow == nil ? Orbit.quick : 13, dt)
     }
     func jump() { set = false }
     /// Pixel art is only ever seen from the corners.
