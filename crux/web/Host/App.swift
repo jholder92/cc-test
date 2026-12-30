@@ -10,7 +10,7 @@ struct Whole: View { let game: Game
 @MainActor enum Host {
     static var game: Game!, view = SCNView(), home = false, last = 0.0, drawing = false, dragging = false, down = false, took = [0.0, 0, 0, 0]
     static func start(_ w: Double, _ h: Double) {
-        UI.resize(w, h); view.frame = CGRect(x: 0, y: 0, width: w, height: h); let g = Game(); game = g; view.scene = g.world.scene; view.pointOfView = g.world.camera; g.overlay = UIView(); let c = Calls(); c.press = { [weak g] id in g?.cheer(id) }; g.calls = c; g.view = view
+        LightField.apart = true; UI.resize(w, h); view.frame = CGRect(x: 0, y: 0, width: w, height: h); let g = Game(); game = g; view.scene = g.world.scene; view.pointOfView = g.world.camera; g.overlay = UIView(); let c = Calls(); c.press = { [weak g] id in g?.cheer(id) }; g.calls = c; g.view = view
         UI.start(Whole(game: g))
     }
     static func frame(_ now: Double) {
@@ -46,3 +46,24 @@ struct Whole: View { let game: Game
 @_expose(wasm, "gym_room") @_cdecl("gym_room") public func gymRoom(_ n: Int32) -> UnsafeMutableRawPointer? { malloc(Int(n)) }
 @_expose(wasm, "gym_done") @_cdecl("gym_done") public func gymDone(_ p: UnsafeMutableRawPointer?) { free(p) }
 @_expose(wasm, "gym_took") @_cdecl("gym_took") public func gymTook(_ i: Int32) -> Double { MainActor.assumeIsolated { i < 4 ? Host.took[Int(i)] : i == 4 ? Double(Host.view.counts.draws) : i == 5 ? Double(Host.view.counts.things) : i == 6 ? UI.took.0 : UI.took.1 } }
+@_expose(wasm, "gym_again") @_cdecl("gym_again") public func gymAgain() { SCNView.casts = 0 }
+/// Doors for testing, opened only from the page's console: go straight to a gym, an hour, some weather, a disaster or a show. Answers 1 when it worked.
+@_expose(wasm, "gym_try") @_cdecl("gym_try") public func gymTry(_ k: Int32, _ a: Double, _ b: Double) -> Double { MainActor.assumeIsolated { guard let g = Host.game else { return 0 }; let s = g.sim, o = g.world.orbit, n = Int(a)
+    switch k {
+    case 0: let l = Content.shared.gyms; guard n < l.count else { return 0 }; g.start(name: "", site: l[n].id)
+    case 1: s.gym.minute = a
+    case 2: if n < Weather.allCases.count { s.gym.life.weather[0] = Weather.allCases[n] }
+    case 3: s.gym.unlimited = true; if let e = s.setOff(Disaster.allCases[n]) { print("TRY", e); return 0 }
+    case 4: let q = ["pop_act", "open_mic", "comp_night", "film_night"]; guard let d = NightDef.find(q[min(n, 3)]) else { return 0 }; if let e = s.book(d, day: s.gym.day) { print("TRY", e); return 0 }
+    case 5: g.watchShow()
+    case 6: for _ in 0..<n { s.tick(0.034) }; return s.gym.minute
+    case 7: o.x = a; o.z = b; o.follow = nil
+    case 8: o.radius = a; o.beta = b
+    case 9: o.alpha = a
+    case 10: if let t = s.trouble { o.x = t.x; o.z = t.z; return 1 }; return 0
+    case 11: s.gym.unlimited = a != 0
+    case 12: return Double(s.agents.count)
+    case 13: g.facing = false; g.asking = false; g.day = nil; s.finishedDay = nil; g.celebrate = nil; g.paused = false; g.panel = nil
+    case 14: return s.show?.playing == true ? 1 : 0
+    default: return 0 }
+    return 1 } }

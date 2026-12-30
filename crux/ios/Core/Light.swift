@@ -14,6 +14,8 @@ public final class LightField {
     public struct Box { public var lo: V3, hi: V3; public init(_ a: V3, _ b: V3) { lo = V3(min(a.x, b.x), min(a.y, b.y), min(a.z, b.z)); hi = V3(max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)) } }
     /// Blocks are a quarter of a metre, points half a metre apart.
     static let cell = 0.25, rays = 128, margin = 3.0
+    /// Leave out what comes straight from the lamps, where the picture works that out for itself, with shadows.
+    public static var apart = false
     public let x0: Double, y0 = -1.0, z0: Double, nx: Int, ny: Int, nz: Int, px: Int, py: Int, pz: Int
     public private(set) var lamps: [Lamp] = []
     private var block: [UInt8], paints: [F3] = [F3()]
@@ -120,7 +122,7 @@ public final class LightField {
                         for q in 0..<R { let h = H[o * R + q], l: F3 = h >= 0 ? S![Int(h)] : L == 0 ? air[q] : F3(); let w = F4(ways[q], 1); r += w * l.x; g += w * l.y; b += w * l.z }
                         let k = F4(3, 3, 3, 1) / Float(R); A[o] = r * k; B[o] = g * k; D[o] = b * k } } } } } } }
                 next[L * 3] = red; next[L * 3 + 1] = green; next[L * 3 + 2] = blue }
-            for ch in 0..<3 { for o in 0..<n { next[6 + ch][o] += straight[ch][o] } }
+            if pass < 3 || !LightField.apart { for ch in 0..<3 { for o in 0..<n { next[6 + ch][o] += straight[ch][o] } } }
             // points buried in something borrow from their neighbours, so nothing goes dark at the edges
             var ok = open; for _ in 0..<3 { let was = ok; for c in 0..<pz { for b in 0..<py { for a in 0..<px { let o = (c * py + b) * px + a; if was[o] { continue }; var k: Float = 0, sum = [F4](repeating: F4(), count: 9)
                 for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] { let A = a + dx, B = b + dy, E = c + dz; if A < 0 || B < 0 || E < 0 || A >= px || B >= py || E >= pz { continue }; let q = (E * py + B) * px + A; if !was[q] { continue }; k += 1; for t in 0..<9 { sum[t] += next[t][q] } }

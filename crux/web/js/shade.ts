@@ -42,8 +42,39 @@ override LEAF = false;
 @fragment fn main(v: Vout, @builtin(front_facing) front: bool) -> @location(0) vec4f { if (LEAF) { if (textureSample(tex, tile, v.uv).a < 0.4) { discard; } } var n = normalize(v.n); if (dot(n, g.eye.xyz - v.p) < 0.0) { n = -n; } let m = mats[v.mat]; return vec4f(n * 0.5 + 0.5, m.rough); }
 `;
 
+/** What each lamp can see, all of them side by side on one sheet. Lamps shine straight down, so x and z are already across and along. */
+export const lampSide = /* wgsl */`
+struct Lamp { at: vec3f, power: f32, tint: vec3f, tight: f32, t: f32, far: f32, tile: vec2f }
+`;
+export const under = common + lampSide + /* wgsl */`
+@group(1) @binding(0) var<storage, read> lampsV: array<Lamp>;
+@group(2) @binding(0) var tex: texture_2d<f32>; @group(2) @binding(5) var tile: sampler;
+struct Cast { @builtin(position) at: vec4f, @location(0) q: vec3f, @location(1) uv: vec2f, @location(2) @interpolate(flat) hall: f32 }
+fn drop(p: vec3f, i: u32, uv: vec2f) -> Cast { let l = lampsV[u32(insts[i].far + 0.5)]; let w = l.at.y - p.y; let c = (p.xz - l.at.xz) / l.t; let n = 0.3; let R = g.extra[2].x; let mid = vec2f(-1.0 + (2.0 * l.tile.x + 1.0) / R, 1.0 - (2.0 * l.tile.y + 1.0) / R); return Cast(vec4f(mid * w + vec2f(c.x, -c.y) / R, l.far / (l.far - n) * (w - n), w), vec3f(c, w), uv, 1.0 - insts[i].shade); }
+@vertex fn thin(v: Vin, @builtin(instance_index) i: u32) -> Cast { return drop(stand(insts[i], v.p, vec3f(0.0, 1.0, 0.0)).p, i, v.uv); }
+@vertex fn wide(v: Vin, w: Vwide, @builtin(instance_index) i: u32) -> Cast { return drop(bent(insts[i], v.p, vec3f(0.0, 1.0, 0.0), w).p, i, v.uv); }
+/// Lamps hang level with one another, so the building's own beams and lampshades up there are left out: only what's lower blocks the light.
+@fragment fn whole(v: Cast) { if (max(abs(v.q.x), abs(v.q.y)) > v.q.z || v.q.z < v.hall * 1.4) { discard; } }
+@fragment fn holes(v: Cast) { if (max(abs(v.q.x), abs(v.q.y)) > v.q.z || textureSampleLevel(tex, tile, v.uv, 1.0).a < 0.4) { discard; } }
+`;
+/** How much of one lamp gets to a place. Used by surfaces and by the air. */
+export const lampReach = /* wgsl */`
+fn cellAt(p: vec3f) -> vec4u { let q = vec2i(floor(p.xz - g.extra[1].xy)); let s = vec2i(g.extra[1].zw); if (any(q < vec2i(0)) || any(q >= s) || g.extra[0].x + g.extra[0].y <= 0.0) { return vec4u(0xffffffffu); } return cells[q.y * s.x + q.x]; }
+fn hung(c: vec4u, k: u32) -> u32 { return (c[k >> 2u] >> (8u * (k & 3u))) & 255u; }
+fn power(l: Lamp, d: vec3f) -> f32 { let r2 = dot(d, d); let c = clamp((d.y / sqrt(r2) - l.tight) / (0.94 - l.tight), 0.0, 1.0); let k = c * c * (3.0 - 2.0 * c); return l.power * (0.62 * k + 0.5 * k * k * k) / (r2 + 2.5); }
+struct Seat { uv: vec2f, z: f32, w: f32, ok: bool }
+fn seat(l: Lamp, p: vec3f) -> Seat { let w = l.at.y - p.y; let c = (p.xz - l.at.xz) / (l.t * w); let R = g.extra[2].x; return Seat((l.tile + 0.5 + c * 0.5) / R, l.far / (l.far - 0.3) * (1.0 - 0.3 / w), w, w > 0.32 && max(abs(c.x), abs(c.y)) < 0.985); }
+fn depthOf(l: Lamp, z: f32) -> f32 { return 0.3 / max(1e-4, 1.0 - z * (l.far - 0.3) / l.far); }
+`;
+
 export const surface = /* wgsl */`diagnostic(off, derivative_uniformity);
-` + common + /* wgsl */`
+` + common + lampSide + /* wgsl */`
+@group(0) @binding(14) var<storage, read> lamps: array<Lamp>;
+@group(0) @binding(15) var<storage, read> cells: array<vec4u>;
+@group(0) @binding(16) var lampStill: texture_depth_2d;
+@group(0) @binding(17) var lampStir: texture_depth_2d;
+@group(0) @binding(18) var closer: sampler_comparison;
+` + lampReach + /* wgsl */`
 @group(0) @binding(4) var shadowMap: texture_depth_2d_array;
 @group(0) @binding(5) var nearer: sampler_comparison;
 @group(0) @binding(6) var soft: sampler;
@@ -89,6 +120,14 @@ fn sunny(p: vec3f, n: vec3f, turn: f32) -> f32 {
     var s0 = 0.0; for (var i = 0; i < 28; i++) { let f = (f32(i) + 0.5) / 28.0; let a = f32(i) * 2.3999632 + turn; s0 += textureSampleCompareLevel(shadowMap, nearer, uv + vec2f(cos(a), sin(a)) * sqrt(f) * wide, k, z); } return s0 / 28.0; }
   return 1.0;
 }
+/// The soft shadow of one lamp: crisp at people's feet, wider the further it falls.
+fn lampShade(l: Lamp, p: vec3f, n: vec3f, turn: f32, taps: i32) -> f32 {
+  let texel = 2.0 * l.t * (l.at.y - p.y) / g.extra[2].y; let s = seat(l, p + n * (texel * 1.8 + 0.012)); if (!s.ok) { return 1.0; } let R = g.extra[2].x; let z = s.z - 0.0006; let one = 1.0 / (g.extra[2].y * R); let lo = l.tile / R + one; let hi = (l.tile + 1.0) / R - one; let size = 0.13;
+  // the lamp as seen from here, laid out on its own sheet: how wide to look for whatever is in the way
+  let span = 1.0 / (2.0 * l.t * R); let look = size * min(0.6, (s.w - 0.3) / (0.3 * s.w) * 0.18) * span; let many = vec2f(textureDimensions(lampStill)); let fine = vec2f(textureDimensions(lampStir)); var over = 0.0; var k = 0.0;
+  for (var i = 0; i < 8; i++) { let f = (f32(i) + 0.5) / 8.0; let a = f32(i) * 2.3999632 + turn; let q = clamp(s.uv + vec2f(cos(a), sin(a)) * sqrt(f) * look, lo, hi); let d1 = textureLoad(lampStill, vec2i(q * many), 0); let d2 = textureLoad(lampStir, vec2i(q * fine), 0); if (d1 < z) { over += depthOf(l, d1); k += 1.0; } if (d2 < z) { over += depthOf(l, d2); k += 1.0; } }
+  if (k == 0.0) { return 1.0; } let near = over / k; let wide = clamp(size * (s.w - near) / (near * s.w) * span, one * 1.2, look); var t = 0.0;
+  for (var i = 0; i < taps; i++) { let f = (f32(i) + 0.5) / f32(taps); let a = f32(i) * 2.3999632 + turn; let q = clamp(s.uv + vec2f(cos(a), sin(a)) * sqrt(f) * wide, lo, hi); t += min(textureSampleCompareLevel(lampStill, closer, q, z), textureSampleCompareLevel(lampStir, closer, q, z)); } return t / f32(taps); }
 fn bumpy(n: vec3f, P: vec3f, h: f32) -> vec3f { let px = dpdx(P); let py = dpdy(P); let a = cross(py, n); let b = cross(n, px); let det = dot(px, a); return normalize(abs(det) * n - sign(det) * (dpdx(h) * a + dpdy(h) * b) + n * 1e-9); }
 fn grain(v: vec2f) -> f32 { return noise(vec2f(0.8 * v.x - 0.6 * v.y, 0.6 * v.x + 0.8 * v.y)) * 0.6 + noise(vec2f(0.67 * v.x - 1.74 * v.y, 1.74 * v.x + 0.67 * v.y) + 7.3) * 0.4; }
 fn dither(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
@@ -191,6 +230,10 @@ fn shine(L: vec3f, N: vec3f, V: vec3f, col: vec3f, C: vec3f, rough: f32, metal: 
   var c = C * I * dee * (1.0 - metal) + sh * seen; if (GLOWS) { c += m.glow.rgb * select(vec3f(1.0), textureSample(tGlow, tile, v.uv).rgb, (flags & 1024u) != 0u); }
   // ---- the sun, and lamps you can walk up to
   let sunDir = g.sun.xyz * flip; let Nf = N; if (dot(G1, sunDir) > -0.1 && dot(Nf, sunDir) > 0.0 && dot(g.sunCol.rgb, g.sunCol.rgb) > 0.0) { let lit = sunny(v.p, G1 * flip, dither(v.at.xy) * 6.2832); c += shine(sunDir, Nf, V, g.sunCol.rgb * lit, C, ro, metal); if (FOLK) { c += g.sunCol.rgb * lit * C * skin * vec3f(0.12, 0.04, 0.025) * (1.0 - clamp(dot(N, sunDir), 0.0, 1.0)); } }
+  { let c0 = cellAt(v.p); let mood = g.extra[0].rgb; let bright = max(mood.x, max(mood.y, mood.z)); let turn = dither(v.at.xy) * 6.2832; let nw = G1 * flip; var sum = vec3f(0.0);
+    for (var k = 0u; k < 16u; k++) { let j = hung(c0, k); if (j == 255u) { break; } let l = lamps[j]; let d = l.at - v.p; if (d.y < 0.05) { continue; } let e = power(l, d); if (e * bright < 0.004) { continue; } let D = normalize(d) * flip; let nl = dot(Nf, D); let wrap = select(0.0, 0.25, FOLK); if (nl <= -wrap || dot(G1, D) < -0.15) { continue; }
+      let s = lampShade(l, v.p, nw, turn, i32(select(8.0, 14.0, e * bright > 0.05) * g.extra[3].x)); if (s <= 0.0) { continue; } let much = l.tint * mood * (e * s); sum += shine(D, Nf, V, much, C, max(ro, 0.16), metal); if (FOLK) { sum += much * C * skin * vec3f(0.12, 0.04, 0.025) * (1.0 - clamp(nl, 0.0, 1.0)); } if (THIN > 0.0) { sum += much * C * THIN * 0.25; } }
+    c += sum * mix(1.0, seen, 0.45); }
   for (var i = 0; i < i32(g.half.w); i++) { let a = g.lamps[i * 2]; let d = a.xyz * flip - P; let l = length(d); if (l < a.w) { c += shine(d / l, Nf, V, g.lamps[i * 2 + 1].rgb * sq(1.0 - sq(l / a.w)), C, ro, metal); } }
   return finish(vec4f(c, alpha), P, flags);
 }
@@ -224,6 +267,47 @@ fn place(c: vec2i) -> vec3f { let s = vec2i(g.page.xy); let q = clamp(c * 2, vec
     var h0 = -acos(clamp(h.x, -1.0, 1.0)); var h1 = acos(clamp(h.y, -1.0, 1.0)); h0 = nn + max(h0 - nn, -1.5707963); h1 = nn + min(h1 - nn, 1.5707963); let sn = sin(nn); sum += ln * 0.25 * ((cosn + 2.0 * h0 * sn - cos(2.0 * h0 - nn)) + (cosn + 2.0 * h1 * sn - cos(2.0 * h1 - nn))); }
   textureStore(into, c, vec4f(clamp(sum / 3.0, 0.0, 1.0), clamp(-p.z / 120.0, 0.0, 1.0), 0.0, 1.0)); }
 @compute @workgroup_size(8, 8) fn calm(@builtin(global_invocation_id) id: vec3u) { let c = vec2i(id.xy); let s = vec2i(textureDimensions(rough)); let z0 = far(textureLoad(deep, clamp(c * 2, vec2i(0), vec2i(g.page.xy) - 1), 0)); var t = 0.0; var k = 0.0; for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { let q = clamp(c + vec2i(x, y), vec2i(0), s - 1); let z = far(textureLoad(deep, clamp(q * 2, vec2i(0), vec2i(g.page.xy) - 1), 0)); let w = max(0.0, 1.0 - abs(z - z0) / (0.02 * z0 + 0.02)); t += textureLoad(rough, q, 0).r * w; k += w; } } textureStore(into, c, vec4f(t / max(k, 1e-3), 0.0, 0.0, 1.0)); }
+`;
+
+/** Light you can see in the air: sun through the rooflights and cones under the lamps, with whoever is standing in them. Worked out at a quarter of the size, then laid back over the picture without spilling past edges. */
+export const air = /* wgsl */`
+struct Globals { view: mat4x4f, clip: mat4x4f, inv: mat4x4f, eye: vec4f, sun: vec4f, sunCol: vec4f, fog: vec4f, range: vec4f, half: vec4f, suns: array<mat4x4f, 3>, sunR: vec4f, lamps: array<vec4f, 16>, extra: array<vec4f, 8>, page: vec4f, was: mat4x4f, more: vec4f }
+@group(0) @binding(0) var<uniform> g: Globals;
+@group(0) @binding(1) var deep: texture_depth_multisampled_2d;
+@group(0) @binding(2) var shadowMap: texture_depth_2d_array;
+@group(0) @binding(3) var nearer: sampler_comparison;
+@group(0) @binding(4) var table: texture_2d<f32>;
+` + lampSide + /* wgsl */`
+@group(0) @binding(5) var<storage, read> lamps: array<Lamp>;
+@group(0) @binding(6) var<storage, read> cells: array<vec4u>;
+@group(0) @binding(7) var lampStill: texture_depth_2d;
+@group(0) @binding(8) var lampStir: texture_depth_2d;
+@group(0) @binding(9) var closer: sampler_comparison;
+@group(0) @binding(10) var into: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(11) var rough: texture_2d<f32>;
+` + lampReach + /* wgsl */`
+fn far(z: f32) -> f32 { return g.range.z * g.range.w / (z * (g.range.w - g.range.z) + g.range.z); }
+fn hash2(p: vec2f) -> f32 { var q = fract(vec3f(p.x, p.y, p.x) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+fn noise(p: vec2f) -> f32 { let i = floor(p); var f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2f(1.0, 0.0)), f.x), mix(hash2(i + vec2f(0.0, 1.0)), hash2(i + vec2f(1.0, 1.0)), f.x), f.y); }
+fn sunHere(p: vec3f) -> f32 { for (var k = 0; k < i32(g.sunCol.w); k++) { let q = g.suns[k] * vec4f(p, 1.0); if (max(abs(q.x), abs(q.y)) < 0.99) { return textureSampleCompareLevel(shadowMap, nearer, vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5), k, q.z + 0.0003); } } return 1.0; }
+@compute @workgroup_size(8, 8) fn march(@builtin(global_invocation_id) id: vec3u) {
+  let c = vec2i(id.xy); let s = vec2i(g.page.xy); let q = clamp(c * 4 + 2, vec2i(0), s - 1); let z = textureLoad(deep, q, 0); let dist = far(z); let u = (vec2f(q) + 0.5) / g.page.xy; let a = g.inv * vec4f(u.x * 2.0 - 1.0, 1.0 - u.y * 2.0, 0.5, 1.0); let way = normalize(a.xyz / a.w - g.eye.xyz); let ahead = -vec3f(g.view[0].z, g.view[1].z, g.view[2].z); let end = dist / max(0.05, dot(way, ahead));
+  // only the air inside the building
+  let A = textureLoad(table, vec2i(2, 3), 0).xyz; let B = textureLoad(table, vec2i(3, 3), 0).xyz; let lo = vec3f(A.x, 0.0, -B.z); let hi = vec3f(B.x, B.y - 0.6, -A.z); let inv = 1.0 / (way + vec3f(1e-6)); let t1 = (lo - g.eye.xyz) * inv; let t2 = (hi - g.eye.xyz) * inv; let n3 = min(t1, t2); let f3 = max(t1, t2); let start = max(0.3, max(n3.x, max(n3.y, n3.z))); let stop = min(end, min(f3.x, min(f3.y, f3.z)));
+  var got = vec3f(0.0); if (stop > start) { let N = 22; let step = (stop - start) / f32(N); let odd = fract(52.9829189 * fract(dot(vec2f(c), vec2f(0.06711056, 0.00583715)))); let cosine = dot(way, g.sun.xyz); let phase = 0.35 + 0.65 * pow(cosine * 0.5 + 0.5, 3.0); let sunny = dot(g.sunCol.rgb, g.sunCol.rgb) > 0.0; let mood = g.extra[0].rgb;
+    for (var i = 0; i < N; i++) { let p = g.eye.xyz + way * (start + (f32(i) + odd) * step); let dust = 0.7 + 0.6 * noise(p.xz * 0.6 + vec2f(g.eye.w * 0.05 + p.y * 0.5, p.y * 0.35 - g.eye.w * 0.03)); var here = vec3f(0.0); if (sunny) { here += g.sunCol.rgb * phase * sunHere(p) * 0.4; }
+      let cs = cellAt(p); for (var k = 0u; k < 6u; k++) { let j = hung(cs, k); if (j == 255u) { break; } let l = lamps[j]; let d = l.at - p; if (d.y < 0.12) { continue; } let e = power(l, d); if (e < 0.02) { continue; } let t = seat(l, p); var lit = 1.0; if (t.ok) { lit = min(textureSampleCompareLevel(lampStill, closer, t.uv, t.z - 0.002), textureSampleCompareLevel(lampStir, closer, t.uv, t.z - 0.002)); } here += l.tint * mood * min(e, 4.0) * lit * 0.22; }
+      got += here * dust; } got *= step * g.extra[2].w * min(1.0, 6.5 / B.y); }
+  textureStore(into, c, vec4f(got, dist)); }
+@compute @workgroup_size(8, 8) fn rest(@builtin(global_invocation_id) id: vec3u) { let c = vec2i(id.xy); let s = vec2i(textureDimensions(rough)); let mid = textureLoad(rough, min(c, s - 1), 0); var t = vec3f(0.0); var k = 0.0; for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { let q = textureLoad(rough, clamp(c + vec2i(x, y), vec2i(0), s - 1), 0); let w = max(0.02, 1.0 - abs(q.a - mid.a) / (0.05 * mid.a + 0.05)); t += q.rgb * w; k += w; } } textureStore(into, c, vec4f(t / k, mid.a)); }
+`;
+export const airOver = /* wgsl */`
+@group(0) @binding(0) var<uniform> g: array<vec4f, 64>;
+@group(0) @binding(1) var deep: texture_depth_multisampled_2d;
+@group(0) @binding(2) var air: texture_2d<f32>;
+@vertex fn full(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); return vec4f(p * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.0, 1.0); }
+@fragment fn lay(@builtin(position) at: vec4f) -> @location(0) vec4f { let r = g[16]; let z = textureLoad(deep, vec2i(at.xy), 0); let d = r.z * r.w / (z * (r.w - r.z) + r.z); let q = at.xy / 4.0 - 0.5; let b = floor(q); let f = q - b; let s = vec2i(textureDimensions(air)); var t = vec3f(0.0); var k = 0.0;
+  for (var i = 0; i < 4; i++) { let o = vec2f(f32(i & 1), f32(i >> 1)); let a = textureLoad(air, clamp(vec2i(b + o), vec2i(0), s - 1), 0); let w = (abs(1.0 - o.x - f.x) + 1e-3) * (abs(1.0 - o.y - f.y) + 1e-3) * max(0.004, 1.0 - abs(a.a - d) / (0.06 * d + 0.05)); t += a.rgb * w; k += w; } return vec4f(t / k, 0.0); }
 `;
 
 /** Everything after the picture has been taken: the glow round bright things, a film's curve, darker corners. */

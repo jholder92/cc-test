@@ -25,6 +25,33 @@ public final class SCNView: UIView {
     private static var taken = 0
     public static func photo(_ s: SCNScene, _ from: SCNNode, _ w: Int, _ h: Int) -> UIImage { taken += 1; let v = SCNView(); v.frame = CGRect(x: 0, y: 0, width: w, height: h); v.scene = s; v.pointOfView = from; v.clock = 1; from.stale = true; from.world = from.simdWorldTransform; said("snap:\(taken)") { js_tell(6, $0, $1, Double(w), Double(h)) }; v.draw(0); return UIImage(cgImage: CGImage(name: "snap:\(taken)")) }
 
+    // ---------------------------------------------------------------- lamps with shadows of their own
+    /// A lamp that shines down: where it hangs, how wide its light is and how far down it goes.
+    public struct Glower { var p: SIMD3<Float>, t: Float, far: Float; public init(p: SIMD3<Float>, t: Float, far: Float) { self.p = p; self.t = t; self.far = far } }
+    nonisolated(unsafe) public static var glowers: [Glower] = [], glowing = SIMD3<Float>(), casts: UInt64 = 0
+    private var live: [Bool] = [], still: [Draw] = [], stirring: [Draw] = [], sum: UInt64 = 0, fresh = false
+    private var lampsOn: Bool { !SCNView.glowers.isEmpty && SCNView.glowing.x + SCNView.glowing.y + SCNView.glowing.z > 0.01 }
+    /// Which lamps light something you can see.
+    private func waken() { live = SCNView.glowers.map { l in let h = l.p.y, r = max(1, h * l.t * 0.85), c = SIMD3(l.p.x, 0.6, l.p.z); if simd_length(c - eye) > 60 { return false }; for q in sides { if q.x * c.x + q.y * c.y + q.z * c.z + q.w < -r { return false } }; return true } }
+    /// Put something in the shadow lists of the lamps it's under.
+    private func cast(_ n: SCNNode, _ whole: SCNGeometry, _ paint: SCNMaterial, _ w: simd_float4x4, _ mid: SIMD3<Float>, _ r: Float, _ into: inout [Draw], all: Bool) {
+        var at: Int32 = -1, skin: Int32 = -1, g = whole, flip = false
+        for (i, l) in SCNView.glowers.enumerated() where all || live[i] {
+            let x = l.p.x - mid.x, y = l.p.y - mid.y, z = l.p.z - mid.z; if y + r < 0.3 || y - r > l.far { continue }; let wide = l.t * (y + r) + r; if abs(x) > wide || abs(z) > wide { continue }
+            if at < 0 {
+                if let q = whole.levelsOfDetail { for e in q where e.worldSpaceDistance <= 14 { if let h = e.geometry { g = h } } }; if g.body.points == 0 { return }; if !g.body.sent { g.body.send() }; if paint.dirty { send(paint) }
+                var m = w; if let k = n.skinner { skin = pose(k); m = .one } else { let a = SIMD3(w.columns.0.x, w.columns.0.y, w.columns.0.z), b = SIMD3(w.columns.1.x, w.columns.1.y, w.columns.1.z), c = SIMD3(w.columns.2.x, w.columns.2.y, w.columns.2.z); flip = simd_dot(simd_cross(a, b), c) < 0 }; places.append(m); at = Int32(places.count - 1)
+            }
+            into.append(Draw(key: UInt64(UInt32(bitPattern: g.body.id)) << 32 | UInt64(UInt32(bitPattern: paint.id)) << 1 | (flip ? 1 : 0), mesh: g.body.id, mat: paint.id, at: at, skin: skin, seen: 0, flip: flip, shade: r > 9 ? 0 : 1, far: Float(i), order: 0))
+        }
+    }
+    /// Everything that isn't moving, again: only when something has been built, moved or taken away.
+    private func settled(_ n: SCNNode) {
+        if n.isHidden || n.opacity < 0.01 { return }; if let g = n.geometry, n.calm >= 20, n.castsShadow, n.skinner == nil, !g.body.moving, let paint = g.materials.first, !(paint.blends && !paint.hidden), g.body.points > 0 { let o = n.ownBox, (mid, r) = reach(n.world, o?.0.v ?? g.body.lo, o?.1.v ?? g.body.hi); if r < 40 { cast(n, g, paint, n.world, mid, r, &still, all: true) } }
+        for c in n.childNodes { settled(c) }
+    }
+    @inline(__always) private func reach(_ w: simd_float4x4, _ lo: SIMD3<Float>, _ hi: SIMD3<Float>) -> (SIMD3<Float>, Float) { let c = (lo + hi) * 0.5, h = (hi - lo) * 0.5, q = w * SIMD4(c, 1); return (SIMD3(q.x, q.y, q.z), simd_length(simd_abs3(w.columns.0) * h.x + simd_abs3(w.columns.1) * h.y + simd_abs3(w.columns.2) * h.z)) }
+
     // ---------------------------------------------------------------- one picture
     private struct Draw { var key: UInt64, mesh: Int32, mat: Int32, at: Int32, skin: Int32, seen: UInt8, flip: Bool, shade: Float, far: Float, order: Int32 }
     private var draws: [Draw] = [], places: [simd_float4x4] = [], bones: [Float] = [], bare: [(SCNSkinner, Int32)] = [], sides: [SIMD4<Float>] = [], suns: [(m: simd_float4x4, mid: SIMD3<Float>, x: SIMD3<Float>, y: SIMD3<Float>, z: SIMD3<Float>, r: Float)] = [], lamps: [(SIMD4<Float>, SIMD4<Float>)] = []
@@ -35,12 +62,12 @@ public final class SCNView: UIView {
         draws.removeAll(keepingCapacity: true); places.removeAll(keepingCapacity: true); bones.removeAll(keepingCapacity: true); skins.removeAll(keepingCapacity: true); lamps.removeAll(keepingCapacity: true); dots.removeAll(keepingCapacity: true)
         let m = toClip, r0 = SIMD4(m.columns.0.x, m.columns.1.x, m.columns.2.x, m.columns.3.x), r1 = SIMD4(m.columns.0.y, m.columns.1.y, m.columns.2.y, m.columns.3.y), r3 = SIMD4(m.columns.0.w, m.columns.1.w, m.columns.2.w, m.columns.3.w)
         sides = [r3 + r0, r3 - r0, r3 + r1, r3 - r1].map { $0 / max(1e-9, simd_length(SIMD3($0.x, $0.y, $0.z))) }
-        var sun: SCNNode?; find(s.rootNode, &sun); shadows(sun); gather(s.rootNode, 1); finish(s, sun)
+        var sun: SCNNode?; find(s.rootNode, &sun); shadows(sun); let lamps = lampsOn; still.removeAll(keepingCapacity: true); stirring.removeAll(keepingCapacity: true); fresh = false; sum = lamps ? 1469598103934665603 : 0; if lamps { waken() }; gather(s.rootNode, 1); if lamps, sum != SCNView.casts { SCNView.casts = sum; fresh = true; settled(s.rootNode) }; finish(s, sun)
     }
     private func find(_ n: SCNNode, _ sun: inout SCNNode?) { for c in n.childNodes { if c.light?.type == .directional { sun = c; return } } }
     /// Bring every node's place up to date.
     private func walk(_ n: SCNNode, _ above: simd_float4x4, _ depth: Int, _ moved: Bool, _ root: Bool) {
-        if n.isHidden { return }; if n.stale { n.place() }; let new = moved || n.moved; if new { n.world = root ? n.local : above * n.local; n.moved = false }
+        if n.isHidden { return }; if n.stale { n.place() }; let new = moved || n.moved; if new { n.world = root ? n.local : above * n.local; n.moved = false; n.calm = 0 } else if n.calm < 100 { n.calm += 1 }
         for c in n.childNodes { if c.isHidden { if new { c.moved = true }; continue }; walk(c, n.world, depth + 1, new, false) }
     }
     /// Three squares of shadow, each covering more of the street than the last.
@@ -66,6 +93,7 @@ public final class SCNView: UIView {
             let ax = simd_abs3(w.columns.0) * h.x, ay = simd_abs3(w.columns.1) * h.y, az = simd_abs3(w.columns.2) * h.z; r = simd_length(ax + ay + az) }
         var seen: UInt8 = 0; if !paint.hidden { var ok = true; for p in sides { if p.x * mid.x + p.y * mid.y + p.z * mid.z + p.w < -r { ok = false; break } }; if ok { seen = 1 } }
         let away = simd_length(mid - eye), blends = paint.blends; if n.castsShadow && !(blends && !paint.hidden) { for (i, s) in suns.enumerated() { let d = mid - s.mid; if abs(simd_dot(d, s.x)) < s.r + r && abs(simd_dot(d, s.y)) < s.r + r && (i == 0 || r > 0.05 * Float(i * i)) && !(i > 0 && inside(d, suns[i - 1], r)) { seen |= 2 << UInt8(i) } } }
+        if sum != 0, n.castsShadow, !(blends && !paint.hidden), r < 40 { if k != nil || n.calm < 20 || whole.body.moving { if r < 14 { cast(n, whole, paint, w, mid, r, &stirring, all: false) } } else { sum = (sum ^ UInt64(UInt(bitPattern: ObjectIdentifier(n)) &+ UInt(whole.body.id))) &* 1099511628211 } }
         if seen == 0 { return }; var g = whole; if let l = whole.levelsOfDetail { for q in l { if Double(away) >= Double(q.worldSpaceDistance), let h = q.geometry { g = h } } }; if g.body.points == 0 { return }
         if !g.body.sent { g.body.send() }; if paint.dirty { send(paint) }
         var skin: Int32 = -1; if let k { skin = pose(k); w = .one }
@@ -81,7 +109,7 @@ public final class SCNView: UIView {
     }
     private func finish(_ s: SCNScene, _ sun: SCNNode?) {
         // hidden parts of the building are only ever in the shadow lists
-        instances.removeAll(keepingCapacity: true); out.removeAll(keepingCapacity: true); var counts = [Int32](repeating: 0, count: 8), drawn = 0
+        instances.removeAll(keepingCapacity: true); out.removeAll(keepingCapacity: true); var counts = [Int32](repeating: 0, count: 12), drawn = 0
         func put(_ d: Draw) { let m = places[Int(d.at)]; instances.append(contentsOf: [m.columns.0.x, m.columns.1.x, m.columns.2.x, m.columns.3.x, m.columns.0.y, m.columns.1.y, m.columns.2.y, m.columns.3.y, m.columns.0.z, m.columns.1.z, m.columns.2.z, m.columns.3.z, d.shade, Float(bitPattern: UInt32(bitPattern: d.skin)), d.far, Float(bitPattern: UInt32(bitPattern: d.mat))]) }
         func pass(_ k: Int, _ l: [Draw], shadow: Bool) {
             var i = 0; while i < l.count { let d = l[i], first = UInt32(instances.count / 16); var n: UInt32 = 0; while i < l.count, l[i].mesh == d.mesh, shadow || l[i].mat == d.mat, l[i].flip == d.flip { put(l[i]); n += 1; i += 1 }; out.append(contentsOf: [UInt32(d.mesh), UInt32(d.mat), first, n | (d.flip ? 1 << 31 : 0)]); counts[k] += 1; drawn += 1 }
@@ -89,6 +117,7 @@ public final class SCNView: UIView {
         draws.sort { $0.key < $1.key }
         for p in 0..<3 { pass(p, draws.filter { $0.seen & 1 == 1 && $0.order == Int32(p) }, shadow: false) }
         let cast = draws.filter { $0.seen > 1 }.sorted { ($0.mesh, $0.flip ? 1 : 0) < ($1.mesh, $1.flip ? 1 : 0) }; for i in 0..<3 { pass(3 + i, cast.filter { $0.seen & (2 << UInt8(i)) != 0 }, shadow: true) }
+        if sum != 0 { still.sort { $0.key < $1.key }; stirring.sort { $0.key < $1.key }; pass(8, still, shadow: true); pass(9, stirring, shadow: true); counts[10] = fresh ? 1 : 0; counts[11] = 1; extra[0] = SCNView.glowing.x; extra[1] = SCNView.glowing.y; extra[2] = SCNView.glowing.z } else { extra[0] = 0; extra[1] = 0; extra[2] = 0 }
         for m in s.motes { let t = m.age / m.life, k = m.of.propertyControllers?[.opacity]?.at(t) ?? 1, size = m.of.propertyControllers?[.size].map { $0.at(t) * m.size / max(0.001, Float(m.of.particleSize)) } ?? m.size, id = picture(m.of.particleImage as? UIImage); dots.append(contentsOf: [m.p.x, m.p.y, m.p.z, size, m.c.x, m.c.y, m.c.z, m.c.w * k, m.turn, Float(id), m.of.blendMode == .add ? 1 : 0, 0]) }
         var g: [Float] = []; func mat(_ m: simd_float4x4) { for c in [m.columns.0, m.columns.1, m.columns.2, m.columns.3] { g += [c.x, c.y, c.z, c.w] } }
         mat(toView); mat(toClip); mat(fromClip); let d = sun.map { $0.world.columns.2 } ?? SIMD4(0, 1, 0, 0), l = sun?.light, c = (l?.color as? UIColor)?.linear ?? SIMD4(0, 0, 0, 0), k = Float((l?.intensity ?? 0) / 1000), f = (s.fogColor as? UIColor)?.linear ?? SIMD4(0, 0, 0, 1)

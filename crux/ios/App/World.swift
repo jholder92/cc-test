@@ -84,9 +84,13 @@ final class World {
         bench.async { [self] in let f = LightField(g, openings: panes, sun: toFloor); DispatchQueue.main.async { self.working = false; self.shine(f, g) } }
     }
     private func shine(_ f: LightField, _ g: Gym) {
+        #if os(WASI)
+        if over { return }; field = f; skyKey = -1; Look.lamps(f.lamps)
+        #else
         if over { return }; field = f; skyKey = -1; while halos.count > f.lamps.count { halos.removeLast().removeFromParentNode() }
         while halos.count < f.lamps.count { let n = SCNNode(geometry: haloShape); n.constraints = [SCNBillboardConstraint()]; n.castsShadow = false; n.renderingOrder = 30; scene.rootNode.addChildNode(n); halos.append(n) }
         for (n, l) in zip(halos, f.lamps) { n.position = SCNVector3(Float(l.at.x), Float(l.at.y), Float(-l.at.z)) }
+        #endif
     }
     /// A soft warm glow that fades to nothing at all, so the square it's drawn on can never show.
     private let haloPaint: SCNMaterial = { let m = SCNMaterial(); m.lightingModel = .constant; m.blendMode = .alpha; m.writesToDepthBuffer = false; m.diffuse.contents = Picture.draw(64, 64) { c in let warm = { (a: CGFloat) in UIColor(red: 1, green: 0.85, blue: 0.6, alpha: a).cgColor }; let g = CGGradient(colorsSpace: nil, colors: [warm(0.55), warm(0.2), warm(0.06), warm(0)] as CFArray, locations: [0, 0.18, 0.5, 1])!; c.drawRadialGradient(g, startCenter: CGPoint(x: 32, y: 32), startRadius: 0, endCenter: CGPoint(x: 32, y: 32), endRadius: 31, options: []) }; return m }()
@@ -121,6 +125,9 @@ final class World {
         let key = Int(minute / 4) * 10 + (Weather.allCases.firstIndex(of: air) ?? 0); if key == skyKey || mixing { return }; skyKey = key; hour = LightField.hour(minute, air); let h = hour, l = sun.light!
         l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1000 * LightField.sunny * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); street.dark(max(h.night, h.golden * 0.35)); haloPaint.transparency = CGFloat(0.35 + 0.65 * max(h.night, h.golden * 0.6))
         let glare = Float(h.strong) * World.haze; rays.isHidden = glare < 0.01 || pixel; for b in beams { let c: F3 = h.beam * b.tint * glare; b.paint.setValue(NSValue(scnVector3: SCNVector3(c.x, c.y, c.z)), forKey: "gymShaft") }; motes?.opacity = CGFloat(min(0.75, h.strong))
+        #if os(WASI)
+        Look.lit(h.mood.lamps)
+        #endif
         guard let f = field else { return }; mixing = true
         let mix = { () -> [[SIMD4<Float16>]] in var w = LightField.around.w, y = LightField.around.h, out = [f.sheet(h.mood), f.surroundings(h.mood)]; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }; return out.map(Look.halves) }
         let show = { [self] (p: [[SIMD4<Float16>]]) in if over { return }; mixing = false; Look.fill(Look.glow, p[0]); for (i, q) in p.dropFirst().enumerated() { Look.fill(Look.mirror, q, level: i) } }
