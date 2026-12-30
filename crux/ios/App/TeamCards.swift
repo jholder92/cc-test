@@ -38,6 +38,6 @@ struct WorkerCard: View { @Environment(Game.self) private var game; var w: Worke
 }
 /// The same person, in one line of a list.
 struct WorkerRow: View { @Environment(Game.self) private var game; var w: Worker
-    var body: some View { HStack(spacing: 12) { Face(look: "\(w.role)/\(w.look)", size: 44); VStack(alignment: .leading, spacing: 2) { Text(w.name).font(.uiBody).lineLimit(1); Text(Content.role(w.role).name).font(.uiCaption).foregroundStyle(Ink.text2); if let f = game.gym.asks(w) { Text(f.text).font(.uiCaption).foregroundStyle(Ink.warn).lineLimit(3).fixedSize(horizontal: false, vertical: true) } else { Text(WorkerCard.now(w, game)).font(.uiCaption).foregroundStyle(Ink.sky).lineLimit(2) } }; Spacer(minLength: 4)
+    var body: some View { HStack(spacing: 12) { Face(look: "\(w.role)/\(w.look)", size: 44); VStack(alignment: .leading, spacing: 2) { Text(w.name).font(.uiBody).lineLimit(2); Text(Content.role(w.role).name).font(.uiCaption).foregroundStyle(Ink.text2); if let f = game.gym.asks(w) { Text(f.text).font(.uiCaption).foregroundStyle(Ink.warn).lineLimit(3).fixedSize(horizontal: false, vertical: true) } else { Text(WorkerCard.now(w, game)).font(.uiCaption).foregroundStyle(Ink.sky).lineLimit(2) } }; Spacer(minLength: 4)
         Dial(value: w.skill, icon: "star.fill", tint: Ink.violet, name: "Skill"); Dial(value: 1 - w.tired, icon: "bolt.fill", tint: Ink.sky, name: "Energy"); Dial(value: w.mood, icon: "heart.fill", tint: Ink.mood(w.mood), name: "Mood") } }
 }
