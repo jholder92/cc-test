@@ -104,7 +104,7 @@ final class World {
     static let haze: Float = 0.16
     /// Sunbeams you can see in the air. Off: they cost a lot of drawing for how little they showed.
     static let shafts = false
-    private lazy var haloShape: SCNPlane = { let p = SCNPlane(width: 1.7, height: 1.7); p.materials = [haloPaint]; return p }()
+    private lazy var haloShape: SCNPlane = { let p = SCNPlane(width: 1.05, height: 1.05); p.materials = [haloPaint]; return p }()
     /// Sunlight you can see in the air under every rooflight and window, with dust drifting in it, and the part of the roof that keeps the rest of the sun out.
     private var beams: [(paint: SCNMaterial, tint: F3)] = [], motes: SCNNode?, rays = SCNNode()
     private func roofOver() {
@@ -138,7 +138,7 @@ final class World {
         if Look.hushed { hour.mood.lamps *= 0.45 }
         #endif
         let h = hour, l = sun.light!
-        l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1000 * LightField.sunny * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); street.dark(max(h.night, h.golden * 0.35)); haloPaint.transparency = CGFloat(0.35 + 0.65 * max(h.night, h.golden * 0.6))
+        l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1000 * LightField.sunny * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); street.dark(max(h.night, h.golden * 0.35)); haloPaint.transparency = CGFloat(0.12 + 0.3 * max(h.night, h.golden * 0.6))
         let glare = Float(h.strong) * World.haze; rays.isHidden = glare < 0.01 || pixel; for b in beams { let c: F3 = h.beam * b.tint * glare; b.paint.setValue(NSValue(scnVector3: SCNVector3(c.x, c.y, c.z)), forKey: "gymShaft") }; motes?.opacity = CGFloat(min(0.75, h.strong))
         #if os(WASI)
         Look.lit(Look.hushed ? h.mood.lamps / 0.45 : h.mood.lamps)

@@ -39,7 +39,7 @@ struct Chip<C: View>: View { var toy: String, go: () -> Void; @ViewBuilder var c
 struct PeopleChip: View { @Environment(Game.self) private var game
     var body: some View { let g = game.gym; Chip(toy: "team") { game.pick = nil; game.panel = .gym; game.tap() } content: { Text("\(g.members)") }.accessibilityLabel("\(g.members) members").accessibilityIdentifier("members") } }
 struct StarChip: View { @Environment(Game.self) private var game
-    var body: some View { let g = game.gym; Chip(toy: "star") { game.pick = nil; game.panel = .goals; game.tap() } content: { Text(String(format: "%.1f", g.rep)) }.accessibilityLabel("\(String(format: "%.1f", g.rep)) stars").accessibilityIdentifier("rating") } }
+    var body: some View { let g = game.gym; Chip(toy: "star") { game.pick = nil; game.panel = .goals; game.tap() } content: { Text(String(format: "%.1f", g.rep)).fixedSize() }.accessibilityLabel("\(String(format: "%.1f", g.rep)) stars").accessibilityIdentifier("rating") } }
 struct GearButton: View { @Environment(Game.self) private var game
     var body: some View { Button { game.pick = nil; game.panel = .settings; game.tap() } label: { Toy("settings", 32).padding(.bottom, 3).frame(width: 46, height: 44).pane(16) }.buttonStyle(.squash).accessibilityLabel("Settings").accessibilityIdentifier("settings") } }
 

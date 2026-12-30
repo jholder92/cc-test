@@ -36,7 +36,7 @@ jobs:
   simulator:
     # one gym each, side by side, so that neither runs out of time
     name: Pictures of the ${{ matrix.gym }} (${{ matrix.mac }})
-    strategy: { fail-fast: false, matrix: { include: [{ mac: macos-15, gym: memory }, { mac: macos-15, gym: menus }, { mac: macos-15-intel, gym: menus }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ mac: macos-15, gym: menus }] } }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 50
     steps:

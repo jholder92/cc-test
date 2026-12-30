@@ -309,7 +309,8 @@ enum Look {
     #endif
     // corners darken in the colour of what they are made of, rather than to grey
     float3 gDeep = max(float3(gSeen), ((gSeen * (2.0404 * gC - 0.3324) + (-4.7951 * gC + 0.6417)) * gSeen + (2.7552 * gC + 0.6903)) * gSeen);
-    _surface.selfIllumination = float4(gE * gDeep * (1.0 - _surface.metalness), 1.0);
+    // sent as light of its own, because SceneKit leaves self-illumination out once the sun has all but gone, and everything but the shine went black
+    _surface.selfIllumination = float4(0.0); _surface.emission.rgb += gC * gE * gDeep * (1.0 - _surface.metalness);
     _surface.diffuse.rgb = gC; _surface.roughness = gRo; _surface.normal = normalize((scn_frame.viewTransform * float4(gN * gFlip, 0.0)).xyz);
 
     """
