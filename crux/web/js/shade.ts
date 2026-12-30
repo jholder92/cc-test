@@ -76,7 +76,7 @@ export const surface = /* wgsl */`diagnostic(off, derivative_uniformity);
 @group(0) @binding(16) var lampStill: texture_depth_2d;
 @group(0) @binding(17) var lampStir: texture_depth_2d;
 @group(0) @binding(18) var closer: sampler_comparison;
-@group(0) @binding(19) var stain: texture_2d_array<f32>;
+@group(0) @binding(19) var stain: texture_2d_array<f32>; @group(0) @binding(20) var thrown: texture_2d<f32>;
 ` + lampReach + /* wgsl */`
 @group(0) @binding(4) var shadowMap: texture_depth_2d_array;
 @group(0) @binding(5) var nearer: sampler_comparison;
@@ -236,7 +236,8 @@ fn shine(L: vec3f, N: vec3f, V: vec3f, col: vec3f, C: vec3f, rough: f32, metal: 
   else { sh += S * (0.03 * soak + 0.17 * pool) * (0.35 + 0.65 * pow(1.0 - nv, 2.0)); }
   if (COAT > 0.0) { let c = min(1.0, COAT * (1.25 - grip) * select(0.045 + 0.955 * pow(1.0 - nv, 5.0), 0.1 + 0.9 * pow(1.0 - nv, 3.2), POLISH > 0.7)); I *= 1.0 - c; sh = sh * (1.0 - c) + clear * c; }
   let dee = max(vec3f(seen), ((seen * (2.0404 * C - 0.3324) + (-4.7951 * C + 0.6417)) * seen + (2.7552 * C + 0.6903)) * seen);
-  var c = C * I * dee * (1.0 - metal) + sh * seen; if (GLOWS) { c += m.glow.rgb * select(vec3f(1.0), textureSample(tGlow, tile, v.uv).rgb, (flags & 1024u) != 0u); }
+  var near3 = vec3f(0.0); if (!CLEAR) { near3 = thrownAt(v.at) * g.more.x; near3 /= 1.0 + 2.0 * max(near3.r, max(near3.g, near3.b)); if (LEAF) { near3 *= 0.5; } }
+  var c = C * (I * dee + near3) * (1.0 - metal) + sh * seen; if (GLOWS) { c += m.glow.rgb * select(vec3f(1.0), textureSample(tGlow, tile, v.uv).rgb, (flags & 1024u) != 0u); }
   // ---- the sun, and lamps you can walk up to
   let sunDir = g.sun.xyz * flip; let Nf = N; if (dot(G1, sunDir) > -0.1 && dot(Nf, sunDir) > 0.0 && dot(g.sunCol.rgb, g.sunCol.rgb) > 0.0) { var lit = vec3f(sunny(v.p, G1 * flip, dither(v.at.xy) * 6.2832)); if (lit.x > 0.0) { lit *= stained(v.p, dither(v.at.xy) * 6.2832); } c += shine(sunDir, Nf, V, g.sunCol.rgb * lit, C, ro, metal); if (FOLK) { c += g.sunCol.rgb * lit * C * skin * vec3f(0.12, 0.04, 0.025) * (1.0 - clamp(dot(N, sunDir), 0.0, 1.0)); } }
   { let c0 = cellAt(v.p); let mood = g.extra[0].rgb; let bright = max(mood.x, max(mood.y, mood.z)); let turn = dither(v.at.xy) * 6.2832; let nw = G1 * flip; var sum = vec3f(0.0);
@@ -246,6 +247,7 @@ fn shine(L: vec3f, N: vec3f, V: vec3f, col: vec3f, C: vec3f, rough: f32, metal: 
   for (var i = 0; i < i32(g.half.w); i++) { let a = g.lamps[i * 2]; let d = a.xyz * flip - P; let l = length(d); if (l < a.w) { c += shine(d / l, Nf, V, g.lamps[i * 2 + 1].rgb * sq(1.0 - sq(l / a.w)), C, ro, metal); } }
   return finish(vec4f(c, alpha), P, flags);
 }
+fn thrownAt(at: vec4f) -> vec3f { let d = 1.0 / at.w; let q = at.xy / 4.0 - 0.5; let b = floor(q); let f = q - b; let s = vec2i(textureDimensions(thrown)); var t = vec3f(0.0); var k = 0.0; for (var i = 0; i < 4; i++) { let o = vec2f(f32(i & 1), f32(i >> 1)); let a = textureLoad(thrown, clamp(vec2i(b + o), vec2i(0), s - 1), 0); let w = (abs(1.0 - o.x - f.x) + 1e-3) * (abs(1.0 - o.y - f.y) + 1e-3) * max(0.003, 1.0 - abs(a.a - d) / (0.05 * d + 0.03)); t += a.rgb * w; k += w; } return t / k; }
 fn finish(c0: vec4f, P: vec3f, flags: u32) -> vec4f { let d = length(P * vec3f(1.0, 1.0, -1.0) - g.eye.xyz); let f = clamp((d - g.range.x) / max(1.0, g.range.y - g.range.x), 0.0, 1.0); let how = (flags >> 2u) & 3u; var c = c0; if (P.y < 200.0) { if (how == 2u) { c = vec4f(c.rgb * (1.0 - f), c.a); } else if (how != 3u) { c = vec4f(mix(c.rgb, g.fog.rgb, f), c.a); } } if (how == 0u) { return vec4f(c.rgb, 1.0); } if (how == 3u) { return vec4f(mix(vec3f(1.0), c.rgb, c.a), 1.0); } return vec4f(c.rgb * c.a, select(c.a, 0.0, how == 2u)); }
 /// Steps along a reflection across the picture, looking for the first thing in its way.
 fn glance(p: vec3f, d: vec3f, ro: f32, odd: f32) -> vec4f {
@@ -276,6 +278,42 @@ fn place(c: vec2i) -> vec3f { let s = vec2i(g.page.xy); let q = clamp(c * 2, vec
     var h0 = -acos(clamp(h.x, -1.0, 1.0)); var h1 = acos(clamp(h.y, -1.0, 1.0)); h0 = nn + max(h0 - nn, -1.5707963); h1 = nn + min(h1 - nn, 1.5707963); let sn = sin(nn); sum += ln * 0.25 * ((cosn + 2.0 * h0 * sn - cos(2.0 * h0 - nn)) + (cosn + 2.0 * h1 * sn - cos(2.0 * h1 - nn))); }
   textureStore(into, c, vec4f(clamp(sum / 3.0, 0.0, 1.0), clamp(-p.z / 120.0, 0.0, 1.0), 0.0, 1.0)); }
 @compute @workgroup_size(8, 8) fn calm(@builtin(global_invocation_id) id: vec3u) { let c = vec2i(id.xy); let s = vec2i(textureDimensions(rough)); let z0 = far(textureLoad(deep, clamp(c * 2, vec2i(0), vec2i(g.page.xy) - 1), 0)); var t = 0.0; var k = 0.0; for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { let q = clamp(c + vec2i(x, y), vec2i(0), s - 1); let z = far(textureLoad(deep, clamp(q * 2, vec2i(0), vec2i(g.page.xy) - 1), 0)); let w = max(0.0, 1.0 - abs(z - z0) / (0.02 * z0 + 0.02)); t += textureLoad(rough, q, 0).r * w; k += w; } } textureStore(into, c, vec4f(t / max(k, 1e-3), 0.0, 0.0, 1.0)); }
+`;
+
+/** Light thrown by whatever is near: a sunlit mat warms the wall behind it, a red wall tints the floor. Read from the last picture, so light goes on bouncing from picture to picture. Worked out at a quarter of the size and gathered up over time. */
+export const thrown = /* wgsl */`
+struct Globals { view: mat4x4f, clip: mat4x4f, inv: mat4x4f, eye: vec4f, sun: vec4f, sunCol: vec4f, fog: vec4f, range: vec4f, half: vec4f, suns: array<mat4x4f, 3>, sunR: vec4f, lamps: array<vec4f, 16>, extra: array<vec4f, 8>, page: vec4f, was: mat4x4f, more: vec4f }
+@group(0) @binding(0) var<uniform> g: Globals;
+@group(0) @binding(1) var deep: texture_depth_multisampled_2d;
+@group(0) @binding(2) var facing: texture_multisampled_2d<f32>;
+@group(0) @binding(3) var into: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(4) var past: texture_2d<f32>;
+@group(0) @binding(5) var lastShot: texture_2d<f32>;
+@group(0) @binding(6) var soft: sampler;
+fn far(z: f32) -> f32 { return g.range.z * g.range.w / (z * (g.range.w - g.range.z) + g.range.z); }
+fn spot(c: vec2i) -> vec2i { return clamp(c * 4 + 2, vec2i(0), vec2i(g.page.xy) - 1); }
+fn place(q: vec2i) -> vec3f { let d = far(textureLoad(deep, q, 0)); let u = (vec2f(q) + 0.5) / g.page.xy; return vec3f((u.x * 2.0 - 1.0) * g.half.x, (1.0 - u.y * 2.0) * g.half.y, -1.0) * d; }
+fn out(v: vec3f) -> vec3f { return vec3f(dot(g.view[0].xyz, v), dot(g.view[1].xyz, v), dot(g.view[2].xyz, v)) + g.eye.xyz; }
+fn before(p: vec3f) -> vec3f { let w = g.was * vec4f(p, 1.0); return vec3f(w.x / w.w * 0.5 + 0.5, 0.5 - w.y / w.w * 0.5, w.w); }
+fn turned(q: vec2i) -> vec3f { return normalize((g.view * vec4f(textureLoad(facing, q, 0).xyz * 2.0 - 1.0, 0.0)).xyz); }
+fn arc(h: f32, n: f32) -> f32 { return 0.25 * (cos(n) + 2.0 * h * sin(n) - cos(2.0 * h - n)); }
+@compute @workgroup_size(8, 8) fn gather(@builtin(global_invocation_id) id: vec3u) {
+  let c = vec2i(id.xy); let at = spot(c); let p = place(at); if (-p.z > 90.0 || g.page.w < 0.5) { textureStore(into, c, vec4f(0.0, 0.0, 0.0, -p.z)); return; }
+  let n = turned(at); let v = normalize(-p); let reach = 3.2; let px = min(reach * g.page.y * 0.5 / (g.half.y * -p.z), g.page.y * 0.4);
+  let odd = fract(52.9829189 * fract(dot(vec2f(c) + 5.588238 * g.page.z, vec2f(0.06711056, 0.00583715)))); let odd2 = fract(odd * 7.31 + g.page.z * 0.618034); var sum = vec3f(0.0);
+  for (var s = 0; s < 2; s++) { let a = (f32(s) + odd) * 1.5707963; let d = vec2f(cos(a), sin(a)); let dv = vec3f(d.x, -d.y, 0.0); let ortho = dv - v * dot(dv, v); let axis = normalize(cross(dv, v)); let pn = n - axis * dot(n, axis); let ln = length(pn) + 1e-5; let nn = sign(dot(ortho, pn)) * acos(clamp(dot(pn, v) / ln, -1.0, 1.0));
+    for (var k = 0; k < 2; k++) { let side = f32(k) * 2.0 - 1.0; var edge = 1.5707963; var had = arc(nn * side + edge, nn * side);
+      for (var j = 0; j < 7; j++) { let r = pow((f32(j) + odd2) / 7.0, 1.8) * px + 3.0; let q = at + vec2i(round(d * side * r)); if (any(q < vec2i(0)) || any(q >= vec2i(g.page.xy))) { break; } let there = place(q); let t = there - p; let l = length(t); let fall = clamp(1.0 - l * l / (reach * reach), 0.0, 1.0); if (fall <= 0.0) { continue; }
+        // how far this lifts the skyline, and so how much of what this place sees it fills
+        let up = acos(clamp(dot(t / max(l, 1e-4), v), -1.0, 1.0)) - nn * side; if (up >= edge) { continue; } let now = arc(nn * side + up, nn * side); let much = max(0.0, had - now) * fall; edge = mix(edge, up, fall); had = arc(nn * side + edge, nn * side);
+        let u = before(out(there)); if (u.z < 0.1 || any(u.xy < vec2f(0.0)) || any(u.xy > vec2f(1.0))) { continue; } let to = smoothstep(-0.05, 0.25, dot(turned(q), -t / max(l, 1e-4))); sum += min(textureSampleLevel(lastShot, soft, u.xy, clamp(log2(r * 0.12), 1.0, 5.0)).rgb, vec3f(3.0)) * much * to * ln; } } }
+  sum = clamp(sum * 0.5, vec3f(0.0), vec3f(3.0));
+  // most of it comes from the pictures before, if this place was in them
+  let u = before(out(p)); var keep = 0.0; var old = vec4f(0.0); if (all(u.xy > vec2f(0.0)) && all(u.xy < vec2f(1.0))) { old = textureSampleLevel(past, soft, u.xy, 0.0); keep = 0.92 * (1.0 - smoothstep(0.02, 0.06, abs(old.a - u.z) / u.z)); }
+  textureStore(into, c, vec4f(mix(sum, old.rgb, keep), -p.z)); }
+@compute @workgroup_size(8, 8) fn ease(@builtin(global_invocation_id) id: vec3u) { let c = vec2i(id.xy); let s = vec2i(textureDimensions(past)); let mid = textureLoad(past, min(c, s - 1), 0); let n = turned(spot(c)); var t = mid.rgb; var k = 1.0;
+  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { if (x == 0 && y == 0) { continue; } let q = clamp(c + vec2i(x, y) * 2, vec2i(0), s - 1); let a = textureLoad(past, q, 0); let w = max(0.0, 1.0 - abs(a.a - mid.a) / (0.05 * mid.a + 0.03)) * sq(max(0.0, dot(n, turned(spot(q))))); t += a.rgb * w; k += w; } } textureStore(into, c, vec4f(t / k, mid.a)); }
+fn sq(x: f32) -> f32 { return x * x; }
 `;
 
 /** Light you can see in the air: sun through the rooflights and cones under the lamps, with whoever is standing in them. Worked out at a quarter of the size, then laid back over the picture without spilling past edges. */
@@ -335,7 +373,10 @@ struct How { bloom: f32, lens: f32, time: f32, x: f32 } @group(0) @binding(3) va
 @group(0) @binding(4) var spill: texture_2d<f32>;
 fn curve(c0: vec3f) -> vec3f { var c = c0 * 1.3; var peak = max(c.x, max(c.y, c.z)); let low = min(c.x, min(c.y, c.z)); c -= select(0.04, low - 6.25 * low * low, low < 0.08); peak = max(c.x, max(c.y, c.z)); if (peak > 0.62) { let d = 1.0 - 0.62; let to = 1.0 - d * d / (peak + d - 0.62); c *= to / peak; let g = 1.0 - 1.0 / (0.15 * (peak - to) + 1.0); c = mix(c, vec3f(to), g); }
   c = pow(clamp(c, vec3f(0.0), vec3f(1.0)), vec3f(0.4545)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.5); let l = dot(c, vec3f(0.2126, 0.7152, 0.0722)); c = mix(vec3f(l), c, 1.1) + mix(vec3f(-0.008, 0.002, 0.018), vec3f(0.012, 0.004, -0.008), smoothstep(0.08, 0.8, l)); return clamp(c, vec3f(0.0), vec3f(1.0)); }
-@fragment fn develop(v: Out) -> @location(0) vec4f { var c = textureLoad(one, vec2i(v.at.xy), 0).rgb; c = mix(c, textureSampleLevel(spill, soft, v.uv, 0.0).rgb, how.bloom); c = curve(max(c, vec3f(0.0)));
+/// How bright the picture is on the whole, the middle counting for most. Each new answer is blended gently into the last one.
+@fragment fn pupil(v: Out) -> @location(0) vec4f { var s = 0.0; var k = 0.0; for (var y = 0; y < 10; y++) { for (var x = 0; x < 10; x++) { let u = (vec2f(f32(x), f32(y)) + 0.5) / 10.0; let c = textureSampleLevel(one, soft, u, 0.0).rgb; let w = 1.0 - 0.8 * smoothstep(0.1, 0.6, length(u - 0.5)); s += log2(0.004 + min(4.0, max(0.0, dot(c, vec3f(0.2126, 0.7152, 0.0722))))) * w; k += w; } } return vec4f(s / k, 0.0, 0.0, 1.0); }
+@group(0) @binding(5) var used: texture_2d<f32>;
+@fragment fn develop(v: Out) -> @location(0) vec4f { var c = textureLoad(one, vec2i(v.at.xy), 0).rgb; c = mix(c, textureSampleLevel(spill, soft, v.uv, 0.0).rgb, how.bloom); let dim = how.x - textureLoad(used, vec2i(0), 0).r; c *= exp2(clamp(dim * 0.5, -0.25, 0.8)); c = curve(max(c, vec3f(0.0)));
   let r = length((v.uv - 0.5) / 0.72); let dark = select(select(0.16 + 0.24 * (r - 0.82) / 0.18, 0.16 * (r - 0.55) / 0.27, r < 0.82), 0.0, r < 0.55); c *= 1.0 - clamp(dark, 0.0, 0.4) * how.lens;
   // a grain far too fine to see, so that skies have no steps in them
   let n = fract(52.9829189 * fract(dot(v.at.xy + how.time, vec2f(0.06711056, 0.00583715)))) - 0.5; return vec4f(c + n / 255.0, 1.0); }
