@@ -65,5 +65,6 @@ struct Whole: View { let game: Game
     case 12: return Double(s.agents.count)
     case 13: g.facing = false; g.asking = false; g.day = nil; s.finishedDay = nil; g.celebrate = nil; g.paused = false; g.panel = nil
     case 14: return s.show?.playing == true ? 1 : 0
+    case 15: let who = s.agents.first { $0.clip == "pizza0" }; if let a = who { o.x = a.x + sin(a.yaw) * 0.4; o.z = a.z + cos(a.yaw) * 0.4; return a.yaw + 10 }; return -1
     default: return 0 }
     return 1 } }

@@ -80,7 +80,7 @@ extension Sim {
         gym.team[i].tired = min(1, w.tired + dt * 0.0011 * (w.is("laidback") ? 0.8 : 1)); gym.team[i].hours += dt; if w.tired > 0.62 { gym.team[i].flagging += dt }
     }
     /// Nobody puts the kettle on while there's a line at their desk.
-    private func needed(_ a: Agent) -> Bool { guard let h = a.hold, a.task == "At the counter", let id = Int(h.split(separator: "/").first ?? ""), let o = gym.objects.first(where: { $0.id == id }) else { return false }; return (lines[id]?.count ?? 0) > 1 && staffed(o).count < 2 }
+    private func needed(_ a: Agent) -> Bool { guard let h = a.hold, ["At the counter", "Making pizza"].contains(a.task), let id = Int(h.split(separator: "/").first ?? ""), let o = gym.objects.first(where: { $0.id == id }) else { return false }; return (lines[id]?.count ?? 0) > 1 && staffed(o).count < 2 }
     /// Off for a sit down, if it's time for one.
     func takeBreak(_ a: Agent, _ w: Worker) -> Bool {
         guard gym.minute > Sim.open + 45, gym.minute < Sim.shut - 60, w.tired > 0.85 || w.tired > 0.55 && dice.chance(0.05), !needed(a) else { return false }; a.resting = true

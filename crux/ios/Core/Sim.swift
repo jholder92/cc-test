@@ -358,7 +358,7 @@ public final class Sim {
     func spot(_ what: String, near a: Agent, kind: String? = nil) -> (PlacedObject, Int)? {
         var best: (PlacedObject, Int)?, d = 1e9; for o in gym.providing(what) { for i in o.def.spots.indices where o.def.spots[i].kind != "staff" && !(o.type == "yoga" && i == 0) && (kind == nil || o.def.spots[i].kind == kind) && taken["\(o.id)/\(i)"] == nil { let s = o.spot(i), q = hypot(s.x - a.x, s.z - a.z); if q < d { d = q; best = (o, i) } } }; return best
     }
-    func staffed(_ o: PlacedObject) -> [Agent] { agents.filter { $0.worker != nil && $0.hold?.hasPrefix("\(o.id)/") == true && $0.speed == 0 && $0.task == "At the counter" } }
+    func staffed(_ o: PlacedObject) -> [Agent] { agents.filter { $0.worker != nil && $0.hold?.hasPrefix("\(o.id)/") == true && $0.speed == 0 && ["At the counter", "Making pizza"].contains($0.task) } }
 
     /// How many people a desk can see to at once. A kiosk looks after itself.
     private func serving(_ o: PlacedObject) -> Int { o.def.provides.contains("checkin_self") ? 1 : staffed(o).count }
@@ -532,7 +532,9 @@ public final class Sim {
         }
     }
     private func counter(_ a: Agent, _ what: String) {
-        for o in gym.providing(what) { for i in o.def.spots.indices where o.def.spots[i].kind == "staff" { let k = "\(o.id)/\(i)", s = o.spot(i); if taken[k] == a.id { a.task = "At the counter"; a.todo = [.pose("deskStaff\(a.id % 2)", 12)]; return }; if taken[k] == nil { free(a); taken[k] = a.id; a.hold = k; a.task = "Going to the counter"; a.todo = [.walk(s.x, s.z, 0.1), .slip(s.x, s.z, s.yaw, 0.4), .run { _, a in a.task = "At the counter" }]; return } } }
+        // the pizza chef stands right up at the worktop
+        let chef = what == "pizza", up = chef ? 0.28 : 0
+        for o in gym.providing(what) { for i in o.def.spots.indices where o.def.spots[i].kind == "staff" { let k = "\(o.id)/\(i)", s = o.spot(i); if taken[k] == a.id { a.task = chef ? "Making pizza" : "At the counter"; a.todo = [.pose(chef ? "pizza0" : "deskStaff\(a.id % 2)", 12)]; return }; if taken[k] == nil { free(a); taken[k] = a.id; a.hold = k; a.task = "Going to the counter"; a.todo = [.walk(s.x, s.z, 0.1), .slip(s.x + sin(s.yaw) * up, s.z + cos(s.yaw) * up, s.yaw, 0.4), .run { _, a in a.task = "At the counter" }]; return } } }
         stroll(a, "Waiting for a counter to work at", "idle2")
     }
     func stroll(_ a: Agent, _ task: String, _ clip: String) {

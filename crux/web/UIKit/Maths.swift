@@ -41,3 +41,9 @@ public func simd_slerp(_ a: simd_quatf, _ b: simd_quatf, _ t: Float) -> simd_qua
     var v: SIMD4<Float>; if d > 0.9995 { v = p + (q - p) * t } else { let o = acos(min(1, d)), s = sin(o); v = p * (sin((1 - t) * o) / s) + q * (sin(t * o) / s) }
     v /= max(1e-12, (v * v).sum().squareRoot()); return simd_quatf(vector: v)
 }
+
+extension simd_quatf {
+    public init(angle: Float, axis: SIMD3<Float>) { let k = Float(sin(Double(angle) / 2)); self.init(ix: axis.x * k, iy: axis.y * k, iz: axis.z * k, r: Float(cos(Double(angle) / 2))) }
+    /// The shortest turn from one direction to another.
+    public init(from a: SIMD3<Float>, to b: SIMD3<Float>) { let c = SIMD3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x), w = 1 + a.x * b.x + a.y * b.y + a.z * b.z, n = max(1e-6, (c.x * c.x + c.y * c.y + c.z * c.z + w * w).squareRoot()); self.init(ix: c.x / n, iy: c.y / n, iz: c.z / n, r: w / n) }
+}

@@ -143,6 +143,9 @@ final class Figure {
             if climbing != nil { climbing = nil; climb = nil; slideFrom = true; old = now; blend = 0 }
             if belaying !== c { belaying = c; belay = BelayPose(Body(human), seed: Int(seed)); old = now; blend = 0; clip = ""; hold("") }
             place = V3(a.x, a.y, a.z); face = a.yaw; to = belay!.pose(c, hip: mate ?? V3(c.frame.stand(c.route.middle, 0.4).x, 1, c.frame.stand(c.route.middle, 0.4).z), me: place, yaw: face, time, max(dt, 1e-4))
+        } else if a.clip == "pizza0", a.speed < 0.05 {
+            if clip != "pizza0" { clip = "pizza0"; climbing = nil; climb = nil; old = now; blend = 0; hold(""); chef = ChefPose(human, seed: seed) }
+            let (p, d) = chef!.pose(time, max(dt, 1e-4)); to = p; place = V3(a.x, a.y, a.z); face = a.yaw; roll(d)
         } else {
             if climbing != nil { climbing = nil; climb = nil; old = now; blend = 0; first = false; slideFrom = true }
             let name = a.speed > 0.05 ? a.gait ?? (a.speed > 0.85 ? "walk" : "stroll") : a.clip == "walk" ? "idle0" : a.clip
@@ -152,6 +155,7 @@ final class Figure {
             cast.moves.pose(name, at: frame, into: &to); to.pelvis = to.pelvis * human.scale; if name.hasPrefix("sit") || name == "shoes0" || name == "eat0" || name == "strength2" || name == "desk0" || name == "recover0" || name == "plunge0" || name == "drums0" { to.pelvis.y += a.seat - 0.45 * human.scale }
             to.grip = Figure.grips[String(name.prefix { !$0.isNumber })] ?? (0.32, 0.32); place = V3(a.x, a.y, a.z); face = a.yaw
         }
+        if clip != "pizza0", chef != nil { chef = nil; roll(nil) }
         // turning and changing activity both take a moment
         yaw = first ? face : yaw + turnBetween(yaw, face) * (1 - exp(-(a.climb != nil ? 10 : 16) * dt))
         if slideFrom || (!first && (place - at).length > 0.5 && a.climb == nil) { slideFrom = false; let was = world(now.pelvis), next = place + turned(to.pelvis); slide = V3(was.x - next.x, 0, was.z - next.z); if slide.length > 2.5 { slide = V3() } }
@@ -161,6 +165,13 @@ final class Figure {
         if near { express(a, time, dt) }; if !held.isEmpty { carry() }
     }
     private var slideFrom = false
+    private var chef: ChefPose?, dough: SCNNode?
+    private static let floury: SCNMaterial = { let m = SCNMaterial(); m.lightingModel = .physicallyBased; m.diffuse.contents = UIColor(hex: "#ecdcb9"); m.roughness.contents = 0.85; m.metalness.contents = 0.0; return m }()
+    /// The pizza chef's dough, wherever it is just now.
+    private func roll(_ d: ChefPose.Dough?) {
+        guard let d else { dough?.isHidden = true; return }; if dough == nil { let ball = SCNSphere(radius: 1); ball.segmentCount = 28; ball.materials = [Figure.floury]; let n = SCNNode(geometry: ball); root.addChildNode(n); dough = n }
+        let n = dough!, thick = 0.00055 / (d.wide * d.wide) * 0.75; n.isHidden = false; n.position = scene(d.at); n.scale = SCNVector3(Float(d.wide), Float(min(0.05, thick)), Float(d.wide * 0.97)); n.simdOrientation = simd_quatf(from: SIMD3(0, 1, 0), to: simd_normalize(SIMD3(Float(d.up.x), Float(d.up.y), Float(-d.up.z)))) * simd_quatf(angle: Float(d.turn), axis: SIMD3(0, 1, 0))
+    }
     /// Head first, on the way down. Everything above the waist is already out of sight, so it's tucked away.
     func swallowed(_ s: LizardShow.Spot) { let p = s.phone, k = Float(s.size); root.position = vec(p.at); root.orientation = SCNQuaternion(Float(p.turn.x), Float(p.turn.y), Float(p.turn.z), Float(p.turn.w)); root.scale = SCNVector3(k, k, k); bones[2].scale = SCNVector3(0.001, 0.001, 0.001) }
     private func turned(_ p: V3) -> V3 { let c = cos(yaw), s = sin(yaw), z = -p.z; return V3(p.x * c + z * s, p.y, -p.x * s + z * c) }

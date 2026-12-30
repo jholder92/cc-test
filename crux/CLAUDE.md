@@ -64,3 +64,14 @@ A native Swift app: SwiftUI menus and a SceneKit view. No web view and no JavaSc
 - New files in `Core/`, `App/` or `Data/` join the app without touching the Xcode project.
 - Saves: one file per gym plus a spare, in Application Support. `Keep.open` fills in anything an older save is missing, so give every new property a default.
 - There is no Mac here. `.github/workflows/ios.yml` builds the app, starts it on a simulated iPhone with `-tour` (`App/Tour.swift`: the game plays itself, debug builds only) and keeps the screenshots and the unsigned `ClimbingGym.ipa`. The owner also pulls the branch and runs it in Xcode, so never push something that might not compile without saying so. Look at the screenshots before calling anything finished.
+
+## The new browser version (`web/`)
+
+The iPhone game itself, in a browser: `ios/Core`, most of `ios/App` and `web/Host` are compiled to WebAssembly, and `web/js` draws the picture with WebGPU. A change to the iPhone's rules, people, models or menus reaches it by itself. It is separate from the Babylon game in `src/`, which is still the public one.
+
+- `UIKit/`, `SceneKit/`, `SwiftUI/` and the small folders beside them are our own stand-ins for Apple's kits, with only the parts the game uses. If the iPhone code starts using something new, add it there. Parts that only make sense on a phone go inside `#if os(WASI)` / `#else`.
+- `./build.sh check` type-checks, `./build.sh` builds `gym.wasm` (about 4 minutes; needs SWIFT, WASM and OUT set). Any Swift change needs a build; changes in `js/` don't.
+- `node serve.mjs 5190` serves it. `node serve.mjs --out <folder>`, then `python3 sheets.py <folder>`, writes a copy to put online: models packed small (`pack.mjs`, `js/unpack.ts`), small pictures laid out on sheets.
+- `js/gpu.ts` is the renderer and `js/shade.ts` its shaders: sun shadows, a soft shadow for every lamp, light in the air, reflections, colours through stained glass, stage lights for shows. `js/lite.ts` makes the light stand-ins used only for shadows.
+- Without a graphics chip, open it with `?soft` and step it by hand: `gym.step(n, dt)`. `gym.X.gym_try(kind, a, b)` in `Host/App.swift` jumps to a gym, a time, some weather, a disaster or a show.
+- Count triangles after adding detailed models: about 9 million a frame in the full sandbox is the most it should be.
