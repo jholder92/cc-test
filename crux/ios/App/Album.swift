@@ -14,7 +14,11 @@ enum Album {
     private static func write(_ gym: String, _ l: [Snap]) { try? JSONEncoder().encode(l).write(to: folder(gym).appendingPathComponent("album.json"), options: .atomic) }
     /// Newest first. Calls back on the main thread with what's in the book now.
     static func add(_ gym: String, _ image: UIImage, _ s: Snap, then: @escaping ([Snap]) -> Void) {
+        #if os(WASI)
+        queue.async { image.keep(file(gym, s).path); var l = all(gym); l.insert(s, at: 0); for old in l.dropFirst(most) { try? FileManager.default.removeItem(at: file(gym, old)) }; l = Array(l.prefix(most)); write(gym, l); DispatchQueue.main.async { then(l) } }
+        #else
         queue.async { guard let d = image.jpegData(compressionQuality: 0.86), (try? d.write(to: file(gym, s), options: .atomic)) != nil else { return }; var l = all(gym); l.insert(s, at: 0); for old in l.dropFirst(most) { try? FileManager.default.removeItem(at: file(gym, old)) }; l = Array(l.prefix(most)); write(gym, l); DispatchQueue.main.async { then(l) } }
+        #endif
     }
     static func remove(_ gym: String, _ s: Snap) -> [Snap] { queue.sync { let l = all(gym).filter { $0.id != s.id }; try? FileManager.default.removeItem(at: file(gym, s)); write(gym, l); return l } }
     static func forget(_ gym: String) { queue.async { try? FileManager.default.removeItem(at: Shelf.folder.appendingPathComponent("Photos/" + gym, isDirectory: true)) } }
@@ -31,9 +35,14 @@ final class Shutter {
         return best
     }
     func take(_ w: World, _ v: SCNView, _ m: Moment, _ g: Gym, then: @escaping (UIImage) -> Void) {
-        guard !busy, let chip = v.device else { return }; busy = true; let r = lens ?? SCNRenderer(device: chip, options: nil); lens = r; let n = SCNNode(), c = SCNCamera(), eye = Shutter.stand(m, g, w.orbit.nowAlpha); c.zNear = 0.2; c.zFar = 420; c.wantsHDR = false; c.projectionDirection = .vertical; c.fieldOfView = 42; n.camera = c
+        let n = SCNNode(), c = SCNCamera(), eye = Shutter.stand(m, g, w.orbit.nowAlpha); c.zNear = 0.2; c.zFar = 420; c.wantsHDR = false; c.projectionDirection = .vertical; c.fieldOfView = 42; n.camera = c
         n.position = SCNVector3(Float(eye.x), Float(eye.y), Float(-eye.z)); n.look(at: SCNVector3(Float(m.at.x), Float(m.at.y), Float(-m.at.z)), up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1)); let room = w.scene
+        #if os(WASI)
+        then(SCNView.photo(room, n, 900, 1080))
+        #else
+        guard !busy, let chip = v.device else { return }; busy = true; let r = lens ?? SCNRenderer(device: chip, options: nil); lens = r
         line.async { r.scene = room; r.pointOfView = n; let i = r.snapshot(atTime: CACurrentMediaTime(), with: CGSize(width: 900, height: 1080), antialiasingMode: .multisampling4X); r.scene = nil; DispatchQueue.main.async { [weak self] in self?.busy = false; self?.lens = nil; then(i) } }
+        #endif
     }
 }
 

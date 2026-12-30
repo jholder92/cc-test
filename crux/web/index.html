@@ -2,8 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><title>Climbing Gym Tycoon</title><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1"><meta name="theme-color" content="#0b1230">
 <style>
 @font-face{font-family:Nunito;src:url(fonts/nunito.woff2) format("woff2");font-weight:200 1000;font-display:block}
-@font-face{font-family:"Paytone One";src:url(fonts/paytone.woff2) format("woff2");font-display:block}
-@font-face{font-family:"Jersey 15";src:url(fonts/jersey15.woff2) format("woff2");font-display:block}
+@font-face{font-family:"PaytoneOne-Regular";src:url(fonts/paytone.woff2) format("woff2");font-display:block}
+@font-face{font-family:"Jersey15-Regular";src:url(fonts/jersey15.woff2) format("woff2");font-display:block}
 :root{--face:Nunito,ui-rounded,system-ui,sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#0b1230;color:#fff;font-family:var(--face);overscroll-behavior:none;user-select:none;-webkit-user-select:none}
@@ -26,7 +26,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1230;color:#fff;fon
 #menus .cheer{transform:translate(-50%,-50%);display:flex;gap:6px;align-items:center;min-height:44px;padding:10px 16px 10px 14px;border-radius:99px;background:#ffbe3b;color:#131a31;font-weight:900;font-size:16px;pointer-events:auto;cursor:pointer;animation:beat .7s ease-in-out infinite alternate}#menus .cheer svg{width:18px;fill:currentColor}@keyframes beat{to{scale:1.08}}
 #menus .choices{background:rgba(24,32,66,.97);border-radius:16px;padding:6px;box-shadow:0 14px 40px rgba(0,0,0,.5);pointer-events:auto;min-width:180px;z-index:9}#menus .choices button{position:static;display:block;width:100%;min-height:44px;padding:0 14px;border-radius:11px;font-weight:700;font-size:16px;pointer-events:auto;cursor:pointer}#menus .choices button:hover{background:rgba(255,255,255,.12)}
 #cover{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:radial-gradient(120% 90% at 50% 20%,#24408f,#0b1230 70%);transition:opacity .7s;text-align:center;padding:24px}#cover.gone{opacity:0;pointer-events:none}
-#cover h1{font:400 clamp(38px,9vw,72px)/.95 "Paytone One",var(--face);margin:0;color:#fff;text-shadow:0 4px 0 #1b2c6b;text-wrap:balance}#cover p{margin:0;font-weight:700;font-size:17px;color:#c9d6ff;max-width:34ch}
+#cover h1{font:400 clamp(38px,9vw,72px)/.95 "PaytoneOne-Regular",var(--face);margin:0;color:#fff;text-shadow:0 4px 0 #1b2c6b;text-wrap:balance}#cover p{margin:0;font-weight:700;font-size:17px;color:#c9d6ff;max-width:34ch}
 #rail{width:min(300px,70vw);height:12px;border-radius:9px;background:rgba(255,255,255,.16);overflow:hidden}#bar{height:100%;background:#ffbe3b;border-radius:9px;transform:scaleX(0);transform-origin:0 50%;transition:transform .2s}#cover.sad #rail{display:none}
 #say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (prefers-reduced-motion:reduce){#menus .cheer{animation:none}#menus .kw{animation-duration:3s}#cover{transition:none}}

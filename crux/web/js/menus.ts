@@ -46,6 +46,8 @@ export function ops(all: string) {
       case 'x': if (b) { boxes.delete(key); const e = b.el, a = b.anim && e.isConnected ? appear(b, true) : null; if (a) { leaving.add(e); e.style.pointerEvents = 'none'; const gone = () => { leaving.delete(e); e.remove(); }; a.onfinish = gone; setTimeout(gone, 400); } else if (!e.parentElement || !leaving.has(e.closest('[data-leaving]') as HTMLElement)) { const p = e.parentElement; if (p && [...leaving].some(q => q.contains(p))) break; e.remove(); } } break;
       case 'v': b?.el.scrollIntoView({ inline: +f[2] < 0.3 ? 'start' : +f[2] > 0.7 ? 'end' : 'center', block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); break; } }
 }
+/** A picture that has only just arrived. */
+export function again(n: string) { for (const b of boxes.values()) if (b.text === n && b.kind === 'i') write(b, n); }
 /** Words that float up from something that has just happened. */
 export function floats(s: string, x: number, y: number) { const e = document.createElement('div'); e.className = 'floats'; e.textContent = s; e.style.left = x + 'px'; e.style.top = y + 'px'; if (!s.startsWith('+')) e.style.color = '#ffd36b'; root.append(e); e.animate([{ transform: 'translate(-50%,-50%)', opacity: 1 }, { transform: `translate(-50%,calc(-50% - ${calm.matches ? 6 : 46}px))`, opacity: 1, offset: 0.83 }, { transform: `translate(-50%,calc(-50% - ${calm.matches ? 6 : 46}px))`, opacity: 0 }], { duration: 1800, easing: 'ease-out' }).onfinish = () => e.remove(); }
 /** A button over anybody who's about to come off the wall. */

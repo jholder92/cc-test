@@ -66,7 +66,11 @@ final class Models {
     /// The buildings are let go of when you leave them; everything else is used in all of them.
     static func open(_ name: String) -> Pack { if let p = read[name] { return p }; let p = unpack(name); if !Content.shared.gyms.contains(where: { $0.id == name || Content.shell($0.id) == name }) { read[name] = p }; return p }
     /// Read something big without holding anything up, and say when it's here.
-    static func fetch(_ name: String, then: @escaping () -> Void) { if read[name] != nil { then(); return }; DispatchQueue.global(qos: .userInitiated).async { let p = unpack(name); DispatchQueue.main.async { read[name] = p; then() } } }
+    static func fetch(_ name: String, then: @escaping () -> Void) { if read[name] != nil { then(); return }
+        #if os(WASI)
+        if !Bundle.arrived([name]) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { fetch(name, then: then) }; return }
+        #endif
+        DispatchQueue.global(qos: .userInitiated).async { let p = unpack(name); DispatchQueue.main.async { read[name] = p; then() } } }
     /// Unpacked once into a file the phone can read bits of as they're needed. Held in memory, all of them together come to half a gigabyte.
     private static func unpack(_ name: String) -> Pack {
         #if os(WASI)

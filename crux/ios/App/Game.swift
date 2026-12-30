@@ -108,6 +108,10 @@ struct Cheers { var title: String, text: String }
     func rebuild(_ address: String, _ say: String, _ go: @escaping () -> Void) { travel(address, say) { [self] in go(); sim.changed.remove("roof"); sim.changed.formUnion(["walls", "objects", "dirt", "parts"]); beat += 1; sound.play("build"); buzz(.success); keep() } }
     private func travel(_ address: String, _ say: String, _ go: @escaping () -> Void) {
         if world.address == address { go(); return }; if busy != nil { return }; busy = say; arrived = false; panel = nil; pick = nil; plan = nil; sketch = nil
+        #if os(WASI)
+        // the page fetches a building's files the first time you go there
+        let site = String(address.prefix { $0 != "/" }); if !Bundle.arrived([site, Content.shell(site)].compactMap { $0 }) { busy = nil; waiting(address, say, go); return }
+        #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [self] in
             let was = world.orbit, same = address.hasPrefix(Content.here + "/"); leaving = true; warming += 1; world.retire(); view?.pointOfView = nil; view?.scene = nil; world.empty(); if !same { Picture.forget() }; SCNTransaction.flush()
             // the old building is only really gone once the graphics have caught up
@@ -117,6 +121,9 @@ struct Cheers { var title: String, text: String }
             }
         }
     }
+    #if os(WASI)
+    private func waiting(_ address: String, _ say: String, _ go: @escaping () -> Void) { busy = say; let site = String(address.prefix { $0 != "/" }); DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [self] in if Bundle.arrived([site, Content.shell(site)].compactMap { $0 }) { busy = nil; travel(address, say, go) } else { waiting(address, say, go) } } }
+    #endif
     /// Have the graphics chip get everything ready while the notice is still up, so that nothing catches the first time you look round.
     private func warm() {
         guard let v = view else { busy = nil; return }; let w = world; warming += 1; let turn = warming; let done = { [weak self] in guard let self, self.warming == turn else { return }; self.warming += 1; self.busy = nil }

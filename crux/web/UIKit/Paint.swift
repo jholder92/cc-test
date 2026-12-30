@@ -80,7 +80,7 @@ public final class UIImage {
     public init(cgImage i: CGImage) { cgImage = i; size = CGSize(width: i.width, height: i.height) }
     public init(named n: String, size s: CGSize) { cgImage = CGImage(name: n); size = s }
     public init?(systemName: String, withConfiguration: SymbolConfiguration? = nil) { return nil }
-    public init?(contentsOfFile f: String) { cgImage = CGImage(name: ((f as NSString).lastPathComponent as NSString).deletingPathExtension); size = CGSize(width: 192, height: 192) }
+    public convenience init?(contentsOfFile f: String) { self.init(cgImage: CGImage(name: "file:" + f)) }
     public func withTintColor(_ c: UIColor, renderingMode: RenderingMode = .automatic) -> UIImage { self }
     public func withRenderingMode(_ r: RenderingMode) -> UIImage { self }
     public func draw(in r: CGRect) { if let n = cgImage?.name { CGContext.now?.draw(n, in: r) } }
@@ -103,3 +103,6 @@ public struct UIEdgeInsets { public var top: CGFloat = 0, left: CGFloat = 0, bot
 open class UIView { public var frame = CGRect.zero; public var bounds: CGRect { get { CGRect(origin: .zero, size: frame.size) } set { frame.size = newValue.size } }; public var safeAreaInsets = UIEdgeInsets(); public init(frame: CGRect = .zero) { self.frame = frame }
     /// Words that float up from somewhere in the gym.
     public func floats(_ s: String, _ x: Double, _ y: Double) { said(s) { js_tell(4, $0, $1, x, y) } }; public var subviews: [UIView] { [] } }
+extension UIImage {
+    /// Write a photo the page has taken into a file.
+    public func keep(_ path: String) { said((cgImage?.name ?? "") + "|" + path) { js_tell(7, $0, $1, 0, 0) } } }

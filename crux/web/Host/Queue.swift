@@ -1,3 +1,4 @@
+@_spi(ExperimentalCustomExecutors) import _Concurrency
 import Foundation
 import Bridge
 
@@ -24,18 +25,5 @@ enum DispatchQoS { case background, utility, `default`, userInitiated, userInter
 struct DispatchTime { let t: Double; static func now() -> DispatchTime { DispatchTime(t: js_now()) }
     static func + (a: DispatchTime, b: Double) -> DispatchTime { DispatchTime(t: a.t + b) } }
 
-/// The same for Swift's own tasks.
-enum Later {
-    nonisolated(unsafe) private static var jobs: [UnownedJob] = [], timed: [(Double, UnownedJob)] = []
-    typealias Given = @convention(thin) (UnownedJob) -> Void
-    typealias GivenLate = @convention(thin) (UInt64, UnownedJob) -> Void
-    static func listen() {
-        let a: @convention(thin) (UnownedJob, Given) -> Void = { j, _ in Later.jobs.append(j) }, b: @convention(thin) (UInt64, UnownedJob, GivenLate) -> Void = { d, j, _ in Later.timed.append((js_now() + Double(d) / 1e9, j)) }
-        swift_task_enqueueGlobal_hook = unsafeBitCast(a, to: UnsafeMutableRawPointer?.self); swift_task_enqueueMainExecutor_hook = unsafeBitCast(a, to: UnsafeMutableRawPointer?.self); swift_task_enqueueGlobalWithDelay_hook = unsafeBitCast(b, to: UnsafeMutableRawPointer?.self)
-    }
-    static func run() {
-        if !timed.isEmpty { let t = js_now(); for q in timed where q.0 <= t { jobs.append(q.1) }; timed.removeAll { $0.0 <= t } }
-        var n = 0; while !jobs.isEmpty, n < 200 { let l = jobs; jobs = []; for j in l { MainActor.shared.enqueueNow(j); n += 1 } }
-    }
-}
-extension MainActor { nonisolated func enqueueNow(_ j: UnownedJob) { j.runSynchronously(on: MainActor.sharedUnownedExecutor) } }
+/// The same for Swift's own tasks: a few turns in every picture, never waiting for anything.
+enum Later { static func run() { MainActor.assumeIsolated { var k = 0; try? MainActor.executor.runUntil { k += 1; return k > 3 } } } }

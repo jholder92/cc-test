@@ -21,6 +21,10 @@ public final class SCNView: UIView {
     public func projectPoint(_ p: SCNVector3) -> SCNVector3 { let q = toClip * SIMD4(p.v, 1); if q.w <= 0 { return SCNVector3(-1e4, -1e4, 2) }; let z = 1 - q.z / q.w; return SCNVector3((q.x / q.w * 0.5 + 0.5) * Float(bounds.width), (0.5 - q.y / q.w * 0.5) * Float(bounds.height), z) }
     public func unprojectPoint(_ p: SCNVector3) -> SCNVector3 { let q = fromClip * SIMD4(p.x / Float(max(1, bounds.width)) * 2 - 1, 1 - p.y / Float(max(1, bounds.height)) * 2, 1 - p.z, 1); return SCNVector3(q.x / q.w, q.y / q.w, q.z / q.w) }
 
+    /// A photo from somewhere else in the same scene. The page develops it in its own time.
+    private static var taken = 0
+    public static func photo(_ s: SCNScene, _ from: SCNNode, _ w: Int, _ h: Int) -> UIImage { taken += 1; let v = SCNView(); v.frame = CGRect(x: 0, y: 0, width: w, height: h); v.scene = s; v.pointOfView = from; v.clock = 1; from.stale = true; from.world = from.simdWorldTransform; said("snap:\(taken)") { js_tell(6, $0, $1, Double(w), Double(h)) }; v.draw(0); return UIImage(cgImage: CGImage(name: "snap:\(taken)")) }
+
     // ---------------------------------------------------------------- one picture
     private struct Draw { var key: UInt64, mesh: Int32, mat: Int32, at: Int32, skin: Int32, seen: UInt8, flip: Bool, shade: Float, far: Float, order: Int32 }
     private var draws: [Draw] = [], places: [simd_float4x4] = [], bones: [Float] = [], bare: [(SCNSkinner, Int32)] = [], sides: [SIMD4<Float>] = [], suns: [(m: simd_float4x4, mid: SIMD3<Float>, x: SIMD3<Float>, y: SIMD3<Float>, z: SIMD3<Float>, r: Float)] = [], lamps: [(SIMD4<Float>, SIMD4<Float>)] = []

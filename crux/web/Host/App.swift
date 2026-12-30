@@ -10,7 +10,7 @@ struct Whole: View { let game: Game
 @MainActor enum Host {
     static var game: Game!, view = SCNView(), home = false, last = 0.0, drawing = false, dragging = false, down = false, took = [0.0, 0, 0, 0]
     static func start(_ w: Double, _ h: Double) {
-        Later.listen(); UI.resize(w, h); view.frame = CGRect(x: 0, y: 0, width: w, height: h); let g = Game(); game = g; view.scene = g.world.scene; view.pointOfView = g.world.camera; g.overlay = UIView(); let c = Calls(); c.press = { [weak g] id in g?.cheer(id) }; g.calls = c; g.view = view
+        UI.resize(w, h); view.frame = CGRect(x: 0, y: 0, width: w, height: h); let g = Game(); game = g; view.scene = g.world.scene; view.pointOfView = g.world.camera; g.overlay = UIView(); let c = Calls(); c.press = { [weak g] id in g?.cheer(id) }; g.calls = c; g.view = view
         UI.start(Whole(game: g))
     }
     static func frame(_ now: Double) {

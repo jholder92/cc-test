@@ -5,6 +5,8 @@ import Bridge
 /// The game's own files, which the page has fetched and keeps under /app (js/files.ts).
 final class Bundle { static let main = Bundle()
     func url(forResource n: String, withExtension e: String) -> URL? { let p = "/app/\(n).\(e)"; return FileManager.default.fileExists(atPath: p) ? URL(fileURLWithPath: p) : nil }
+    /// Whether these packs of models have come down yet. Asking starts the ones that haven't.
+    static func arrived(_ l: [String]) -> Bool { var ok = true; for n in l where said(n + ".gym", js_need) == 0 { ok = false }; return ok }
     func urls(forResourcesWithExtension e: String, subdirectory: String?) -> [URL]? { [] } }
 /// Small things worth remembering between visits.
 final class UserDefaults { nonisolated(unsafe) static let standard = UserDefaults(); private var all: [String: Any] = [:]; private let file = URL(fileURLWithPath: "/keep/settings.json")

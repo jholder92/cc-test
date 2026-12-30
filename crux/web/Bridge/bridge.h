@@ -32,7 +32,3 @@ FROM_JS(keep_get) int js_keep_get(const char *k, int n, char *into, int most);
 FROM_JS(keep_set) void js_keep_set(const char *k, int n, const char *v, int m);
 // big files, asked for a while before they're needed: 1 once it's here
 FROM_JS(need) int js_need(const char *s, int n);
-// where Swift's own tasks go to wait their turn (Host/Queue.swift)
-extern void *_Nullable swift_task_enqueueGlobal_hook;
-extern void *_Nullable swift_task_enqueueGlobalWithDelay_hook;
-extern void *_Nullable swift_task_enqueueMainExecutor_hook;
