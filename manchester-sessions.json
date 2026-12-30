@@ -11,7 +11,9 @@
     "half pace": "3:58-4:02",
     "1k reps": "3:48-3:52",
     "vo2max": "4:00-4:08",
-    "threshold": "4:10-4:20"
+    "threshold": "4:10-4:20",
+    "steady": "4:25-4:30",
+    "800m reps": "4:00-4:05"
   },
   "sessions": {
     "2026-12-30": {
@@ -53,11 +55,20 @@
       ]
     },
     "2027-01-17": {
-      "run": "long 26 16K MP",
+      "run": "long 26 16K STEADY",
       "steps": [
         "7 km easy @ easy",
-        "16 km at MP @ marathon",
+        "16 km steady, under 171 bpm; start at 4:30, 4:25 only if HR allows @ steady",
         "3 km easy @ easy"
+      ]
+    },
+    "2027-01-19": {
+      "run": "hard 12 5x800M TRACK (OPTIONAL)",
+      "steps": [
+        "About 3 km easy to the track @ easy",
+        "5 x 800 m, 2-3 min jog between @ 800m reps",
+        "Easy to finish, 12 km total @ easy",
+        "Tired or Achilles not green: 12 km easy instead @ easy"
       ]
     },
     "2027-01-20": {
