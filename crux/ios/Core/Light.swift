@@ -26,11 +26,11 @@ public final class LightField {
     /// How far apart things are never changes for one building.
     public static var grid: (x: Double, y: Double, z: Double, px: Int, py: Int, pz: Int) { let b = Gym.bounds, w = b.x1 - b.x0 + 2 * margin, d = b.z1 - b.z0 + 2 * margin, h = Content.shared.arch.height + 4; return (b.x0 - margin, -1, b.z0 - margin, Int(w / cell) / 2 + 1, Int(h / cell / 2) + 1, Int(d / cell) / 2 + 1) }
 
-    /// `openings`: where the glass is. `sun`: which way sunlight travels.
-    public init(_ g: Gym, openings: [Box], sun: V3) {
+    /// `openings`: where the glass is. `sun`: which way sunlight travels. `after`: the light in the same room a moment ago, to save looking everywhere again. `later`: only make a plan; call `step` until it says there's nothing left.
+    public init(_ g: Gym, openings: [Box], sun: V3, after old: LightField? = nil, later: Bool = false) {
         let b = Gym.bounds, M = LightField.margin, H = Content.shared.arch.height, C = LightField.cell
         x0 = b.x0 - M; z0 = b.z0 - M; nx = Int((b.x1 - b.x0 + 2 * M) / C); nz = Int((b.z1 - b.z0 + 2 * M) / C); ny = Int((H + 4) / C / 2) * 2; px = nx / 2 + 1; py = ny / 2 + 1; pz = nz / 2 + 1
-        block = [UInt8](repeating: 0, count: nx * ny * nz); fill(g, openings, b, H); lamps = LightField.lamps(g, H); solve(sun)
+        block = [UInt8](repeating: 0, count: nx * ny * nz); fill(g, openings, b, H); lamps = LightField.lamps(g, H); plan(sun, old); if !later { finish() }
     }
 
     // ---------------------------------------------------------------- the gym in blocks
@@ -87,49 +87,78 @@ public final class LightField {
     /// Nothing in the way between two points, measured in blocks.
     @inline(__always) private func clear(_ v: UnsafePointer<UInt8>, _ a: V3, _ b: V3) -> Bool { let d = b - a, n = Int((d.length * 1.6).rounded(.up)); if n < 2 { return true }; for q in 1..<n { let p = a + d * (Double(q) / Double(n)), i = Int(p.x), j = Int(p.y), k = Int(p.z); if p.x >= 0 && p.y >= 0 && p.z >= 0 && i < nx && j < ny && k < nz && v[(k * ny + j) * nx + i] != 0 { return false } }; return true }
     static let faces: [V3] = [V3(-1, 0, 0), V3(1, 0, 0), V3(0, -1, 0), V3(0, 1, 0), V3(0, 0, -1), V3(0, 0, 1)]
-    private var toSun = V3(0, 1, 0), faceAt: [Int32: Int32] = [:], hits: [Int32] = [], seen: [Int32] = [], direct: [F3] = [], shine: [Float] = [], sent: [[F3]] = []
+    private var toSun = V3(0, 1, 0), seen: [Int32] = [], sent: [[F3]] = []
     private func middle(_ f: Int32) -> (V3, V3) { let o = Int(f) / 6, n = LightField.faces[Int(f) % 6]; return (V3(Double(o % nx) + 0.5, Double(o / nx % ny) + 0.5, Double(o / nx / ny) + 0.5) + n * 0.53, n) }
     /// What one lamp gives a point, before anything gets in the way.
     private func reach(_ l: Lamp, _ p: V3) -> (Double, V3) { let C = LightField.cell, d = l.at - V3(x0, y0, z0) - p * C, r2 = d.dot(d); if r2 > 480 { return (0, d) }; let r = r2.squareRoot() + 1e-4, c = clamp((d.y / r - l.tight) / (0.94 - l.tight), 0, 1); return (l.power * c * c * (3 - 2 * c) / (r2 + 2.5), d / r) }
     /// What comes back from everything a point can see, in one direction's colour.
     static func openSky(_ d: V3) -> F3 { let h = Float(clamp(d.y * 1.6 + 0.25, 0, 1)); return F3(0.9, 0.89, 0.86) + (F3(0.8, 0.92, 1.12) - F3(0.9, 0.89, 0.86)) * h }
 
-    private func solve(_ way: V3) {
-        let n = px * py * pz, R = LightField.rays, C = LightField.cell, sun = -way.unit; toSun = sun; hits = [Int32](repeating: -1, count: n * R); var open = [Bool](repeating: false, count: n); let v = block
-        // 1. what each point can see
-        v.withUnsafeBufferPointer { V in hits.withUnsafeMutableBufferPointer { H in open.withUnsafeMutableBufferPointer { O in let V = V.baseAddress!, H = H.baseAddress!, O = O.baseAddress!
-            DispatchQueue.concurrentPerform(iterations: pz) { c in for b in 0..<py { for a in 0..<px { let o = (c * py + b) * px + a; var from: V3?
+    // ---------------------------------------------------------------- working it out, a small piece at a time
+    /// Plain memory that many hands can fill at once.
+    final class Strip<T> { let p: UnsafeMutablePointer<T>, count: Int; init(_ n: Int, _ v: T) { count = n; p = .allocate(capacity: max(1, n)); p.initialize(repeating: v, count: n) }; deinit { p.deinitialize(count: count); p.deallocate() }; subscript(_ i: Int) -> T { @inline(__always) get { p[i] } @inline(__always) set { p[i] = newValue } } }
+    /// What was found out about one room, kept so that the next look only has to go where something has changed.
+    final class Notes {
+        let room: Strip<UInt8>, open: Strip<Bool>, hits: Strip<Int32>, which: Strip<Int32>, used: Strip<Bool>, straight: [Strip<F4>], sun: V3; var seen: [Int32] = [], shine = Strip<Float>(0, 0), direct = Strip<F3>(0, F3()), albedo = Strip<F3>(0, F3()), near = Strip<Int32>(0, 0), lamps: [Lamp] = []
+        init(_ n: Int, _ blocks: Int, _ way: V3) { room = Strip(blocks, 0); open = Strip(n, false); hits = Strip(n * LightField.rays, -1); which = Strip(blocks * 6, -1); used = Strip(blocks * 6, false); straight = (0..<3).map { _ in Strip(n, F4()) }; sun = way }
+    }
+    /// One kind of work, cut into pieces. `alone`: the pieces have to be done in order.
+    private struct Stage { let alone: Bool, n: () -> Int, go: (Int) -> Void }
+    private var todo: [Stage] = [], stage = 0, piece = 0, notes: Notes?
+    /// Do one small piece. False when there's nothing left to do.
+    public func step() -> Bool { guard stage < todo.count else { todo = []; return false }; let s = todo[stage]; if piece < s.n() { s.go(piece); piece += 1 } else { stage += 1; piece = 0 }; return true }
+    private func finish() { for s in todo { let n = s.n(); if s.alone || n < 2 { for i in 0..<n { s.go(i) } } else { DispatchQueue.concurrentPerform(iterations: n, execute: s.go) } }; todo = []; notes = nil }
+
+    private func plan(_ way: V3, _ old: LightField?) {
+        let n = px * py * pz, R = LightField.rays, C = LightField.cell, sun = -way.unit, rows = pz * py, px = self.px, py = self.py, pz = self.pz, nx = self.nx, ny = self.ny, nz = self.nz, origin = V3(x0, y0, z0); toSun = sun
+        // what's different from last time?
+        var last = old?.notes; old?.notes = nil; if let l = last, l.open.count != n || l.room.count != block.count || (l.sun - sun).length > 1e-9 { last = nil }
+        let N = last ?? Notes(n, block.count, sun), fresh = last == nil; var a = (nx, ny, nz), b = (-1, -1, -1)
+        for k in 0..<nz { for j in 0..<ny { let o = (k * ny + j) * nx; for i in 0..<nx where N.room[o + i] != block[o + i] { N.room[o + i] = block[o + i]; a = (min(a.0, i), min(a.1, j), min(a.2, k)); b = (max(b.0, i), max(b.1, j), max(b.2, k)) } } }
+        let calm = !fresh && b.0 < 0, V = UnsafePointer(N.room.p), lo = V3(Double(a.0), Double(a.1), Double(a.2)), hi = V3(Double(b.0 + 1), Double(b.1 + 1), Double(b.2 + 1)); notes = N
+        let same = { (p: Lamp, q: Lamp) in p.at.x == q.at.x && p.at.y == q.at.y && p.at.z == q.at.z && p.power == q.power && p.tight == q.tight && p.tint == q.tint }, was = calm ? N.lamps : [], lit = lamps
+        let change = lit.filter { l in !was.contains { same($0, l) } }.map { ($0, Float(1)) } + was.filter { l in !lit.contains { same($0, l) } }.map { ($0, Float(-1)) }; N.lamps = lit
+        func add(_ alone: Bool, _ n: @escaping () -> Int, _ go: @escaping (Int) -> Void) { todo.append(Stage(alone: alone, n: n, go: go)) }
+        func add(_ n: @escaping () -> Int, _ go: @escaping (Int) -> Void) { add(false, n, go) }
+        // the same room with the same lamps, as when somebody has only set new routes
+        if calm, change.isEmpty, let q = old { got = q.got; sent = q.sent; seen = q.seen; return }
+
+        if !calm {
+            // 1. what each point can see. Rays that never pass the place that changed still see what they saw
+            let back = LightField.ways.map { V3(1 / (abs($0.x) < 1e-9 ? 1e-9 : $0.x), 1 / (abs($0.y) < 1e-9 ? 1e-9 : $0.y), 1 / (abs($0.z) < 1e-9 ? 1e-9 : $0.z)) }
+            add({ rows }) { [unowned self] row in let c = row / py, b = row % py; for a in 0..<px { let o = row * px + a, H = N.hits.p + o * R; var from: V3?
                 for q in 0..<8 where from == nil { let i = 2 * a - (q & 1), j = 2 * b - (q >> 1 & 1), k = 2 * c - (q >> 2 & 1); if i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz && V[(k * ny + j) * nx + i] == 0 { from = V3(Double(i) + 0.5, Double(j) + 0.5, Double(k) + 0.5) } }
-                guard let f = from else { continue }; O[o] = true; for r in 0..<R { H[o * R + r] = self.march(V, f.x, f.y, f.z, LightField.ways[r]) } } } } } } }
-        // 2. every surface that was seen, and the light that falls straight on it
-        var which = [Int32](repeating: -1, count: v.count * 6); seen = []; for i in hits.indices where hits[i] >= 0 { let f = Int(hits[i]); if which[f] < 0 { which[f] = Int32(seen.count); seen.append(hits[i]) }; hits[i] = which[f] }
-        let m = seen.count; direct = [F3](repeating: F3(), count: m); shine = [Float](repeating: 0, count: m)
-        v.withUnsafeBufferPointer { V in direct.withUnsafeMutableBufferPointer { D in shine.withUnsafeMutableBufferPointer { S in let V = V.baseAddress!, D = D.baseAddress!, S = S.baseAddress!, lamps = self.lamps, seen = self.seen, org = V3(self.x0, self.y0, self.z0)
-            DispatchQueue.concurrentPerform(iterations: 32) { t in for q in m * t / 32..<m * (t + 1) / 32 { let (p, nn) = self.middle(seen[q]), s = nn.dot(sun); if s > 0 && self.march(V, p.x, p.y, p.z, sun) < 0 { S[q] = Float(s) }
-                for l in lamps { let (e, d) = self.reach(l, p), c = d.dot(nn); if e * c > 1e-4 && self.clear(V, p, (l.at - org) / C) { D[q] += l.tint * Float(e * c) } } } } } } }
-        // 3. straight from the lamps to each point
-        got = [[F4]](repeating: [F4](repeating: F4(), count: n), count: 9); var straight = [[F4]](repeating: [F4](repeating: F4(), count: n), count: 3); let origin = V3(x0, y0, z0)
-        for l in lamps { let at = (l.at - origin) / C; var mine = [F4](repeating: F4(), count: n); v.withUnsafeBufferPointer { V in mine.withUnsafeMutableBufferPointer { Q in let V = V.baseAddress!, Q = Q.baseAddress!; DispatchQueue.concurrentPerform(iterations: pz) { c in for b in 0..<py { for a in 0..<px { let p = V3(Double(2 * a), Double(2 * b) + 0.3, Double(2 * c)), (e, d) = self.reach(l, p); if e > 1e-4 && self.clear(V, p, at) { Q[(c * py + b) * px + a] = F4(Float(d.x * 0.75 * e), Float(d.y * 0.75 * e), Float(d.z * 0.75 * e), Float(0.25 * e)) } } } } } }
-            for ch in 0..<3 { let k = l.tint[ch]; for o in 0..<n where mine[o].w > 0 { straight[ch][o] += mine[o] * k } } }
-        // 4. pass it round
-        sent = [[F3]](repeating: [F3](repeating: F3(), count: m), count: 3); let albedo = seen.map { paints[Int(v[Int($0) / 6])] }, near = seen.map { f -> Int in let p = middle(f).0; func snap(_ v: Double, _ n: Int) -> Int { min(n - 1, max(0, Int((v / 2).rounded()))) }; let i = snap(p.x, px), j = snap(p.y, py), k = snap(p.z, pz); return (k * py + j) * px + i }, ways = LightField.ways.map { F3(Float($0.x), Float($0.y), Float($0.z)) }, air = LightField.ways.map(LightField.openSky)
-        for pass in 0..<4 {
-            for L in 0..<3 { for q in 0..<m { let nn = LightField.faces[Int(seen[q]) % 6], N = F4(Float(nn.x) * 0.667, Float(nn.y) * 0.667, Float(nn.z) * 0.667, 1), o = near[q]; var e = F3((got[L * 3][o] * N).sum(), (got[L * 3 + 1][o] * N).sum(), (got[L * 3 + 2][o] * N).sum()); e = pointwiseMax(e, F3()); if L == 1 { e += F3(repeating: shine[q]) } else if L == 2 { e = (pass == 0 ? F3() : e) ; if pass == 0 { e = direct[q] } else { e = pointwiseMax(e, direct[q] * 0.5 + e * 0.5) } }; sent[L][q] = albedo[q] * e } }
-            var next = got; let hits = self.hits, sent = self.sent
-            for L in 0..<3 { var red = [F4](repeating: F4(), count: n), green = red, blue = red
-                red.withUnsafeMutableBufferPointer { A in green.withUnsafeMutableBufferPointer { B in blue.withUnsafeMutableBufferPointer { D in hits.withUnsafeBufferPointer { H in sent[L].withUnsafeBufferPointer { S in let A = A.baseAddress!, B = B.baseAddress!, D = D.baseAddress!, H = H.baseAddress!, S = S.baseAddress
-                    DispatchQueue.concurrentPerform(iterations: pz) { c in for o in c * py * px..<(c + 1) * py * px where open[o] { var r = F4(), g = F4(), b = F4()
-                        for q in 0..<R { let h = H[o * R + q], l: F3 = h >= 0 ? S![Int(h)] : L == 0 ? air[q] : F3(); let w = F4(ways[q], 1); r += w * l.x; g += w * l.y; b += w * l.z }
-                        let k = F4(3, 3, 3, 1) / Float(R); A[o] = r * k; B[o] = g * k; D[o] = b * k } } } } } } }
-                next[L * 3] = red; next[L * 3 + 1] = green; next[L * 3 + 2] = blue }
-            if pass < 3 || !LightField.apart { for ch in 0..<3 { for o in 0..<n { next[6 + ch][o] += straight[ch][o] } } }
-            // points buried in something borrow from their neighbours, so nothing goes dark at the edges
-            var ok = open; for _ in 0..<3 { let was = ok; for c in 0..<pz { for b in 0..<py { for a in 0..<px { let o = (c * py + b) * px + a; if was[o] { continue }; var k: Float = 0, sum = [F4](repeating: F4(), count: 9)
-                for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] { let A = a + dx, B = b + dy, E = c + dz; if A < 0 || B < 0 || E < 0 || A >= px || B >= py || E >= pz { continue }; let q = (E * py + B) * px + A; if !was[q] { continue }; k += 1; for t in 0..<9 { sum[t] += next[t][q] } }
-                if k > 0 { ok[o] = true; for t in 0..<9 { next[t][o] = sum[t] / k } } } } } }
-            got = next
+                let x = Double(2 * a), y = Double(2 * b), z = Double(2 * c), close = fresh || x >= lo.x && x - 1 < hi.x && y >= lo.y && y - 1 < hi.y && z >= lo.z && z - 1 < hi.z
+                guard let f = from else { if close { N.open[o] = false; for r in 0..<R { H[r] = -1 } }; continue }; N.open[o] = true
+                for r in 0..<R { if !close { let d = back[r], x0 = (lo.x - f.x) * d.x, x1 = (hi.x - f.x) * d.x, y0 = (lo.y - f.y) * d.y, y1 = (hi.y - f.y) * d.y, z0 = (lo.z - f.z) * d.z, z1 = (hi.z - f.z) * d.z, enter = max(min(x0, x1), min(y0, y1), min(z0, z1)), leave = min(max(x0, x1), max(y0, y1), max(z0, z1)); if leave < 0 || enter > leave + 1e-9 { continue } }
+                    let h = self.march(V, f.x, f.y, f.z, LightField.ways[r]); H[r] = h < 0 ? -1 : -2 - h } } }
+            // 2. a number for every surface that was seen, and the sunlight that falls straight on it
+            add(true, { rows }) { row in if row == 0 { for q in 0..<N.seen.count { N.used[q] = false } }; for i in row * px * R..<(row + 1) * px * R { var h = N.hits[i]; if h < -1 { let f = -2 - h; h = N.which[Int(f)]; if h < 0 { h = Int32(N.seen.count); N.which[Int(f)] = h; N.seen.append(f) }; N.hits[i] = h }; if h >= 0 { N.used[Int(h)] = true } } }
+            add(true, { 1 }) { _ in let m = N.seen.count; N.shine = Strip(m, 0); N.direct = Strip(m, F3()); N.albedo = Strip(m, F3()); N.near = Strip(m, 0) }
+            func snap(_ v: Double, _ n: Int) -> Int { min(n - 1, max(0, Int((v / 2).rounded()))) }
+            add({ (N.seen.count + 255) / 256 }) { [unowned self] t in for q in t * 256..<min(N.seen.count, (t + 1) * 256) { let (p, nn) = self.middle(N.seen[q]), s = nn.dot(sun); N.albedo[q] = self.paints[Int(V[Int(N.seen[q]) / 6])]; N.near[q] = Int32((snap(p.z, pz) * py + snap(p.y, py)) * px + snap(p.x, px)); if s > 0 && self.march(V, p.x, p.y, p.z, sun) < 0 { N.shine[q] = Float(s) } } }
+            if !fresh { add({ rows }) { row in for o in row * px..<(row + 1) * px { for ch in 0..<3 { N.straight[ch][o] = F4() } } } }
         }
-        hits = []
+        // 3. from the lamps, onto every surface and straight to each point
+        add({ (N.seen.count + 63) / 64 }) { [unowned self] t in for q in t * 64..<min(N.seen.count, (t + 1) * 64) { let (p, nn) = self.middle(N.seen[q]); for (l, sign) in change { let (e, d) = self.reach(l, p), c = d.dot(nn); if e * c > 1e-4 && self.clear(V, p, (l.at - origin) / C) { N.direct[q] += l.tint * (Float(e * c) * sign) } } } }
+        add({ rows }) { [unowned self] row in let c = row / py, b = row % py; for a in 0..<px { let p = V3(Double(2 * a), Double(2 * b) + 0.3, Double(2 * c)), o = row * px + a; for (l, sign) in change { let (e, d) = self.reach(l, p); if e > 1e-4 && self.clear(V, p, (l.at - origin) / C) { let k = F4(Float(d.x * 0.75 * e), Float(d.y * 0.75 * e), Float(d.z * 0.75 * e), Float(0.25 * e)) * sign; for ch in 0..<3 { N.straight[ch][o] += k * l.tint[ch] } } } } }
+        // 4. pass it round. If nothing solid moved, daylight goes where it went before
+        let kinds = calm ? [2] : [0, 1, 2], ways = LightField.ways.map { F4(Float($0.x), Float($0.y), Float($0.z), 1) }, air = LightField.ways.map(LightField.openSky); final class Desk { var now: [Strip<F4>], next: [Strip<F4>], sent: [Strip<F3>] = []; init(_ n: Int, _ k: [Int]) { let f = { (0..<9).map { Strip(k.contains($0 / 3) ? n : 0, F4()) } }; now = f(); next = f() } }
+        let D = Desk(n, kinds), deep = Strip<UInt8>(n, 0), turn = LightField.faces.map { F4(Float($0.x) * 0.667, Float($0.y) * 0.667, Float($0.z) * 0.667, 1) }; add(true, { 1 }) { _ in D.sent = (0..<3).map { Strip(kinds.contains($0) ? N.seen.count : 0, F3()) } }
+        for pass in 0..<4 {
+            add({ (N.seen.count + 511) / 512 }) { t in for q in t * 512..<min(N.seen.count, (t + 1) * 512) { let F = turn[Int(N.seen[q]) % 6], o = Int(N.near[q]); for L in kinds { var e = F3((D.now[L * 3][o] * F).sum(), (D.now[L * 3 + 1][o] * F).sum(), (D.now[L * 3 + 2][o] * F).sum()); e = pointwiseMax(e, F3()); if L == 1 { e += F3(repeating: N.shine[q]) } else if L == 2 { e = pass == 0 ? N.direct[q] : pointwiseMax(e, N.direct[q] * 0.5 + e * 0.5) }; D.sent[L][q] = N.albedo[q] * e } } }
+            add({ rows }) { row in for L in kinds { let S = D.sent[L].p, A = D.next[L * 3].p, B = D.next[L * 3 + 1].p, E = D.next[L * 3 + 2].p, more = L == 2 && (pass < 3 || !LightField.apart); for o in row * px..<(row + 1) * px { let on = N.open[o]; deep[o] = on ? 0 : 255; var r = F4(), g = F4(), b = F4()
+                if on { let H = N.hits.p + o * R; ways.withUnsafeBufferPointer { W in for q in 0..<R { let h = H[q], l: F3 = h >= 0 ? S[Int(h)] : L == 0 ? air[q] : F3(), w = W[q]; r += w * l.x; g += w * l.y; b += w * l.z } }; let k = F4(3, 3, 3, 1) / Float(R); r *= k; g *= k; b *= k }
+                if more { r += N.straight[0][o]; g += N.straight[1][o]; b += N.straight[2][o] }; A[o] = r; B[o] = g; E[o] = b } } }
+            // points buried in something borrow from their neighbours, so nothing goes dark at the edges
+            for sweep in 0..<3 { add(true, { rows }) { row in let c = row / py, b = row % py; for a in 0..<px { let o = row * px + a; if deep[o] != 255 { continue }; var k: Float = 0, sum = [F4](repeating: F4(), count: 9)
+                for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] { let A = a + dx, B = b + dy, E = c + dz; if A < 0 || B < 0 || E < 0 || A >= px || B >= py || E >= pz { continue }; let q = (E * py + B) * px + A; if Int(deep[q]) > sweep { continue }; k += 1; for L in kinds { for t in L * 3..<L * 3 + 3 { sum[t] += D.next[t][q] } } }
+                if k > 0 { deep[o] = UInt8(sweep + 1); for L in kinds { for t in L * 3..<L * 3 + 3 { D.next[t][o] = sum[t] / k } } } } } }
+            add(true, { 1 }) { _ in swap(&D.now, &D.next) }
+        }
+        let kept = calm ? old : nil; got = kept?.got ?? [[F4]](repeating: [], count: 9); sent = kept?.sent ?? [[F3]](repeating: [], count: 3)
+        add(true, { kinds.count * 3 }) { [unowned self] i in let L = kinds[i / 3], t = L * 3 + i % 3; self.got[t] = Array(UnsafeBufferPointer(start: D.now[t].p, count: n)); if i % 3 == 0 { self.sent[L] = (0..<N.seen.count).compactMap { N.used[$0] ? D.sent[L][$0] : nil } } }
+        add(true, { 1 }) { [unowned self] _ in self.seen = N.seen.indices.compactMap { N.used[$0] ? N.seen[$0] : nil } }
     }
 
     // ---------------------------------------------------------------- pictures for the graphics chip

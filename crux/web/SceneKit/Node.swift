@@ -9,7 +9,7 @@ public final class SCNNode {
     public private(set) var childNodes: [SCNNode] = []; public private(set) unowned(unsafe) var parent: SCNNode?
     // where it is: turned one of three ways, whichever was said last
     private enum Turn { case euler, quaternion, matrix }
-    private var how = Turn.euler, e = SCNVector3(), q = SIMD4<Float>(0, 0, 0, 1), whole = simd_float4x4.one; var stale = true, local = simd_float4x4.one, world = simd_float4x4.one, moved = true, seen = -1, calm = 0
+    private var how = Turn.euler, e = SCNVector3(), q = SIMD4<Float>(0, 0, 0, 1), whole = simd_float4x4.one; var stale = true, local = simd_float4x4.one, world = simd_float4x4.one, moved = true, seen = -1, calm = 0, need = 20, laid: Int32 = 0, stamp: UInt32 = 0
     public init() {}
     public init(geometry: SCNGeometry?) { self.geometry = geometry }
     deinit { for c in childNodes { c.parent = nil } }

@@ -88,6 +88,10 @@ final class World {
     private func relight(_ g: Gym) {
         if field == nil { shine(LightField(g, openings: panes, sun: toFloor), g); return }
         if working { stale = true; return }; working = true
+        #if os(WASI)
+        // a page does everything in one place, so this goes in tiny pieces between pictures
+        bench.async { [self] in let f = LightField(g, openings: panes, sun: toFloor, after: field, later: true); func on() { if over { return }; if f.step() { bench.async(execute: on) } else { working = false; shine(f, g) } }; on() }; return
+        #endif
         bench.async { [self] in let f = LightField(g, openings: panes, sun: toFloor); DispatchQueue.main.async { self.working = false; self.shine(f, g) } }
     }
     private func shine(_ f: LightField, _ g: Gym) {

@@ -39,23 +39,31 @@ public final class Players {
     private static let vowels: [(Double, Double)] = [(780, 1150), (460, 820), (330, 2150), (520, 1750), (640, 1050)]
 
     /// `secs` of it, as numbers for a sound file. `quick`: straight to the good bit.
-    public static func play(_ s: Song, high: Bool, secs: Double, quick: Bool = false) -> [Int16] { let p = Players(s, high: high, secs: secs); p.perform(quick); return p.mixed() }
+    public static func play(_ s: Song, high: Bool, secs: Double, quick: Bool = false) -> [Int16] { let p = Players(s, high: high, secs: secs); p.rest = p.order(quick); while p.more() {}; return p.done }
+    /// The same, part of a bar at a time, for wherever there's nobody else to do the work: keep asking until it says there's no more, and then it's in `done`.
+    public static func begin(_ s: Song, high: Bool, secs: Double) -> Players { let p = Players(s, high: high, secs: secs); p.rest = p.order(false); return p }
+    public private(set) var done: [Int16] = []
+    private var rest: [Int] = [], bar = 0, t0 = 0.05, stage = 0, cab = Filter(), level: Float = 1
+    public func more() -> Bool { if bar < rest.count * 5 { play(bar / 5, rest, bar % 5); bar += 1; return true }; mix(stage); stage += 1; return stage < 9 }
     private init(_ s: Song, high: Bool, secs: Double) { song = s; self.high = high; count = Int(secs * Players.rate); out = [Float](repeating: 0, count: count); amp = out; echo = out; dice = Dice(7); var d = Dice(3); noise = (0..<65536).map { _ in Float(d.range(-1, 1)) } }
 
-    private func perform(_ quick: Bool) {
-        let s = song, s16 = 15 / s.bpm, sw = s.swing ?? 0, verse = Song.read(s.verse), chorus = Song.read(s.chorus), riff = Song.read(s.riff), a = s.a.split(separator: " ").compactMap { Int($0) }, b = s.b.split(separator: " ").compactMap { Int($0) }, slow = s.bpm < 100
+    private func order(_ quick: Bool) -> [Int] {
+        let s = song, s16 = 15 / s.bpm, slow = s.bpm < 100
         // there's only half a minute, so slow songs reach the chorus sooner
         var plan: [Int] = quick ? [0, 2, 2, 2, 2, 1, 1, 1, 1] : [Int](repeating: 0, count: slow ? 1 : 2) + [Int](repeating: 1, count: slow ? 2 : 4) + [Int](repeating: 2, count: slow ? 4 : s.bpm > 140 ? 8 : 4)
-        let whole = plan, again = plan.firstIndex(of: 1)!; while Double(plan.count) * s16 * 16 < Double(count) / Players.rate + 1 { plan += whole[again...] }
-        var t0 = 0.05
-        for i in plan.indices {
+        let whole = plan, again = plan.firstIndex(of: 1)!; while Double(plan.count) * s16 * 16 < Double(count) / Players.rate + 1 { plan += whole[again...] }; return plan
+    }
+    private func play(_ i: Int, _ plan: [Int], _ part5: Int) {
+        let s = song, s16 = 15 / s.bpm, sw = s.swing ?? 0, verse = Song.read(s.verse), chorus = Song.read(s.chorus), riff = Song.read(s.riff), a = s.a.split(separator: " ").compactMap { Int($0) }, b = s.b.split(separator: " ").compactMap { Int($0) }
+        do {
             let part = plan[i], big = part == 2; var j = 0; while i - j > 0 && plan[i - j - 1] == part { j += 1 }
             let ch = (big ? b : a)[j % 4], last = i + 1 >= plan.count || plan[i + 1] != part, bar = i
             func at(_ k: Int) -> Double { t0 + (Double(k) + (k % 2 == 1 ? sw : 0)) * s16 }
             var root = s.pitch(ch); while root > 59 { root -= 12 }; while root < 47 { root += 12 }
             func up(_ d: Int) -> Int { var n = s.pitch(ch + d); while n < root { n += 12 }; return n }
             let c = [root, up(2), up(4), root + 12], quiet = part == 0 && bar == 0, beat = Players.beats[s.beat[big ? 1 : 0]]!, kick = Array(beat.kick), snare = Array(beat.snare), hat = Array(beat.hat), bass = Array(s.bass[big ? 1 : 0])
-            for k in 0..<16 {
+            // the band a beat at a time, then the tune and the voice
+            if part5 < 4 { for k in part5 * 4..<part5 * 4 + 4 {
                 let t = at(k), fill = last && k > 11 && s.beat[1] != "stomp" && part != 0
                 if kick[k] == "x" { osc(.sine, 130, t, 0.24, 0.75, 0.003, bend: (46, 0.11)) }
                 if snare[k] == "c" { clap(t) } else if snare[k] != "." { drum(t, snare[k] == "x" ? 0.3 : 0.1) } else if fill { drum(t, 0.1 + Double(k - 11) * 0.035) }
@@ -63,6 +71,7 @@ public final class Players {
                 if bass[k] != ".", !quiet { var d = 1; while k + d < 16 && bass[k + d] == "." { d += 1 }; let n = root - 12 + (bass[k] == "X" ? 12 : 0), long = s16 * min(Double(d) * 0.9, 12); osc(.saw, hz(n), t, long, 0.24, 0.006, cut: 700); osc(.sine, hz(n), t, long, 0.2, 0.006); osc(.tri, hz(n) * 2, t, long, 0.05, 0.006) }
                 for q in s.comp[big ? 1 : 0] { comp(q, k, t, c, s16, big, bar) }
             }
+            return }
             if big && j % 4 == 0 { hit(t0, 5200, high: true, 0.15, 1.1) }
             if part == 0 || s.under == "both" || s.under == (big ? "chorus" : "verse") { for n in riff[(part == 0 ? bar : j) % 2] { tune(s.on, at(n.at), s.pitch(n.step), n.long * s16, part == 0 ? 1 : 0.5) } }
             if part != 0 { for n in (big ? chorus : verse)[j % 4] { sing(at(n.at), s.pitch(n.step) + (high ? 12 : 0) - (s.key > 60 && !high && big ? 12 : 0), n.long * s16 * 0.92, big) } }
@@ -70,12 +79,15 @@ public final class Players {
         }
     }
     /// The amplifier, an echo off the back wall, and everything together at a sensible level.
-    private func mixed() -> [Int16] {
-        let dirt = song.dirt ?? 0, k = Float(1 + dirt * 14), top = tanh(k), gain = Float(0.55 / (1 + dirt * 0.9)); var cab = Filter(); cab.set(3400, 0.7)
-        for i in 0..<count where amp[i] != 0 || cab.busy { out[i] += cab.low(tanh(amp[i] * k) / top) * gain }
-        let d = Int(min(0.9, 45 / song.bpm) * Players.rate); for i in 0..<count { if i >= d { echo[i] += echo[i - d] * 0.28; out[i] += echo[i - d] * 0.3 } }
-        var peak: Float = 0.001; for v in out { peak = max(peak, abs(v)) }; let level = 1.5 / peak, fade = Int(0.5 * Players.rate); var l = [Int16](repeating: 0, count: count)
-        for i in 0..<count { let end = min(1, Float(count - i) / Float(fade)), v: Float = tanh(out[i] * level) * 0.8 * end; l[i] = Int16(v * 32767) }; return l
+    private func mix(_ step: Int) {
+        // four goes at the amplifier, the echo in two, how loud it all is, and two more to write it down
+        func part(_ k: Int, _ n: Int) -> Range<Int> { count * k / n..<count * (k + 1) / n }
+        switch step {
+        case 0...3: let dirt = song.dirt ?? 0, k = Float(1 + dirt * 14), top = tanh(k), gain = Float(0.55 / (1 + dirt * 0.9)); if step == 0 { cab.set(3400, 0.7) }; for i in part(step, 4) where amp[i] != 0 || cab.busy { out[i] += cab.low(tanh(amp[i] * k) / top) * gain }
+        case 4, 5: let d = Int(min(0.9, 45 / song.bpm) * Players.rate); for i in part(step - 4, 2) where i >= d { echo[i] += echo[i - d] * 0.28; out[i] += echo[i - d] * 0.3 }
+        case 6: var peak: Float = 0.001; for v in out { peak = max(peak, abs(v)) }; level = 1.5 / peak; done = [Int16](repeating: 0, count: count)
+        default: let fade = Int(0.5 * Players.rate); for i in part(step - 7, 2) { let end = min(1, Float(count - i) / Float(fade)), v: Float = tanh(out[i] * level) * 0.8 * end; done[i] = Int16(v * 32767) }
+        }
     }
     private func hz(_ n: Int) -> Double { 440 * pow(2, Double(n - 69) / 12) }
 

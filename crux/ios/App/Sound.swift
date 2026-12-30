@@ -88,7 +88,13 @@ final class Sound {
     /// Work out tonight's songs while people are still coming in. It takes a second or so, a long way off the main thread.
     func rehearse(_ act: PopAct) {
         line.async { [self] in guard whose != act.id else { return }; whose = act.id; tunes = [:]; playing = -1; let high = ["woodworker", "wontiams", "nosea"].contains(act.id)
-            DispatchQueue.global(qos: .utility).async { for (i, s) in act.set.enumerated() { let d = Sound.wave(Players.play(s, high: high, secs: 25), Int(Players.rate)); self.line.async { [self] in if whose == act.id, let p = try? AVAudioPlayer(data: d) { p.prepareToPlay(); tunes[i] = p } } } } }
+            #if os(WASI)
+            // one thread for everything here: a bar or so at a time, between pictures
+            let bench = DispatchQueue.global(qos: .utility); for (i, s) in act.set.enumerated() { bench.async { let p = Players.begin(s, high: high, secs: 25); @Sendable func on() { if p.more() { bench.async(execute: on); return }; let d = Sound.wave(p.done, Int(Players.rate)); self.line.async { [self] in if whose == act.id, let p = try? AVAudioPlayer(data: d) { p.prepareToPlay(); tunes[i] = p } } }; on() } }
+            #else
+            DispatchQueue.global(qos: .utility).async { for (i, s) in act.set.enumerated() { let d = Sound.wave(Players.play(s, high: high, secs: 25), Int(Players.rate)); self.line.async { [self] in if whose == act.id, let p = try? AVAudioPlayer(data: d) { p.prepareToPlay(); tunes[i] = p } } } }
+            #endif
+        }
     }
     /// `song`: which one, or -1 for none. `at`: how far through it they are.
     func band(_ song: Int, going: Bool, away: Double, at: Double) {

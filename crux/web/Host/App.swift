@@ -46,7 +46,7 @@ struct Whole: View { let game: Game
 @_expose(wasm, "gym_room") @_cdecl("gym_room") public func gymRoom(_ n: Int32) -> UnsafeMutableRawPointer? { malloc(Int(n)) }
 @_expose(wasm, "gym_done") @_cdecl("gym_done") public func gymDone(_ p: UnsafeMutableRawPointer?) { free(p) }
 @_expose(wasm, "gym_took") @_cdecl("gym_took") public func gymTook(_ i: Int32) -> Double { MainActor.assumeIsolated { i < 4 ? Host.took[Int(i)] : i == 4 ? Double(Host.view.counts.draws) : i == 5 ? Double(Host.view.counts.things) : i == 6 ? UI.took.0 : UI.took.1 } }
-@_expose(wasm, "gym_again") @_cdecl("gym_again") public func gymAgain() { SCNView.casts = 0 }
+@_expose(wasm, "gym_again") @_cdecl("gym_again") public func gymAgain() { SCNView.relamp() }
 /// Doors for testing, opened only from the page's console: go straight to a gym, an hour, some weather, a disaster or a show. Answers 1 when it worked.
 @_expose(wasm, "gym_try") @_cdecl("gym_try") public func gymTry(_ k: Int32, _ a: Double, _ b: Double) -> Double { MainActor.assumeIsolated { guard let g = Host.game else { return 0 }; let s = g.sim, o = g.world.orbit, n = Int(a)
     switch k {

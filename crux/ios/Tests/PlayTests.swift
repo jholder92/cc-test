@@ -228,6 +228,19 @@ final class PlayTests: XCTestCase {
     }
 
     static func pack(_ n: String) -> Pack { let u = URL(fileURLWithPath: ProcessInfo.processInfo.environment["GYM_RAW"]!).appendingPathComponent(n + ".raw"); return try! Pack(try! Data(contentsOf: u)) }
+    /// A number for all the light in a room, to see whether two ways of working it out agree.
+    func testLightSum() {
+        for site in ["arch"] { let g = Gym.arch(seed: 3, name: "Test"), t = Date(), f = LightField(g, openings: [], sun: V3(0.68, -0.61, -0.41)), h = LightField.hour(1050), s = f.sheet(h.mood); print("LIGHT", site, f.px * f.py * f.pz, "points", Int(Date().timeIntervalSince(t) * 1000), "ms", s.reduce(F4(), +)) }
+    }
+    /// Looking again only where something changed has to give the same light as looking everywhere.
+    func testLightAgain() {
+        let sun = V3(0.68, -0.61, -0.41), s = Sim(Gym.arch(seed: 3, name: "Test")); s.gym.unlimited = true; var f = LightField(s.gym, openings: [], sun: sun, later: true); while f.step() {}
+        for (type, n) in [("table", 1), ("vending", 1), ("sofa", 1), ("table", 2), ("", 1)] { let t0 = Date()
+            if type.isEmpty { s.gym.objects.removeLast(3) } else { for _ in 0..<n { var done = false; for x in 8..<26 where !done { for z in 8..<28 where !done { done = s.build(type: type, wall: false, width: 0, color: "", x: x, z: z, rot: 0) != nil } }; XCTAssertTrue(done, type) } }
+            let t1 = Date(), g = LightField(s.gym, openings: [], sun: sun, after: f, later: true); let made = Date().timeIntervalSince(t1); var most = 0.0, sum = 0.0, k = 0, on = true; while on { let t = Date(); on = g.step(); let d = Date().timeIntervalSince(t); most = max(most, d); sum += d; k += 1 }
+            let whole = LightField(s.gym, openings: [], sun: sun), h = LightField.hour(1050), a = g.sheet(h.mood), b = whole.sheet(h.mood); var worst: Float = 0; for (p, q) in zip(a, b) { let d = p - q; worst = max(worst, abs(d.x), abs(d.y), abs(d.z), abs(d.w)) }
+            print("AGAIN", type.isEmpty ? "sell three" : type, String(format: "plan %.1f ms, %d pieces, longest %.1f ms, all %.0f ms, worst difference %.4f", made * 1000, k, most * 1000, sum * 1000, worst)); XCTAssertLessThan(worst, 0.004); f = g; _ = t0 }
+    }
     /// Light has to get everywhere, and not come through walls.
     func testLight() {
         let g = Gym.arch(seed: 3, name: "Test"), t = Date(), f = LightField(g, openings: [], sun: V3(0.68, -0.61, -0.41)); print("light worked out in", Int(Date().timeIntervalSince(t) * 1000), "ms:", f.px, f.py, f.pz)
