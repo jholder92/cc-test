@@ -28,6 +28,8 @@ struct Cut { @builtin(position) at: vec4f, @location(0) uv: vec2f }
 @vertex fn thin(v: Vin, @builtin(instance_index) i: u32) -> @builtin(position) vec4f { let s = stand(insts[i], v.p, vec3f(0.0, 1.0, 0.0)); return g.suns[which.i.x] * vec4f(s.p, 1.0); }
 @vertex fn wide(v: Vin, w: Vwide, @builtin(instance_index) i: u32) -> @builtin(position) vec4f { let s = bent(insts[i], v.p, vec3f(0.0, 1.0, 0.0), w); return g.suns[which.i.x] * vec4f(s.p, 1.0); }
 @vertex fn cut(v: Vin, @builtin(instance_index) i: u32) -> Cut { let s = stand(insts[i], v.p, vec3f(0.0, 1.0, 0.0)); return Cut(g.suns[which.i.x] * vec4f(s.p, 1.0), v.uv); }
+/// Sunlight through stained glass: the colours of the window, and nothing in alpha to say that something tinted it.
+@fragment fn pane(v: Cut) -> @location(0) vec4f { let c = textureSample(tex, tile, v.uv).rgb; let m = max(c.r, max(c.g, c.b)); let grey = (c.r + c.g + c.b) / 3.0; return vec4f(clamp(mix(vec3f(grey), c, 1.35), vec3f(0.0), vec3f(1.0)) / max(0.35, m) * smoothstep(0.03, 0.5, m), 0.0); }
 @fragment fn holes(v: Cut) { if (textureSample(tex, tile, v.uv).a < 0.4) { discard; } }
 `;
 
@@ -74,6 +76,7 @@ export const surface = /* wgsl */`diagnostic(off, derivative_uniformity);
 @group(0) @binding(16) var lampStill: texture_depth_2d;
 @group(0) @binding(17) var lampStir: texture_depth_2d;
 @group(0) @binding(18) var closer: sampler_comparison;
+@group(0) @binding(19) var stain: texture_2d_array<f32>;
 ` + lampReach + /* wgsl */`
 @group(0) @binding(4) var shadowMap: texture_depth_2d_array;
 @group(0) @binding(5) var nearer: sampler_comparison;
@@ -110,6 +113,12 @@ fn aroundAt(d0: vec3f, l: f32) -> vec3f { let d = normalize(d0); return textureS
 fn follow(O: vec3f, N: vec3f, p: vec3f, d: vec3f, start: f32) -> vec4f { var got = vec4f(0.0); var far = 0.35 + 0.4 * start; var pace = 0.45; for (var i = 0; i < 16; i++) { let q = (p + d * far - O) * 2.0 - 0.5; if (min(q.x, min(q.y, q.z)) < 0.0 || q.x > N.x - 1.0 || q.y > N.y - 1.0 || q.z > N.z - 1.0) { break; } var c = lightAt(N, q, 3.0); c *= min(1.0, pace * 2.0); got += c * (1.0 - got.w); if (got.w > 0.96) { break; } far += pace; pace *= 1.13; } return got; }
 fn between(p: vec3f, n: vec3f, d: vec3f, a: vec3f, b: vec3f, r: f32) -> f32 { let ba = b - a; let oa = p - a; let baba = dot(ba, ba) + 1e-4; let oad = dot(oa, d); let dba = dot(d, ba); let oaba = dot(oa, ba); var th = vec2f(-oad * baba + dba * oaba, oaba - oad * dba) / max(1e-3, baba - dba * dba); th.x = max(th.x, 0.02); th.y = clamp(th.y, 0.0, 1.0);
   let gap = length(a + ba * th.y - p - d * th.x) - r; var thrown = smoothstep(0.0, 1.0, clamp(1.5 * gap / th.x + 0.5, 0.0, 1.0)); thrown = mix(thrown, 1.0, smoothstep(1.4, 3.4, th.x)); let near = a + ba * clamp(oaba / baba, 0.0, 1.0) - p; let far = length(near) + 1e-4; let press = clamp(dot(n, near / far) * 0.5 + 0.5, 0.0, 1.0) * r * r / (far * far); return thrown * (1.0 - clamp(press * 0.8, 0.0, 0.6)); }
+/// The colour the sun has picked up on its way here through a stained window.
+fn stained(p: vec3f, turn: f32) -> vec3f {
+  if (textureDimensions(stain).x < 8u) { return vec3f(1.0); } for (var k = 0; k < i32(g.sunCol.w); k++) { let q = g.suns[k] * vec4f(p, 1.0); let r = 0.09 / (2.0 * g.sunR[k]); if (max(abs(q.x), abs(q.y)) > 0.99) { continue; }
+    let uv = vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5); var c = vec3f(0.0); for (var i = 0; i < 10; i++) { let a = f32(i) * 2.3999632 + turn; let s = textureSampleLevel(stain, soft, uv + vec2f(cos(a), sin(a)) * sqrt((f32(i) + 0.5) / 10.0) * r, k, 0.0); c += s.rgb * mix(1.9, 1.0, s.a); } return c * 0.1; }
+  return vec3f(1.0);
+}
 /// How much of the sun reaches here. Crisp where a thing touches what it shades, and softer further off.
 fn sunny(p: vec3f, n: vec3f, turn: f32) -> f32 {
   let many = i32(g.sunCol.w); if (many == 0) { return 1.0; } 
@@ -229,7 +238,7 @@ fn shine(L: vec3f, N: vec3f, V: vec3f, col: vec3f, C: vec3f, rough: f32, metal: 
   let dee = max(vec3f(seen), ((seen * (2.0404 * C - 0.3324) + (-4.7951 * C + 0.6417)) * seen + (2.7552 * C + 0.6903)) * seen);
   var c = C * I * dee * (1.0 - metal) + sh * seen; if (GLOWS) { c += m.glow.rgb * select(vec3f(1.0), textureSample(tGlow, tile, v.uv).rgb, (flags & 1024u) != 0u); }
   // ---- the sun, and lamps you can walk up to
-  let sunDir = g.sun.xyz * flip; let Nf = N; if (dot(G1, sunDir) > -0.1 && dot(Nf, sunDir) > 0.0 && dot(g.sunCol.rgb, g.sunCol.rgb) > 0.0) { let lit = sunny(v.p, G1 * flip, dither(v.at.xy) * 6.2832); c += shine(sunDir, Nf, V, g.sunCol.rgb * lit, C, ro, metal); if (FOLK) { c += g.sunCol.rgb * lit * C * skin * vec3f(0.12, 0.04, 0.025) * (1.0 - clamp(dot(N, sunDir), 0.0, 1.0)); } }
+  let sunDir = g.sun.xyz * flip; let Nf = N; if (dot(G1, sunDir) > -0.1 && dot(Nf, sunDir) > 0.0 && dot(g.sunCol.rgb, g.sunCol.rgb) > 0.0) { var lit = vec3f(sunny(v.p, G1 * flip, dither(v.at.xy) * 6.2832)); if (lit.x > 0.0) { lit *= stained(v.p, dither(v.at.xy) * 6.2832); } c += shine(sunDir, Nf, V, g.sunCol.rgb * lit, C, ro, metal); if (FOLK) { c += g.sunCol.rgb * lit * C * skin * vec3f(0.12, 0.04, 0.025) * (1.0 - clamp(dot(N, sunDir), 0.0, 1.0)); } }
   { let c0 = cellAt(v.p); let mood = g.extra[0].rgb; let bright = max(mood.x, max(mood.y, mood.z)); let turn = dither(v.at.xy) * 6.2832; let nw = G1 * flip; var sum = vec3f(0.0);
     for (var k = 0u; k < 16u; k++) { let j = hung(c0, k); if (j == 255u) { break; } let l = lamps[j]; let d = l.at - v.p; if (d.y < 0.05) { continue; } let e = power(l, d); if (e * bright < 0.004) { continue; } let D = normalize(d) * flip; let nl = dot(Nf, D); let wrap = select(0.0, 0.25, FOLK); if (nl <= -wrap || dot(G1, D) < -0.15) { continue; }
       let s = lampShade(l, v.p, nw, turn, i32(select(8.0, 14.0, e * bright > 0.05) * g.extra[3].x)); if (s <= 0.0) { continue; } let much = l.tint * mood * (e * s); sum += shine(D, Nf, V, much, C, max(ro, 0.16), metal); if (FOLK) { sum += much * C * skin * vec3f(0.12, 0.04, 0.025) * (1.0 - clamp(nl, 0.0, 1.0)); } if (THIN > 0.0) { sum += much * C * THIN * 0.25; } }
@@ -285,11 +294,12 @@ struct Globals { view: mat4x4f, clip: mat4x4f, inv: mat4x4f, eye: vec4f, sun: ve
 @group(0) @binding(9) var closer: sampler_comparison;
 @group(0) @binding(10) var into: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(11) var rough: texture_2d<f32>;
+@group(0) @binding(12) var stain: texture_2d_array<f32>;
 ` + lampReach + /* wgsl */`
 fn far(z: f32) -> f32 { return g.range.z * g.range.w / (z * (g.range.w - g.range.z) + g.range.z); }
 fn hash2(p: vec2f) -> f32 { var q = fract(vec3f(p.x, p.y, p.x) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn noise(p: vec2f) -> f32 { let i = floor(p); var f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2f(1.0, 0.0)), f.x), mix(hash2(i + vec2f(0.0, 1.0)), hash2(i + vec2f(1.0, 1.0)), f.x), f.y); }
-fn sunHere(p: vec3f) -> f32 { for (var k = 0; k < i32(g.sunCol.w); k++) { let q = g.suns[k] * vec4f(p, 1.0); if (max(abs(q.x), abs(q.y)) < 0.99) { return textureSampleCompareLevel(shadowMap, nearer, vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5), k, q.z + 0.0003); } } return 1.0; }
+fn sunHere(p: vec3f) -> vec3f { for (var k = 0; k < i32(g.sunCol.w); k++) { let q = g.suns[k] * vec4f(p, 1.0); if (max(abs(q.x), abs(q.y)) < 0.99) { let uv = vec2f(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5); let lit = vec3f(textureSampleCompareLevel(shadowMap, nearer, uv, k, q.z + 0.0003)); let n = textureDimensions(stain).x; if (n < 8u) { return lit; } let s = textureLoad(stain, vec2i(uv * f32(n)), k, 0); return lit * s.rgb * mix(2.6, 1.0, s.a); } } return vec3f(1.0); }
 @compute @workgroup_size(8, 8) fn march(@builtin(global_invocation_id) id: vec3u) {
   let c = vec2i(id.xy); let s = vec2i(g.page.xy); let q = clamp(c * 4 + 2, vec2i(0), s - 1); let z = textureLoad(deep, q, 0); let dist = far(z); let u = (vec2f(q) + 0.5) / g.page.xy; let a = g.inv * vec4f(u.x * 2.0 - 1.0, 1.0 - u.y * 2.0, 0.5, 1.0); let way = normalize(a.xyz / a.w - g.eye.xyz); let ahead = -vec3f(g.view[0].z, g.view[1].z, g.view[2].z); let end = dist / max(0.05, dot(way, ahead));
   // only the air inside the building

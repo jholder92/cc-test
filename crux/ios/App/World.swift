@@ -37,8 +37,15 @@ final class World {
         dust = World.smudge(); chalk = World.chalkPuff(); scene.background.contents = UIColor.black; let pack = arch.pack, d = pack.head.sun!.dir; toFloor = V3(d[0], d[1], d[2]); panes = panesOf(arch) + (shell.map(panesOf) ?? [])
         let still = SCNNode(); scene.rootNode.addChildNode(still); let skip: Set<String> = ["hull", "sunbeams", "wash"]
         let flat: Set<String> = ["bulbs", "glass", "ground", "asphalt", "lawn", "kerb", "flags", "soil", "roadPaint", "floor_concrete", "floor_tile", "h_lamp", "h_print", "h_sticker", "h_stain", "h_screen"], more = Annex()
+        #if os(WASI)
+        SCNView.panes = []
+        #endif
         for m in [arch, shell].compactMap({ $0 }) { for f in m.pack.head.fixed! where (f.tall ?? rise) == rise { let mat = m.pack.head.meshes[f.mesh].mat; if skip.contains(mat) { continue }
-            let through = more.through(m.pack.head.meshes[f.mesh]), n = SCNNode(geometry: through.isEmpty ? m.shape(f.mesh) : m.cut(f.mesh, through)); n.castsShadow = !flat.contains(mat); still.addChildNode(n); if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } } }
+            let through = more.through(m.pack.head.meshes[f.mesh]), n = SCNNode(geometry: through.isEmpty ? m.shape(f.mesh) : m.cut(f.mesh, through)); n.castsShadow = !flat.contains(mat); still.addChildNode(n)
+            #if os(WASI)
+            if mat == "h_stain" { SCNView.panes.append(n) }
+            #endif
+            if f.mask & 0xffff != 0xffff { hides.append((n, World.twin(n), f.mask)) } } }
         for p in arch.pack.head.places! where !skip.contains(arch.pack.head.meshes[p.mesh].mat) && !more.clears(Double(p.at[12]), Double(p.at[14])) {
             let n = SCNNode(geometry: arch.shape(p.mesh)), a = p.at
             // Babylon keeps its axes in rows and z the other way round

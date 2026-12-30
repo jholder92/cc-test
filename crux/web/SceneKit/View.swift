@@ -29,6 +29,8 @@ public final class SCNView: UIView {
     /// A lamp that shines down: where it hangs, how wide its light is and how far down it goes.
     public struct Glower { var p: SIMD3<Float>, t: Float, far: Float; public init(p: SIMD3<Float>, t: Float, far: Float) { self.p = p; self.t = t; self.far = far } }
     nonisolated(unsafe) public static var glowers: [Glower] = [], houses = 0, glowing = SIMD3<Float>(), casts: UInt64 = 0
+    /// Stained windows, which colour the sun on its way in.
+    nonisolated(unsafe) public static var panes: [SCNNode] = []
     private var live: [Bool] = [], close: [Float] = [], still: [Draw] = [], stirring: [Draw] = [], sum: UInt64 = 0, fresh = false
     private var lampsOn: Bool { !SCNView.glowers.isEmpty && SCNView.glowing.x + SCNView.glowing.y + SCNView.glowing.z > 0.01 }
     /// Which lamps light something you can see.
@@ -120,6 +122,7 @@ public final class SCNView: UIView {
         for p in 0..<3 { pass(p, draws.filter { $0.seen & 1 == 1 && $0.order == Int32(p) }, shadow: false) }
         let cast = draws.filter { $0.seen > 1 }.sorted { ($0.mesh, $0.flip ? 1 : 0) < ($1.mesh, $1.flip ? 1 : 0) }; for i in 0..<3 { pass(3 + i, cast.filter { $0.seen & (2 << UInt8(i)) != 0 }, shadow: true) }
         if sum != 0 { still.sort { $0.key < $1.key }; stirring.sort { $0.key < $1.key }; pass(8, still, shadow: true); pass(9, stirring, shadow: true); counts[10] = fresh ? 1 : 0; counts[11] = 1; extra[0] = SCNView.glowing.x; extra[1] = SCNView.glowing.y; extra[2] = SCNView.glowing.z } else { extra[0] = 0; extra[1] = 0; extra[2] = 0 }
+        if !suns.isEmpty && !SCNView.panes.isEmpty { var l: [Draw] = []; for n in SCNView.panes { guard let g = n.geometry, let paint = g.materials.first else { continue }; if !g.body.sent { g.body.send() }; if paint.dirty { send(paint) }; places.append(n.simdWorldTransform); l.append(Draw(key: 0, mesh: g.body.id, mat: paint.id, at: Int32(places.count - 1), skin: -1, seen: 0, flip: false, shade: 1, far: 0, order: 0)) }; pass(7, l, shadow: false) }
         for m in s.motes { let t = m.age / m.life, k = m.of.propertyControllers?[.opacity]?.at(t) ?? 1, size = m.of.propertyControllers?[.size].map { $0.at(t) * m.size / max(0.001, Float(m.of.particleSize)) } ?? m.size, id = picture(m.of.particleImage as? UIImage); dots.append(contentsOf: [m.p.x, m.p.y, m.p.z, size, m.c.x, m.c.y, m.c.z, m.c.w * k, m.turn, Float(id), m.of.blendMode == .add ? 1 : 0, 0]) }
         var g: [Float] = []; func mat(_ m: simd_float4x4) { for c in [m.columns.0, m.columns.1, m.columns.2, m.columns.3] { g += [c.x, c.y, c.z, c.w] } }
         mat(toView); mat(toClip); mat(fromClip); let d = sun.map { $0.world.columns.2 } ?? SIMD4(0, 1, 0, 0), l = sun?.light, c = (l?.color as? UIColor)?.linear ?? SIMD4(0, 0, 0, 0), k = Float((l?.intensity ?? 0) / 1000), f = (s.fogColor as? UIColor)?.linear ?? SIMD4(0, 0, 0, 1)
