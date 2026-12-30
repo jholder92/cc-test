@@ -56,7 +56,7 @@ struct Strip<E: View>: View { @Environment(Game.self) private var game; var toy:
         HStack(spacing: 0) {
             Button(action: go) { HStack(spacing: 8) { Toy(toy, 44).padding(.vertical, -4); VStack(alignment: .leading, spacing: 0) { Text(title).font(.uiSubheadline.bold()).lineLimit(2).minimumScaleFactor(0.85); if !sub.isEmpty { Text(sub).font(.uiCaption).foregroundStyle(tint == nil ? Ink.text2 : .white).lineLimit(2) } }.multilineTextAlignment(.leading); Spacer(minLength: 4); end } }.buttonStyle(.squash)
             Button { hush(); game.tap() } label: { Sign("xmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(Ink.text2).frame(width: 40, height: 48) }.buttonStyle(.squash).accessibilityLabel("Put away").accessibilityIdentifier("hush")
-        }.padding(.leading, 8).padding(.top, 5).padding(.bottom, 8).frame(minHeight: 54).frame(maxWidth: 400).pane(19, tint: tint).frame(maxWidth: .infinity, alignment: .leading).transition(.move(edge: .top).combined(with: .opacity)) }
+        }.padding(.leading, 8).padding(.top, 5).padding(.bottom, 8).frame(minHeight: 54).frame(maxWidth: 460).pane(19, tint: tint).frame(maxWidth: .infinity, alignment: .leading).transition(.move(edge: .top).combined(with: .opacity)) }
 }
 
 struct Feed: View { @Environment(Game.self) private var game

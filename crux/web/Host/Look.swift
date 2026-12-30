@@ -20,7 +20,7 @@ enum Look {
     /// While a band is on, the house lights go down and coloured ones come up over the stage. The page swings them about.
     static private(set) var hushed = false
     static func show(_ v: Venue?) {
-        hushed = v != nil; stage = []; if let v { let y = min(4.6, Content.shared.arch.height - 0.5), w = max(1.2, v.wide * 0.42); for (a, o, c, p) in [(-w, 0.3, F3(1, 0.16, 0.5), 60.0), (0, 0.1, F3(1, 0.72, 0.38), 46), (w, 0.3, F3(0.16, 0.42, 1), 74), (-w * 0.7, 2.4, F3(0.5, 0.2, 1), 40), (w * 0.7, 2.4, F3(0.1, 0.85, 0.75), 36)] { let q = v.at(a, o); stage.append(LightField.Lamp(at: V3(q.x, y, q.z), power: p, tight: 0.84, tint: c)) } }; hang()
+        hushed = v != nil; stage = []; if let v { let y = min(4.6, Content.shared.arch.height - 0.5), w = max(1.2, v.wide * 0.42); for (a, o, c, p) in [(-w, 0.3, F3(1, 0.2, 0.52), 84.0), (0, 0.6, F3(1, 0.8, 0.55), 120), (w, 0.3, F3(0.2, 0.46, 1), 100), (-w * 0.7, 2.4, F3(0.5, 0.2, 1), 40), (w * 0.7, 2.4, F3(0.1, 0.85, 0.75), 36)] { let q = v.at(a, o); stage.append(LightField.Lamp(at: V3(q.x, y, q.z), power: p, tight: 0.84, tint: c)) } }; hang()
     }
     private static func hang() {
         let l = house + stage, n = house.count; SCNView.houses = n; SCNView.glowers = l.enumerated().map { i, q in let t = max(0.44, q.tight), wide = Float((1 - t * t).squareRoot() / t); return SCNView.Glower(p: SIMD3(Float(q.at.x), Float(q.at.y), Float(-q.at.z)), t: i < n ? wide : wide + 0.3, far: Float(q.at.y) + 1.2) }; SCNView.casts = 0

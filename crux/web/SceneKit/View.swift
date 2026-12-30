@@ -29,15 +29,17 @@ public final class SCNView: UIView {
     /// A lamp that shines down: where it hangs, how wide its light is and how far down it goes.
     public struct Glower { var p: SIMD3<Float>, t: Float, far: Float; public init(p: SIMD3<Float>, t: Float, far: Float) { self.p = p; self.t = t; self.far = far } }
     nonisolated(unsafe) public static var glowers: [Glower] = [], houses = 0, glowing = SIMD3<Float>(), casts: UInt64 = 0
-    private var live: [Bool] = [], still: [Draw] = [], stirring: [Draw] = [], sum: UInt64 = 0, fresh = false
+    private var live: [Bool] = [], close: [Float] = [], still: [Draw] = [], stirring: [Draw] = [], sum: UInt64 = 0, fresh = false
     private var lampsOn: Bool { !SCNView.glowers.isEmpty && SCNView.glowing.x + SCNView.glowing.y + SCNView.glowing.z > 0.01 }
     /// Which lamps light something you can see.
     private func waken() { live = SCNView.glowers.map { l in let h = l.p.y, r = max(1, h * l.t * 0.85), c = SIMD3(l.p.x, 0.6, l.p.z); if simd_length(c - eye) > 60 { return false }; for q in sides { if q.x * c.x + q.y * c.y + q.z * c.z + q.w < -r { return false } }; return true } }
     /// Put something in the shadow lists of the lamps it's under.
     private func cast(_ n: SCNNode, _ whole: SCNGeometry, _ paint: SCNMaterial, _ w: simd_float4x4, _ mid: SIMD3<Float>, _ r: Float, _ into: inout [Draw], all: Bool, _ which: Range<Int>) {
-        var at: Int32 = -1, skin: Int32 = -1, g = whole, flip = false
+        var at: Int32 = -1, skin: Int32 = -1, g = whole, flip = false, least: Float = 1e9
+        // somebody walking about only needs the few lamps that light them most: the rest are too faint to see a shadow from
+        if !all { close.removeAll(keepingCapacity: true); for i in which where i < SCNView.houses && live[i] { let q = SCNView.glowers[i].p - mid, d: Float = q.x * q.x + q.z * q.z + q.y * q.y * 0.5; close.append(d) }; if close.count > 5 { close.sort(); least = close[4] } }
         for i in which where all || live[i] { let l = SCNView.glowers[i]
-            let x = l.p.x - mid.x, y = l.p.y - mid.y, z = l.p.z - mid.z; if y + r < 0.3 || y - r > l.far { continue }; let wide = l.t * (y + r) + r; if abs(x) > wide || abs(z) > wide { continue }
+            let x = l.p.x - mid.x, y = l.p.y - mid.y, z = l.p.z - mid.z; if y + r < 0.3 || y - r > l.far { continue }; let wide = l.t * (y + r) + r; if abs(x) > wide || abs(z) > wide || (i < SCNView.houses && x * x + z * z + y * y * 0.5 > least) { continue }
             if at < 0 {
                 if let q = whole.levelsOfDetail { for e in q where e.worldSpaceDistance <= 14 { if let h = e.geometry { g = h } } }; if g.body.points == 0 { return }; if !g.body.sent { g.body.send() }; if paint.dirty { send(paint) }
                 var m = w; if let k = n.skinner { skin = pose(k); m = .one } else { let a = SIMD3(w.columns.0.x, w.columns.0.y, w.columns.0.z), b = SIMD3(w.columns.1.x, w.columns.1.y, w.columns.1.z), c = SIMD3(w.columns.2.x, w.columns.2.y, w.columns.2.z); flip = simd_dot(simd_cross(a, b), c) < 0 }; places.append(m); at = Int32(places.count - 1)
