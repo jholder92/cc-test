@@ -8,14 +8,14 @@ struct Whole: View { let game: Game
 
 /// Where the page comes in.
 @MainActor enum Host {
-    static var game: Game!, view = SCNView(), home = false, last = 0.0, drawing = false, dragging = false, down = false, took = [0.0, 0, 0, 0]
+    static var game: Game!, view = SCNView(), home = false, last = 0.0, drawing = false, dragging = false, down = false, took = [0.0, 0, 0, 0], stage = -1
     static func start(_ w: Double, _ h: Double) {
         LightField.apart = true; UI.resize(w, h); view.frame = CGRect(x: 0, y: 0, width: w, height: h); let g = Game(); game = g; view.scene = g.world.scene; view.pointOfView = g.world.camera; g.overlay = UIView(); let c = Calls(); c.press = { [weak g] id in g?.cheer(id) }; g.calls = c; g.view = view
         UI.start(Whole(game: g))
     }
     static func frame(_ now: Double) {
         let dt = last == 0 ? 1.0 / 60 : min(0.25, now - last); last = now; let a = js_now(); DispatchQueue.pump(0.004); let size = view.bounds.size; if !home { home = true; game.world.orbit.home(size); game.world.orbit.jump() }
-        let b = js_now(); game.frame(dt, size); let c = js_now(); if view.scene !== game.world.scene { view.scene = game.world.scene }; view.pointOfView = game.world.camera; view.draw(dt); let d = js_now(); UI.draw(); let e = js_now()
+        let b = js_now(); game.frame(dt, size); let v = game.playing && game.sim.show?.playing == true ? game.sim.show?.venue : nil, at = v?.wall ?? -1; if at != stage { stage = at; Look.show(v) }; let c = js_now(); if view.scene !== game.world.scene { view.scene = game.world.scene }; view.pointOfView = game.world.camera; view.draw(dt); let d = js_now(); UI.draw(); let e = js_now()
         for (i, v) in [b - a, c - b, d - c, e - d].enumerated() { took[i] += (v * 1000 - took[i]) * 0.1 }
     }
     /// Fingers and mice. 0 down, 1 dragged by, 2 let go at a speed, 3 zoom, 4 turn, 5 tilt, 6 press, 7 held, 8 held and moved, 9 put down.

@@ -3,13 +3,17 @@ import { Chip, quality } from './gpu';
 import { disk, missed, onread, put, remember, save, touch, wasi } from './files';
 import { again, cheer, floats, menus, ops } from './menus';
 import { hands } from './hands';
-type List = { pics: Record<string, [number, number, string]>; files: Record<string, number> };
+import { unpack } from './unpack';
+type List = { squeezed?: boolean; pics: Record<string, [number, number, string]>; files: Record<string, number> };
 const $ = (id: string) => document.getElementById(id)!, canvas = $('view') as HTMLCanvasElement, bar = $('bar'), note = $('note'); const chip = new Chip(); let X: any, list: List, got = 0, all = 1;
 const where = (document.documentElement.dataset.files ?? '') + 'data/';
 function progress(s: string) { note.textContent = s; bar.style.transform = `scaleX(${Math.min(1, got / all)})`; }
 /** One of the game's big files, unpacked on the way in. */
 const asked = new Map<string, Promise<void>>();
-function need(n: string): Promise<void> { let p = asked.get(n); if (!p) { p = (async () => { const r = await fetch(where + n); if (!r.ok || !r.body) throw new Error('missing ' + n); let s: ReadableStream = r.body.pipeThrough(new TransformStream({ transform(c, o) { got += c.length; progress('Unpacking the gym'); o.enqueue(c); } })); if (n.endsWith('.gym')) s = s.pipeThrough(new DecompressionStream('deflate-raw')); put('/app/' + n, new Uint8Array(await new Response(s).arrayBuffer())); })(); asked.set(n, p); } return p; }
+function need(n: string): Promise<void> { let p = asked.get(n); if (!p) { p = (async () => { const r = await fetch(where + n); if (!r.ok || !r.body) throw new Error('missing ' + n); let s: ReadableStream = r.body.pipeThrough(new TransformStream({ transform(c, o) { got += c.length; progress('Unpacking the gym'); o.enqueue(c); } })); if (n.endsWith('.gym')) s = s.pipeThrough(new DecompressionStream('deflate-raw')); const b = new Uint8Array(await new Response(s).arrayBuffer()); put('/app/' + n, n.endsWith('.gym') ? await opened(b) : b); })(); asked.set(n, p); } return p; }
+/** Putting a file back together takes a moment, so it's done to one side. */
+let helper: Worker | null = null; const jobs: ((b: Uint8Array) => void)[] = [];
+function opened(b: Uint8Array): Promise<Uint8Array> { if (b[0] !== 0x50) return Promise.resolve(b); try { if (!helper) { helper = new Worker(URL.createObjectURL(new Blob([`const f=${unpack.toString()};onmessage=e=>{const r=f(e.data);postMessage(r,[r.buffer]);}`], { type: 'text/javascript' }))); helper.onmessage = e => jobs.shift()!(e.data); } const w = helper; return new Promise(done => { jobs.push(done); w.postMessage(b, [b.buffer]); }); } catch { return Promise.resolve(unpack(b)); } }
 
 // ---------------------------------------------------------------- pictures
 const names = new Map<string, number>(), drawn = new Map<number, OffscreenCanvas>(), wet = new Set<number>(); let loading = 0; const queue: (() => Promise<void>)[] = [];
@@ -58,7 +62,7 @@ function ui(k: number, key: string, x = 0, y = 0, s = '') { const b = new TextEn
 async function boot() {
   progress('Opening up'); await chip.start(canvas); const [l] = await Promise.all([fetch(where + 'list.json').then(r => r.json()), remember(), ...['800 20px Nunito', '20px "PaytoneOne-Regular"', '20px "Jersey15-Regular"'].map(f => document.fonts.load(f).catch(() => []))]); list = l;
   const site = 'arch', first = ['content.json', 'people.gym', 'clips.gym', 'walls.gym', 'moulds.gym', 'fitout.gym', 'extras.gym', 'scans.gym', 'town.gym', 'rooms.gym', site + '.gym', 'shell_' + site + '.gym', 'drops.gym', 'shed.gym', 'lizard.gym', 'gig.gym'].filter(n => list.files[n]); all = first.reduce((t, n) => t + list.files[n], list.files['gym.wasm'] ?? 21e6);
-  const imports = { gym, wasi_snapshot_preview1: wasi(mem, s => console.log(s)) }; const code = (async () => { const r = await fetch(where + 'gym.wasm'), t = r.body!.pipeThrough(new TransformStream({ transform(c, o) { got += c.length * 0.35; o.enqueue(c); } })); return WebAssembly.instantiateStreaming(new Response(t, { headers: { 'Content-Type': 'application/wasm' } }), imports as any); })(); const [w] = await Promise.all([code, ...first.map(need)]); X = w.instance.exports;
+  const imports = { gym, wasi_snapshot_preview1: wasi(mem, s => console.log(s)) }; const code = (async () => { const r = await fetch(where + 'gym.wasm'), t = r.body!.pipeThrough(new TransformStream({ transform(c, o) { got += c.length * (list.squeezed ? 1 : 0.35); o.enqueue(c); } })), game = list.squeezed ? t.pipeThrough(new DecompressionStream('deflate-raw')) : t; return WebAssembly.instantiateStreaming(new Response(game, { headers: { 'Content-Type': 'application/wasm' } }), imports as any); })(); const [w] = await Promise.all([code, ...first.map(need)]); X = w.instance.exports;
   menus($('menus'), { ui, scroll: (k, y) => X.gym_scroll(+k, y) }, show); onread(p => asked.delete(p.slice(5)));
   progress('Building the walls'); await new Promise(r => setTimeout(r, 30)); const t0 = performance.now(); X._initialize(); X.gym_start(innerWidth, innerHeight); console.log(`READY game after ${((performance.now() - t0) / 1000).toFixed(1)} s, memory ${mem().buffer.byteLength >> 20} MB`);
   if (matchMedia('(pointer: coarse)').matches) { quality.most = 1.7e6; quality.lamps = 8; quality.taps = 0.6; }

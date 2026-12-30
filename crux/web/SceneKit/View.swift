@@ -28,15 +28,15 @@ public final class SCNView: UIView {
     // ---------------------------------------------------------------- lamps with shadows of their own
     /// A lamp that shines down: where it hangs, how wide its light is and how far down it goes.
     public struct Glower { var p: SIMD3<Float>, t: Float, far: Float; public init(p: SIMD3<Float>, t: Float, far: Float) { self.p = p; self.t = t; self.far = far } }
-    nonisolated(unsafe) public static var glowers: [Glower] = [], glowing = SIMD3<Float>(), casts: UInt64 = 0
+    nonisolated(unsafe) public static var glowers: [Glower] = [], houses = 0, glowing = SIMD3<Float>(), casts: UInt64 = 0
     private var live: [Bool] = [], still: [Draw] = [], stirring: [Draw] = [], sum: UInt64 = 0, fresh = false
     private var lampsOn: Bool { !SCNView.glowers.isEmpty && SCNView.glowing.x + SCNView.glowing.y + SCNView.glowing.z > 0.01 }
     /// Which lamps light something you can see.
     private func waken() { live = SCNView.glowers.map { l in let h = l.p.y, r = max(1, h * l.t * 0.85), c = SIMD3(l.p.x, 0.6, l.p.z); if simd_length(c - eye) > 60 { return false }; for q in sides { if q.x * c.x + q.y * c.y + q.z * c.z + q.w < -r { return false } }; return true } }
     /// Put something in the shadow lists of the lamps it's under.
-    private func cast(_ n: SCNNode, _ whole: SCNGeometry, _ paint: SCNMaterial, _ w: simd_float4x4, _ mid: SIMD3<Float>, _ r: Float, _ into: inout [Draw], all: Bool) {
+    private func cast(_ n: SCNNode, _ whole: SCNGeometry, _ paint: SCNMaterial, _ w: simd_float4x4, _ mid: SIMD3<Float>, _ r: Float, _ into: inout [Draw], all: Bool, _ which: Range<Int>) {
         var at: Int32 = -1, skin: Int32 = -1, g = whole, flip = false
-        for (i, l) in SCNView.glowers.enumerated() where all || live[i] {
+        for i in which where all || live[i] { let l = SCNView.glowers[i]
             let x = l.p.x - mid.x, y = l.p.y - mid.y, z = l.p.z - mid.z; if y + r < 0.3 || y - r > l.far { continue }; let wide = l.t * (y + r) + r; if abs(x) > wide || abs(z) > wide { continue }
             if at < 0 {
                 if let q = whole.levelsOfDetail { for e in q where e.worldSpaceDistance <= 14 { if let h = e.geometry { g = h } } }; if g.body.points == 0 { return }; if !g.body.sent { g.body.send() }; if paint.dirty { send(paint) }
@@ -47,7 +47,7 @@ public final class SCNView: UIView {
     }
     /// Everything that isn't moving, again: only when something has been built, moved or taken away.
     private func settled(_ n: SCNNode) {
-        if n.isHidden || n.opacity < 0.01 { return }; if let g = n.geometry, n.calm >= 20, n.castsShadow, n.skinner == nil, !g.body.moving, let paint = g.materials.first, !(paint.blends && !paint.hidden), g.body.points > 0 { let o = n.ownBox, (mid, r) = reach(n.world, o?.0.v ?? g.body.lo, o?.1.v ?? g.body.hi); if r < 40 { cast(n, g, paint, n.world, mid, r, &still, all: true) } }
+        if n.isHidden || n.opacity < 0.01 { return }; if let g = n.geometry, n.calm >= 20, n.castsShadow, n.skinner == nil, !g.body.moving, let paint = g.materials.first, !(paint.blends && !paint.hidden), g.body.points > 0 { let o = n.ownBox, (mid, r) = reach(n.world, o?.0.v ?? g.body.lo, o?.1.v ?? g.body.hi); if r < 40 { cast(n, g, paint, n.world, mid, r, &still, all: true, 0..<SCNView.houses) } }
         for c in n.childNodes { settled(c) }
     }
     @inline(__always) private func reach(_ w: simd_float4x4, _ lo: SIMD3<Float>, _ hi: SIMD3<Float>) -> (SIMD3<Float>, Float) { let c = (lo + hi) * 0.5, h = (hi - lo) * 0.5, q = w * SIMD4(c, 1); return (SIMD3(q.x, q.y, q.z), simd_length(simd_abs3(w.columns.0) * h.x + simd_abs3(w.columns.1) * h.y + simd_abs3(w.columns.2) * h.z)) }
@@ -93,7 +93,7 @@ public final class SCNView: UIView {
             let ax = simd_abs3(w.columns.0) * h.x, ay = simd_abs3(w.columns.1) * h.y, az = simd_abs3(w.columns.2) * h.z; r = simd_length(ax + ay + az) }
         var seen: UInt8 = 0; if !paint.hidden { var ok = true; for p in sides { if p.x * mid.x + p.y * mid.y + p.z * mid.z + p.w < -r { ok = false; break } }; if ok { seen = 1 } }
         let away = simd_length(mid - eye), blends = paint.blends; if n.castsShadow && !(blends && !paint.hidden) { for (i, s) in suns.enumerated() { let d = mid - s.mid; if abs(simd_dot(d, s.x)) < s.r + r && abs(simd_dot(d, s.y)) < s.r + r && (i == 0 || r > 0.05 * Float(i * i)) && !(i > 0 && inside(d, suns[i - 1], r)) { seen |= 2 << UInt8(i) } } }
-        if sum != 0, n.castsShadow, !(blends && !paint.hidden), r < 40 { if k != nil || n.calm < 20 || whole.body.moving { if r < 14 { cast(n, whole, paint, w, mid, r, &stirring, all: false) } } else { sum = (sum ^ UInt64(UInt(bitPattern: ObjectIdentifier(n)) &+ UInt(whole.body.id))) &* 1099511628211 } }
+        if sum != 0, n.castsShadow, !(blends && !paint.hidden), r < 40 { if k != nil || n.calm < 20 || whole.body.moving { if r < 14 { cast(n, whole, paint, w, mid, r, &stirring, all: false, 0..<SCNView.glowers.count) } } else { if SCNView.houses < SCNView.glowers.count, r < 6 { cast(n, whole, paint, w, mid, r, &stirring, all: false, SCNView.houses..<SCNView.glowers.count) };  sum = (sum ^ UInt64(UInt(bitPattern: ObjectIdentifier(n)) &+ UInt(whole.body.id))) &* 1099511628211 } }
         if seen == 0 { return }; var g = whole; if let l = whole.levelsOfDetail { for q in l { if Double(away) >= Double(q.worldSpaceDistance), let h = q.geometry { g = h } } }; if g.body.points == 0 { return }
         if !g.body.sent { g.body.send() }; if paint.dirty { send(paint) }
         var skin: Int32 = -1; if let k { skin = pose(k); w = .one }

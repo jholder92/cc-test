@@ -11,8 +11,21 @@ enum Look {
     static func measure() { sizes = room5(); glow = room() }
     static private(set) var sizes = room5()
     private static func room5() -> [F4] { let g = LightField.grid, b = Gym.bounds, H = Content.shared.arch.height, e = LightField.eye; func q(_ x: Double, _ y: Double, _ z: Double) -> F4 { F4(Float(x), Float(y), Float(z), 0) }; return [q(g.x, g.y, g.z), q(Double(g.px), Double(g.py), Double(g.pz)), q(b.x0, 0, b.z0), q(b.x1, H + 1.5, b.z1), q(e.x, e.y, e.z)] }
-    /// Every lamp in the gym, for the page to give a shadow of its own.
-    static func lamps(_ raw: [LightField.Lamp]) { let l = raw.map { q -> LightField.Lamp in var q = q; q.power *= q.at.y > 6 ? 2.1 : 0.9; return q }; SCNView.glowers = l.map { q in let t = max(0.44, q.tight); return SCNView.Glower(p: SIMD3(Float(q.at.x), Float(q.at.y), Float(-q.at.z)), t: Float((1 - t * t).squareRoot() / t), far: Float(q.at.y) + 1.2) }; SCNView.casts = 0; let f = l.flatMap { q -> [Float] in [Float(q.at.x), Float(q.at.y), Float(-q.at.z), Float(q.power), q.tint.x, q.tint.y, q.tint.z, Float(q.tight)] }; f.withUnsafeBytes { js_fill(3, 0, $0.baseAddress, Int32(f.count * 4), Int32(l.count), 1) } }
+    /// Every lamp in the gym, for the page to give a shadow of its own. Buildings differ wildly in height, so the lamps are turned up or down until the floor gets about as much light in each.
+    static func lamps(_ raw: [LightField.Lamp]) {
+        let b = Gym.bounds; var sum = 0.0, n = 0.0; for x in stride(from: b.x0 + 1, to: b.x1, by: 2) { for z in stride(from: b.z0 + 1, to: b.z1, by: 2) where Gym.owns(Int(x), Int(z)) { n += 1; var here: [Double] = []; for l in raw { let d = l.at - V3(x, 0.1, z), r2 = d.dot(d), c = clamp((d.y / r2.squareRoot() - l.tight) / (0.94 - l.tight), 0, 1), k = c * c * (3 - 2 * c); if k > 0 { here.append(l.power * (0.62 * k + 0.5 * k * k * k) / (r2 + 2.5)) } }; sum += here.sorted(by: >).prefix(12).reduce(0, +) } }
+        let k = clamp(0.96 / max(0.05, sum / max(1, n)), 0.35, 3); house = raw.map { q in var q = q; q.power *= k; return q }; print("lamps", raw.count, "floor", String(format: "%.2f", sum / max(1, n)), "so", String(format: "%.2f", k)); hang()
+    }
+    private static var house: [LightField.Lamp] = [], stage: [LightField.Lamp] = []
+    /// While a band is on, the house lights go down and coloured ones come up over the stage. The page swings them about.
+    static private(set) var hushed = false
+    static func show(_ v: Venue?) {
+        hushed = v != nil; stage = []; if let v { let y = min(4.6, Content.shared.arch.height - 0.5), w = max(1.2, v.wide * 0.42); for (a, o, c, p) in [(-w, 0.3, F3(1, 0.16, 0.5), 60.0), (0, 0.1, F3(1, 0.72, 0.38), 46), (w, 0.3, F3(0.16, 0.42, 1), 74), (-w * 0.7, 2.4, F3(0.5, 0.2, 1), 40), (w * 0.7, 2.4, F3(0.1, 0.85, 0.75), 36)] { let q = v.at(a, o); stage.append(LightField.Lamp(at: V3(q.x, y, q.z), power: p, tight: 0.84, tint: c)) } }; hang()
+    }
+    private static func hang() {
+        let l = house + stage, n = house.count; SCNView.houses = n; SCNView.glowers = l.enumerated().map { i, q in let t = max(0.44, q.tight), wide = Float((1 - t * t).squareRoot() / t); return SCNView.Glower(p: SIMD3(Float(q.at.x), Float(q.at.y), Float(-q.at.z)), t: i < n ? wide : wide + 0.3, far: Float(q.at.y) + 1.2) }; SCNView.casts = 0
+        let f = l.flatMap { q -> [Float] in [Float(q.at.x), Float(q.at.y), Float(-q.at.z), Float(q.power), q.tint.x, q.tint.y, q.tint.z, Float(q.tight)] }; f.withUnsafeBytes { js_fill(3, Int32(n), $0.baseAddress, Int32(f.count * 4), Int32(l.count), 1) }
+    }
     static func lit(_ m: F3) { SCNView.glowing = SIMD3(m.x, m.y, m.z) }
     static func halves(_ p: [F4]) -> [SIMD4<Float16>] { p.map { SIMD4<Float16>($0) } }
     static func fill(_ t: MTLTexture?, _ q: [SIMD4<Float16>], level: Int = 0) { guard let t = t as? Sheet else { return }; let w = max(1, t.width >> level), h = max(1, t.height >> level), g = LightField.grid; guard q.count >= w * h else { return }; q.withUnsafeBytes { js_fill(t.which, Int32(level), $0.baseAddress, Int32(w * h * 8), t.which == 2 ? Int32(g.px) : Int32(w), t.which == 2 ? Int32(g.py) : Int32(h)) } }

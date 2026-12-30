@@ -122,11 +122,19 @@ final class World {
     private static let unseen: SCNMaterial = { let m = SCNMaterial(); m.lightingModel = .constant; m.colorBufferWriteMask = []; m.writesToDepthBuffer = false; m.isDoubleSided = true; return m }()
     /// Mix the light for the time of day.
     private func light(_ minute: Double, _ air: Weather) {
-        let key = Int(minute / 4) * 10 + (Weather.allCases.firstIndex(of: air) ?? 0); if key == skyKey || mixing { return }; skyKey = key; hour = LightField.hour(minute, air); let h = hour, l = sun.light!
+        var key = Int(minute / 4) * 10 + (Weather.allCases.firstIndex(of: air) ?? 0)
+        #if os(WASI)
+        if Look.hushed { key += 1_000_000 }
+        #endif
+        if key == skyKey || mixing { return }; skyKey = key; hour = LightField.hour(minute, air)
+        #if os(WASI)
+        if Look.hushed { hour.mood.lamps *= 0.45 }
+        #endif
+        let h = hour, l = sun.light!
         l.color = UIColor(light: Double(h.beam.x), Double(h.beam.y), Double(h.beam.z)); l.intensity = CGFloat(1000 * LightField.sunny * h.strong); scene.fogColor = UIColor(light: Double(h.haze.x), Double(h.haze.y), Double(h.haze.z)); street.dark(max(h.night, h.golden * 0.35)); haloPaint.transparency = CGFloat(0.35 + 0.65 * max(h.night, h.golden * 0.6))
         let glare = Float(h.strong) * World.haze; rays.isHidden = glare < 0.01 || pixel; for b in beams { let c: F3 = h.beam * b.tint * glare; b.paint.setValue(NSValue(scnVector3: SCNVector3(c.x, c.y, c.z)), forKey: "gymShaft") }; motes?.opacity = CGFloat(min(0.75, h.strong))
         #if os(WASI)
-        Look.lit(h.mood.lamps)
+        Look.lit(Look.hushed ? h.mood.lamps / 0.45 : h.mood.lamps)
         #endif
         guard let f = field else { return }; mixing = true
         let mix = { () -> [[SIMD4<Float16>]] in var w = LightField.around.w, y = LightField.around.h, out = [f.sheet(h.mood), f.surroundings(h.mood)]; while w > 1 { out.append(LightField.softer(out.last!, w, y)); w = max(1, w / 2); y = max(1, y / 2) }; return out.map(Look.halves) }
