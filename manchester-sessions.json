@@ -24,6 +24,12 @@
         "Easy to finish @ easy"
       ]
     },
+    "2027-01-01": {
+      "run": "easy 10 RECOVERY",
+      "steps": [
+        "10 km very easy, afternoon once it dries up @ recovery"
+      ]
+    },
     "2027-01-05": {
       "run": "easy 13 HILLS + STRIDES",
       "steps": [
