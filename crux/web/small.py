@@ -7,6 +7,8 @@ import numpy as np
 from PIL import Image
 from astc_encoder import ASTCConfig, ASTCContext, ASTCImage, ASTCProfile, ASTCSwizzle, ASTCType, ASTCConfigFlags
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = sys.argv[1]; 
+# only the menus show these, and they have their own sheets (sheets.py)
+MENU = re.compile(r'(shop|wall|face)_(?!signs_)')
 # what the front menu and the first gym are made of comes in one file
 FIRST = set('''t_paving t_paving_n t_paving_r grass grass_n grass_r t_tarmac t_tarmac_n t_tarmac_r t_ashlar t_ashlar_n lawn t_red t_red_n t_red_r tarmacColor_39 tarmacRoughness_40 gym_floor gym_floor_n gym_floor_r tiles tiles_n tiles_r gym_brick gym_brick_n gym_brick_r gym_grain gym_grain_n gym_grain_r slateColor_36 slateRoughness_37 gym_board gym_board_n gym_board_r print1_2295 f_white f_brush_n f_brush_r f_oak f_oak_n f_oak_r f_peel_n f_ply f_maple f_maple_n f_maple_r t_clay f_grit_n t_dark t_dark_n t_dark_r t_render t_render_n t_render_r t_slate t_slate_n t_stock t_stock_n t_stock_r t_print gym_ply gym_ply_n gym_ply_r f_walnut f_walnut_n f_walnut_r f_grit f_stone f_card s_wicker_basket_01_diff s_wicker_basket_01_nor_gl s_wicker_basket_01_rough f_jersey f_jersey_n f_print s_potted_plant_04_diff s_potted_plant_04_nor_gl s_potted_plant_04_rough f_suede f_suede_n f_fleece f_fleece_n f_canvas f_canvas_n s_all_purpose_cleaner_diff s_all_purpose_cleaner_nor_gl s_all_purpose_cleaner_rough f_tile f_tile_n f_hide f_hide_n'''.split())
 def wrap(a): return np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
@@ -34,8 +36,8 @@ if __name__ == '__main__':
             if re.search(r'\.(webp|png)$', f): src[os.path.basename(f).rsplit('.', 1)[0]] = f
     only = sys.argv[2].split(',') if len(sys.argv) > 2 else None; groups = {}; L = {}
     with ProcessPoolExecutor(3) as pool:
-        for name, w, h, block, d in pool.map(one, [(n, f) for n, f in src.items() if not only or n in only], chunksize=4):
-            g = name.split('_')[0] if '/tex/' not in src[name] else 'tex'; g = 'first' if name in FIRST else re.match('[A-Za-z]+', g)[0]; g = g if g in ('first', 'tex', 'd', 'f', 'h', 'r', 's', 'shop', 't', 'wall', 'x') else 'more'; b = groups.setdefault(g, bytearray()); L[name] = [w, h, block, g, len(b), len(d)]; b += d
+        for name, w, h, block, d in pool.map(one, [(n, f) for n, f in src.items() if (not only or n in only) and not (MENU.match(n) and n not in FIRST)], chunksize=4):
+            g = name.split('_')[0] if '/tex/' not in src[name] else 'tex'; g = 'first' if name in FIRST else re.match('[A-Za-z]+', g)[0]; g = g if g in ('first', 'tex', 'd', 'f', 'h', 'r', 's', 't', 'x') else 'more'; b = groups.setdefault(g, bytearray()); L[name] = [w, h, block, g, len(b), len(d)]; b += d
     os.makedirs(OUT, exist_ok=True); json.dump(L, open(OUT + '/pics.json', 'w'), separators=(',', ':')); total = 0
     for g, b in groups.items(): z = zlib.compressobj(9, zlib.DEFLATED, -15); d = z.compress(bytes(b)) + z.flush(); open(f'{OUT}/pics_{g}.gym', 'wb').write(d); total += len(d); print(g, sum(1 for q in L.values() if q[3] == g), f'{len(b)/1e6:.2f} -> {len(d)/1e6:.2f} MB')
     print('all', f'{total/1e6:.1f} MB')
